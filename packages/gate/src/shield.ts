@@ -173,31 +173,51 @@ export class ShieldClient {
     opts?: { fastScan?: boolean },
   ): Promise<ShieldScanOutcome> {
     if (!this.hasKey()) return { status: "no-key" };
-    let res: ShieldTransportResponse;
-    try {
-      const sent = await this.opts.vault.withSecret(this.keyName, (key) =>
-        this.transport(`${this.baseUrl}/v2/scan`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "user-agent": "gus-control-plane/0.4",
-            "x-api-key": key,
-          },
-          body: JSON.stringify({
-            content,
-            content_type: contentType,
-            mode: "enforce",
-            ...(opts?.fastScan ? { fast: true } : {}),
-            ...(nonce ? { nonce } : {}),
+    // v0.49.0: a TRANSPORT failure (the request never got an answer —
+    // DNS, connection reset, a dropped fetch) is retried: 3 attempts
+    // total, 250ms then 750ms backoff. Only that branch retries. An
+    // HTTP status IS an answer — 401/403/429/other non-200 and every
+    // successful scan return after exactly one attempt, as before.
+    // The withSecret discipline is unchanged: the key exists only
+    // inside the callback, on every attempt. Field: a single dropped
+    // fetch on 2026-11-28 made the gate report Shield "unavailable"
+    // and fail-closed-blocked a bridge job that a retry would have
+    // carried through.
+    const backoffsMs = [250, 750];
+    let res: ShieldTransportResponse | undefined;
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= backoffsMs.length && !res; attempt++) {
+      if (attempt > 0) {
+        await new Promise((r) => setTimeout(r, backoffsMs[attempt - 1]));
+      }
+      try {
+        const sent = await this.opts.vault.withSecret(this.keyName, (key) =>
+          this.transport(`${this.baseUrl}/v2/scan`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "user-agent": "gus-control-plane/0.4",
+              "x-api-key": key,
+            },
+            body: JSON.stringify({
+              content,
+              content_type: contentType,
+              mode: "enforce",
+              ...(opts?.fastScan ? { fast: true } : {}),
+              ...(nonce ? { nonce } : {}),
+            }),
           }),
-        }),
-      );
-      if (!sent) return { status: "no-key" };
-      res = sent;
-    } catch (e) {
+        );
+        if (!sent) return { status: "no-key" };
+        res = sent;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (!res) {
       return {
         status: "unavailable",
-        detail: `scan request failed: ${e instanceof Error ? e.message : String(e)}`,
+        detail: `scan request failed: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
       };
     }
     if (res.status === 401 || res.status === 403) {

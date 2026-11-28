@@ -388,6 +388,7 @@ const comm = new CommServer(socketPath, governor, jobs, {
   noteApprovedExecution: (jobId, tool, args) => host.noteApprovedExecution(jobId, tool, args),
   onDenied: (jobId, tool, note) => host.onDenied(jobId, tool, note),
   onCapExceeded: (jobId, detail) => host.onCapExceeded(jobId, detail),
+  onContextBlocked: (jobId, blocked) => host.onContextBlocked(jobId, blocked),
   onJobUpdate: (jobId, note) => host.onJobUpdate(jobId, note),
   onJobFinal: (jobId, text) => host.onJobFinal(jobId, text),
   onPermissiveAction: (jobId, detail) => host.onPermissiveAction(jobId, detail),

@@ -35,7 +35,7 @@ import {
 } from "./governor-mode.js";
 import { delegateResolutionAllowed, loadApproverPolicy } from "./approver-policy.js";
 import type { MemoryWriteService } from "./memory-write.js";
-import { MAX_CHAT_IMAGES, sanitizeChatImage } from "./panel-chat.js";
+import { MAX_CHAT_IMAGES, PANEL_CHAT_CONVERSATION, sanitizeChatImage } from "./panel-chat.js";
 import type { MessageImage } from "@gus/shared";
 
 const SECRET_WARNING = (classes: string[]) =>
@@ -185,6 +185,14 @@ export class ChannelHost {
   private pendingChecks = new Map<string, PendingCheck>();
   private lastModelHash = new Map<string, string>();
   private modelRefusals = new Map<string, string>();
+  /** v0.49.0: jobs that already received their terminal channel
+   *  delivery — the final reply (onJobFinal), a cap notice
+   *  (onCapExceeded), a denial notice (onDenied), or the
+   *  context-blocked notice (onContextBlocked). A job's outcome
+   *  reaches its conversation exactly once; the pre-reply refusal
+   *  notices check this set before posting, so a job that already
+   *  delivered can never collect a second terminal message. */
+  private terminalDeliveries = new Set<string>();
   /** v0.14.3: task jobs whose runtime guard exhausted (the model
    *  answered in prose through every continuation and never called
    *  a tool) — recorded from the runtime's job_update note so
@@ -1270,6 +1278,7 @@ export class ChannelHost {
   onCapExceeded(jobId: string, detail: string): void {
     const job = this.jobs.get(jobId);
     if (!job) return;
+    this.terminalDeliveries.add(jobId);
     void this.sendTo(
       this.adapterNameFor(job.conversationId),
       job.conversationId,
@@ -1280,9 +1289,54 @@ export class ChannelHost {
     );
   }
 
+  /** v0.49.0: a job whose context pack the Shield gate blocked
+   *  before the model was ever called. The comm server settles such
+   *  a job failed-loudly inside the refusal itself, which is exactly
+   *  why the notice must be posted from here: when the runtime's
+   *  job_final arrives, onJobFinal finds the job already settled and
+   *  delivers nothing — before this hook, a context-blocked channel
+   *  job produced NO channel message at all (field: the 2026-11-28
+   *  bridge build job, refused while the Shield scanner was
+   *  unreachable; the group heard only silence). The sibling
+   *  refusals never had the gap: cap posts via onCapExceeded,
+   *  provider errors ride onJobFinal's refusal record, and the kill
+   *  switch is the host's own action with its own broadcast.
+   *
+   *  The notice is plain words — stopped before running, nothing
+   *  spent, the actionable reason — never the pack's internals (no
+   *  section names, no raw scan detail, no job id). Panel-chat jobs
+   *  are skipped: the panel already shows job state, and their
+   *  existing behavior is unchanged. A job that already received a
+   *  terminal delivery gets no second one. */
+  onContextBlocked(jobId: string, blocked: string): void {
+    const job = this.jobs.get(jobId);
+    if (!job) return;
+    if (job.conversationId === PANEL_CHAT_CONVERSATION) return;
+    if (this.terminalDeliveries.has(jobId)) return;
+    this.terminalDeliveries.add(jobId);
+    // The gate's unavailable detail always opens "Agent-Shield
+    // unavailable (…" (shield-gate.ts) — that marker is the whole
+    // distinction between "the scanner could not be reached" and
+    // "the scan itself said no".
+    const reason = blocked.includes("Agent-Shield unavailable")
+      ? "the Agent Shield scanner could not be reached, so the safety gate stopped it. " +
+        "Check that Agent Shield is reachable, then send the job again"
+      : "the safety scan blocked part of the job's background context. " +
+        "Resolve the scan finding in the context file, then send the job again";
+    void this.sendTo(
+      this.adapterNameFor(job.conversationId),
+      job.conversationId,
+      `🛑 That job was stopped before it ran — ${reason}. Nothing was spent. ` +
+        `It ended as failed-loudly with a receipt in the log.`,
+      undefined,
+      this.takeStats(jobId),
+    );
+  }
+
   onDenied(jobId: string, tool: string, note: string): void {
     const job = this.jobs.get(jobId);
     if (!job) return;
+    this.terminalDeliveries.add(jobId);
     void this.sendTo(
       this.adapterNameFor(job.conversationId),
       job.conversationId,
@@ -1311,6 +1365,10 @@ export class ChannelHost {
   async onJobFinal(jobId: string, text: string): Promise<void> {
     const job = this.jobs.get(jobId);
     if (!job || job.state === "verified-done" || job.state === "failed-loudly") return;
+    // v0.49.0: every path below posts exactly one terminal delivery
+    // for this job — record it, so a pre-reply refusal notice that
+    // somehow fires afterwards can never become a second one.
+    this.terminalDeliveries.add(jobId);
     const screened = screenText(text);
     if (!screened.clean) this.logEvent("guard.jsonl", guardEvent("egress", screened));
     const outText = screened.clean

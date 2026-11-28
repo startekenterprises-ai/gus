@@ -85,6 +85,14 @@ export interface HostHooks {
   /** Phase 2: the Governor refused a model call at a spend cap and the
    *  job was settled failed-loudly — the host notifies the operator. */
   onCapExceeded(jobId: string, detail: string): void;
+  /** v0.49.0: the Shield gate blocked a job's context pack before any
+   *  model call — the job is settled failed-loudly in the refusal
+   *  branch itself, so when the runtime's job_final arrives the host's
+   *  final-delivery path finds it already settled and stays silent.
+   *  The host therefore posts this refusal class's one channel-visible
+   *  notice from here (the cap path's onCapExceeded is the model).
+   *  Optional so older hosts (the canary) compile unchanged. */
+  onContextBlocked?(jobId: string, blocked: string): void;
   /** v0.4: permissive mode let a would-be park/deny proceed. The
    *  host records it in the permissive report. Optional so older
    *  hosts (the canary) compile unchanged. */
@@ -857,6 +865,11 @@ export class CommServer {
             /* already settled/parked — the block stands regardless */
           }
           this.hooks.logRuntime("warn", `context pack blocked job ${req.jobId}: ${injected.blocked}`);
+          // v0.49.0: the job is already settled failed-loudly above,
+          // so the runtime's job_final will deliver nothing — the
+          // host posts the one channel-visible notice for this
+          // refusal from this hook (see HostHooks.onContextBlocked).
+          this.hooks.onContextBlocked?.(req.jobId, injected.blocked);
           this.send({
             t: "model_response",
             reqId: req.reqId,
