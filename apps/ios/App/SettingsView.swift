@@ -49,6 +49,14 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            // v0.50.0 (Glenn: Settings felt like one long
+            // muddy scroll): the same settings, regrouped
+            // into five named sections — Connection & Mode,
+            // Persona starters, Voice, Brain & Models,
+            // Shield & Privacy — plus About and sign-out.
+            // Where two old sections merged, the absorbed
+            // section's footer rides as a caption row
+            // inside, so no words were lost.
             Form {
                 Section {
                     TextField("Core address", text: $coreAddress)
@@ -68,13 +76,9 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                } header: {
-                    Text("Your GUS core")
-                } footer: {
                     Text("The Mac's Tailscale address is the reliable route (e.g. https://your-mac.<tailnet>:8731); the token is ~/.gus/state/panel-token on the Mac. Never expose the panel to the open internet.")
-                }
-
-                Section {
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Picker("Call brain", selection: $callMode) {
                         ForEach(CallMode.allCases) { mode in
                             Text(mode.displayName).tag(mode)
@@ -131,7 +135,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
-                    Text("Call mode")
+                    Text("Connection & Mode")
                 } footer: {
                     Text("On-device is the default: the call's brain and voice run on this iPhone and work with no network at all. Core mode hands the call to your GUS core — the workshop, with tools and the big model — exactly as before.")
                 }
@@ -248,18 +252,14 @@ struct SettingsView: View {
                     .onChange(of: kokoroSpeed) { newValue in
                         KokoroSpeed.selected = newValue
                     }
-                } header: {
-                    Text("Call voice")
-                } footer: {
-                    Text("Kokoro is GUS's voice — it runs on this iPhone and prepares itself automatically when the app opens. There is no setup tap and no fallback voice behind it. Three voices sit up front; the full set is under All voices. The play button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched. Each persona can also carry its own voice (Personas tab). Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call. Studio Voice is a future cloud opt-in — off until you configure it.")
-                }
-
-                // v0.20.0: the stock avatar pair — the face
-                // on the call screen. The pick is the same
-                // UserDefaults key the Mac's Identity tab
-                // writes (gus.avatar.stock), so the pair reads
-                // the same on both; the boy is the default.
-                Section {
+                    // v0.20.0: the stock avatar pair — the
+                    // face on the call screen, riding in the
+                    // Voice section since v0.50.0 (Muse's
+                    // "Voice & avatar" grouping). The pick
+                    // is the same UserDefaults key the Mac's
+                    // Identity tab writes (gus.avatar.stock),
+                    // so the pair reads the same on both; the
+                    // boy is the default.
                     Picker("Stock avatar", selection: $stockAvatar) {
                         Text("Boy").tag("boy")
                         Text("Girl").tag("girl")
@@ -268,10 +268,13 @@ struct SettingsView: View {
                     .onChange(of: stockAvatar) { newValue in
                         UserDefaults.standard.set(newValue, forKey: "gus.avatar.stock")
                     }
-                } header: {
-                    Text("Avatar")
-                } footer: {
                     Text("The face on the call screen — the bundled pair. The Mac keeps the same choice over the same key.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } header: {
+                    Text("Voice")
+                } footer: {
+                    Text("Kokoro is GUS's voice — it runs on this iPhone and prepares itself automatically when the app opens. There is no setup tap and no fallback voice behind it. Three voices sit up front; the full set is under All voices. The play button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched. Each persona can also carry its own voice (Personas tab). Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call. Studio Voice is a future cloud opt-in — off until you configure it.")
                 }
 
                 Section {
@@ -300,7 +303,7 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
                     kokoroRow
                 } header: {
-                    Text("On-device models")
+                    Text("Brain & Models")
                 } footer: {
                     Text("Brains are downloaded once, verified against the model manifest before use, and stored on this iPhone. You can keep more than one and switch freely — switching never deletes anything, and the switch takes effect right away: the new brain loads in this same app run with your next message or call, no restart needed. The brain marked Active is the one that loads. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Brains marked Custom came from Find a brain: they come straight from Hugging Face, are size-checked — and checksum-checked when the repo publishes one — before use, and aren't vetted by GUS.")
                 }
@@ -330,36 +333,24 @@ struct SettingsView: View {
                                 .foregroundColor(.secondary)
                         }
                     }
-                } header: {
-                    Text("Security")
-                } footer: {
-                    Text(shieldEnabled
-                         ? "Shield scans on-device calls both ways — your words before the brain hears them, replies before the voice speaks them — and writes a signed receipt for every scan on this iPhone. Permissive only watches: everything is logged, nothing is stopped. Standard stops known injections and holds suspicious turns for your OK. Strict stops anything suspicious — and anything Shield can't evaluate. Rules are bundled with the app (\(ShieldScanner.rulesVersion)); they update with the app."
-                         : "Shield is off: on-device calls are not scanned and no receipts are written.")
-                }
-
-                // v0.22.0: About — "which version is this
-                // phone running?" had no answer anywhere in
-                // the app. v0.35.0: the section is its own
-                // view (AboutSection, below) because Chat's
-                // hamburger menu opens the very same About —
-                // one About, two doors (the v0.30.0 same-view
-                // pattern).
-                AboutSection()
-
-                // v0.34.0: Privacy — the delete that is
-                // actually a delete. It tombstones every
-                // message in the phone's store (the store
-                // is shared with Chat, so the conversation
-                // empties there in the same beat) and the
-                // tombstones sync to the core, where the
-                // same content leaves the Mac's transcript.
-                // The confirm copy says all of that,
-                // including what is NOT deleted: the Shield
-                // receipts — verdicts and hashes, never
-                // content — are the audit trail, and they
-                // stay.
-                Section {
+                    // v0.34.0: Privacy — the delete that is
+                    // actually a delete (its own section
+                    // through v0.49.0; folded into Shield &
+                    // Privacy in v0.50.0, its footer riding
+                    // as the caption above the button). It
+                    // tombstones every message in the phone's
+                    // store (the store is shared with Chat, so
+                    // the conversation empties there in the
+                    // same beat) and the tombstones sync to
+                    // the core, where the same content leaves
+                    // the Mac's transcript. The confirm copy
+                    // says all of that, including what is NOT
+                    // deleted: the Shield receipts — verdicts
+                    // and hashes, never content — are the
+                    // audit trail, and they stay.
+                    Text("Deletes every chat message on this iPhone and, on the next sync, on your Mac too — removed, not just hidden. Shield security receipts are not chat content and are kept: they hold verdicts and hashes, never your words, and they are your audit trail. For a single conversation that leaves nothing behind at all, use Incognito in Chat.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Button(role: .destructive) {
                         confirmDeleteHistory = true
                     } label: {
@@ -371,9 +362,11 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 } header: {
-                    Text("Privacy")
+                    Text("Shield & Privacy")
                 } footer: {
-                    Text("Deletes every chat message on this iPhone and, on the next sync, on your Mac too — removed, not just hidden. Shield security receipts are not chat content and are kept: they hold verdicts and hashes, never your words, and they are your audit trail. For a single conversation that leaves nothing behind at all, use Incognito in Chat.")
+                    Text(shieldEnabled
+                         ? "Shield scans on-device calls both ways — your words before the brain hears them, replies before the voice speaks them — and writes a signed receipt for every scan on this iPhone. Permissive only watches: everything is logged, nothing is stopped. Standard stops known injections and holds suspicious turns for your OK. Strict stops anything suspicious — and anything Shield can't evaluate. Rules are bundled with the app (\(ShieldScanner.rulesVersion)); they update with the app."
+                         : "Shield is off: on-device calls are not scanned and no receipts are written.")
                 }
                 .confirmationDialog(
                     "Delete all chat history?",
@@ -387,6 +380,15 @@ struct SettingsView: View {
                 } message: {
                     Text("Every chat message on this iPhone is deleted now, and the deletion reaches your Mac on the next sync — the messages are removed there too, not just hidden. Shield security receipts are not chat content and are kept: they're your audit trail. This cannot be undone.")
                 }
+
+                // v0.22.0: About — "which version is this
+                // phone running?" had no answer anywhere in
+                // the app. v0.35.0: the section is its own
+                // view (AboutSection, below) because Chat's
+                // hamburger menu opens the very same About —
+                // one About, two doors (the v0.30.0 same-view
+                // pattern).
+                AboutSection()
 
                 Section {
                     Button(role: .destructive) {

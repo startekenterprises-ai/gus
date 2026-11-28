@@ -49,6 +49,13 @@ struct RootView: View {
                 // (ShieldHubView hosts the same ShieldLogView
                 // Settings links to). The Settings doors to
                 // the log and the picker stay where they were.
+                // v0.50.0 (Glenn, 2026-11-28): THREE tabs —
+                // Chat, Shield, Personas. Shield takes the
+                // CENTER slot (the heart of the app, in the
+                // slot Muse gives its lightbulb), and
+                // Activity leaves the bar: the core's job
+                // feed folds into the Shield hub, under the
+                // protection controls, beside the log.
                 //
                 // Tab-bar visibility (v0.32.0): nothing in
                 // this app ever asks to hide the bar — no
@@ -72,15 +79,12 @@ struct RootView: View {
                 // bar visible, so whichever tab the operator
                 // returns to re-asserts it the moment a
                 // presentation leaves it hidden. The
-                // assertions live here, on the four roots —
+                // assertions live here, on the three roots —
                 // the only places they're set, on purpose.
                 TabView {
                     ChatView(session: session)
                         .toolbar(.visible, for: .tabBar)
                         .tabItem { Label("Chat", systemImage: "message") }
-                    ActivityView()
-                        .toolbar(.visible, for: .tabBar)
-                        .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
                     NavigationStack {
                         ShieldHubView()
                     }

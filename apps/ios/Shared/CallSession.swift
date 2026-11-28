@@ -1148,6 +1148,54 @@ final class CallSession: NSObject, ObservableObject {
         applySelectedRoute()
         refreshOutputRoute()
         VoiceFailureLog.shared.recordInfo("Route selected: speaker \(on ? "on" : "off") — now \(AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ", ")).")
+        verifySelectedRoute()
+    }
+
+    /// The route verification pass (v0.50.0, Glenn's field
+    /// report: tapping Speaker did not reliably drop the
+    /// call to the earpiece). An output-port override is a
+    /// request the system honors until the next route
+    /// reconfiguration — and a call reconfigures its route
+    /// often (the hearing engine's voice processing
+    /// engaging, a recognizer restart, an interruption
+    /// coming and going), any of which can land a breath
+    /// AFTER the tap and quietly restore the old route,
+    /// leaving the button showing the operator's choice
+    /// while the sound comes from somewhere else. So a
+    /// selection is verified once it has had a moment to
+    /// settle: if the ACTUAL route disagrees with the
+    /// selection — and no external output owns the route
+    /// (a connected Bluetooth device outranks the toggle
+    /// until it goes away, as applySelectedRoute has
+    /// always held) — the selection is re-applied through
+    /// the one route owner and the outcome is written to
+    /// the voice log either way, so a field report can see
+    /// whether the first application landed or the verify
+    /// had to land it. One pass per tap; a new tap cancels
+    /// the pending pass, and the pass is inert once the
+    /// call is no longer live.
+    private var routeVerifyTask: Task<Void, Never>?
+
+    private func verifySelectedRoute() {
+        routeVerifyTask?.cancel()
+        routeVerifyTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard let self, !Task.isCancelled,
+                  self.phase == .live || self.phase == .connecting else { return }
+            self.refreshOutputRoute()
+            let session = AVAudioSession.sharedInstance()
+            let hasExternalOutput = session.currentRoute.outputs.contains { output in
+                switch output.portType {
+                case .builtInSpeaker, .builtInReceiver: return false
+                default: return true
+                }
+            }
+            guard !hasExternalOutput,
+                  self.outputRouteIsSpeaker != self.isSpeakerOn else { return }
+            self.applySelectedRoute()
+            self.refreshOutputRoute()
+            VoiceFailureLog.shared.recordInfo("Route verify: the tap's route didn't land (wanted speaker \(self.isSpeakerOn ? "on" : "off")) — re-applied; now \(session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ", ")).")
+        }
     }
 
     /// A typed message sent mid-call (v0.23.0, Glenn's

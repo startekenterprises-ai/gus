@@ -21,7 +21,10 @@
  *    ShieldSettings reads (gus.shield.enabled /
  *    gus.shield.posture) — a parallel state would let the
  *    hub and the scanner disagree about protection.
- *  - The tab bar has four roots; Settings is gone from it
+ *  - The tab bar has three roots (four through v0.49.0;
+ *    v0.50.0 folded Activity into the hub and put Shield
+ *    in the center — the structure pins live in
+ *    ios-nav-cleanup.test.ts); Settings is gone from it
  *    and lives behind Chat's hamburger, which also carries
  *    New Chat and About; the Shield tab hosts the hub, and
  *    the hub hosts the same ShieldLogView (embedded).
@@ -112,9 +115,9 @@ test("hub: toggles write ShieldSettings' own keys — no parallel state", () => 
   assert.ok(hub.includes("ShieldProtectionStatus.current("));
 });
 
-test("tabs: four roots, Settings gone, Shield tab is the hub", () => {
+test("tabs: three roots, Settings gone, Shield tab is the hub", () => {
   const assertions = rootView.match(/\.toolbar\(\.visible, for: \.tabBar\)/g) ?? [];
-  assert.equal(assertions.length, 4, "one visibility assertion per tab root");
+  assert.equal(assertions.length, 3, "one visibility assertion per tab root");
   assert.ok(!rootView.includes('Label("Settings", systemImage: "gearshape")'),
     "the Settings tab item must be gone");
   assert.ok(rootView.includes("ShieldHubView()"), "the Shield tab hosts the hub");

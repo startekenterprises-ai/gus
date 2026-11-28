@@ -109,20 +109,31 @@ test("CallControlButton.fillColor is declared WITHOUT a default (the v0.43.1 cor
   assert.doesNotMatch(allSource, /let fillColor: Color\s*=/);
 });
 
-test("every CallControlButton call site in callControlsRow passes fillColor", () => {
-  const rowStart = allSource.indexOf("private var callControlsRow");
-  assert.ok(rowStart >= 0, "callControlsRow not found");
-  const rowEnd = allSource.indexOf("private var ", rowStart + 1);
-  const row = allSource.slice(rowStart, rowEnd > rowStart ? rowEnd : undefined);
-  const callSites = [...row.matchAll(/CallControlButton\(/g)].length;
-  const fillArgs = [...row.matchAll(/fillColor:/g)].length;
+test("every CallControlButton call site passes fillColor", () => {
+  // Through v0.49.0 this pin sliced callControlsRow, the
+  // one six-circle row. v0.50.0 split that row — Mute and
+  // End moved to topControlsRow, Analyze Photo and Live
+  // Vision form callDockRow, and Speaker became a Menu —
+  // so the pin now covers CallView whole: wherever a
+  // CallControlButton is constructed in the file, its
+  // fillColor argument must be there too. The contract
+  // itself is unchanged (the v0.43.1 correction above).
+  const callView = readFileSync(
+    join(root, "apps/ios/App/CallView.swift"),
+    "utf8"
+  );
+  const callSites = [...callView.matchAll(/CallControlButton\(/g)].length;
+  // Call sites pass a color literal (`fillColor: .red`);
+  // the bare `fillColor:` spelling would also match the
+  // struct's own `let fillColor: Color` declaration.
+  const fillArgs = [...callView.matchAll(/fillColor: \./g)].length;
   assert.ok(
-    callSites >= 5,
-    `expected at least 5 CallControlButton call sites in callControlsRow, got ${callSites}`
+    callSites >= 4,
+    `expected at least 4 CallControlButton call sites in CallView, got ${callSites}`
   );
   assert.equal(
     fillArgs,
     callSites,
-    `callControlsRow has ${callSites} CallControlButton call sites but only ${fillArgs} fillColor arguments`
+    `CallView has ${callSites} CallControlButton call sites but only ${fillArgs} fillColor arguments`
   );
 });

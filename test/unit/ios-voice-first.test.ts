@@ -88,7 +88,10 @@ test("start-in-call: RootView fires it once, cold only, through the one autoStar
 });
 
 test("camera: the control, the permission gate, the system camera", () => {
-  assert.ok(callView.includes('title: "Camera"'));
+  // v0.50.0: the control's label is the plain-language
+  // rename — "Analyze Photo" (roadmap item 25: the label
+  // says what the thing does).
+  assert.ok(callView.includes('title: "Analyze Photo"'));
   assert.ok(callView.includes('systemImage: "camera.fill"'));
   assert.ok(callView.includes("private func openCamera()"));
   assert.ok(callView.includes("AVCaptureDevice.authorizationStatus(for: .video)"));

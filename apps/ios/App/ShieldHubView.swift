@@ -37,6 +37,14 @@ import SwiftUI
 /// hub, Settings' Security section, the scanner, and the
 /// DEFCON derivations can never hold different truths; a
 /// change anywhere is live everywhere.
+///
+/// v0.50.0: the hub's lower half is TWO sections now — the
+/// Activity feed (the core's recent jobs, folded in from
+/// its old tab when the tab bar went to three) beside the
+/// Shield log, behind a segmented switch under the header.
+/// The header — DEFCON banner + protection toggles — stays
+/// fixed on top of both: "how protected am I?" and "what
+/// did GUS do?" are one screen, protection first.
 struct ShieldHubView: View {
     @AppStorage("gus.shield.enabled") private var shieldEnabled = true
     @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
@@ -56,11 +64,36 @@ struct ShieldHubView: View {
         .current(enabled: shieldEnabled, posture: posture)
     }
 
+    /// Which lower section the hub shows (v0.50.0): the
+    /// activity feed, or the log and receipts.
+    private enum HubSection: String, CaseIterable, Identifiable {
+        case activity = "Activity"
+        case log = "Shield log"
+
+        var id: String { rawValue }
+    }
+
+    @State private var hubSection: HubSection = .activity
+
     var body: some View {
         VStack(spacing: 0) {
             hubHeader
             Divider()
-            ShieldLogView(embedded: true)
+            Picker("Shield hub section", selection: $hubSection) {
+                ForEach(HubSection.allCases) { section in
+                    Text(section.rawValue).tag(section)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            Divider()
+            switch hubSection {
+            case .activity:
+                ActivityFeedView()
+            case .log:
+                ShieldLogView(embedded: true)
+            }
         }
     }
 

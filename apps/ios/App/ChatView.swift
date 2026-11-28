@@ -62,6 +62,16 @@ struct ChatView: View {
     /// The hamburger menu's sheets (v0.35.0).
     @State private var showSettings = false
     @State private var showAbout = false
+    /// The slide-out drawer (v0.50.0): the hamburger
+    /// opens this now, not a pop-up menu — the
+    /// conversations list with New Chat, and Settings
+    /// behind the cog at the drawer's bottom (Glenn's
+    /// Muse/Grok direction, 2026-11-28).
+    @State private var showDrawer = false
+    /// Where the drawer asked the conversation to scroll
+    /// (v0.50.0): an exchange's first message id, consumed
+    /// by the ScrollViewReader's onChange below.
+    @State private var drawerScrollTarget: UUID?
     /// The persona pick, observed (v0.32.0): the header's
     /// face and name derive from LocalBrain at render time,
     /// and this observation is what makes a carousel pick
@@ -114,6 +124,35 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 headerAvatar
 
+                // The mode switch (v0.50.0, Glenn: the
+                // On-device ↔ Core choice was buried in
+                // Settings and hard to find). A segmented
+                // control right under the header — it
+                // writes the ONE persisted preference
+                // (CallMode.preferred, the same state the
+                // Settings picker and the call screen's
+                // mode menu write) through
+                // ChatModel.setMode, which applies it to
+                // this model at once: no parallel state,
+                // and the next message already runs in the
+                // picked mode. While incognito is on the
+                // switch sleeps: incognito is on-device by
+                // construction, and the caption below says
+                // so.
+                Picker("Brain", selection: Binding(
+                    get: { model.mode },
+                    set: { model.setMode($0) }
+                )) {
+                    Text("On-device").tag(CallMode.onDevice)
+                    Text("Core").tag(CallMode.core)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .disabled(incognitoMode.isOn)
+                .opacity(incognitoMode.isOn ? 0.5 : 1)
+                .accessibilityLabel("Brain — on this iPhone, or your GUS core")
+
                 Text(incognitoMode.isOn
                      ? "Incognito — on this iPhone only; nothing is saved or sent to your Mac."
                      : model.mode == .onDevice
@@ -126,7 +165,7 @@ struct ChatView: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
 
                 // The compact protection indicator (v0.35.0):
                 // the Shield hub's DEFCON status, small, on
@@ -194,6 +233,17 @@ struct ChatView: View {
                             withAnimation { proxy.scrollTo("thinking", anchor: .bottom) }
                         }
                     }
+                    // The drawer's jump (v0.50.0): a tapped
+                    // conversation entry scrolls its first
+                    // message to the top, then the target is
+                    // spent — set back to nil so the same
+                    // entry can be tapped again later.
+                    .onChange(of: drawerScrollTarget) { _, target in
+                        if let target {
+                            withAnimation { proxy.scrollTo(target, anchor: .top) }
+                            drawerScrollTarget = nil
+                        }
+                    }
                 }
 
                 Divider()
@@ -217,25 +267,17 @@ struct ChatView: View {
                 // direction — the Muse-app arrangement):
                 // New chat, the full Settings, and About move
                 // up here, and Settings leaves the tab bar.
+                // v0.50.0: the hamburger opens the slide-out
+                // DRAWER (chatDrawer, below) instead of a
+                // pop-up menu — the conversations list, with
+                // Settings behind the cog at the drawer's
+                // bottom. The doors themselves are unchanged:
+                // the same sheets, the same startNewChat.
                 // The incognito toggle keeps its place beside
                 // it — the two share the leading group.
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    Menu {
-                        Button {
-                            model.startNewChat()
-                        } label: {
-                            Label("New chat", systemImage: "square.and.pencil")
-                        }
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Label("Settings", systemImage: "gearshape")
-                        }
-                        Button {
-                            showAbout = true
-                        } label: {
-                            Label("About", systemImage: "info.circle")
-                        }
+                    Button {
+                        showDrawer = true
                     } label: {
                         Image(systemName: "line.3.horizontal")
                     }
@@ -289,6 +331,15 @@ struct ChatView: View {
             .sheet(isPresented: $showAbout) {
                 AboutSheet()
             }
+            // The drawer (v0.50.0): an overlay over the
+            // whole chat surface, nav bar included — a
+            // scrim and the panel sliding in from the left.
+            .overlay {
+                if showDrawer {
+                    chatDrawer
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: showDrawer)
             // Leaving incognito is destructive by design —
             // the conversation was never saved, so there is
             // nothing to keep and no undo to offer. The
@@ -332,6 +383,151 @@ struct ChatView: View {
         .padding(.vertical, 8)
         .background(Color.primary)
         .padding(.top, 8)
+    }
+
+    // MARK: - Drawer (v0.50.0)
+
+    /// One row of the drawer's conversation list: an
+    /// exchange of the ONE continuous history (see
+    /// startNewChat's honesty note — GUS has no separate
+    /// threads to list), titled by its first user words.
+    private struct ConversationEntry: Identifiable {
+        let exchangeID: UUID
+        let firstMessageID: UUID
+        let title: String
+        let count: Int
+        var id: UUID { exchangeID }
+    }
+
+    /// The drawer's rows, newest exchange first. Notices
+    /// are session ephemera, not conversation, and never
+    /// become rows; a photo-first exchange titles itself
+    /// "Photo", matching the export's convention.
+    private var conversationEntries: [ConversationEntry] {
+        var order: [UUID] = []
+        var firstID: [UUID: UUID] = [:]
+        var firstUserText: [UUID: String] = [:]
+        var counts: [UUID: Int] = [:]
+        for message in model.messages where message.role != .notice {
+            if counts[message.exchangeID] == nil {
+                order.append(message.exchangeID)
+                firstID[message.exchangeID] = message.id
+            }
+            counts[message.exchangeID, default: 0] += 1
+            if message.role == .user, firstUserText[message.exchangeID] == nil {
+                firstUserText[message.exchangeID] =
+                    message.text.isEmpty ? "Photo" : message.text
+            }
+        }
+        return order.reversed().map { exchangeID in
+            ConversationEntry(
+                exchangeID: exchangeID,
+                firstMessageID: firstID[exchangeID] ?? exchangeID,
+                title: String((firstUserText[exchangeID] ?? "Conversation").prefix(90)),
+                count: counts[exchangeID] ?? 0)
+        }
+    }
+
+    /// The slide-out drawer (v0.50.0, Glenn's direction
+    /// from his Muse and Grok screenshots): New Chat at
+    /// the top, the conversations under it, and — the
+    /// Muse arrangement — the Settings cog at the
+    /// BOTTOM, with About beside it. Tapping a
+    /// conversation closes the drawer and scrolls that
+    /// exchange to the top of the chat (the one history
+    /// is a single scroll; an entry is a place in it, not
+    /// a separate thread — startNewChat's notice says
+    /// the same). The sheets the rows open are the
+    /// v0.35.0 doors, unchanged.
+    private var chatDrawer: some View {
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+                .onTapGesture { showDrawer = false }
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    showDrawer = false
+                    model.startNewChat()
+                } label: {
+                    Label("New chat", systemImage: "square.and.pencil")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                }
+                .padding(16)
+
+                Divider()
+
+                Text("Conversations")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.secondary)
+                    .textCase(.uppercase)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if conversationEntries.isEmpty {
+                            Text("Nothing yet — your conversation will appear here.")
+                                .font(.callout)
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                        }
+                        ForEach(conversationEntries) { entry in
+                            Button {
+                                showDrawer = false
+                                drawerScrollTarget = entry.firstMessageID
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.title)
+                                        .font(.callout)
+                                        .foregroundColor(.primary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    Text(entry.count == 1 ? "1 message" : "\(entry.count) messages")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Divider()
+
+                Button {
+                    showDrawer = false
+                    showSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                        .foregroundColor(.primary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+
+                Button {
+                    showDrawer = false
+                    showAbout = true
+                } label: {
+                    Label("About", systemImage: "info.circle")
+                        .foregroundColor(.primary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .frame(width: 300)
+            .frame(maxHeight: .infinity)
+            .background(Color(UIColor.systemBackground))
+            .shadow(radius: 12)
+        }
+        .transition(.move(edge: .leading))
     }
 
     // MARK: - Header avatar + debate bar (v0.31.0)
@@ -1012,6 +1208,25 @@ final class ChatModel: ObservableObject {
         // while this screen was away folds in, and whatever
         // this phone said offline flows out.
         syncWithCore()
+    }
+
+    /// The header mode switch (v0.50.0): writes the ONE
+    /// persisted preference — CallMode.preferred, the same
+    /// state Settings' "Call brain" picker and the call
+    /// screen's mode menu write — and applies it to this
+    /// model in the same beat, so the caption and the next
+    /// dispatch agree with the switch the operator just
+    /// flipped. Dispatch reads `mode` per message, so the
+    /// change lands on the next message: no restart, no
+    /// reload, and the cached on-device brain simply sits
+    /// unused while Core answers (and the reverse). A
+    /// switch TO Core is a sync moment, like appearing.
+    func setMode(_ newMode: CallMode) {
+        CallMode.preferred = newMode
+        mode = newMode
+        if newMode == .core {
+            syncWithCore()
+        }
     }
 
     /// New chat (v0.35.0) — the HONEST version. GUS has ONE

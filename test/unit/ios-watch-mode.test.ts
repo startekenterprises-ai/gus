@@ -25,7 +25,10 @@ const panelServer = read("packages/panel/src/server.ts");
 const controlMain = read("packages/control-plane/src/main.ts");
 
 test("Watch toggle: video icon beside Camera, filled while watching, operator-tapped only", () => {
-  assert.match(callView, /title: call\.watchOn \? "Watching" : "Watch"/);
+  // v0.50.0: the toggle's resting label is the
+  // plain-language rename — "Live Vision" (roadmap
+  // item 25); "Watching" remains its on-state.
+  assert.match(callView, /title: call\.watchOn \? "Watching" : "Live Vision"/);
   assert.match(callView, /systemImage: "video\.fill"/);
   assert.match(callView, /\{ call\.setWatch\(on: !call\.watchOn\) \}/);
   // The toggle is the ONLY watch starter on the call
@@ -132,7 +135,7 @@ test("client + routes: the watch calls exist on both ends and are wired to the s
 
 test("transcript: ambient observations are labelled as GUS looking, never as speech", () => {
   assert.match(callView, /turn\.watch == true/);
-  assert.match(callView, /GUS LOOKED — WATCH/);
+  assert.match(callView, /GUS LOOKED — LIVE VISION/);
   assert.match(callSession, /Watching on — GUS can see what the/);
   assert.match(callSession, /note: "Watching off\."/);
 });

@@ -25,6 +25,16 @@ import UIKit
 /// Done (shown whenever no call is live) leaves without
 /// calling, and End hangs up AND dismisses back to Chat.
 ///
+/// v0.50.0 (Glenn's direction, 2026-11-28): the six-circle
+/// control row is gone. The call-state controls live at
+/// the TOP of the screen and never move — Speaker (the one
+/// audio control: a tap toggles speaker ↔ earpiece, a
+/// long-press opens its menu of routes), Mute, and End —
+/// in every view, Live Vision included. The bottom dock
+/// holds exactly two big targets: Analyze Photo and Live
+/// Vision (the features formerly labeled Camera and
+/// Watch — the labels now say what the thing does).
+///
 /// v0.30.0: the cover STARTS the call — Chat's phone button
 /// is the only door in, and tapping it means "call", so
 /// autoStart connects on appear (Muse's one-tap shape;
@@ -55,6 +65,10 @@ struct CallView: View {
     /// camera button — presented only after the permission
     /// gate in openCamera() says the way is clear.
     @State private var showCamera = false
+    /// v0.50.0: the audio-devices sheet behind the Speaker
+    /// control's menu — the system route picker, hosted on
+    /// its own sheet now that the Devices circle is gone.
+    @State private var showRouteDevices = false
 
     init(autoStart: Bool = false) {
         self.autoStart = autoStart
@@ -117,6 +131,12 @@ struct CallView: View {
             .sheet(isPresented: $showPersonaPicker) {
                 PersonaPickerSheet()
             }
+            // The Speaker menu's devices door (v0.50.0):
+            // the system route picker on a sheet of its
+            // own (see routeDevicesSheet).
+            .sheet(isPresented: $showRouteDevices) {
+                routeDevicesSheet
+            }
             // The in-call camera (v0.36.0): the SYSTEM
             // camera, full-screen, one photo per presentation
             // — the pragmatic v1 (no custom viewfinder, no
@@ -164,6 +184,18 @@ struct CallView: View {
     /// modifier, binding, or conditional changed.
     private var callContent: some View {
         VStack(spacing: 16) {
+            // The call-state controls (v0.50.0): while a
+            // call is live they sit at the very top of the
+            // screen, above the face — and because they
+            // live here, outside headerSection, the Live
+            // Vision layout swapping the header beneath
+            // them can never move them (Glenn's consistency
+            // rule: Mute and End are always in the same
+            // place, in every view).
+            if inCall {
+                topControlsRow
+            }
+
             headerSection
 
             statusBlock
@@ -262,16 +294,50 @@ struct CallView: View {
             .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
 
-        Text(call.callMode == .onDevice
-             ? "On-device — the brain and voice live on this iPhone."
-             : "Core — this call's brain is your GUS core.")
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .minimumScaleFactor(0.8)
+        // The mode line is a switch now (v0.50.0, Glenn:
+        // the On-device ↔ Core choice was too hard to
+        // find, buried in Settings). The line still NAMES
+        // the running call's mode — that stays the truth
+        // about THIS call — and tapping it picks the mode
+        // the NEXT call starts in: it writes the same
+        // CallMode.preferred the Settings picker writes,
+        // and CallSession reads that preference once, in
+        // startCall, so a call never hot-swaps under the
+        // operator's thumb (the input mode's standing
+        // rule). Chat's header carries the same switch as
+        // a segmented control; both doors write the one
+        // preference.
+        Menu {
+            ForEach(CallMode.allCases) { mode in
+                Button {
+                    CallMode.preferred = mode
+                } label: {
+                    if mode == CallMode.preferred {
+                        Label(mode.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(mode.displayName)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(call.callMode == .onDevice
+                     ? "On-device — the brain and voice live on this iPhone."
+                     : "Core — this call's brain is your GUS core.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
             .frame(maxWidth: .infinity)
-            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Call mode — tap to choose where the next call's brain lives")
 
         // The four notices (speech / watch / screen /
         // error) are transient status, not reading
@@ -334,12 +400,12 @@ struct CallView: View {
                 pushToTalkButton
             }
 
-            callControlsRow
+            callDockRow
 
             // Screen viewing (v0.45.0): the Share
-            // screen row — its own row, not a seventh
-            // circle in the control row above (six is
-            // already the row's limit). See
+            // screen row — its own row under the dock,
+            // not a third dock target (two is the
+            // dock's whole point now). See
             // screenShareSection.
             screenShareSection
         } else {
@@ -380,60 +446,27 @@ struct CallView: View {
         .accessibilityLabel("Hold to talk")
     }
 
-    private var callControlsRow: some View {
-        // The control row (v0.23.0 cleanup):
-        // equal circles with the label UNDER the
-        // icon, so state reads at a glance across
-        // a room — a filled accent circle means
-        // Speaker is on, a filled orange circle
-        // means you are muted, and End is always
-        // the red one. Through v0.22.0 these were
-        // bordered text buttons whose on/off
-        // difference was a swapped SF Symbol and
-        // the word Mute flipping to Unmute — easy
-        // to misread mid-demo (Glenn, 2026-11-26).
-        // v0.31.0: the Speaker circle now shows the
-        // ACTUAL route (CallSession
-        // .outputRouteIsSpeaker — the session's
-        // live route, not the toggle's intent),
-        // and a fourth control joins: Devices, the
-        // system route picker, for Bluetooth and
-        // every other output the phone can see.
-        // v0.36.0: a fifth control joins: Camera —
-        // one tap, one photo, sent as the next
-        // turn of the call (see openCamera and
-        // CallSession.sendPhotoTurn). Never
-        // automatic, never a stream.
-        // v0.37.0: a sixth joins: Watch — the
-        // call's camera as the persona's eyes, an
-        // explicit per-call toggle that never
-        // starts itself (see CallSession.setWatch).
-        // Six controls is why the circles are
-        // 50 pt now: at 60 the row outgrew the
-        // screen it lives on.
+    // MARK: - Top controls + dock (v0.50.0)
+
+    /// The call-state row at the TOP of the screen
+    /// (v0.50.0, Glenn's direction): Speaker, Mute, End —
+    /// the three controls that say what state the CALL is
+    /// in, in the same places in every view (the row lives
+    /// in callContent, above headerSection, so the Live
+    /// Vision header layout can't move it). Through
+    /// v0.49.0 these shared one six-circle row at the
+    /// bottom with the camera controls; six equal circles
+    /// were hard to read and harder to hit mid-demo, and
+    /// End — the one control that must never be hunted
+    /// for — sat in the crowd. The circles keep the
+    /// v0.23.0 language: a filled accent circle means
+    /// Speaker is on (the ACTUAL route, CallSession
+    /// .outputRouteIsSpeaker, not the toggle's intent), a
+    /// filled orange circle means you are muted, and End
+    /// is always the red one.
+    private var topControlsRow: some View {
         HStack(spacing: 8) {
-            CallControlButton(
-                title: "Speaker",
-                systemImage: call.outputRouteIsSpeaker ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                filled: call.outputRouteIsSpeaker,
-                fillColor: .accentColor
-            ) { call.setSpeaker(!call.outputRouteIsSpeaker) }
-
-            CallRouteButton()
-
-            CallControlButton(
-                title: "Camera",
-                systemImage: "camera.fill",
-                filled: false,
-                fillColor: .accentColor
-            ) { openCamera() }
-
-            CallControlButton(
-                title: call.watchOn ? "Watching" : "Watch",
-                systemImage: "video.fill",
-                filled: call.watchOn,
-                fillColor: .accentColor
-            ) { call.setWatch(on: !call.watchOn) }
+            speakerControl
 
             CallControlButton(
                 title: call.isMuted ? "Muted" : "Mute",
@@ -448,6 +481,120 @@ struct CallView: View {
                 filled: true,
                 fillColor: .red
             ) { call.endCall(); dismiss() }
+        }
+    }
+
+    /// Speaker, the ONE audio control (v0.50.0): a tap
+    /// toggles speaker ↔ earpiece (the menu's primary
+    /// action — CallSession.setSpeaker, whose route is now
+    /// verified after the tap; see verifySelectedRoute),
+    /// and a long-press opens the menu: Speaker and
+    /// Earpiece as explicit picks, and the door to every
+    /// other route the phone can see (Bluetooth, the car,
+    /// AirPlay) on the devices sheet. Through v0.49.0 a
+    /// separate Devices circle carried the system route
+    /// picker; Glenn's ruling folds it in here — one
+    /// button owns all audio routing, and the picker
+    /// itself (CallRouteButton) survives on the sheet.
+    /// The face is CallControlButton's shape, drawn here
+    /// because a Menu's label is not a Button.
+    private var speakerControl: some View {
+        Menu {
+            Button {
+                call.setSpeaker(true)
+            } label: {
+                Label("Speaker", systemImage: "speaker.wave.2.fill")
+            }
+            Button {
+                call.setSpeaker(false)
+            } label: {
+                Label("Earpiece", systemImage: "ear.fill")
+            }
+            Divider()
+            Button {
+                showRouteDevices = true
+            } label: {
+                Label("All audio devices…", systemImage: "airplayaudio")
+            }
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(call.outputRouteIsSpeaker ? Color.accentColor : Color.secondary.opacity(0.12))
+                        .frame(width: 50, height: 50)
+                    Image(systemName: call.outputRouteIsSpeaker ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .font(.title3)
+                        .foregroundColor(call.outputRouteIsSpeaker ? .white : .secondary)
+                }
+                Text("Speaker")
+                    .font(.caption)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        } primaryAction: {
+            call.setSpeaker(!call.outputRouteIsSpeaker)
+        }
+        .accessibilityLabel("Speaker — tap to toggle speaker and earpiece, long-press for audio devices")
+    }
+
+    /// The devices sheet (v0.50.0): the system route
+    /// picker, big and centered — the same CallRouteButton
+    /// that sat in the old control row, behind the Speaker
+    /// menu now. Tapping it opens the system's own route
+    /// sheet (Bluetooth headsets, the car, AirPlay — every
+    /// output the phone can see); picking one routes the
+    /// call like any route change, and an external route
+    /// outranks the Speaker toggle until the device goes
+    /// away (CallSession's standing rule).
+    private var routeDevicesSheet: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text("Pick where this call's sound goes — the system's list, with every output this iPhone can see. The Speaker button on the call screen still toggles between the speaker and the earpiece.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                CallRouteButton()
+                Spacer()
+            }
+            .padding(24)
+            .navigationTitle("Audio devices")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showRouteDevices = false }
+                }
+            }
+        }
+    }
+
+    /// The bottom dock (v0.50.0): exactly two targets,
+    /// each half the screen wide — the two things a call
+    /// can DO, as opposed to the call-state controls up
+    /// top. The labels say what happens (Glenn: "Watch"
+    /// vs "Vision" confused even him): Analyze Photo takes
+    /// one photo and sends it as the next turn (v0.36.0's
+    /// camera, renamed); Live Vision is the call's camera
+    /// as the persona's eyes (v0.37.0's Watch, renamed),
+    /// an explicit per-call toggle that never starts
+    /// itself.
+    private var callDockRow: some View {
+        HStack(spacing: 8) {
+            CallControlButton(
+                title: "Analyze Photo",
+                systemImage: "camera.fill",
+                filled: false,
+                fillColor: .accentColor
+            ) { openCamera() }
+
+            CallControlButton(
+                title: call.watchOn ? "Watching" : "Live Vision",
+                systemImage: "video.fill",
+                filled: call.watchOn,
+                fillColor: .accentColor
+            ) { call.setWatch(on: !call.watchOn) }
         }
     }
 
@@ -500,12 +647,17 @@ struct CallView: View {
         }
     }
 
-    /// The watch controls (v0.37.0), Grok-shaped: Flip
-    /// swaps front/back (meaningless in Both, so disabled
-    /// there), Both runs both cameras at once (offered
-    /// only where the phone can), and Torch lights the
-    /// back camera's world (disabled whenever the back
-    /// camera isn't live or has no torch).
+    /// Live Vision's own in-view controls (v0.37.0,
+    /// Grok-shaped; v0.50.0: this row is where Flip and
+    /// the flashlight live — INSIDE the vision view,
+    /// beside the preview, per Glenn's item 31; the
+    /// call-state controls do NOT move down here to join
+    /// them — Mute and End stay at the top in this view
+    /// too). Flip swaps front/back (meaningless in Both,
+    /// so disabled there), Both runs both cameras at once
+    /// (offered only where the phone can), and Torch
+    /// lights the back camera's world (disabled whenever
+    /// the back camera isn't live or has no torch).
     private var watchControlsRow: some View {
         HStack(spacing: 18) {
             watchMiniButton(
@@ -797,7 +949,7 @@ struct CallView: View {
                 // nobody spoke — GUS looked. The caption
                 // says so; the reply row below is the
                 // comment, in GUS's name as always.
-                Text("GUS LOOKED — WATCH")
+                Text("GUS LOOKED — LIVE VISION")
                     .font(.caption2)
                     .fontWeight(.semibold)
                     .foregroundColor(.secondary)
@@ -837,10 +989,22 @@ struct CallView: View {
     /// caption words, what happened to it. This row is the
     /// visible record that a photo was taken on this call;
     /// nothing about a capture is silent.
+    ///
+    /// v0.50.0 (roadmap item 26, Glenn's 2026-11-28
+    /// screenshot): the label follows WHOSE entry it is.
+    /// An entry WITH a photo is the operator's — "You". An
+    /// entry with NO photo is a system notice the call
+    /// generated itself (a permission denial, the Live
+    /// Vision refusal, Watch turning on or off) — through
+    /// v0.49.0 those rendered under "You" too, so GUS's
+    /// own words ("Watching needs Core mode — this brain
+    /// can't see yet.") read as the operator's. They
+    /// render under "GUS" now: the notice is the app
+    /// speaking, and the transcript says so.
     @ViewBuilder
     private func photoEntryRow(_ entry: CallPhotoEntry) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("You")
+            Text(entry.imageData == nil ? "GUS" : "You")
                 .font(.caption2)
                 .fontWeight(.semibold)
                 .foregroundColor(.secondary)
@@ -921,8 +1085,12 @@ struct CallView: View {
 /// secondary icon. Same size and spacing for all, so
 /// the row reads as one instrument, not buttons that
 /// happen to share a line. v0.37.0: 50 pt, down from 60 —
-/// the row holds six controls now (Watch joined), and six
-/// 60 pt circles are wider than the phone.
+/// the row held six controls then (Watch had joined), and
+/// six 60 pt circles are wider than the phone. v0.50.0:
+/// the row split — Mute and End wear this shape at the
+/// TOP of the screen, Analyze Photo and Live Vision wear
+/// it in the bottom dock, and Speaker wears the same
+/// shape as a Menu label (speakerControl).
 private struct CallControlButton: View {
     let title: String
     let systemImage: String
@@ -1160,13 +1328,18 @@ private struct AvatarFaceView: View {
 }
 
 /// The Devices control (v0.31.0): the system route picker
-/// as the control row's fourth circle — Bluetooth
-/// headsets, AirPlay, the car, every output the phone can
-/// see, in the system's own sheet (AVRoutePickerView).
-/// Picking a device there routes the call's audio through
-/// the session like any route change: CallSession watches
+/// as a circle of its own — Bluetooth headsets, AirPlay,
+/// the car, every output the phone can see, in the
+/// system's own sheet (AVRoutePickerView). Picking a
+/// device there routes the call's audio through the
+/// session like any route change: CallSession watches
 /// route changes, never fights an external device's route,
-/// and the Speaker circle keeps showing the actual route.
+/// and the Speaker control keeps showing the actual route.
+/// v0.50.0: its home moved — through v0.49.0 it was the
+/// control row's fourth circle; the Speaker control's
+/// menu hosts it now, on the audio-devices sheet
+/// (routeDevicesSheet), because one button owns audio
+/// routing (Glenn's ruling).
 private struct CallRouteButton: View {
     var body: some View {
         VStack(spacing: 4) {
