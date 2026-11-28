@@ -17,6 +17,11 @@
 // has to move.
 
 #import "GUSVisionShim.h"
+// Foundation for exactly one thing: the exported door
+// below wraps its call in @try/@catch (NSException *).
+// The header stays pure C (it rides the bridging header),
+// so the import lives here and nowhere else.
+#import <Foundation/Foundation.h>
 
 #include <llama/llama.h>
 #include <llama/mtmd.h>

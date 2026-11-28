@@ -270,3 +270,26 @@ test("entry init: explicit, with the projector default on the parameter (v0.48.1
     "the stored property carries no default of its own",
   );
 });
+
+test("shim imports: Foundation for the @catch door (v0.48.2)", () => {
+  // The v0.48.1 archive got past the entry fix and reached
+  // the shim's first compile, which died on one error —
+  // "unknown type name 'NSException'": the exported door
+  // wraps its call in @try/@catch (NSException *), but
+  // nothing in the shim's import chain (its own pure-C
+  // header, the llama headers, the C/C++ stdlib) provides
+  // Foundation. The import must live in the implementation
+  // and never go missing; the header stays pure C.
+  assert.ok(
+    shimImpl.includes("#import <Foundation/Foundation.h>"),
+    "the shim imports Foundation for NSException",
+  );
+  assert.ok(
+    shimImpl.includes("@catch (NSException *exception)"),
+    "the @catch that needs Foundation is still the door's guard",
+  );
+  assert.ok(
+    !shimHeader.includes("Foundation"),
+    "the header keeps its pure-C surface — no Foundation import",
+  );
+});
