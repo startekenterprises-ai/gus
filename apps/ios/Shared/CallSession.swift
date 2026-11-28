@@ -322,9 +322,26 @@ final class CallSession: NSObject, ObservableObject {
     /// is ever held).
     @Published var pendingShieldQuarantine: ShieldQuarantine?
     @Published var errorText: String?
+    /// The core session a refused start pointed at
+    /// (v0.50.1): when the core answers a start with
+    /// "a call is already in progress", the refusal carries
+    /// the LIVE session's id — this phone's own previous
+    /// call, most likely, whose end never landed. The call
+    /// screen shows the recovery button while this is set
+    /// (endStuckCallAndStart). Nil on every other path.
+    @Published private(set) var stuckSessionId: String?
 
     private let client = GUSClient.shared
     private var sessionId: String?
+    /// The live Core session's id, mirrored outside the
+    /// main actor (v0.50.1): deinit is not main-actor
+    /// isolated, and the dismissal safety net in deinit
+    /// reads the id from here (the isAnyCallLive pattern,
+    /// applied to an instance). Written exactly where
+    /// sessionId is written — set in connect(), cleared in
+    /// endCall() — so the two never disagree while a Core
+    /// call is live.
+    private nonisolated(unsafe) var teardownSessionId: String?
     private var sttMode: String = "local"
     /// The persona context the core currently holds for this
     /// call (v0.40.0): the composed prompt this phone sent at
@@ -478,11 +495,37 @@ final class CallSession: NSObject, ObservableObject {
 
     // MARK: - Lifecycle
 
+    /// The dismissal safety net (v0.50.1): EVERY path that
+    /// leaves the call screen tears this session down with
+    /// its cover — the Done pill, End's own dismiss, the
+    /// cover being dismissed at either presentation site
+    /// (Chat's phone button, the start-in-call cold
+    /// launch), app teardown best-effort. If a Core session
+    /// is still live at that moment (its end never sent —
+    /// the orphan behind the 2026-11-28 stuck-call field
+    /// report), fire the same end POST endCall() sends,
+    /// fire-and-forget, so the core is never left holding a
+    /// call nobody is on. End's normal path clears the
+    /// mirrored id first, so this fires only for a session
+    /// that was never ended. (All of this session's
+    /// long-lived closures capture self weakly — the audio
+    /// tap, the lifecycle observers, the poll/playback
+    /// tasks — so dismissal really does release the
+    /// session and this runs.)
+    deinit {
+        if let id = teardownSessionId {
+            teardownSessionId = nil
+            Self.isAnyCallLive = false
+            Task { _ = try? await GUSClient.shared.voiceSessionEnd(sessionId: id) }
+        }
+    }
+
     func startCall() {
         guard phase == .idle || phase == .ended else { return }
         phase = .connecting
         observeAudioLifecycle()
         errorText = nil
+        stuckSessionId = nil
         liveTranscript = ""
         liveReplyText = ""
         turns = []
@@ -851,6 +894,7 @@ final class CallSession: NSObject, ObservableObject {
                 return
             }
             sessionId = id
+            teardownSessionId = id
             corePersonaContext = persona.context
             sttMode = state.sttMode ?? "local"
             if let notice = state.speechNotice { speechNotice = notice }
@@ -871,7 +915,38 @@ final class CallSession: NSObject, ObservableObject {
             pollTask = Task { [weak self] in await self?.pollLoop() }
             playbackTask = Task { [weak self] in await self?.playbackLoop() }
         } catch {
-            fail(error.localizedDescription)
+            // The already-in-progress refusal is not a dead
+            // end (v0.50.1): the refusal names the session
+            // the core still holds, so instead of failing
+            // with the core's words alone, remember WHICH
+            // session it is — the call screen offers to end
+            // that call and start this one
+            // (endStuckCallAndStart). Every other failure
+            // keeps the plain fail() path.
+            if let stuck = (error as? GUSClient.ClientError)?.alreadyInProgressSessionId {
+                stuckSessionId = stuck
+                fail("GUS on your Mac thinks a call is still going — it may be the one you just left.")
+            } else {
+                fail(error.localizedDescription)
+            }
+        }
+    }
+
+    /// End the call the core still holds and start this
+    /// one (v0.50.1): the recovery the call screen offers
+    /// when a start was refused as already-in-progress.
+    /// One tap, exactly one end POST for the stuck session
+    /// and exactly one fresh start after it — if that start
+    /// is refused again, the refusal path above simply sets
+    /// stuckSessionId again and the offer stands. A no-op
+    /// when nothing is stuck.
+    func endStuckCallAndStart() {
+        guard let stuck = stuckSessionId else { return }
+        stuckSessionId = nil
+        errorText = nil
+        Task {
+            _ = try? await client.voiceSessionEnd(sessionId: stuck)
+            startCall()
         }
     }
 
@@ -1005,6 +1080,11 @@ final class CallSession: NSObject, ObservableObject {
             Task { _ = try? await client.voiceSessionEnd(sessionId: id) }
         }
         sessionId = nil
+        // The end is sent: the deinit safety net's mirrored
+        // id clears with it, so dismissal after a normal
+        // hang-up never double-ends (v0.50.1).
+        teardownSessionId = nil
+        stuckSessionId = nil
         // v0.40.0: the core drops the call's persona context
         // with the session; the phone's marker goes with it.
         corePersonaContext = nil

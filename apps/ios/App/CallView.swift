@@ -35,6 +35,24 @@ import UIKit
 /// Vision (the features formerly labeled Camera and
 /// Watch — the labels now say what the thing does).
 ///
+/// v0.50.1 (field failure, 2026-11-28): on the start-in-call
+/// cold-launch path the v0.50.0 top row rendered UNDER the
+/// status bar — Speaker over the clock, End over the
+/// battery, the inline "Call" nav title colliding with the
+/// Mute label — and End, the one control that must never be
+/// hunted for, was untappable in a call that had started
+/// itself. The fix is structural, not a padding tweak: the
+/// navigation bar is GONE from this screen (hidden, no
+/// title to collide with), and the three controls live in
+/// ONE floating capsule pinned to the top of the content
+/// inside the safe area (the Muse call-UI shape Glenn
+/// pointed at) — no presentation path can push it under
+/// the status bar or the Dynamic Island, because nothing
+/// here ignores the safe area and the capsule carries its
+/// own top spacing on top of the content padding. The
+/// pre-call Done affordance becomes a small floating pill
+/// in the same capsule language, top-left.
+///
 /// v0.30.0: the cover STARTS the call — Chat's phone button
 /// is the only door in, and tapping it means "call", so
 /// autoStart connects on appear (Muse's one-tap shape;
@@ -101,22 +119,21 @@ struct CallView: View {
         NavigationStack {
             callContent
             .padding(20)
-            .navigationTitle("Call")
-            .navigationBarTitleDisplayMode(.inline)
-            // The way out (v0.29.0): this screen is a
-            // full-screen cover now, not a tab — there is no
-            // tab bar to clear or hide (the v0.17.4 clearance
-            // padding and the v0.16.0 tab-bar hiding went
-            // with the tab). While no call is live, Done
-            // dismisses back to Chat; during a call the End
-            // control is the way out and dismisses itself.
-            .toolbar {
-                if !inCall {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-            }
+            // No navigation bar on this screen (v0.50.1):
+            // the bar's inline "Call" title is what the
+            // in-call top row collided with when the
+            // start-in-call cover rendered the row under
+            // the status bar (see the header note). With
+            // the bar hidden there is no title to hit and
+            // nothing competing for the top edge — the
+            // floating capsule in callContent owns it. The
+            // way out (v0.29.0) is unchanged in substance:
+            // this screen is a full-screen cover, not a
+            // tab; while no call is live the Done pill in
+            // callContent dismisses back to Chat, and
+            // during a call the End control is the way out
+            // and dismisses itself.
+            .toolbar(.hidden, for: .navigationBar)
             // One tap means call (v0.30.0): the cover
             // connects on appear when the door asked it to.
             // didAutoStart keeps a later re-appear (the
@@ -184,16 +201,25 @@ struct CallView: View {
     /// modifier, binding, or conditional changed.
     private var callContent: some View {
         VStack(spacing: 16) {
-            // The call-state controls (v0.50.0): while a
-            // call is live they sit at the very top of the
-            // screen, above the face — and because they
-            // live here, outside headerSection, the Live
-            // Vision layout swapping the header beneath
-            // them can never move them (Glenn's consistency
-            // rule: Mute and End are always in the same
-            // place, in every view).
+            // The call-state controls (v0.50.0; floating
+            // capsule since v0.50.1): while a call is live
+            // they sit at the very top of the screen, above
+            // the face — and because they live here, outside
+            // headerSection, the Live Vision layout swapping
+            // the header beneath them can never move them
+            // (Glenn's consistency rule: Mute and End are
+            // always in the same place, in every view). The
+            // capsule is the FIRST element of this stack and
+            // the stack lives inside the safe area, so the
+            // controls cannot render under the status bar
+            // on any presentation path. While no call is
+            // live, the same slot holds the Done pill — the
+            // pre-call way out, in the same floating
+            // language now that the navigation bar is gone.
             if inCall {
                 topControlsRow
+            } else {
+                donePillRow
             }
 
             headerSection
@@ -409,6 +435,29 @@ struct CallView: View {
             // screenShareSection.
             screenShareSection
         } else {
+            // Stuck-call recovery (v0.50.1): the core
+            // refused this call's start because a call is
+            // still live there — most likely this phone's
+            // own previous call, whose end never landed.
+            // The refusal named that session (CallSession
+            // .stuckSessionId), so the way out is one tap:
+            // end THAT call on the core and start this one.
+            // The words above the button are CallSession's
+            // (the fail() line in statusBlock); this is
+            // just the hand that acts on them.
+            if call.stuckSessionId != nil {
+                Button {
+                    call.endStuckCallAndStart()
+                } label: {
+                    Label("End that call and start mine", systemImage: "phone.down.fill")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(minWidth: 220)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            }
+
             startCallButton
         }
     }
@@ -448,22 +497,33 @@ struct CallView: View {
 
     // MARK: - Top controls + dock (v0.50.0)
 
-    /// The call-state row at the TOP of the screen
-    /// (v0.50.0, Glenn's direction): Speaker, Mute, End —
-    /// the three controls that say what state the CALL is
-    /// in, in the same places in every view (the row lives
-    /// in callContent, above headerSection, so the Live
-    /// Vision header layout can't move it). Through
-    /// v0.49.0 these shared one six-circle row at the
-    /// bottom with the camera controls; six equal circles
-    /// were hard to read and harder to hit mid-demo, and
-    /// End — the one control that must never be hunted
-    /// for — sat in the crowd. The circles keep the
-    /// v0.23.0 language: a filled accent circle means
-    /// Speaker is on (the ACTUAL route, CallSession
-    /// .outputRouteIsSpeaker, not the toggle's intent), a
-    /// filled orange circle means you are muted, and End
-    /// is always the red one.
+    /// The call-state controls at the TOP of the screen
+    /// (v0.50.0, Glenn's direction; floating capsule since
+    /// v0.50.1): Speaker, Mute, End — the three controls
+    /// that say what state the CALL is in, in the same
+    /// places in every view (the capsule lives in
+    /// callContent, above headerSection, so the Live Vision
+    /// header layout can't move it). Through v0.49.0 these
+    /// shared one six-circle row at the bottom with the
+    /// camera controls; six equal circles were hard to read
+    /// and harder to hit mid-demo, and End — the one
+    /// control that must never be hunted for — sat in the
+    /// crowd. The circles keep the v0.23.0 language: a
+    /// filled accent circle means Speaker is on (the ACTUAL
+    /// route, CallSession.outputRouteIsSpeaker, not the
+    /// toggle's intent), a filled orange circle means you
+    /// are muted, and End is always the red one.
+    ///
+    /// The capsule (v0.50.1) is the structural answer to the
+    /// start-in-call field failure in the header note: one
+    /// translucent capsule holding the three controls,
+    /// rendered as callContent's first element — inside the
+    /// safe area by construction (nothing on this screen
+    /// ignores the safe area), on top of callContent's own
+    /// padding, PLUS its explicit top spacing below. No
+    /// presentation path — Chat's cover, the start-in-call
+    /// cover, the Live Vision header swap — can push it
+    /// under the status bar or the Dynamic Island.
     private var topControlsRow: some View {
         HStack(spacing: 8) {
             speakerControl
@@ -482,6 +542,46 @@ struct CallView: View {
                 fillColor: .red
             ) { call.endCall(); dismiss() }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background {
+            FloatingCapsuleBackground()
+        }
+        .padding(.top, 8)
+    }
+
+    /// The pre-call way out (v0.50.1): through v0.50.0 Done
+    /// was a navigation-bar toolbar item; with the bar
+    /// hidden it becomes a small floating pill at the
+    /// top-left, in the capsule's language, occupying the
+    /// same first slot of callContent the in-call capsule
+    /// takes — so the top of this screen has exactly one
+    /// floating element in either state. The action is the
+    /// v0.29.0 one, unchanged: dismiss back to Chat without
+    /// calling. (While a Core session is somehow live,
+    /// dismissing still ends it core-side — CallSession's
+    /// teardown safety net fires the same end POST End
+    /// sends; see CallSession.deinit.)
+    private var donePillRow: some View {
+        HStack {
+            Button {
+                dismiss()
+            } label: {
+                Text("Done")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background {
+                        FloatingCapsuleBackground()
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Done")
+
+            Spacer()
+        }
+        .padding(.top, 8)
     }
 
     /// Speaker, the ONE audio control (v0.50.0): a tap
@@ -1091,6 +1191,23 @@ struct CallView: View {
 /// TOP of the screen, Analyze Photo and Live Vision wear
 /// it in the bottom dock, and Speaker wears the same
 /// shape as a Menu label (speakerControl).
+/// The floating-capsule surface (v0.50.1): a translucent
+/// material capsule with a hairline edge, dark against the
+/// call screen's black in either appearance — the shape
+/// the in-call controls and the pre-call Done pill float
+/// in (the Muse call-UI language). One definition, so the
+/// two floating elements can never drift apart visually.
+private struct FloatingCapsuleBackground: View {
+    var body: some View {
+        Capsule()
+            .fill(.ultraThinMaterial)
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            }
+    }
+}
+
 private struct CallControlButton: View {
     let title: String
     let systemImage: String

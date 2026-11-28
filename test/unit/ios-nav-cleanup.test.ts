@@ -36,6 +36,19 @@
  *  - Item 26: a photo entry with no photo (a system
  *    notice) renders under "GUS", never "You"; a real
  *    photo entry keeps "You".
+ *
+ * v0.50.1 (field failure, 2026-11-28): the top row
+ * rendered UNDER the status bar on the start-in-call
+ * cold-launch path — End untappable, the "Call" nav title
+ * colliding with the Mute label. The structure now makes
+ * that impossible: CallView hides its navigation bar
+ * outright (no title exists to collide), the three
+ * controls live in ONE floating capsule (material
+ * Capsule, explicit top spacing, first element of
+ * callContent inside the safe area), and the pre-call
+ * Done toolbar item is a floating pill in the same
+ * language. The topControlsRow slice below now ends at
+ * donePillRow, which sits between it and speakerControl.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -73,12 +86,44 @@ test("call screen: the call-state controls sit at the top, above the header", ()
   assert.ok(topAt < headerAt, "the top controls render BEFORE the header — Live Vision's header layout can't move them");
   assert.ok(content.includes("if inCall"), "the top row exists only while a call is live");
 
-  const top = section(callView, "private var topControlsRow", "private var speakerControl");
+  const top = section(callView, "private var topControlsRow", "private var donePillRow");
   assert.ok(top.includes('title: call.isMuted ? "Muted" : "Mute"'), "Mute is in the top row");
   assert.ok(top.includes('title: "End"'), "End is in the top row");
   assert.ok(top.includes("{ call.endCall(); dismiss() }"), "End hangs up and dismisses, as before");
   assert.ok(!callView.includes("private var callControlsRow"),
     "the six-circle row is gone — no second home for these controls");
+});
+
+test("call screen: the top controls float in a capsule inside the safe area, no nav bar (v0.50.1)", () => {
+  // The navigation bar is hidden and its title is gone —
+  // there is nothing left to render over the controls or
+  // collide with their labels.
+  assert.ok(callView.includes(".toolbar(.hidden, for: .navigationBar)"),
+    "CallView hides its navigation bar");
+  assert.ok(!callView.includes('.navigationTitle("Call")'),
+    "the inline Call title no longer exists");
+  assert.ok(!callView.includes("ToolbarItem(placement: .cancellationAction)"),
+    "the pre-call Done toolbar item is gone with the bar");
+
+  // The three controls share ONE capsule, with explicit
+  // top spacing, as callContent's first element — the
+  // construction that keeps them out from under the
+  // status bar on every presentation path.
+  const top = section(callView, "private var topControlsRow", "private var donePillRow");
+  assert.ok(top.includes("FloatingCapsuleBackground()"), "the row floats on the capsule surface");
+  assert.ok(top.includes(".padding(.top, 8)"), "the capsule carries explicit top spacing");
+  assert.ok(callView.includes("Capsule()"), "the surface is a capsule");
+  assert.ok(callView.includes(".fill(.ultraThinMaterial)"),
+    "the capsule is a translucent material over the dark call screen");
+
+  // Not in call: the same first slot holds the Done pill,
+  // in the same capsule language, action unchanged.
+  const content = section(callView, "private var callContent", "private var headerSection");
+  assert.ok(content.includes("donePillRow"), "callContent renders the Done pill when no call is live");
+  const pill = section(callView, "private var donePillRow", "private var speakerControl");
+  assert.ok(pill.includes('Text("Done")'), "the pill is the Done affordance");
+  assert.ok(pill.includes("dismiss()"), "the pill still just dismisses");
+  assert.ok(pill.includes("FloatingCapsuleBackground()"), "the pill floats in the same capsule language");
 });
 
 test("call screen: Speaker is the one audio control, with the routes in its menu", () => {

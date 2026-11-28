@@ -328,10 +328,51 @@ actor GUSClient {
     enum ClientError: Error, LocalizedError {
         case notConfigured
         case http(Int, String)
+
+        /// The error body's JSON object, when the body is
+        /// the core's JSON answer shape at all (v0.50.1).
+        private var bodyObject: [String: Any]? {
+            guard case .http(_, let body) = self,
+                  let data = body.data(using: .utf8),
+                  let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            else { return nil }
+            return object
+        }
+
+        /// The body's plain-words detail, when it carries
+        /// one (v0.50.1): the core words every refusal in
+        /// its `detail` field, so THAT is what the operator
+        /// should read — never the raw body. Through
+        /// v0.50.0 the description below interpolated the
+        /// whole body, and a start refusal's JSON (session
+        /// ids and all) landed on the call screen verbatim
+        /// (field report, 2026-11-28).
+        var bodyDetail: String? {
+            guard let detail = bodyObject?["detail"] as? String,
+                  !detail.isEmpty else { return nil }
+            return detail
+        }
+
+        /// The live session's id when this error is the
+        /// core's already-in-progress start refusal
+        /// (v0.50.1): the refusal's body IS the live
+        /// session's state — ok:false, active:true, and the
+        /// session's id — so the call layer can offer to end
+        /// that call and retry (CallSession's stuck-call
+        /// recovery). Nil for every other error.
+        var alreadyInProgressSessionId: String? {
+            guard let object = bodyObject,
+                  object["ok"] as? Bool == false,
+                  object["active"] as? Bool == true,
+                  let id = object["sessionId"] as? String,
+                  !id.isEmpty else { return nil }
+            return id
+        }
+
         var errorDescription: String? {
             switch self {
             case .notConfigured: return "Connect this iPhone to your GUS core first (Settings, behind Chat's top-left menu)."
-            case .http(let code, let body): return "Core answered HTTP \(code): \(body)"
+            case .http: return bodyDetail ?? "GUS on your Mac answered with an error — try again."
             }
         }
     }
