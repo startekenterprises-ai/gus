@@ -148,6 +148,17 @@ export const PANEL_HTML = `<!doctype html>
 <h2>Jobs &amp; receipts</h2>
 <div id="jobs"></div>
 
+<h2>Front Door — your other AIs, through GUS</h2>
+<div class="hint">Your other AI apps ask GUS first. GUS checks every request with Agent-Shield, keeps a receipt, and — for now — only runs <b>read-only</b> tools: anything a tool server doesn't mark read-only is refused, in plain words, on the receipt. Connect one of your AI apps with the config below and its tool calls start arriving via GUS.</div>
+<div id="front-door" class="hint">Loading…</div>
+<label>Give a token to an AI app — name it after the app (e.g. Claude Code)</label>
+<input id="fd-name" placeholder="delegate name">
+<div class="acts"><button id="fd-issue">Issue a gateway token</button></div>
+<div id="fd-token" class="hint"></div>
+<label>Config for your AI app (Claude Code shape) — the token rides in the app's environment, never in this text</label>
+<pre id="fd-snippet" style="white-space:pre-wrap"></pre>
+<div id="fd-receipts"></div>
+
 <h2>Setup — get GUS running</h2>
 <div class="hint">Five short steps. Every secret you type here goes straight into GUS's encrypted vault on this machine — never into chat, never into a log. (Telegram bot chats are <b>not</b> end-to-end encrypted, which is why secrets only ever travel through this panel.)</div>
 
@@ -427,7 +438,47 @@ async function refresh() {
     for (const w of mem.warnings || []) lines.push("⚠ " + w);
     $("#memory-status").textContent = lines.join("\n");
   }).catch(() => { $("#memory-status").textContent = "Memory status isn't available in this deployment."; });
+  // v0.51 (Front Door step 1): same ride-its-own-fetch rule — a
+  // deployment without the gateway must not take refresh down.
+  api("/api/front-door").then((fd) => {
+    const lines = [];
+    lines.push(fd.listening ? "Front Door listening at " + fd.listening : "Front Door is not listening.");
+    if (!fd.upstream) lines.push("No tool server registered yet — add one to front-door.json in GUS's state folder and restart.");
+    else if (fd.upstream.refused) lines.push("Tool server \\"" + fd.upstream.id + "\\" is REFUSED: " + fd.upstream.refused);
+    else lines.push("Tool server: \\"" + fd.upstream.id + "\\"" + (fd.upstream.connected ? " — connected." : " — connects on first use.") + (fd.upstream.lastError ? " Last problem: " + fd.upstream.lastError : ""));
+    for (const s of fd.upstream?.scans || []) lines.push("Registration scan of " + s.path + ": " + s.verdict);
+    for (const extra of fd.extraUpstreams || []) lines.push("Also registered (not proxied yet — the Front Door proxies one server for now): " + extra);
+    lines.push(fd.delegates.length
+      ? "Gateway tokens: " + fd.delegates.map((d) => d.name + (d.revoked ? " (revoked)" : "")).join(", ")
+      : "Gateway tokens: none yet — issue one below for each AI app.");
+    $("#front-door").textContent = lines.join("\\n");
+    $("#fd-snippet").textContent = fd.snippet;
+    const box = $("#fd-receipts");
+    box.innerHTML = "";
+    if (!fd.receipts.length) {
+      box.innerHTML = '<div class="hint">No Front Door calls yet.</div>';
+    }
+    for (const r of fd.receipts) {
+      const div = document.createElement("div");
+      div.className = "hint";
+      div.textContent = new Date(r.ts).toLocaleString() + " · " + r.delegate + " → " + r.tool + " · " + r.decision + " — " + r.detail +
+        (r.receiptId ? " · receipt " + r.receiptId : "") +
+        (r.shieldReceiptIds && r.shieldReceiptIds.length ? " · Shield " + r.shieldReceiptIds.join(", ") : "");
+      box.append(div);
+    }
+  }).catch(() => { $("#front-door").textContent = "Front Door status isn't available in this deployment."; });
 }
+$("#fd-issue").onclick = async () => {
+  const name = $("#fd-name").value.trim();
+  const box = $("#fd-token");
+  if (!name) { box.textContent = "Name the app first — the token belongs to that name."; return; }
+  try {
+    const r = await api("/api/front-door/token", { method: "POST", body: JSON.stringify({ name }) });
+    box.textContent = "Token for \\"" + name + "\\" — shown ONCE, put it in the app's environment as GUS_FRONT_DOOR_TOKEN now: " + r.token;
+    $("#fd-name").value = "";
+    refresh().catch(() => {});
+  } catch (e) { box.textContent = String(e.message || e); }
+};
 $("#memory-preview-btn").onclick = async () => {
   const box = $("#memory-preview");
   box.textContent = "Assembling…";

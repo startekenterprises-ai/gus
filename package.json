@@ -11,7 +11,7 @@
   "name": "gus",
   "private": true,
   "scripts": {
-    "build": "tsc -b packages/shared packages/gate packages/vault packages/egress packages/channels/telegram packages/channels/voice packages/kokoro-local packages/panel packages/control-plane packages/runtime",
+    "build": "tsc -b packages/shared packages/gate packages/vault packages/egress packages/front-door packages/channels/telegram packages/channels/voice packages/kokoro-local packages/panel packages/control-plane packages/runtime",
     "build:test": "tsc -p tsconfig.test.json",
     "check:budget": "node test/promise/check-budget.mjs",
     "check:shell": "node test/promise/check-shell-invariants.mjs",
@@ -20,12 +20,13 @@
     "smoke:headless": "node scripts/headless-smoke.mjs"
   },
   "type": "module",
-  "version": "0.50.1",
+  "version": "0.51.0",
   "workspaces": [
     "packages/shared",
     "packages/gate",
     "packages/vault",
     "packages/egress",
+    "packages/front-door",
     "packages/channels/telegram",
     "packages/channels/voice",
     "packages/kokoro-local",

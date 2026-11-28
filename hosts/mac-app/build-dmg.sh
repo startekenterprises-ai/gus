@@ -155,7 +155,7 @@ done
 
 PAYLOAD="$APP/Contents/Resources/gus"
 cp "$REPO_DIR/package.json" "$PAYLOAD/package.json"
-for pkg in shared gate vault egress panel control-plane runtime kokoro-local; do
+for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local; do
   mkdir -p "$PAYLOAD/packages/$pkg"
   cp -R "$REPO_DIR/packages/$pkg/dist" "$PAYLOAD/packages/$pkg/dist"
   cp "$REPO_DIR/packages/$pkg/package.json" "$PAYLOAD/packages/$pkg/package.json"
@@ -171,7 +171,7 @@ cp "$REPO_DIR/packages/channels/voice/package.json" "$PAYLOAD/packages/channels/
 # @gus/* through these relative symlinks, exactly like the repo's
 # npm-workspaces layout.
 mkdir -p "$PAYLOAD/node_modules/@gus"
-for pkg in shared gate vault egress panel control-plane runtime kokoro-local; do
+for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local; do
   ln -s "../../packages/$pkg" "$PAYLOAD/node_modules/@gus/$pkg"
 done
 ln -s "../../packages/channels/telegram" "$PAYLOAD/node_modules/@gus/telegram"
@@ -197,6 +197,27 @@ cp "$REPO_DIR/packages/kokoro-local/package.json" "$KOKORO_DEPS/package.json"
 mkdir -p "$PAYLOAD/packages/kokoro-local/node_modules"
 cp -R "$KOKORO_DEPS/node_modules/." "$PAYLOAD/packages/kokoro-local/node_modules/"
 rm -rf "$KOKORO_DEPS"
+
+# Front Door deps (v0.51): @gus/front-door's one third-party
+# runtime dependency — the official MCP SDK — installed
+# standalone exactly like the Kokoro deps above (npm inside the
+# payload would try to install the whole workspace tree), then
+# copied into the package's payload dir, where the spawned server
+# resolves it. Without this the gateway would load but report
+# itself unavailable in the shipped app.
+echo "build-dmg: installing the Front Door's dependencies…"
+FRONT_DOOR_DEPS=$(mktemp -d)
+cp "$REPO_DIR/packages/front-door/package.json" "$FRONT_DOOR_DEPS/package.json"
+# The standalone install must not chase the @gus/* workspace deps
+# (they are not on any registry — the payload's symlinks resolve
+# them); strip them from the scratch copy only. The payload's own
+# copy of package.json keeps the real dependency list.
+node -e 'const fs=require("fs");const p=process.argv[1];const j=JSON.parse(fs.readFileSync(p,"utf8"));for (const k of Object.keys(j.dependencies||{})) if (k.startsWith("@gus/")) delete j.dependencies[k];fs.writeFileSync(p,JSON.stringify(j,null,2));' "$FRONT_DOOR_DEPS/package.json"
+(cd "$FRONT_DOOR_DEPS" && npm install --omit=dev --ignore-scripts --no-audit --no-fund) \
+  || fail "installing @gus/front-door's dependencies failed — the bundled Front Door would ship broken; failing the build instead."
+mkdir -p "$PAYLOAD/packages/front-door/node_modules"
+cp -R "$FRONT_DOOR_DEPS/node_modules/." "$PAYLOAD/packages/front-door/node_modules/"
+rm -rf "$FRONT_DOOR_DEPS"
 # Prune the onnxruntime binaries for platforms this DMG can never
 # run on (each is ~35 MB); darwin x64 + arm64 both stay.
 find "$PAYLOAD/packages/kokoro-local/node_modules" -type d -path "*onnxruntime-node/bin/napi-v3/win32" -exec rm -rf {} + 2>/dev/null || true

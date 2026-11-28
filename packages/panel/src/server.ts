@@ -808,6 +808,24 @@ export class PanelServer {
       const result = await this.backend.setBudgetProfile(String(body.profile ?? ""));
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.51 (Front Door step 1): the MCP gateway's operator
+    // surface. Operator token only — these routes are NOT on the
+    // paired-device surface (isDeviceSurface does not list them),
+    // so a phone credential gets a 403, never a gateway token.
+    if (method === "GET" && path === "/api/front-door") {
+      if (!this.backend.frontDoor) {
+        return json(501, { ok: false, detail: "The Front Door isn't wired in this deployment." });
+      }
+      return json(200, this.backend.frontDoor());
+    }
+    if (method === "POST" && path === "/api/front-door/token") {
+      if (!this.backend.frontDoorIssueToken) {
+        return json(501, { ok: false, detail: "The Front Door isn't wired in this deployment. Nothing changed." });
+      }
+      const body = await this.readJson(req);
+      const result = await this.backend.frontDoorIssueToken(String(body.name ?? ""));
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/approver-policy") {
       const body = await this.readJson(req);
       const result = await this.backend.setApproverPolicy({

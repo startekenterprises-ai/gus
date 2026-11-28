@@ -52,6 +52,12 @@ const libs = [
   ["packages/gate", "gate"],
   ["packages/vault", "vault"],
   ["packages/egress", "egress"],
+  // v0.51: the control plane imports the Front Door at module
+  // load, so the bundle must resolve it. Only the gateway's own
+  // code ships — its third-party dep (the MCP SDK) does not; the
+  // package loads the SDK lazily and reports the Front Door
+  // unavailable in a bundle without it, which is the truth.
+  ["packages/front-door", "front-door"],
   ["packages/channels/telegram", "telegram"],
   ["packages/panel", "panel"],
   // v0.17.2: the control plane imports the bundled-Kokoro

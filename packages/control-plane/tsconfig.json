@@ -22,6 +22,9 @@
       "path": "../egress"
     },
     {
+      "path": "../front-door"
+    },
+    {
       "path": "../channels/telegram"
     },
     {

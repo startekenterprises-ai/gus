@@ -1035,4 +1035,52 @@ export interface PanelBackend {
    *  when no run manifest exists for the batch (the route answers
    *  404). Read-only — there is no write twin of this method. */
   gmailCleanupBatch?(batchId: string): PanelGmailCleanupBatchData | null;
+  /** v0.51 (Front Door step 1): the MCP gateway's operator surface
+   *  — status (listening address, the one proxied upstream, token
+   *  names), the Claude Code onboarding snippet (env reference,
+   *  never a raw token), and the recent front-door receipts from
+   *  receipts.jsonl. Optional on the backend (the memoryStatus
+   *  pattern): a backend that doesn't wire it gets the server's
+   *  plain "not wired" answer. */
+  frontDoor?(): PanelFrontDoorData;
+  /** Issue a gateway token for a delegate name. The raw token is
+   *  returned exactly here, exactly once — the panel shows it to
+   *  the operator so they can put it in the client's environment;
+   *  it is stored hashed and never readable again. */
+  frontDoorIssueToken?(name: string): Promise<{ ok: boolean; detail: string; token?: string }>;
+}
+
+export interface PanelFrontDoorDelegateData {
+  name: string;
+  createdAt: number;
+  revoked: boolean;
+}
+
+export interface PanelFrontDoorReceiptData {
+  ts: number;
+  delegate: string;
+  upstream: string;
+  tool: string;
+  decision: string;
+  detail: string;
+  receiptId: string;
+  shieldReceiptIds: string[];
+}
+
+export interface PanelFrontDoorData {
+  /** The MCP endpoint URL clients point at, or null when the
+   *  gateway is not listening. */
+  listening: string | null;
+  upstream: {
+    id: string;
+    refused?: string;
+    connected: boolean;
+    lastError?: string;
+    scans: { path: string; verdict: string }[];
+  } | null;
+  extraUpstreams: string[];
+  delegates: PanelFrontDoorDelegateData[];
+  receipts: PanelFrontDoorReceiptData[];
+  /** Claude Code shape; the token rides as an env reference. */
+  snippet: string;
 }

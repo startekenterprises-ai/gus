@@ -45,9 +45,11 @@ import { GUS_VERSION } from "@gus/shared";
 import { LocalReceiptIssuer, ShieldClient, ShieldGate } from "@gus/gate";
 import { VaultBroker } from "@gus/vault";
 import { EgressProxy } from "@gus/egress";
+import { FrontDoor, FrontDoorServer, claudeCodeConfigSnippet } from "@gus/front-door";
 import {
   PanelServer,
   type PanelBackend,
+  type PanelFrontDoorData,
   type PanelJobData,
   type PanelVoiceSessionData,
 } from "@gus/panel";
@@ -235,6 +237,23 @@ const shieldGate = new ShieldGate({
   // v0.4: the Governor mode (governor-mode.ts) — re-read per scan.
   mode: () => loadGovernorMode(stateDir),
 });
+
+// v0.51 (Front Door step 1): the Shield-gated MCP gateway — other
+// agents connect THROUGH GUS ("Don't switch. Plug in."). The door
+// mediates through the SAME ShieldGate and PolicyStore as GUS's own
+// jobs; it forks neither. The upstream (one, from front-door.json)
+// connects lazily on first use, and the HTTP surface starts beside
+// the panel below — a bind failure is logged, never fatal, exactly
+// like the panel's.
+const frontDoor = new FrontDoor({
+  stateDir,
+  gate: shieldGate,
+  classify: (call) => policy.classify(call),
+});
+/** Set once the Front Door's HTTP surface is listening; the panel
+ *  backend reads it per request, so the Front Door page shows the
+ *  address clients should point at (and the snippet built on it). */
+let frontDoorListenUrl: string | null = null;
 
 // v0.10 (Memory Slice A): the context pack — the operator's curated
 // memory files under <state>/context/, assembled by the control
@@ -915,6 +934,71 @@ const panelBackend: PanelBackend = {
   // here, and the store read is the whole implementation.
   gmailCleanupBatch: (batchId) =>
     cleanupBatchRecord(new GmailCleanupManifestStore(`${stateDir}/gmail-cleanup`), batchId),
+  // v0.51 (Front Door step 1): the gateway's operator surface —
+  // status + recent receipts read from the same record family the
+  // gateway writes (receipts.jsonl, kind "front-door"), and token
+  // issuance through the door's own store. The raw token crosses
+  // exactly one boundary: this return value, to the operator's
+  // panel, once.
+  frontDoor: () => {
+    const st = frontDoor.status();
+    const receipts: PanelFrontDoorData["receipts"] = [];
+    try {
+      const lines = readFileSync(`${stateDir}/receipts.jsonl`, "utf8").split("\n");
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const e = JSON.parse(line) as {
+            kind?: string;
+            ts?: number;
+            delegate?: string;
+            upstream?: string;
+            tool?: string;
+            decision?: string;
+            detail?: string;
+            shieldReceiptIds?: string[];
+            receipt?: { receiptId?: string };
+          };
+          if (e.kind === "front-door") {
+            receipts.push({
+              ts: e.ts ?? 0,
+              delegate: e.delegate ?? "",
+              upstream: e.upstream ?? "",
+              tool: e.tool ?? "",
+              decision: e.decision ?? "",
+              detail: e.detail ?? "",
+              receiptId: e.receipt?.receiptId ?? "",
+              shieldReceiptIds: e.shieldReceiptIds ?? [],
+            });
+          }
+        } catch {
+          /* a torn line is skipped, never fatal to the page */
+        }
+      }
+    } catch {
+      /* no receipts file yet — the page says "no calls yet" */
+    }
+    return {
+      listening: frontDoorListenUrl,
+      upstream: st.upstream,
+      extraUpstreams: st.extraUpstreams,
+      delegates: st.delegates,
+      receipts: receipts.slice(-20).reverse(),
+      snippet: claudeCodeConfigSnippet(frontDoorListenUrl ?? "http://127.0.0.1:8732/mcp"),
+    };
+  },
+  frontDoorIssueToken: async (name) => {
+    try {
+      const { token } = frontDoor.tokens.issue(name);
+      return {
+        ok: true,
+        detail: `Gateway token issued for "${name.trim()}". It is shown once — put it in the client's environment as GUS_FRONT_DOOR_TOKEN.`,
+        token,
+      };
+    } catch (e) {
+      return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+  },
   // v0.13.0 (Memory Slice B): the Memory inbox + the panel twins
   // of /remember and /forget — the SAME MemoryWriteService the
   // channel commands use, so the semantics (screening, dated
@@ -1305,6 +1389,35 @@ appendFileSync(
     text: `panel listening on ${process.env.GUS_PANEL_HOST ?? "127.0.0.1"}:${panel.port ?? panelPort} (operator token: ${panelTokenPath})`,
   }) + "\n",
 );
+
+// v0.51 (Front Door step 1): the gateway's MCP surface, beside the
+// panel — loopback by default (GUS_FRONT_DOOR_HOST is the explicit
+// wider choice, e.g. the operator's Tailscale address), its own
+// port so the two surfaces never contend. Non-fatal on bind error,
+// like the panel: the control plane continues without it and the
+// log says so.
+const frontDoorPort = Number(process.env.GUS_FRONT_DOOR_PORT ?? "8732") || 8732;
+const frontDoorServer = new FrontDoorServer(frontDoor, {
+  host: process.env.GUS_FRONT_DOOR_HOST ?? "127.0.0.1",
+  port: frontDoorPort,
+  onError: (e) =>
+    appendFileSync(
+      `${stateDir}/runtime-log.jsonl`,
+      JSON.stringify({ ts: Date.now(), level: "warn", text: `front door could not bind: ${e.message} (control plane continues without it)` }) + "\n",
+    ),
+});
+await frontDoorServer.start();
+if (frontDoorServer.port !== undefined) {
+  frontDoorListenUrl = frontDoorServer.url;
+  appendFileSync(
+    `${stateDir}/runtime-log.jsonl`,
+    JSON.stringify({
+      ts: Date.now(),
+      level: "info",
+      text: `front door listening on ${frontDoorServer.url} (delegate tokens: ${stateDir}/front-door-tokens.json)`,
+    }) + "\n",
+  );
+}
 
 await comm.start();
 await host.start();
