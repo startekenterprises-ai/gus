@@ -246,3 +246,27 @@ test("library gate: a pair that doesn't fit this phone is not offered", () => {
   );
   assert.ok(brainViews.includes("isn't offered here"), "the plain not-offered line");
 });
+
+test("entry init: explicit, with the projector default on the parameter (v0.48.1)", () => {
+  // The v0.48.0 archive died on exactly one error —
+  // "extra argument 'projector' in call" at the vision
+  // entry: the entry relied on the synthesized memberwise
+  // initializer for its defaulted projector property, and
+  // the toolchain refused the argument through it. The
+  // entry must never rely on the memberwise door again:
+  // an explicit initializer, the default on its last
+  // parameter, and no default left on the property.
+  const entry = swiftManifest.slice(
+    swiftManifest.indexOf("struct ModelDownloadEntry"),
+    swiftManifest.indexOf("enum GUSModelManifest"),
+  );
+  assert.ok(entry.includes("init(id: String"), "the entry declares its own initializer");
+  assert.ok(
+    entry.includes("projector: ProjectorFile? = nil"),
+    "the projector default lives on the init parameter",
+  );
+  assert.ok(
+    !entry.includes("let projector: ProjectorFile? = nil"),
+    "the stored property carries no default of its own",
+  );
+});

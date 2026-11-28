@@ -64,11 +64,35 @@ struct ModelDownloadEntry: Equatable {
     /// same plain words. Describes; never moralizes.
     let plainDescription: String
     /// The vision projector this entry pairs with (v0.48.0),
-    /// or nil for an ordinary single-file brain. Defaulted
-    /// so every existing construction site (the manifest
-    /// entries above, the custom-brain builder in
-    /// BrainSearch.swift) reads unchanged.
-    let projector: ProjectorFile? = nil
+    /// or nil for an ordinary single-file brain. The
+    /// default lives on the explicit initializer's last
+    /// parameter (below), so every existing construction
+    /// site (the manifest entries above, the custom-brain
+    /// builder in BrainSearch.swift) reads unchanged.
+    let projector: ProjectorFile?
+
+    /// Written out rather than left to the synthesized
+    /// memberwise initializer (v0.48.1): the Xcode 26.2
+    /// toolchain refused the `projector:` argument through
+    /// the memberwise door — "extra argument 'projector'
+    /// in call" at the vision entry was the one error in
+    /// the v0.48.0 archive. The default sits on the LAST
+    /// parameter, so the sites that omit it (the three
+    /// text brains, the projector leg's own dressing in
+    /// projectorLegEntry(), the custom-brain builder) read
+    /// exactly as they did.
+    init(id: String, fileName: String, url: URL, bytes: Int64,
+         sha256: String?, plainName: String, plainDescription: String,
+         projector: ProjectorFile? = nil) {
+        self.id = id
+        self.fileName = fileName
+        self.url = url
+        self.bytes = bytes
+        self.sha256 = sha256
+        self.plainName = plainName
+        self.plainDescription = plainDescription
+        self.projector = projector
+    }
 
     /// The size as a person would say it ("2.5 GB"). For a
     /// pair entry this is the COMBINED size — the download
