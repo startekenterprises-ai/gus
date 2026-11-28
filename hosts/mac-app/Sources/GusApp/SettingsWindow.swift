@@ -908,8 +908,12 @@ final class SettingsModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
+    /// v0.52.0: the panel opens in the app's own panel
+    /// window, not the browser — the window loads the
+    /// token-carrying URL, so the operator lands on the
+    /// page, not on its raw refusal.
     func openPanelPage(_ path: String) {
-        NSWorkspace.shared.open(client.panelURL(path))
+        PanelWindowPresenter.shared.present(path: path)
     }
 }
 

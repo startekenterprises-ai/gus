@@ -907,7 +907,7 @@ struct SettingsHelpView: View {
             }
             Divider()
             HStack {
-                Button("Open the full help page in the browser") { model.openPanelPage("/help") }
+                Button("Open the full help page") { model.openPanelPage("/help") }
                 Button("Open the web panel") { model.openPanelPage("/") }
             }
         }

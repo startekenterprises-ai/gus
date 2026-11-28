@@ -779,10 +779,15 @@ final class GusAppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.post(name: .gusRunSetup, object: nil)
     }
 
+    /// The setup panel, in the app (v0.52.0): through v0.51.0
+    /// this opened the bare panel address in the browser —
+    /// no token on it, so the operator landed on the panel's
+    /// raw {"ok":false} refusal instead of the page. The
+    /// in-app panel window loads the token-carrying URL
+    /// itself; the browser address remains only as an
+    /// emergency fallback, typed by hand.
     @objc private func openPanel() {
-        if let url = URL(string: "http://127.0.0.1:8731") {
-            NSWorkspace.shared.open(url)
-        }
+        PanelWindowPresenter.shared.present(path: "/")
     }
 
     @objc private func quit() {

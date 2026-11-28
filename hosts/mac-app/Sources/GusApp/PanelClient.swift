@@ -569,13 +569,35 @@ final class PanelClient {
         }.resume()
     }
 
-    /// An authenticated panel URL for opening in the browser (the
-    /// panel plants its cookie from a valid ?t= link, so this is
-    /// how in-app "open the web panel / help page" links work).
+    /// An authenticated panel URL (the panel plants its cookie
+    /// from a valid ?t= link). Through v0.51.0 the app's "open
+    /// the web panel / help page" links opened this in the
+    /// browser; v0.52.0 loads it in the in-app panel window
+    /// instead (see panelWindowURL).
     func panelURL(_ path: String) -> URL {
         var comps = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)
         comps?.queryItems = [URLQueryItem(name: "t", value: token)]
         return comps?.url ?? baseURL
+    }
+
+    /// The in-app panel window's first-load URL (v0.52.0): the
+    /// token-carrying panelURL, so the page plants its auth
+    /// cookie in the webview's store and later in-page
+    /// navigation just works. When no token is readable the
+    /// token reads empty — load the bare URL and let the page
+    /// show its own error; never invent a token. The token
+    /// rides only here and in panelURL, into a loopback load
+    /// on this machine; it is never printed or logged.
+    func panelWindowURL(_ path: String) -> URL {
+        if token.isEmpty { return baseURL.appendingPathComponent(path) }
+        return panelURL(path)
+    }
+
+    /// A plain panel URL with no credential on it — where the
+    /// in-app panel window navigates on later opens, once the
+    /// first load has planted the auth cookie.
+    func panelPlainURL(_ path: String) -> URL {
+        baseURL.appendingPathComponent(path)
     }
 
     /// POST an action. The panel answers every action — success,
