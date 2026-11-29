@@ -40,15 +40,27 @@
  * v0.50.1 (field failure, 2026-11-28): the top row
  * rendered UNDER the status bar on the start-in-call
  * cold-launch path — End untappable, the "Call" nav title
- * colliding with the Mute label. The structure now makes
- * that impossible: CallView hides its navigation bar
- * outright (no title exists to collide), the three
- * controls live in ONE floating capsule (material
- * Capsule, explicit top spacing, first element of
- * callContent inside the safe area), and the pre-call
- * Done toolbar item is a floating pill in the same
- * language. The topControlsRow slice below now ends at
- * donePillRow, which sits between it and speakerControl.
+ * colliding with the Mute label. CallView hides its
+ * navigation bar outright (no title exists to collide),
+ * the three controls live in ONE floating capsule
+ * (material Capsule, first element of callContent), and
+ * the pre-call Done toolbar item is a floating pill in
+ * the same language. The topControlsRow slice below now
+ * ends at donePillRow, which sits between it and
+ * speakerControl.
+ *
+ * v0.52.1 (field failure, 2026-11-28, Glenn's
+ * screenshot): the capsule STILL landed centered on the
+ * status bar — v0.50.1 had trusted the container to
+ * apply its safe-area inset to the content, and the
+ * start-in-call cover never does. The capsule's top
+ * spacing is now an owned clearance: body reads
+ * proxy.safeAreaInsets.top in a GeometryReader, floors
+ * it at 59, adds 8, and passes it down as topClearance;
+ * the rows pad by exactly that. The owned-inset pins
+ * live in ios-call-top-clearance.test.ts; the pin below
+ * that asserted the old fixed .padding(.top, 8) now
+ * asserts the clearance instead.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -77,7 +89,7 @@ function section(src: string, startMarker: string, endMarker: string): string {
 }
 
 test("call screen: the call-state controls sit at the top, above the header", () => {
-  const content = section(callView, "private var callContent", "private var headerSection");
+  const content = section(callView, "private func callContent", "private var headerSection");
   const topAt = content.indexOf("topControlsRow");
   // The bare view reference, not the word in callContent's
   // own comment ("outside headerSection").
@@ -86,7 +98,7 @@ test("call screen: the call-state controls sit at the top, above the header", ()
   assert.ok(topAt < headerAt, "the top controls render BEFORE the header — Live Vision's header layout can't move them");
   assert.ok(content.includes("if inCall"), "the top row exists only while a call is live");
 
-  const top = section(callView, "private var topControlsRow", "private var donePillRow");
+  const top = section(callView, "private func topControlsRow", "private func donePillRow");
   assert.ok(top.includes('title: call.isMuted ? "Muted" : "Mute"'), "Mute is in the top row");
   assert.ok(top.includes('title: "End"'), "End is in the top row");
   assert.ok(top.includes("{ call.endCall(); dismiss() }"), "End hangs up and dismisses, as before");
@@ -94,7 +106,7 @@ test("call screen: the call-state controls sit at the top, above the header", ()
     "the six-circle row is gone — no second home for these controls");
 });
 
-test("call screen: the top controls float in a capsule inside the safe area, no nav bar (v0.50.1)", () => {
+test("call screen: the top controls float in a capsule under an owned clearance, no nav bar (v0.50.1, v0.52.1)", () => {
   // The navigation bar is hidden and its title is gone —
   // there is nothing left to render over the controls or
   // collide with their labels.
@@ -105,22 +117,25 @@ test("call screen: the top controls float in a capsule inside the safe area, no 
   assert.ok(!callView.includes("ToolbarItem(placement: .cancellationAction)"),
     "the pre-call Done toolbar item is gone with the bar");
 
-  // The three controls share ONE capsule, with explicit
-  // top spacing, as callContent's first element — the
-  // construction that keeps them out from under the
-  // status bar on every presentation path.
-  const top = section(callView, "private var topControlsRow", "private var donePillRow");
+  // The three controls share ONE capsule, as
+  // callContent's first element, its top spacing the
+  // owned topClearance body computed from the explicitly
+  // read safe-area inset (v0.52.1) — the construction
+  // that keeps them out from under the status bar on
+  // every presentation path, the start-in-call cover
+  // included.
+  const top = section(callView, "private func topControlsRow", "private func donePillRow");
   assert.ok(top.includes("FloatingCapsuleBackground()"), "the row floats on the capsule surface");
-  assert.ok(top.includes(".padding(.top, 8)"), "the capsule carries explicit top spacing");
+  assert.ok(top.includes(".padding(.top, topClearance)"), "the capsule's top spacing is the owned clearance (v0.52.1)");
   assert.ok(callView.includes("Capsule()"), "the surface is a capsule");
   assert.ok(callView.includes(".fill(.ultraThinMaterial)"),
     "the capsule is a translucent material over the dark call screen");
 
   // Not in call: the same first slot holds the Done pill,
   // in the same capsule language, action unchanged.
-  const content = section(callView, "private var callContent", "private var headerSection");
+  const content = section(callView, "private func callContent", "private var headerSection");
   assert.ok(content.includes("donePillRow"), "callContent renders the Done pill when no call is live");
-  const pill = section(callView, "private var donePillRow", "private var speakerControl");
+  const pill = section(callView, "private func donePillRow", "private var speakerControl");
   assert.ok(pill.includes('Text("Done")'), "the pill is the Done affordance");
   assert.ok(pill.includes("dismiss()"), "the pill still just dismisses");
   assert.ok(pill.includes("FloatingCapsuleBackground()"), "the pill floats in the same capsule language");

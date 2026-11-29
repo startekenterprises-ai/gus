@@ -45,13 +45,29 @@ import UIKit
 /// navigation bar is GONE from this screen (hidden, no
 /// title to collide with), and the three controls live in
 /// ONE floating capsule pinned to the top of the content
-/// inside the safe area (the Muse call-UI shape Glenn
-/// pointed at) — no presentation path can push it under
-/// the status bar or the Dynamic Island, because nothing
-/// here ignores the safe area and the capsule carries its
-/// own top spacing on top of the content padding. The
-/// pre-call Done affordance becomes a small floating pill
-/// in the same capsule language, top-left.
+/// (the Muse call-UI shape Glenn pointed at), with the
+/// pre-call Done affordance as a small floating pill in the
+/// same capsule language, top-left.
+///
+/// v0.52.1 (field failure, 2026-11-28, Glenn's screenshot):
+/// the v0.50.1 capsule STILL rendered centered on the
+/// status bar on the start-in-call cover — Speaker's icon
+/// cut off at the top edge, Mute behind the Dynamic
+/// Island, End under the battery, End untappable, the call
+/// un-endable on every launch. v0.50.1's placement rested
+/// on the container applying its safe-area inset to this
+/// content; on this presentation path that inset is never
+/// actually applied, so "inside the safe area by
+/// construction" was an assumption, not a guarantee. The
+/// row now OWNS its top inset: body reads the top
+/// safe-area inset explicitly (GeometryReader,
+/// proxy.safeAreaInsets.top), the content ignores the
+/// container's top safe area so a negotiated inset is
+/// neither double-counted nor silently absent, and the
+/// first element's top spacing is max(reportedInset, 59)
+/// + 8 — the 59pt floor is the Dynamic Island phones'
+/// inset, so even a path that reports 0 still clears the
+/// bar by construction.
 ///
 /// v0.30.0: the cover STARTS the call — Chat's phone button
 /// is the only door in, and tapping it means "call", so
@@ -117,8 +133,25 @@ struct CallView: View {
 
     var body: some View {
         NavigationStack {
-            callContent
-            .padding(20)
+            // The top inset, owned (v0.52.1): the first
+            // element's clearance is computed HERE from the
+            // explicitly read safe-area inset — never left
+            // to the container's negotiation, which the
+            // start-in-call cover never applied (see the
+            // header note). The presentation modifiers
+            // below hang off the GeometryReader; they shape
+            // the screen either way.
+            GeometryReader { proxy in
+                callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
+                    .padding(20)
+                    // The container's negotiated top safe
+                    // area must not ALSO apply: on a healthy
+                    // path it would double-count on top of
+                    // the owned clearance, and on the broken
+                    // one it applies nothing at all. The
+                    // bottom and side insets keep theirs.
+                    .ignoresSafeArea(edges: .top)
+            }
             // No navigation bar on this screen (v0.50.1):
             // the bar's inline "Call" title is what the
             // in-call top row collided with when the
@@ -199,7 +232,7 @@ struct CallView: View {
     /// factored at its natural seams so each expression
     /// type-checks on its own. Code motion only: no view,
     /// modifier, binding, or conditional changed.
-    private var callContent: some View {
+    private func callContent(topClearance: CGFloat) -> some View {
         VStack(spacing: 16) {
             // The call-state controls (v0.50.0; floating
             // capsule since v0.50.1): while a call is live
@@ -209,17 +242,21 @@ struct CallView: View {
             // the header beneath them can never move them
             // (Glenn's consistency rule: Mute and End are
             // always in the same place, in every view). The
-            // capsule is the FIRST element of this stack and
-            // the stack lives inside the safe area, so the
-            // controls cannot render under the status bar
-            // on any presentation path. While no call is
-            // live, the same slot holds the Done pill — the
-            // pre-call way out, in the same floating
-            // language now that the navigation bar is gone.
+            // capsule is the FIRST element of this stack,
+            // and its top spacing is the topClearance body
+            // computed — the explicitly read top safe-area
+            // inset with a 59pt floor (v0.52.1) — NOT the
+            // container's negotiated safe area, which the
+            // start-in-call cover never applied to this
+            // content (see the header note). While no call
+            // is live, the same slot holds the Done pill —
+            // the pre-call way out, in the same floating
+            // language now that the navigation bar is gone,
+            // under the same clearance.
             if inCall {
-                topControlsRow
+                topControlsRow(topClearance: topClearance)
             } else {
-                donePillRow
+                donePillRow(topClearance: topClearance)
             }
 
             headerSection
@@ -514,17 +551,21 @@ struct CallView: View {
     /// toggle's intent), a filled orange circle means you
     /// are muted, and End is always the red one.
     ///
-    /// The capsule (v0.50.1) is the structural answer to the
-    /// start-in-call field failure in the header note: one
-    /// translucent capsule holding the three controls,
-    /// rendered as callContent's first element — inside the
-    /// safe area by construction (nothing on this screen
-    /// ignores the safe area), on top of callContent's own
-    /// padding, PLUS its explicit top spacing below. No
-    /// presentation path — Chat's cover, the start-in-call
-    /// cover, the Live Vision header swap — can push it
-    /// under the status bar or the Dynamic Island.
-    private var topControlsRow: some View {
+    /// The capsule (v0.50.1) is one translucent capsule
+    /// holding the three controls, rendered as
+    /// callContent's first element. Its top spacing is
+    /// NOT the container's safe area (v0.52.1 — see the
+    /// header note: v0.50.1 trusted that negotiation and
+    /// the start-in-call cover rendered the capsule
+    /// centered on the status bar anyway). The spacing
+    /// arrives from body as topClearance — max(the
+    /// explicitly read top safe-area inset, 59) + 8 —
+    /// and because the capsule is callContent's first
+    /// element in EVERY layout (Live Vision swaps only
+    /// the header beneath it), the clearance holds there
+    /// too: Mute and End stay reachable in Live Vision
+    /// exactly where they are here.
+    private func topControlsRow(topClearance: CGFloat) -> some View {
         HStack(spacing: 8) {
             speakerControl
 
@@ -547,7 +588,7 @@ struct CallView: View {
         .background {
             FloatingCapsuleBackground()
         }
-        .padding(.top, 8)
+        .padding(.top, topClearance)
     }
 
     /// The pre-call way out (v0.50.1): through v0.50.0 Done
@@ -556,13 +597,14 @@ struct CallView: View {
     /// top-left, in the capsule's language, occupying the
     /// same first slot of callContent the in-call capsule
     /// takes — so the top of this screen has exactly one
-    /// floating element in either state. The action is the
+    /// floating element in either state, under the same
+    /// owned topClearance (v0.52.1). The action is the
     /// v0.29.0 one, unchanged: dismiss back to Chat without
     /// calling. (While a Core session is somehow live,
     /// dismissing still ends it core-side — CallSession's
     /// teardown safety net fires the same end POST End
     /// sends; see CallSession.deinit.)
-    private var donePillRow: some View {
+    private func donePillRow(topClearance: CGFloat) -> some View {
         HStack {
             Button {
                 dismiss()
@@ -581,7 +623,7 @@ struct CallView: View {
 
             Spacer()
         }
-        .padding(.top, 8)
+        .padding(.top, topClearance)
     }
 
     /// Speaker, the ONE audio control (v0.50.0): a tap
