@@ -7,7 +7,7 @@
  * library's Smarter card — and they could disagree), and
  * switching felt like it needed a re-download. The fix:
  *
- *  - ONE surface: Settings' Brains section is four picker
+ *  - ONE surface: Settings' Brains section is the picker
  *    cards (GUSModelManifest.pickerEntries) and nothing
  *    else. The tier pick and the duplicate library list
  *    are gone; no BrainTier layer remains anywhere.
@@ -94,7 +94,7 @@ test("one surface: Settings' Brains section is the picker cards, once", () => {
   assert.ok(settingsView.includes('Text("Brains")'), "the section is Brains");
 });
 
-test("one source of truth: the picker list is four manifest entries, in order", () => {
+test("one source of truth: the picker list is the manifest entries, in order", () => {
   const listMatch = swiftManifest.match(
     /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
@@ -102,8 +102,8 @@ test("one source of truth: the picker list is four manifest entries, in order", 
   const cards = listMatch[1].split(",").map((s) => s.trim());
   assert.deepEqual(
     cards,
-    ["brain", "brainSmarter", "brainAggressive", "brainVision"],
-    "Standard, Smarter, Most open, Vision — four cards, no more",
+    ["brain", "brainSmarter", "brainAggressive", "brainMostOpenSmarter", "brainVision"],
+    "Standard, Smarter, Most open, Most open Smarter, Vision — five cards, no more (v0.58.0 added the fourth brain's card)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,

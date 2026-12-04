@@ -2,13 +2,19 @@ import SwiftUI
 
 /// The brain library's rows and the first-launch setup sheet
 /// (v0.21.0). The words here are the mom-test surface: a brain
-/// is a "brain", a download is a download, and nothing on
+/// is a "brain" and a download is a download, and nothing on
 /// either screen names a file, a format, or a repository.
-/// The technical record lives in the manifest, not the UI.
+/// The one piece of small print is the actual model's name
+/// under the plain one (v0.58.0, Glenn's ask) — and even
+/// that is the manifest's record rendered by the card, never
+/// a name written in these views. The technical record lives
+/// in the manifest, not the UI.
 
 /// One brain, as a card (v0.56.0): plain name, ONE line
-/// about its character, its size, its state on this phone,
-/// and the controls that state allows — nothing more. This
+/// about its character, one small-print line naming the
+/// actual model (v0.58.0), its size, its state on this
+/// phone, and the controls that state allows — nothing
+/// more. This
 /// is the only brain row there is: Settings' picker cards,
 /// the Manage brains list, the setup sheet's Advanced path,
 /// and the search results all render it, so the surfaces
@@ -62,6 +68,19 @@ struct BrainRowView: View {
             Text(entry.plainDescription)
                 .font(.caption)
                 .foregroundColor(.secondary)
+            if !entry.modelLabel.isEmpty {
+                // The small print (v0.58.0): the actual
+                // model the plain name stands for, read off
+                // the entry itself — this view holds no model
+                // names of its own, so the card and the
+                // manifest record can never disagree. An
+                // entry with no label (a brain found through
+                // search, whose name already says what it
+                // is) simply shows no line.
+                Text(entry.modelLabel)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
             switch library.state(of: entry) {
             case .notDownloaded:
                 if tooBigForThisPhone {

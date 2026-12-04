@@ -66,7 +66,7 @@ struct PersonaStarter: Identifiable {
     /// (Personas tab → the persona's brain card), else the
     /// brain it ships with — its pairedBrainID when it
     /// declares one (only the Devil does: the Most open
-    /// brain), else the standard brain. The brain mirror
+    /// Smarter brain), else the standard brain. The brain mirror
     /// of assignedVoiceID above: a default that exists for
     /// every persona, and an assignment store that only
     /// ever holds the operator's overrides of it.
@@ -731,8 +731,9 @@ final class LocalBrain {
     /// names: Therapist, Priest, Doctor, Debbie Downer,
     /// Devil. Six cells on the carousel, each unmistakably
     /// somebody. The Devil stays last: the debate partner,
-    /// paired with the Priest and with the Most open brain
-    /// below (pairedBrainID) — the least filtered brain is
+    /// paired with the Priest and with the Most open
+    /// Smarter brain below (pairedBrainID; the standard-
+    /// size Most open brain through v0.57.0) — the least filtered brain is
     /// the one that can argue the tempting side without
     /// breaking character. Each prompt is written the way
     /// the general one is: spoken answers, plain words,
@@ -942,7 +943,12 @@ final class LocalBrain {
                 trouble or real grief, the act drops: be simply kind.
                 """,
             voiceID: "bm_george",
-            pairedBrainID: "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km",
+            // v0.58.0: the Devil's shipped brain is the
+            // Most open Smarter brain (it was the
+            // standard-size Most open brain through
+            // v0.57.0) — an operator's own assignment
+            // still overrides it, as for every persona.
+            pairedBrainID: "brain-llama-31-8b-instruct-abliterated-q4ks",
             // v0.54.0: the Devil's portrait was re-shot
             // straight — head level, front-facing, mouth
             // horizontal — because the original's cocked

@@ -18,6 +18,14 @@
  *    app-wide resolution, and never downloads anything.
  *  - The Devil's default is the Most open id; every other
  *    shipped starter defaults to the Standard id.
+ *
+ * v0.58.0 addendum: the Devil's shipped brain moves to the
+ * new Most open Smarter entry (the standard-size Most open
+ * brain was his through v0.57.0), and the picker gains the
+ * fifth card. An operator's saved assignment still wins —
+ * only the shipped default moved. The new entry's own pins
+ * (bytes, sha256, fit, model labels) live in
+ * ios-most-open-smarter.test.ts.
  *  - The readers resolve FOR the persona: chat dispatch,
  *    both call load sites, vision routing, debate passes —
  *    and LocalBrain.isCurrent(), without which a persona
@@ -63,9 +71,9 @@ const swiftEntries = [
 
 const byVar = new Map(swiftEntries.map((e) => [e.varName, e]));
 
-test("the lineup: five curated entries, parsed from the Swift manifest", () => {
-  assert.equal(swiftEntries.length, 5, "Standard, Open, Most open, Vision, Smarter");
-  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainSmarter"]) {
+test("the lineup: six curated entries, parsed from the Swift manifest", () => {
+  assert.equal(swiftEntries.length, 6, "Standard, Open, Most open, Vision, Smarter, Most open Smarter");
+  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainSmarter", "brainMostOpenSmarter"]) {
     assert.ok(byVar.has(varName), `${varName} is a curated entry`);
   }
 });
@@ -74,6 +82,7 @@ test("renames: the plain names are the four-brain lineup, ids untouched", () => 
   assert.equal(byVar.get("brain")!.plainName, "Standard");
   assert.equal(byVar.get("brainSmarter")!.plainName, "Smarter");
   assert.equal(byVar.get("brainAggressive")!.plainName, "Most open");
+  assert.equal(byVar.get("brainMostOpenSmarter")!.plainName, "Most open Smarter");
   assert.equal(byVar.get("brainVision")!.plainName, "Vision");
   assert.equal(
     byVar.get("brainAbliterated")!.plainName,
@@ -84,6 +93,7 @@ test("renames: the plain names are the four-brain lineup, ids untouched", () => 
   // keyed downloads, records, and assignments by.
   assert.equal(byVar.get("brain")!.id, "brain-qwen3-4b-instruct-2507-q4km");
   assert.equal(byVar.get("brainSmarter")!.id, "brain-llama-31-8b-instruct-q4ks");
+  assert.equal(byVar.get("brainMostOpenSmarter")!.id, "brain-llama-31-8b-instruct-abliterated-q4ks");
   assert.equal(byVar.get("brainAggressive")!.id, "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km");
   assert.equal(byVar.get("brainVision")!.id, "brain-qwen25-vl-3b-instruct-q4km");
   assert.equal(byVar.get("brainAbliterated")!.id, "brain-qwen3-4b-instruct-2507-abliterated-q4km");
@@ -101,6 +111,10 @@ test("renames: the descriptions carry the lineup's facts", () => {
     byVar.get("brainAbliterated")!.plainDescription.includes("milder of the two uncensored"),
     "the Open brain is placed as the milder of the two uncensored brains",
   );
+  const mostOpenSmarter = byVar.get("brainMostOpenSmarter")!.plainDescription;
+  assert.ok(mostOpenSmarter.includes("uncensored"), "Most open Smarter says uncensored");
+  assert.ok(mostOpenSmarter.includes("larger size"), "Most open Smarter says the larger size");
+  assert.ok(mostOpenSmarter.includes("slower"), "Most open Smarter carries the larger brain's cost, like Smarter");
 });
 
 test("renames: Swift and manifest.json agree — same ids, same names, same lines", () => {
@@ -125,7 +139,7 @@ test("renames: Swift and manifest.json agree — same ids, same names, same line
   }
 });
 
-test("renames: the picker order reads Standard, Smarter, Most open, Vision", () => {
+test("renames: the picker order reads Standard, Smarter, Most open, Most open Smarter, Vision", () => {
   const listMatch = swiftManifest.match(
     /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
@@ -134,7 +148,7 @@ test("renames: the picker order reads Standard, Smarter, Most open, Vision", () 
     .split(",")
     .map((s) => s.trim())
     .map((varName) => byVar.get(varName)!.plainName);
-  assert.deepEqual(names, ["Standard", "Smarter", "Most open", "Vision"]);
+  assert.deepEqual(names, ["Standard", "Smarter", "Most open", "Most open Smarter", "Vision"]);
 });
 
 test("the assignment store mirrors the voice store: per-persona key, ids only", () => {
@@ -216,18 +230,22 @@ test("resolution never downloads: a missing assignment falls back, silently and 
   assert.ok(!card.includes("useBrain"), "the brain card never touches the global pick");
 });
 
-test("defaults: the Devil's shipped brain is Most open; everyone else's is Standard", () => {
-  const mostOpenID = byVar.get("brainAggressive")!.id;
+test("defaults: the Devil's shipped brain is Most open Smarter; everyone else's is Standard", () => {
+  const mostOpenSmarterID = byVar.get("brainMostOpenSmarter")!.id;
   const devil = localBrain.slice(localBrain.indexOf('id: "devil"'));
   const devilPair = devil.match(/pairedBrainID: "([^"]+)"/);
   assert.ok(devilPair, "the Devil declares his pairing");
-  assert.equal(devilPair[1], mostOpenID, "the Devil's default brain is the Most open brain");
+  assert.equal(
+    devilPair[1],
+    mostOpenSmarterID,
+    "the Devil's default brain is the Most open Smarter brain (v0.58.0; it was the standard-size Most open brain through v0.57.0)",
+  );
   const shelf = localBrain.slice(
     localBrain.indexOf("static let personaStarters"),
     localBrain.indexOf("static var allPersonas"),
   );
   const pairs = [...shelf.matchAll(/pairedBrainID: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(pairs, [mostOpenID], "exactly one shipped pairing stands — the Devil's");
+  assert.deepEqual(pairs, [mostOpenSmarterID], "exactly one shipped pairing stands — the Devil's");
   // And the fallback under every unpaired starter is the
   // standard brain's id, by the assignedBrainID chain.
   assert.equal(byVar.get("brain")!.id, "brain-qwen3-4b-instruct-2507-q4km");

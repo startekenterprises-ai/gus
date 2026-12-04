@@ -17,12 +17,17 @@
  *    fits a 12 GB phone and Q4_K_M does not — that is why
  *    the tier ships Q4_K_S. On an 8 GB phone the tier does
  *    not fit at all and is not offered.
- *  - The Smarter brain is one of the four picker cards
+ *  - The Smarter brain is one of the picker cards
  *    (GUSModelManifest.pickerEntries) — the same manifest
  *    entry the library downloads and ActiveBrain selects,
  *    never a second record. No BrainTier layer remains.
- *  - The picker surface hides model names: the picker list
- *    and the card carry no model, repo, or file names, and
+ *  - Model names on the surface are the manifest's record,
+ *    never literals in the views: the picker list and the
+ *    card source carry no model, repo, or file names. (At
+ *    v0.53.0 the surface hid model names outright; v0.58.0
+ *    — Glenn's ask — shows the actual model as small print
+ *    on the card, rendered from the entry's own modelLabel,
+ *    so the card and the record still cannot disagree.)
  *    Smarter's cost (slower answers, more battery) is
  *    stated in the entry's own one-line description, which
  *    the card renders.
@@ -106,8 +111,8 @@ test("smarter tier: the Swift manifest embeds the same pins", () => {
   assert.ok(swiftManifest.includes("4_692_673_952"));
   assert.ok(swiftManifest.includes(smarter.fileName));
   assert.ok(
-    swiftManifest.includes("brainVision, brainSmarter]"),
-    "brainSmarter joins the downloads list",
+    swiftManifest.includes("brainSmarter, brainMostOpenSmarter]"),
+    "brainSmarter stands in the downloads list, ahead of the v0.58.0 most-open twin that closes it",
   );
 });
 
@@ -138,8 +143,8 @@ test("smarter tier: the fit math — Q4_K_S fits a 12 GB phone, Q4_K_M does not"
 test("smarter tier: Smarter is a picker card over the same library — no tier layer", () => {
   assert.ok(pickerListRegion.length > 0, "the picker list exists");
   assert.ok(
-    pickerListRegion.includes("[brain, brainSmarter, brainAggressive, brainVision]"),
-    "the four cards are the manifest entries themselves, Smarter second",
+    pickerListRegion.includes("[brain, brainSmarter, brainAggressive, brainMostOpenSmarter, brainVision]"),
+    "the five cards are the manifest entries themselves, Smarter second (v0.58.0 added Most open Smarter)",
   );
   assert.ok(
     !swiftManifest.includes("enum BrainTier"),
@@ -151,13 +156,22 @@ test("smarter tier: Smarter is a picker card over the same library — no tier l
   );
 });
 
-test("smarter tier: the picker surface hides model names", () => {
+test("smarter tier: the card names the model from the record, never a literal", () => {
   assert.ok(cardRegion.length > 0, "the card view exists");
+  // v0.58.0: the card DOES show the actual model now — as
+  // small print rendered from the entry's own modelLabel.
+  // What must never come back is a model name written in
+  // the view or the list themselves: a literal would drift
+  // from the manifest record the download verifies against.
+  assert.ok(
+    cardRegion.includes("entry.modelLabel"),
+    "the card renders the entry's model label — the record speaks, not the view",
+  );
   for (const region of [pickerListRegion, cardRegion]) {
     for (const token of ["Llama", "Qwen", "GGUF", ".gguf", "bartowski"]) {
       assert.ok(
         !region.includes(token),
-        `the picker surface never names the model (${token})`,
+        `no model name is written into the surface itself (${token})`,
       );
     }
   }

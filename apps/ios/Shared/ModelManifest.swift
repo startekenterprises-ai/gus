@@ -14,17 +14,19 @@ import Foundation
 // Two delivery classes, named honestly:
 //   - downloads: fetched by ModelLibrary (ModelDownloader.swift)
 //     into Application Support, sha256-verified before use.
-//     Five entries: the standard brain (the one required
+//     Six entries: the standard brain (the one required
 //     entry, and the first-launch prompt's download), two
 //     OPTIONAL alternative brains the library offers as a
 //     choice of character, (v0.48.0) the vision brain —
 //     a PAIR entry whose model file travels with a vision
-//     projector file (see ProjectorFile) — and (v0.53.0)
-//     the smarter brain behind the novice "Smarter" pick.
+//     projector file (see ProjectorFile) — (v0.53.0)
+//     the smarter brain behind the novice "Smarter" pick,
+//     and (v0.58.0) that brain's uncensored twin behind
+//     the "Most open Smarter" pick.
 //     Any of them may sit on disk at once; ActiveBrain
 //     (below) says which one loads. (v0.56.0: the novice
-//     pick IS four of these entries — see pickerEntries;
-//     there is no separate tier layer over the library.)
+//     pick IS these entries — see pickerEntries; there
+//     is no separate tier layer over the library.)
 //   - sdkManaged: the Kokoro CoreML assets are fetched and
 //     hash-verified by the pinned FluidAudio SDK against its
 //     own pinned manifest (KokoroTTS.swift). They are listed
@@ -66,6 +68,16 @@ struct ModelDownloadEntry: Equatable {
     /// One honest line about this brain's character, in the
     /// same plain words. Describes; never moralizes.
     let plainDescription: String
+    /// The ACTUAL model this entry is (v0.58.0, Glenn's
+    /// ask): the plain name stays the headline, and this
+    /// small-print line under it names the real model and
+    /// its quant, so a person picking a brain — or later
+    /// swapping which model fills a role — sees what they
+    /// actually have. Curated entries always carry one. A
+    /// custom entry (BrainSearch.swift) carries none — its
+    /// name already says what it is — and the card renders
+    /// this line only when it is non-empty.
+    let modelLabel: String
     /// The vision projector this entry pairs with (v0.48.0),
     /// or nil for an ordinary single-file brain. The
     /// default lives on the explicit initializer's last
@@ -83,9 +95,13 @@ struct ModelDownloadEntry: Equatable {
     /// parameter, so the sites that omit it (the three
     /// text brains, the projector leg's own dressing in
     /// projectorLegEntry(), the custom-brain builder) read
-    /// exactly as they did.
+    /// exactly as they did. (v0.58.0: modelLabel joins the
+    /// defaulted parameters, ahead of projector — every
+    /// site that omits it, the custom-brain builder above
+    /// all, reads unchanged and carries no label.)
     init(id: String, fileName: String, url: URL, bytes: Int64,
          sha256: String?, plainName: String, plainDescription: String,
+         modelLabel: String = "",
          projector: ProjectorFile? = nil) {
         self.id = id
         self.fileName = fileName
@@ -94,6 +110,7 @@ struct ModelDownloadEntry: Equatable {
         self.sha256 = sha256
         self.plainName = plainName
         self.plainDescription = plainDescription
+        self.modelLabel = modelLabel
         self.projector = projector
     }
 
@@ -154,7 +171,8 @@ enum GUSModelManifest {
         bytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
         plainName: "Standard",
-        plainDescription: "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything."
+        plainDescription: "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything.",
+        modelLabel: "Qwen3 4B Instruct 2507 — Q4_K_M"
     )
 
     /// The first ALTERNATIVE brain (v0.15.4): huihui-ai's
@@ -175,13 +193,14 @@ enum GUSModelManifest {
         bytes: 2_497_281_312,
         sha256: "b1324e2f1bd2e0610d591f54f93e38d90b187f69d1f215f4cace349eade678d7",
         plainName: "Open brain",
-        plainDescription: "The milder of the two uncensored brains — the standard brain with its built-in refusals removed."
+        plainDescription: "The milder of the two uncensored brains — the standard brain with its built-in refusals removed.",
+        modelLabel: "Qwen3 4B Instruct 2507, abliterated — Q4_K_M"
     )
 
     /// The second alternative (v0.21.0): HauhauCS's
     /// "Aggressive" uncensored build of the same
     /// Qwen3-4B-Instruct-2507, at the same Q4_K_M — the
-    /// least filtered of the three. Pins verified against
+    /// least filtered of the standard-size brains. Pins verified against
     /// the Hugging Face repo itself (tree API: the Q4_K_M
     /// file's LFS oid IS its sha256, and its LFS size) on
     /// 2026-11-27 — repo HauhauCS/Qwen3-4B-2507-Instruct-
@@ -193,7 +212,8 @@ enum GUSModelManifest {
         bytes: 2_497_278_912,
         sha256: "6615b7b5184931e4df9c6d0ae9cd29ca9319b73908d4423283d4cc401a12a1cd",
         plainName: "Most open",
-        plainDescription: "The uncensored one at standard size — tuned to almost never refuse a topic."
+        plainDescription: "The uncensored one at standard size — tuned to almost never refuse a topic.",
+        modelLabel: "Qwen3 4B Instruct 2507, uncensored (HauhauCS Aggressive) — Q4_K_M"
     )
 
     /// The vision brain (v0.48.0): Qwen2.5-VL-3B-Instruct
@@ -218,6 +238,7 @@ enum GUSModelManifest {
         sha256: "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
         plainName: "Vision",
         plainDescription: "The brain that can see — attach a photo in a chat and it tells you what's in it, right here on this iPhone.",
+        modelLabel: "Qwen2.5-VL 3B Instruct — Q4_K_M",
         projector: ProjectorFile(
             fileName: "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
             url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf")!,
@@ -245,26 +266,61 @@ enum GUSModelManifest {
         bytes: 4_692_673_952,
         sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
         plainName: "Smarter",
-        plainDescription: "A larger brain that thinks harder about hard questions — slower answers, and more battery."
+        plainDescription: "A larger brain that thinks harder about hard questions — slower answers, and more battery.",
+        modelLabel: "Llama 3.1 8B Instruct — Q4_K_S"
     )
 
-    static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision, brainSmarter]
+    /// The most-open smarter brain (v0.58.0): the Smarter
+    /// brain's uncensored twin — Meta Llama 3.1 8B Instruct
+    /// with its refusal direction removed (abliterated),
+    /// mlabonne's canonical abliteration of the same base
+    /// model the Smarter brain runs, in mradermacher's
+    /// GGUF conversion, at the same Q4_K_S. It exists for
+    /// the same reason the Open brain does — choice of
+    /// character — one size up, and it is the Devil's
+    /// shipped brain from this build on: his pairing was
+    /// the standard-size Most open brain through v0.57.0,
+    /// and the least filtered of the LARGER brains is the
+    /// one that argues the tempting side. The fit gate
+    /// treats it exactly as it treats Smarter — there is
+    /// no special case anywhere: at 4,692,669,632 bytes it
+    /// is slightly SMALLER than Smarter's 4,692,673,952,
+    /// so it fits wherever Smarter fits and is offered on
+    /// exactly the same phones. Pins read from Hugging
+    /// Face's own file records on 2026-12-04 — the byte
+    /// size and the sha256 each confirmed in two places.
+    /// License is Meta's Llama 3.1 Community License, not
+    /// Apache — the manifest records it, like Smarter's.
+    static let brainMostOpenSmarter = ModelDownloadEntry(
+        id: "brain-llama-31-8b-instruct-abliterated-q4ks",
+        fileName: "Meta-Llama-3.1-8B-Instruct-abliterated.Q4_K_S.gguf",
+        url: URL(string: "https://huggingface.co/mradermacher/Meta-Llama-3.1-8B-Instruct-abliterated-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-abliterated.Q4_K_S.gguf")!,
+        bytes: 4_692_669_632,
+        sha256: "3099c080610574ce930829fa7b5f8c8aa9386f512aa6f5d8b45ee80d3dc2848c",
+        plainName: "Most open Smarter",
+        plainDescription: "The uncensored one at the larger size — tuned to almost never refuse; slower answers, more battery.",
+        modelLabel: "Llama 3.1 8B Instruct, abliterated — Q4_K_S"
+    )
+
+    static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision, brainSmarter, brainMostOpenSmarter]
 
     /// The Settings picker's cards (v0.56.0): the ONE
-    /// simple brain surface — four of the downloads above,
+    /// simple brain surface — five of the downloads above,
     /// in the order a person meets them (Standard, Smarter,
-    /// Most open, Vision). The cards ARE these entries, not
-    /// a layer over them: the same ids drive the download
-    /// records and ActiveBrain, so the card, the records,
-    /// and the active brain can never disagree. (Before
-    /// v0.56.0 a separate Standard/Smarter tier pick sat
-    /// above the library list and the two could contradict
-    /// each other — the tier said Smarter while the Smarter
-    /// card still offered Download. The tier pick is gone;
-    /// this list is the picker.) The fifth download (the
-    /// Open brain) is a Manage-brains choice, one level
-    /// down with the rest of the library.
-    static let pickerEntries: [ModelDownloadEntry] = [brain, brainSmarter, brainAggressive, brainVision]
+    /// Most open, Most open Smarter, Vision). The cards ARE
+    /// these entries, not a layer over them: the same ids
+    /// drive the download records and ActiveBrain, so the
+    /// card, the records, and the active brain can never
+    /// disagree. (Before v0.56.0 a separate Standard/Smarter
+    /// tier pick sat above the library list and the two
+    /// could contradict each other — the tier said Smarter
+    /// while the Smarter card still offered Download. The
+    /// tier pick is gone; this list is the picker.) The one
+    /// download left off (the Open brain) is a Manage-brains
+    /// choice, one level down with the rest of the library.
+    /// (v0.58.0: Most open Smarter joins the cards, between
+    /// its standard-size sibling and Vision.)
+    static let pickerEntries: [ModelDownloadEntry] = [brain, brainSmarter, brainAggressive, brainMostOpenSmarter, brainVision]
 
     static func entry(id: String) -> ModelDownloadEntry? {
         // The curated manifest first; a custom brain the

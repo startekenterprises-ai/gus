@@ -29,7 +29,8 @@
  *    root asserts it, and the TabView refuses the iOS 26
  *    contextual minimize — the 0.30.0+ vanishing bar.
  *  - Brain pairing: exactly ONE starter pairs with a brain
- *    (the Devil → the Most open brain), and the id it names
+ *    (the Devil → the Most open Smarter brain, v0.58.0; it
+ *    was the standard-size Most open brain before), and the id it names
  *    is a real entry in the Swift model manifest — a typo'd
  *    pairing would never offer the download or the switch.
  *  - Every persona portrait rides the repo as a base64
@@ -199,7 +200,8 @@ test("personas: only the Devil pairs with a brain, and it is a real manifest ent
   assert.equal(paired.length, 1, "exactly one starter pairs with a brain");
   assert.equal(
     paired[0],
-    "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km",
+    "brain-llama-31-8b-instruct-abliterated-q4ks",
+    "the Devil's pairing is the Most open Smarter brain (v0.58.0)",
   );
   assert.ok(
     modelManifest.includes(`id: "${paired[0]}"`),
