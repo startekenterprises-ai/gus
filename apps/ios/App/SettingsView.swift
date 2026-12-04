@@ -278,6 +278,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    // v0.53.0 (roadmap item 30): the novice
+                    // pick leads the section — Standard or
+                    // Smarter, two plain choices with the
+                    // trade stated on the row. The full
+                    // library list follows below for anyone
+                    // who wants every brain, and Find a brain
+                    // stays the Advanced door it already was.
+                    BrainTierPickerView()
                     ForEach(GUSModelManifest.downloads, id: \.id) { entry in
                         BrainRowView(entry: entry)
                     }

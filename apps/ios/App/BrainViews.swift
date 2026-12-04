@@ -97,6 +97,83 @@ struct BrainRowView: View {
     }
 }
 
+/// The novice brain pick (v0.53.0, roadmap item 30): the
+/// two BrainTier rows — Standard and Smarter — and nothing
+/// else. No model names, no file names, no formats: a person
+/// is choosing how GUS thinks, not shopping for a model.
+/// Each row carries its trade in plain words (Smarter says
+/// slower + more battery right on the row) and the controls
+/// its state allows, riding the SAME ModelLibrary machinery
+/// the library rows use — library.download to fetch,
+/// library.useBrain to select; there is no second path. A
+/// tier whose brain cannot fit this phone says so in plain
+/// words instead of offering a download that cannot load
+/// (the BrainFit gate, judged on the entry's total bytes —
+/// the same rule the vision pair's row applies).
+struct BrainTierPickerView: View {
+    @ObservedObject private var library = ModelLibrary.shared
+
+    var body: some View {
+        ForEach(BrainTier.allCases, id: \.self) { tier in
+            tierRow(tier)
+        }
+    }
+
+    private func tierRow(_ tier: BrainTier) -> some View {
+        let entry = tier.entry
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(tier.displayName)
+                    .font(.callout)
+                if library.activeEntryID == entry.id {
+                    Text("Active")
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.accentColor)
+                }
+            }
+            Text(tier.tradeoffLine)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes) {
+                Text("Too big for this iPhone — this brain needs more memory than this phone can give it, so it isn't offered here.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                switch library.state(of: entry) {
+                case .notDownloaded:
+                    Text("\(entry.sizeText) download, checked before use.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Button("Download") { library.download(entry) }
+                case .downloading(let fraction):
+                    ProgressView(value: fraction) {
+                        Text("Downloading… \(Int(fraction * 100))%")
+                            .font(.caption)
+                    }
+                    Button("Cancel download") { library.cancelDownload(entry) }
+                case .verifying:
+                    ProgressView() { Text("Checking it over…").font(.caption) }
+                case .ready:
+                    Text("On this iPhone.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    if library.activeEntryID != entry.id {
+                        Button("Use this brain") { library.useBrain(entry) }
+                            .font(.callout)
+                    }
+                case .failed(let message):
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                    Button("Try again") { library.download(entry) }
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
 /// The first-launch brain setup (v0.21.0). Shown by RootView
 /// when the signed-in shell opens and NO brain is on the
 /// phone — a fresh install, or an install whose brains were

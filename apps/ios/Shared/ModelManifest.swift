@@ -14,12 +14,14 @@ import Foundation
 // Two delivery classes, named honestly:
 //   - downloads: fetched by ModelLibrary (ModelDownloader.swift)
 //     into Application Support, sha256-verified before use.
-//     Four entries: the standard brain (the one required
+//     Five entries: the standard brain (the one required
 //     entry, and the first-launch prompt's download), two
 //     OPTIONAL alternative brains the library offers as a
-//     choice of character, and (v0.48.0) the vision brain —
+//     choice of character, (v0.48.0) the vision brain —
 //     a PAIR entry whose model file travels with a vision
-//     projector file (see ProjectorFile). Any of them may
+//     projector file (see ProjectorFile) — and (v0.53.0)
+//     the smarter-tier brain behind the novice "Smarter"
+//     pick (see BrainTier below). Any of them may
 //     sit on disk at once; ActiveBrain (below) says which
 //     one loads.
 //   - sdkManaged: the Kokoro CoreML assets are fetched and
@@ -222,7 +224,30 @@ enum GUSModelManifest {
             sha256: "980c9b2f78c04e6cff93d277ada09e768394f112d75db3b4e9dea8a69f9fb904")
     )
 
-    static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision]
+    /// The smarter-tier brain (v0.53.0, roadmap item 30):
+    /// Meta Llama 3.1 8B Instruct — the same brain SerenAI
+    /// runs — in bartowski's GGUF conversion, at Q4_K_S.
+    /// The quant is the fit gate's choice, not a preference:
+    /// Q4_K_M is 4,920,739,232 bytes, OVER the 40%-of-RAM
+    /// BrainFit cap on a 12 GB phone (cap 4,800,000,000),
+    /// while Q4_K_S is 4,692,673,952 bytes and fits with
+    /// ~107 MB to spare; on smaller phones the tier is not
+    /// offered at all (the picker's fit line). Pins verified
+    /// against the Hugging Face LFS pointer files (the oid
+    /// is the sha256, the size the byte count) on 2026-12-03.
+    /// License is Meta's Llama 3.1 Community License, not
+    /// Apache — the manifest records it.
+    static let brainSmarter = ModelDownloadEntry(
+        id: "brain-llama-31-8b-instruct-q4ks",
+        fileName: "Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf",
+        url: URL(string: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf")!,
+        bytes: 4_692_673_952,
+        sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
+        plainName: "Smarter brain",
+        plainDescription: "A bigger brain that thinks harder about hard questions. It answers more slowly and uses more battery — that is the honest trade for the extra smarts."
+    )
+
+    static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision, brainSmarter]
 
     static func entry(id: String) -> ModelDownloadEntry? {
         // The curated manifest first; a custom brain the
@@ -286,6 +311,55 @@ enum ActiveBrain {
     /// Any brain at all on this phone — the first-launch
     /// prompt shows exactly when this is false.
     static var anyPresent: Bool { resolved() != nil }
+}
+
+/// The novice-facing brain pick (v0.53.0, roadmap item 30):
+/// two plain choices and nothing else — Standard and
+/// Smarter. A tier is a NAME over a manifest entry, never a
+/// second library: picking one downloads and selects through
+/// the same ModelLibrary / ActiveBrain machinery the library
+/// rows use, and the full list (plus Advanced brain search)
+/// stays one level down for people who want it. Model names
+/// never appear on the tier surface — a person choosing
+/// "Smarter" is choosing how GUS thinks, not shopping for
+/// a model.
+enum BrainTier: CaseIterable {
+    case standard
+    case smarter
+
+    /// The manifest entry this tier stands for.
+    var entry: ModelDownloadEntry {
+        switch self {
+        case .standard: return GUSModelManifest.brain
+        case .smarter: return GUSModelManifest.brainSmarter
+        }
+    }
+
+    /// The name a person sees — the whole vocabulary of the
+    /// novice pick.
+    var displayName: String {
+        switch self {
+        case .standard: return "Standard"
+        case .smarter: return "Smarter"
+        }
+    }
+
+    /// One honest line about the trade, in plain words. The
+    /// Smarter line states its cost — slower answers, more
+    /// battery — where the pick is made, not after.
+    var tradeoffLine: String {
+        switch self {
+        case .standard: return "Fast answers, easy on the battery — the right brain for everyday talk."
+        case .smarter: return "Thinks harder about hard questions. The trade: slower answers, and more battery."
+        }
+    }
+
+    /// The tier an entry belongs to, when it belongs to one.
+    /// The library's other brains belong to no tier — they
+    /// are Advanced choices, not rungs on the novice ladder.
+    static func tier(forEntryID id: String) -> BrainTier? {
+        allCases.first(where: { $0.entry.id == id })
+    }
 }
 
 /// Where downloaded models live: Application Support/GUSModels.
