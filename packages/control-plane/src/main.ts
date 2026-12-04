@@ -45,7 +45,7 @@ import { GUS_VERSION } from "@gus/shared";
 import { LocalReceiptIssuer, ShieldClient, ShieldGate } from "@gus/gate";
 import { VaultBroker } from "@gus/vault";
 import { EgressProxy } from "@gus/egress";
-import { FrontDoor, FrontDoorServer, claudeCodeConfigSnippet } from "@gus/front-door";
+import { FrontDoor, FrontDoorServer, TOOL_CLASSES, claudeCodeConfigSnippet, type AllowanceRule } from "@gus/front-door";
 import {
   PanelServer,
   type PanelBackend,
@@ -245,10 +245,46 @@ const shieldGate = new ShieldGate({
 // connects lazily on first use, and the HTTP surface starts beside
 // the panel below — a bind failure is logged, never fatal, exactly
 // like the panel's.
+// v0.51 (Front Door step 1): the Shield-gated MCP gateway — other
+// agents connect THROUGH GUS ("Don't switch. Plug in."). The door
+// mediates through the SAME ShieldGate and PolicyStore as GUS's own
+// jobs; it forks neither. Upstreams (from front-door.json) connect
+// lazily on first use, and the HTTP surface starts beside the
+// panel below — a bind failure is logged, never fatal, exactly
+// like the panel's.
+//
+// v0.55 (step 2): calls outside a delegate's allowance profile
+// park on the SAME ApprovalEngine GUS's own jobs park in — the
+// adapter below is the whole bridge. The engine's record is the
+// approval: hash-bound to the exact call, single-use, resolved
+// from the panel's Approvals queue (resolveApproval branches on
+// the fd- jobId — there is no job to resume; the gateway is the
+// executor waiting on the record).
 const frontDoor = new FrontDoor({
   stateDir,
   gate: shieldGate,
   classify: (call) => policy.classify(call),
+  approvals: {
+    request: ({ callId, delegate, tool, args, reason }) => {
+      const rec = approvals.create({
+        jobId: callId,
+        conversationId: `front-door:${delegate}`,
+        tool,
+        args,
+        reason,
+      });
+      return { id: rec.id, expiresAt: rec.expiresAt };
+    },
+    view: (id) => {
+      const rec = approvals.get(id);
+      return rec
+        ? { status: rec.status, args: rec.args, resolvedBy: rec.resolvedBy }
+        : undefined;
+    },
+    consume: (id) => {
+      approvals.consume(id);
+    },
+  },
 });
 /** Set once the Front Door's HTTP surface is listening; the panel
  *  backend reads it per request, so the Front Door page shows the
@@ -397,7 +433,14 @@ const host = new ChannelHost(
   shieldGate,
   () => loadVoiceConfig(stateDir).shieldScan === false,
 );
-approvals.onExpire = (req) => host.handleApprovalExpired(req);
+approvals.onExpire = (req) => {
+  // v0.55 (Front Door step 2): a front-door park has no job to
+  // settle and no channel conversation to notify — the gateway is
+  // waiting on the record itself and delivers the timeout refusal
+  // to the MCP client. The host's job machinery stays out of it.
+  if (req.jobId.startsWith("fd-")) return;
+  host.handleApprovalExpired(req);
+};
 const comm = new CommServer(socketPath, governor, jobs, {
   onRuntimeHello: () => host.onRuntimeHello(),
   onModelIssued: (jobId, text) => host.onModelIssued(jobId, text),
@@ -755,6 +798,26 @@ const panelBackend: PanelBackend = {
     if (!req || req.status !== "pending") {
       return { ok: false, detail: `Approval ${id} is not pending. Nothing was executed.` };
     }
+    // v0.55 (Front Door step 2): a front-door park has no job to
+    // resume — the gateway itself is waiting on this record and
+    // runs (or refuses) the call when it resolves. Resolve it
+    // here, in the engine; routing it through the channel host
+    // would try to resume a job that does not exist and burn the
+    // approval in the comm server. The kill-switch rule is the
+    // host's own, mirrored: an approval cannot execute while GUS
+    // is stopped.
+    if (req.jobId.startsWith("fd-")) {
+      if (approve && governor.isKilled()) {
+        return { ok: false, detail: "Kill switch is ON — approvals cannot execute while GUS is stopped. The request stays parked until it expires." };
+      }
+      approvals.resolve(id, approve ? "approved" : "denied", "panel");
+      return {
+        ok: true,
+        detail: approve
+          ? "Approved — the Front Door is running exactly that call now."
+          : "Denied. The call did not run.",
+      };
+    }
     await host.resolveApproval(adapter.name, req.conversationId, id, approve, "panel");
     const after = approvals.get(id);
     return after && after.status !== "pending"
@@ -978,11 +1041,29 @@ const panelBackend: PanelBackend = {
     } catch {
       /* no receipts file yet — the page says "no calls yet" */
     }
+    // v0.55 (step 2): the resolved allowance per delegate — token
+    // holders plus anyone with a profile on file — resolved
+    // through the same store the gateway decides with, so the
+    // page shows what will actually happen, not just what's filed.
+    const profiles = frontDoor.allowances.allProfiles();
+    const allowanceNames = new Set<string>([
+      ...st.delegates.map((d) => d.name),
+      ...Object.keys(profiles),
+    ]);
+    const allowances: PanelFrontDoorData["allowances"] = [...allowanceNames].map((name) => {
+      const classes: Record<string, string> = {};
+      for (const c of TOOL_CLASSES) {
+        classes[c] = frontDoor.allowances.ruleFor(name, "", c).rule;
+      }
+      return { name, classes };
+    });
     return {
       listening: frontDoorListenUrl,
       upstream: st.upstream,
       extraUpstreams: st.extraUpstreams,
+      upstreams: st.upstreams,
       delegates: st.delegates,
+      allowances,
       receipts: receipts.slice(-20).reverse(),
       snippet: claudeCodeConfigSnippet(frontDoorListenUrl ?? "http://127.0.0.1:8732/mcp"),
     };
@@ -994,6 +1075,45 @@ const panelBackend: PanelBackend = {
         ok: true,
         detail: `Gateway token issued for "${name.trim()}". It is shown once — put it in the client's environment as GUS_FRONT_DOOR_TOKEN.`,
         token,
+      };
+    } catch (e) {
+      return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+  },
+  // v0.55 (Front Door step 2): revocation + allowance saves. Both
+  // land on the very next request/call — the stores re-read per
+  // decision, no restart.
+  frontDoorRevokeToken: async (name) => {
+    const clean = name.trim();
+    if (!clean) return { ok: false, detail: "Name the delegate whose token to revoke. Nothing changed." };
+    return frontDoor.tokens.revoke(clean)
+      ? { ok: true, detail: `Gateway token for "${clean}" revoked. That app is refused at the door from its next request on.` }
+      : { ok: false, detail: `"${clean}" has no live gateway token to revoke. Nothing changed.` };
+  },
+  frontDoorSetAllowance: async (name, classes) => {
+    const clean = name.trim();
+    if (!clean) return { ok: false, detail: "Name the delegate whose allowance to save. Nothing changed." };
+    const parsed: Partial<Record<string, AllowanceRule>> = {};
+    for (const c of TOOL_CLASSES) {
+      const v = classes[c];
+      if (v === "allow" || v === "ask" || v === "never") parsed[c] = v;
+      else if (v !== undefined) {
+        return { ok: false, detail: `Unknown allowance rule "${String(v)}" for ${c} — expected allow, ask, or never. Nothing changed.` };
+      }
+    }
+    try {
+      // Merge over the existing profile: the panel edits class
+      // rules; a hand-filed default or per-tool rule survives.
+      const existing = frontDoor.allowances.profileFor(clean);
+      frontDoor.allowances.setProfile(clean, {
+        ...existing,
+        classes: { ...(existing.classes ?? {}), ...parsed },
+      });
+      return {
+        ok: true,
+        detail:
+          `Allowance saved for "${clean}". It decides that app's very next call. ` +
+          `Reminder: deletes and sends can never be pre-approved — an "allow" there is refused at call time; "ask" parks them for your tap.`,
       };
     } catch (e) {
       return { ok: false, detail: e instanceof Error ? e.message : String(e) };

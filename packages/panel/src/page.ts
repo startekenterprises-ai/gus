@@ -149,12 +149,15 @@ export const PANEL_HTML = `<!doctype html>
 <div id="jobs"></div>
 
 <h2>Front Door — your other AIs, through GUS</h2>
-<div class="hint">Your other AI apps ask GUS first. GUS checks every request with Agent-Shield, keeps a receipt, and — for now — only runs <b>read-only</b> tools: anything a tool server doesn't mark read-only is refused, in plain words, on the receipt. Connect one of your AI apps with the config below and its tool calls start arriving via GUS.</div>
+<div class="hint">Your other AI apps ask GUS first. GUS checks every request and every answer with Agent-Shield and keeps a receipt. What runs without bothering you is set per app below, in its <b>allowance</b>: reads normally run, writes ask you first, and anything outside the allowance parks in the Approvals queue above for your tap. Deletes and sends can never be pre-approved — for those, "run without asking" is refused even if picked; "ask me first" parks them for your one-time tap. Connect one of your AI apps with the config below and its tool calls start arriving via GUS.</div>
 <div id="front-door" class="hint">Loading…</div>
 <label>Give a token to an AI app — name it after the app (e.g. Claude Code)</label>
 <input id="fd-name" placeholder="delegate name">
 <div class="acts"><button id="fd-issue">Issue a gateway token</button></div>
 <div id="fd-token" class="hint"></div>
+<div id="fd-delegates"></div>
+<label>Allowances — what each app may do without asking you</label>
+<div id="fd-allowances"></div>
 <label>Config for your AI app (Claude Code shape) — the token rides in the app's environment, never in this text</label>
 <pre id="fd-snippet" style="white-space:pre-wrap"></pre>
 <div id="fd-receipts"></div>
@@ -443,16 +446,83 @@ async function refresh() {
   api("/api/front-door").then((fd) => {
     const lines = [];
     lines.push(fd.listening ? "Front Door listening at " + fd.listening : "Front Door is not listening.");
-    if (!fd.upstream) lines.push("No tool server registered yet — add one to front-door.json in GUS's state folder and restart.");
-    else if (fd.upstream.refused) lines.push("Tool server \\"" + fd.upstream.id + "\\" is REFUSED: " + fd.upstream.refused);
-    else lines.push("Tool server: \\"" + fd.upstream.id + "\\"" + (fd.upstream.connected ? " — connected." : " — connects on first use.") + (fd.upstream.lastError ? " Last problem: " + fd.upstream.lastError : ""));
-    for (const s of fd.upstream?.scans || []) lines.push("Registration scan of " + s.path + ": " + s.verdict);
-    for (const extra of fd.extraUpstreams || []) lines.push("Also registered (not proxied yet — the Front Door proxies one server for now): " + extra);
+    const ups = fd.upstreams && fd.upstreams.length ? fd.upstreams : (fd.upstream ? [fd.upstream] : []);
+    if (!ups.length) lines.push("No tool server registered yet — add one to front-door.json in GUS's state folder and restart.");
+    for (const u of ups) {
+      if (u.refused) lines.push("Tool server " + u.id + " is REFUSED: " + u.refused);
+      else lines.push("Tool server: " + u.id + (u.connected ? " — connected." : " — connects on first use.") + (u.lastError ? " Last problem: " + u.lastError : ""));
+      for (const s of u.scans || []) lines.push("Registration scan of " + s.path + ": " + s.verdict);
+    }
     lines.push(fd.delegates.length
       ? "Gateway tokens: " + fd.delegates.map((d) => d.name + (d.revoked ? " (revoked)" : "")).join(", ")
       : "Gateway tokens: none yet — issue one below for each AI app.");
     $("#front-door").textContent = lines.join("\\n");
     $("#fd-snippet").textContent = fd.snippet;
+    // v0.55 (step 2): per-delegate revoke buttons.
+    const dbox = $("#fd-delegates");
+    dbox.innerHTML = "";
+    for (const d of fd.delegates) {
+      if (d.revoked) continue;
+      const row = document.createElement("div");
+      row.className = "acts";
+      const label = document.createElement("span");
+      label.textContent = d.name + " — token live since " + new Date(d.createdAt).toLocaleDateString();
+      const btn = document.createElement("button");
+      btn.className = "danger";
+      btn.textContent = "Revoke the token for " + d.name;
+      btn.onclick = async () => {
+        try {
+          const r = await api("/api/front-door/token/revoke", { method: "POST", body: JSON.stringify({ name: d.name }) });
+          flash(r.detail || "Token revoked.", r.ok !== false);
+        } catch (e) { flash(String(e.message || e), false); }
+        refresh().catch(() => {});
+      };
+      row.append(label, btn);
+      dbox.append(row);
+    }
+    // v0.55 (step 2): per-delegate allowance editors — one select
+    // per tool class, showing the RESOLVED rule (what will
+    // actually happen on the next call of that class).
+    const abox = $("#fd-allowances");
+    abox.innerHTML = "";
+    const CLASS_LABELS = { read: "Reads", write: "Writes", destructive: "Deletes / destructive", "external-send": "Sends out", pay: "Payments" };
+    const RULE_LABELS = { allow: "run without asking", ask: "ask me first", never: "never run" };
+    for (const a of fd.allowances || []) {
+      const row = document.createElement("div");
+      row.className = "hint";
+      const title = document.createElement("div");
+      title.textContent = a.name;
+      row.append(title);
+      const selects = {};
+      for (const cls of Object.keys(CLASS_LABELS)) {
+        const lab = document.createElement("label");
+        lab.textContent = CLASS_LABELS[cls] + " ";
+        const sel = document.createElement("select");
+        for (const rule of Object.keys(RULE_LABELS)) {
+          const opt = document.createElement("option");
+          opt.value = rule;
+          opt.textContent = RULE_LABELS[rule];
+          sel.append(opt);
+        }
+        sel.value = a.classes[cls] || "ask";
+        selects[cls] = sel;
+        lab.append(sel);
+        row.append(lab);
+      }
+      const save = document.createElement("button");
+      save.textContent = "Save allowance for " + a.name;
+      save.onclick = async () => {
+        const classes = {};
+        for (const cls of Object.keys(selects)) classes[cls] = selects[cls].value;
+        try {
+          const r = await api("/api/front-door/allowance", { method: "POST", body: JSON.stringify({ name: a.name, classes }) });
+          flash(r.detail || "Allowance saved.", r.ok !== false);
+        } catch (e) { flash(String(e.message || e), false); }
+        refresh().catch(() => {});
+      };
+      row.append(save);
+      abox.append(row);
+    }
     const box = $("#fd-receipts");
     box.innerHTML = "";
     if (!fd.receipts.length) {

@@ -826,6 +826,30 @@ export class PanelServer {
       const result = await this.backend.frontDoorIssueToken(String(body.name ?? ""));
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.55 (Front Door step 2): token revocation and allowance
+    // profiles — same operator-only surface as issuance (NOT on
+    // the paired-device surface: a phone credential never touches
+    // gateway policy).
+    if (method === "POST" && path === "/api/front-door/token/revoke") {
+      if (!this.backend.frontDoorRevokeToken) {
+        return json(501, { ok: false, detail: "The Front Door isn't wired in this deployment. Nothing changed." });
+      }
+      const body = await this.readJson(req);
+      const result = await this.backend.frontDoorRevokeToken(String(body.name ?? ""));
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/front-door/allowance") {
+      if (!this.backend.frontDoorSetAllowance) {
+        return json(501, { ok: false, detail: "The Front Door isn't wired in this deployment. Nothing changed." });
+      }
+      const body = await this.readJson(req);
+      const classes =
+        body.classes && typeof body.classes === "object"
+          ? (body.classes as Partial<Record<string, string>>)
+          : {};
+      const result = await this.backend.frontDoorSetAllowance(String(body.name ?? ""), classes);
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/approver-policy") {
       const body = await this.readJson(req);
       const result = await this.backend.setApproverPolicy({

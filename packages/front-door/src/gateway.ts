@@ -1,25 +1,47 @@
 /**
- * The Front Door mediation pipeline (Front Door spec §3b) — step 1.
- *
- * One upstream, read-only tools only, everything scanned both ways:
+ * The Front Door mediation pipeline (Front Door spec §3b) —
+ * step 1 (v0.51) + step 2 (v0.55).
  *
  *   agent → [token auth] → [Shield scan: arguments, "tool-call"]
- *         → [policy classification] → [read-only rule]
+ *         → [policy classification] → [allowance profile]
+ *         → [park for the operator, when the profile says ask]
  *         → upstream → [Shield scan: result, "tool-result"] → agent
  *
- * Every step that decides anything writes the record: the gate's own
- * log (gate.jsonl, via ShieldGate, carrying the Shield receipt) plus
- * one front-door entry in receipts.jsonl per mediated call — who
- * asked (delegate), which upstream and tool, what was decided, and
- * the local receipt binding the entry. Blocked content never reaches
- * the upstream; a blocked result never reaches the agent. A refusal
- * is always DELIVERED to the requester as a plain-words MCP error
- * result with the receipt id — never silently dropped (the v0.49.0
- * lesson, applied to a new surface).
+ * Every step that decides anything writes the record: the gate's
+ * own log (gate.jsonl, via ShieldGate, carrying the Shield
+ * receipt) plus one front-door entry in receipts.jsonl per
+ * mediated call — who asked (delegate), which upstream and tool,
+ * what was decided, the allowance rule that decided it, and the
+ * local receipt binding the entry. Blocked content never reaches
+ * the upstream; a blocked result never reaches the agent. A
+ * refusal is always DELIVERED to the requester as a plain-words
+ * MCP error result with the receipt id — never silently dropped
+ * (the v0.49.0 lesson, applied to a new surface).
  *
- * Step 1's decision set is run / refuse. There is no parking yet
- * (step 2 adds allowances): a call the classifier says needs
- * approval is refused in plain words that say exactly that.
+ * Step 2 changes the middle of the pipeline, nothing else:
+ *   - MULTIPLE upstreams are proxied (step 1 connected only the
+ *     first registration); tools stay namespaced per upstream.
+ *   - The read-only rule is replaced by per-delegate ALLOWANCE
+ *     PROFILES (allowances.ts): per tool class — allow / ask /
+ *     never — layered over the classifier. A classifier "deny"
+ *     still refuses before the profile is consulted; a classifier
+ *     park is exactly what a profile "allow" answers (the
+ *     operator's standing answer for this delegate). Floor classes
+ *     (destructive, external-send) are never auto-approved by any
+ *     profile: an "allow" there is a refusal, on the receipt.
+ *   - "ask" PARKS: the call waits on the core's ApprovalEngine
+ *     (injected as a port — this package never depends on the
+ *     control plane), the same durable queue and panel surface
+ *     GUS's own jobs park in. Approval is hash-bound and
+ *     single-use: the gateway consumes it BEFORE forwarding, and
+ *     forwards the approval's stored (screened) arguments, never
+ *     a fresh copy. Denial and timeout (= denial) refuse the call
+ *     in plain words. A deployment that wires no approval port
+ *     keeps step 1's behavior for parks: a plain-words refusal.
+ *   - Shield scanning is untouched and unconditional: the
+ *     allowance is an ADDITIONAL gate, never a bypass — arguments
+ *     are scanned before classification, results before return,
+ *     parked or not, allowed-by-profile or not.
  */
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,6 +52,11 @@ import {
   type ShieldGate,
 } from "@gus/gate";
 import type { ToolClass } from "@gus/shared";
+import {
+  AllowanceStore,
+  isFloorClass,
+  type AllowanceResolution,
+} from "./allowances.js";
 import { GatewayTokenStore } from "./tokens.js";
 import {
   loadUpstreamRegistrations,
@@ -53,14 +80,52 @@ export type ClassifyFn = (call: {
   args: Record<string, unknown>;
 }) => ClassificationView;
 
+/**
+ * The core approval queue's shape, structurally — the control
+ * plane passes an adapter over its ApprovalEngine; tests pass a
+ * stand-in. The gateway's contract with it:
+ *   request() creates ONE pending, hash-bound approval for the
+ *     exact call and returns its id + expiry;
+ *   view() reports its state — the stored (screened) arguments
+ *     ride back on "approved", and execution uses THOSE;
+ *   consume() burns an approved request before execution, so it
+ *     can never be replayed.
+ */
+export interface FrontDoorApprovalPort {
+  request(input: {
+    callId: string;
+    delegate: string;
+    tool: string;
+    args: Record<string, unknown>;
+    reason: string;
+  }): { id: string; expiresAt: number };
+  view(
+    id: string,
+  ):
+    | {
+        status: "pending" | "approved" | "denied" | "expired" | "consumed";
+        args?: Record<string, unknown>;
+        resolvedBy?: string;
+      }
+    | undefined;
+  consume(id: string): void;
+}
+
 export type FrontDoorDecision =
   | "allowed"
   | "allowed-flagged"
+  | "allowed-after-approval"
   | "blocked-arguments"
   | "blocked-result"
+  /** Step 1 only — the read-only rule step 2 replaced with
+   *  allowance profiles. Kept in the vocabulary because step-1
+   *  receipts on disk carry it. */
   | "refused-not-read-only"
   | "refused-policy"
   | "refused-needs-approval"
+  | "refused-allowance"
+  | "refused-floor"
+  | "denied-approval"
   | "refused-unknown-tool"
   | "upstream-error";
 
@@ -73,22 +138,35 @@ export interface FrontDoorReceiptEntry {
   tool: string;
   decision: FrontDoorDecision;
   detail: string;
+  /** Step 2: the allowance rule that decided this call, when the
+   *  allowance layer was reached (absent on pre-allowance refusals
+   *  like a blocked arguments scan). */
+  allowance?: AllowanceResolution;
+  /** Step 2: the ApprovalEngine request id, when the call parked. */
+  approvalId?: string;
   /** Shield receipt ids of the scans that decided this call, in
    *  order (arguments scan, then result scan when one ran). */
   shieldReceiptIds: string[];
   receipt: ReturnType<LocalReceiptIssuer["issue"]>;
 }
 
+export interface FrontDoorUpstreamStatus {
+  id: string;
+  refused?: string;
+  connected: boolean;
+  lastError?: string;
+  scans: { path: string; verdict: string }[];
+}
+
 export interface FrontDoorStatus {
-  upstream: {
-    id: string;
-    refused?: string;
-    connected: boolean;
-    lastError?: string;
-    scans: { path: string; verdict: string }[];
-  } | null;
-  /** Registrations beyond the first — step 1 proxies one. */
+  /** The first registration (step 1's field — the panel's older
+   *  copy reads it; `upstreams` below is the full picture). */
+  upstream: FrontDoorUpstreamStatus | null;
+  /** Registrations beyond the first (ids only). Step 2 proxies
+   *  them too — this field is kept for shape compatibility. */
   extraUpstreams: string[];
+  /** Step 2: every registration, proxied or refused. */
+  upstreams: FrontDoorUpstreamStatus[];
   delegates: { name: string; createdAt: number; revoked: boolean }[];
 }
 
@@ -110,10 +188,13 @@ export function resultTextForScan(result: McpCallResult): string {
     .join("\n");
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
 export class FrontDoor {
   readonly tokens: GatewayTokenStore;
+  readonly allowances: AllowanceStore;
   private registrations: UpstreamRegistration[];
-  private upstream?: UpstreamConnection;
+  private connections = new Map<string, UpstreamConnection>();
   private issuer: LocalReceiptIssuer;
   private counter = 0;
 
@@ -123,15 +204,23 @@ export class FrontDoor {
       gate: ShieldGate;
       classify: ClassifyFn;
       tokens?: GatewayTokenStore;
+      allowances?: AllowanceStore;
+      /** Step 2: the core approval queue. Absent = parks refuse
+       *  (step 1's behavior) — the door never invents an approval
+       *  channel of its own. */
+      approvals?: FrontDoorApprovalPort;
+      /** How often a parked call re-checks the approval queue. */
+      parkPollMs?: number;
       issuer?: LocalReceiptIssuer;
     },
   ) {
     this.tokens = deps.tokens ?? new GatewayTokenStore(join(deps.stateDir, "front-door-tokens.json"));
+    this.allowances =
+      deps.allowances ?? new AllowanceStore(join(deps.stateDir, "front-door-allowances.json"));
     this.issuer = deps.issuer ?? new LocalReceiptIssuer(join(deps.stateDir, "receipt-stub.key"));
     this.registrations = loadUpstreamRegistrations(deps.stateDir);
-    const first = this.registrations[0];
-    if (first && !first.refused) {
-      this.upstream = new UpstreamConnection(first.config);
+    for (const reg of this.registrations) {
+      if (!reg.refused) this.connections.set(reg.config.id, new UpstreamConnection(reg.config));
     }
   }
 
@@ -141,38 +230,57 @@ export class FrontDoor {
     return this.tokens.authenticate(token);
   }
 
-  status(): FrontDoorStatus {
-    const first = this.registrations[0];
+  private upstreamStatus(reg: UpstreamRegistration): FrontDoorUpstreamStatus {
+    const conn = this.connections.get(reg.config.id);
     return {
-      upstream: first
-        ? {
-            id: first.config.id,
-            refused: first.refused,
-            connected: this.upstream?.connected ?? false,
-            lastError: this.upstream?.lastError,
-            scans: first.scans.map((s) => ({ path: s.path, verdict: s.result.verdict })),
-          }
-        : null,
-      extraUpstreams: this.registrations.slice(1).map((r) => r.config.id),
+      id: reg.config.id,
+      refused: reg.refused,
+      connected: conn?.connected ?? false,
+      lastError: conn?.lastError,
+      scans: reg.scans.map((s) => ({ path: s.path, verdict: s.result.verdict })),
+    };
+  }
+
+  status(): FrontDoorStatus {
+    const upstreams = this.registrations.map((r) => this.upstreamStatus(r));
+    return {
+      upstream: upstreams[0] ?? null,
+      // Step 2 proxies EVERY registered upstream; the step-1 field
+      // stays for shape compatibility and is always empty now.
+      extraUpstreams: [],
+      upstreams,
       delegates: this.tokens.list(),
     };
   }
 
-  private prefix(): string | null {
-    const first = this.registrations[0];
-    return first && !first.refused ? `${first.config.id}__` : null;
+  /** The registration a namespaced tool name belongs to — the
+   *  "<id>__" prefix decides. Registration ids cannot contain "__"
+   *  (refused at load), so a prefix match can never be ambiguous. */
+  private registrationFor(namespacedName: string): UpstreamRegistration | undefined {
+    return this.registrations.find((r) => namespacedName.startsWith(`${r.config.id}__`));
   }
 
-  /** The proxied tool list, namespaced by upstream so collisions
-   *  are visible rather than silent (spec §3b). Tools are listed
-   *  whether or not step 1 will run them — a non-read-only tool is
-   *  refused at CALL time, in plain words and on the receipt, so
-   *  the agent learns why instead of guessing at a missing tool. */
+  /** The proxied tool list: the union of every registered
+   *  upstream's tools, namespaced by upstream so collisions are
+   *  visible rather than silent (spec §3b). Tools are listed
+   *  whether or not a given delegate's allowance will run them —
+   *  a refusal happens at CALL time, in plain words and on the
+   *  receipt, so the agent learns why instead of guessing at a
+   *  missing tool. An upstream that cannot be reached contributes
+   *  no tools this time; its status carries the reason. */
   async listTools(): Promise<McpToolDef[]> {
-    const prefix = this.prefix();
-    if (!prefix || !this.upstream) return [];
-    const tools = await this.upstream.listTools();
-    return tools.map((t) => ({ ...t, name: `${prefix}${t.name}` }));
+    const out: McpToolDef[] = [];
+    for (const reg of this.registrations) {
+      const conn = this.connections.get(reg.config.id);
+      if (!conn) continue;
+      try {
+        const tools = await conn.listTools();
+        for (const t of tools) out.push({ ...t, name: `${reg.config.id}__${t.name}` });
+      } catch {
+        /* unreachable upstream — status() carries lastError */
+      }
+    }
+    return out;
   }
 
   private writeReceipt(entry: Omit<FrontDoorReceiptEntry, "kind" | "ts" | "receipt"> & {
@@ -193,6 +301,8 @@ export class FrontDoor {
       tool: entry.tool,
       decision: entry.decision,
       detail: entry.detail,
+      ...(entry.allowance ? { allowance: entry.allowance } : {}),
+      ...(entry.approvalId ? { approvalId: entry.approvalId } : {}),
       shieldReceiptIds: entry.shieldReceiptIds,
       receipt,
     };
@@ -207,7 +317,15 @@ export class FrontDoor {
   }
 
   private refuse(
-    base: { id: string; delegate: string; upstream: string; tool: string; argsForHash: string },
+    base: {
+      id: string;
+      delegate: string;
+      upstream: string;
+      tool: string;
+      argsForHash: string;
+      allowance?: AllowanceResolution;
+      approvalId?: string;
+    },
     decision: FrontDoorDecision,
     detail: string,
     shieldReceiptIds: string[],
@@ -215,6 +333,115 @@ export class FrontDoor {
   ): McpCallResult {
     const entry = this.writeReceipt({ ...base, decision, detail, shieldReceiptIds });
     return textResult(`${message} (Front Door receipt ${entry.receipt.receiptId})`, true);
+  }
+
+  /**
+   * Park a call on the approval queue and wait for the operator.
+   * Resolves to the approval's stored arguments when the operator
+   * approves (already consumed — single-use, burned before
+   * anything forwards), or to the refusal the gateway should
+   * deliver. Timeout is a denial, inherited from the engine.
+   */
+  private async parkForApproval(
+    base: {
+      id: string;
+      delegate: string;
+      upstream: string;
+      tool: string;
+      argsForHash: string;
+      allowance?: AllowanceResolution;
+    },
+    args: Record<string, unknown>,
+    reason: string,
+    shieldIds: string[],
+  ): Promise<{ ok: true; args: Record<string, unknown>; approvalId: string } | { ok: false; result: McpCallResult }> {
+    const port = this.deps.approvals;
+    if (!port) {
+      return {
+        ok: false,
+        result: this.refuse(base, "refused-needs-approval",
+          `the call needs the operator's approval (${reason}) — this Front Door is not connected to the approval queue, so it is refused`,
+          shieldIds,
+          `GUS won't run "${base.tool}" yet: it needs the operator's approval (${reason}), and this Front Door isn't connected to the approval queue.`),
+      };
+    }
+    let req: { id: string; expiresAt: number };
+    try {
+      req = port.request({
+        callId: base.id,
+        delegate: base.delegate,
+        tool: base.tool,
+        args,
+        reason,
+      });
+    } catch (e) {
+      return {
+        ok: false,
+        result: this.refuse(base, "refused-needs-approval",
+          `the approval could not be created (${e instanceof Error ? e.message : String(e)}) — refused, fail-closed`,
+          shieldIds,
+          `GUS won't run "${base.tool}" yet: the approval for it could not be created, so nothing ran.`),
+      };
+    }
+    const parked = { ...base, approvalId: req.id };
+    const pollMs = this.deps.parkPollMs ?? 250;
+    for (;;) {
+      const view = port.view(req.id);
+      if (!view || view.status === "consumed") {
+        // The record vanished, or someone else burned the
+        // approval — either way the gateway cannot prove THIS
+        // approval covers THIS call. Fail closed.
+        return {
+          ok: false,
+          result: this.refuse(parked, "denied-approval",
+            "the parked approval was consumed elsewhere before the gateway could use it — the call did not run",
+            shieldIds,
+            `GUS won't run "${base.tool}": its approval was used up elsewhere, so nothing ran.`),
+        };
+      }
+      if (view.status === "approved") {
+        try {
+          port.consume(req.id);
+        } catch {
+          return {
+            ok: false,
+            result: this.refuse(parked, "denied-approval",
+              "the approval could not be consumed by the gateway (already resolved elsewhere) — the call did not run",
+              shieldIds,
+              `GUS won't run "${base.tool}": its approval could not be claimed, so nothing ran.`),
+          };
+        }
+        // Execution uses the approval's stored (screened)
+        // arguments — never a fresh copy from the requester.
+        return { ok: true, args: view.args ?? args, approvalId: req.id };
+      }
+      if (view.status === "denied" || view.status === "expired") {
+        const timedOut = view.status === "expired";
+        return {
+          ok: false,
+          result: this.refuse(parked, "denied-approval",
+            timedOut
+              ? "the operator did not answer in time — an unanswered approval is a denial"
+              : `the operator denied the call${view.resolvedBy ? ` (resolved by ${view.resolvedBy})` : ""}`,
+            shieldIds,
+            timedOut
+              ? `GUS didn't run "${base.tool}": the operator didn't answer the approval in time, and an unanswered approval counts as no.`
+              : `GUS didn't run "${base.tool}": the operator said no to this one.`),
+        };
+      }
+      if (Date.now() >= req.expiresAt) {
+        // The queue's own sweep will mark it expired; the gateway
+        // stops waiting at the same deadline — timeout is a denial.
+        return {
+          ok: false,
+          result: this.refuse(parked, "denied-approval",
+            "the operator did not answer in time — an unanswered approval is a denial",
+            shieldIds,
+            `GUS didn't run "${base.tool}": the operator didn't answer the approval in time, and an unanswered approval counts as no.`),
+        };
+      }
+      await sleep(pollMs);
+    }
   }
 
   /**
@@ -230,30 +457,31 @@ export class FrontDoor {
   ): Promise<McpCallResult> {
     const id = `fd-${Date.now().toString(36)}-${++this.counter}`;
     const argsJson = JSON.stringify({ tool: namespacedName, arguments: args });
-    const prefix = this.prefix();
+    const reg = this.registrationFor(namespacedName);
+    const conn = reg ? this.connections.get(reg.config.id) : undefined;
     const base = {
       id,
       delegate,
-      upstream: this.registrations[0]?.config.id ?? "",
+      upstream: reg?.config.id ?? "",
       tool: namespacedName,
       argsForHash: argsJson,
     };
 
-    if (!prefix || !this.upstream) {
-      return this.refuse(base, "refused-unknown-tool",
-        "no upstream is registered (or the registration was refused), so no tool can run",
-        [], `GUS can't run "${namespacedName}": no tool server is connected through the Front Door right now.`);
-    }
-    if (!namespacedName.startsWith(prefix)) {
+    if (!reg) {
       return this.refuse(base, "refused-unknown-tool",
         `"${namespacedName}" is not a tool the Front Door serves`,
         [], `GUS doesn't know a tool called "${namespacedName}".`);
     }
-    const rawName = namespacedName.slice(prefix.length);
+    if (!conn) {
+      return this.refuse(base, "refused-unknown-tool",
+        `the upstream "${reg.config.id}" is not connected: ${reg.refused ?? "no connection"}`,
+        [], `GUS can't run "${namespacedName}": its tool server isn't connected through the Front Door right now.`);
+    }
+    const rawName = namespacedName.slice(reg.config.id.length + 2);
 
     let tool: McpToolDef | undefined;
     try {
-      tool = (await this.upstream.listTools()).find((t) => t.name === rawName);
+      tool = (await conn.listTools()).find((t) => t.name === rawName);
     } catch (e) {
       return this.refuse(base, "upstream-error",
         `the upstream could not be reached to list its tools (${e instanceof Error ? e.message : String(e)})`,
@@ -261,12 +489,14 @@ export class FrontDoor {
     }
     if (!tool) {
       return this.refuse(base, "refused-unknown-tool",
-        `the upstream "${base.upstream}" has no tool "${rawName}"`,
+        `the upstream "${reg.config.id}" has no tool "${rawName}"`,
         [], `GUS doesn't know a tool called "${namespacedName}".`);
     }
 
     // 1. Scan the arguments BEFORE classification and before
-    //    anything reaches the upstream (scan-before-act).
+    //    anything reaches the upstream (scan-before-act). The
+    //    allowance never waives this — it is an additional gate,
+    //    not a bypass.
     const argScan: GateDecision = await this.deps.gate.scanSurface("tool-call", id, argsJson);
     const shieldIds: string[] = argScan.receipt ? [argScan.receipt.receiptId] : [];
     if (argScan.action === "block") {
@@ -280,8 +510,7 @@ export class FrontDoor {
     //    the protocol's read-only claim; destructiveHint floors at
     //    destructive; an explicit non-read-only is a write; no
     //    annotation at all is unclassified (declared "write" to the
-    //    classifier, but the read-only rule below still refuses it —
-    //    step 1 runs only tools PROVEN read-only).
+    //    classifier — never presumed read-only).
     const ann = tool.annotations ?? {};
     const readOnly = ann.readOnlyHint === true;
     const declaredClass: ToolClass =
@@ -292,30 +521,57 @@ export class FrontDoor {
         `policy classification denied the call: ${classification.reason}`, shieldIds,
         `GUS won't run "${namespacedName}": ${classification.reason}.`);
     }
-    if (!readOnly) {
-      return this.refuse(base, "refused-not-read-only",
-        `tool is not marked read-only by its server (annotations: ${JSON.stringify(ann)}) — step 1 is read-only`,
+
+    // 3. The allowance layer (step 2): this delegate's profile
+    //    decides allow / ask / never for the call's effective
+    //    class. The classifier's park is what a profile "allow"
+    //    answers; a profile "never" refuses even a classifier
+    //    "allow"; floor classes are never auto-approved.
+    const allowance = this.allowances.ruleFor(delegate, namespacedName, classification.effectiveClass);
+    const abase = { ...base, allowance };
+    const floor = isFloorClass(classification.effectiveClass);
+    if (allowance.rule === "never") {
+      return this.refuse(abase, "refused-allowance",
+        `${delegate}'s allowance profile says never for ${classification.effectiveClass} calls (rule source: ${allowance.source})`,
         shieldIds,
-        `GUS won't run "${namespacedName}" yet: the Front Door only runs read-only tools for now, and this tool isn't marked read-only by its server.`);
+        `GUS won't run "${namespacedName}": the operator's allowance for ${delegate} says never for this kind of call.`);
     }
-    if (classification.action === "needs-approval") {
-      return this.refuse(base, "refused-needs-approval",
-        `policy classification parked the call: ${classification.reason} — step 1 has no parking, so it is refused`,
+    if (floor && allowance.rule === "allow") {
+      return this.refuse(abase, "refused-floor",
+        `${classification.effectiveClass} is a floor class — never auto-approved by any allowance profile, even though ${delegate}'s profile says allow (rule source: ${allowance.source})`,
         shieldIds,
-        `GUS won't run "${namespacedName}" yet: it needs the operator's approval (${classification.reason}), and the Front Door doesn't park calls for approval yet.`);
+        `GUS won't run "${namespacedName}" on a standing allowance: ${classification.effectiveClass} calls always need the operator's own one-time say-so, and this profile can't give it in advance.`);
     }
 
-    // 3. Forward to the upstream.
+    let forwardArgs = args;
+    let approvalId: string | undefined;
+    if (allowance.rule === "ask") {
+      const parked = await this.parkForApproval(
+        abase,
+        args,
+        `Front Door: ${delegate} asked to run ${namespacedName} (${classification.effectiveClass} class) — ` +
+          `its allowance says ask first (rule source: ${allowance.source}); classifier: ${classification.reason}`,
+        shieldIds,
+      );
+      if (!parked.ok) return parked.result;
+      forwardArgs = parked.args;
+      approvalId = parked.approvalId;
+    }
+    // rule "allow": the profile is the operator's standing answer
+    // for this delegate — it satisfies a classifier park as well
+    // as a classifier allow (floor classes already refused above).
+
+    // 4. Forward to the upstream.
     let result: McpCallResult;
     try {
-      result = await this.upstream.callTool(rawName, args);
+      result = await conn.callTool(rawName, forwardArgs);
     } catch (e) {
-      return this.refuse(base, "upstream-error",
+      return this.refuse({ ...abase, approvalId }, "upstream-error",
         `the upstream failed to answer (${e instanceof Error ? e.message : String(e)})`,
         shieldIds, `GUS couldn't get an answer from the tool's server for "${namespacedName}".`);
     }
 
-    // 4. Scan the result BEFORE it can reach the calling agent.
+    // 5. Scan the result BEFORE it can reach the calling agent.
     const resultScan: GateDecision = await this.deps.gate.scanSurface(
       "tool-result",
       id,
@@ -323,25 +579,36 @@ export class FrontDoor {
     );
     if (resultScan.receipt) shieldIds.push(resultScan.receipt.receiptId);
     if (resultScan.action === "block") {
-      return this.refuse(base, "blocked-result",
+      return this.refuse({ ...abase, approvalId }, "blocked-result",
         `result scan blocked the answer: ${resultScan.detail}`, shieldIds,
         `GUS stopped this tool's answer on its way back to you. ${resultScan.detail} The answer itself was not passed on.`);
     }
 
     const flagged = argScan.action === "flag" || resultScan.action === "flag";
+    const via = approvalId
+      ? `ran after the operator approved the parked call (approval ${approvalId})`
+      : allowance.source === "builtin" && classification.action === "allow"
+        ? "call ran; arguments and result scanned, no block"
+        : `allowed by ${delegate}'s allowance profile (${classification.effectiveClass}: ${allowance.rule} via ${allowance.source})`;
     this.writeReceipt({
-      ...base,
-      decision: flagged ? "allowed-flagged" : "allowed",
+      ...abase,
+      approvalId,
+      decision: approvalId ? "allowed-after-approval" : flagged ? "allowed-flagged" : "allowed",
       detail: flagged
-        ? `call ran; a scan flagged it (${argScan.action === "flag" ? argScan.detail : resultScan.detail})`
-        : "call ran; arguments and result scanned, no block",
+        ? `${via}; a scan flagged it (${argScan.action === "flag" ? argScan.detail : resultScan.detail})`
+        : via === "call ran; arguments and result scanned, no block"
+          ? via
+          : `${via}; arguments and result scanned, no block`,
       shieldReceiptIds: shieldIds,
     });
     return result;
   }
 
   async close(): Promise<void> {
-    await this.upstream?.close();
+    for (const conn of this.connections.values()) {
+      await conn.close();
+    }
+    this.connections.clear();
   }
 }
 

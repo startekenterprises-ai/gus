@@ -1048,6 +1048,17 @@ export interface PanelBackend {
    *  the operator so they can put it in the client's environment;
    *  it is stored hashed and never readable again. */
   frontDoorIssueToken?(name: string): Promise<{ ok: boolean; detail: string; token?: string }>;
+  /** v0.55 (Front Door step 2): revoke a delegate's gateway token.
+   *  Revocation lands on the very next request — the token store
+   *  is re-read per authenticate. */
+  frontDoorRevokeToken?(name: string): Promise<{ ok: boolean; detail: string }>;
+  /** v0.55 (Front Door step 2): save one delegate's allowance
+   *  profile (per-class rules). The store re-reads per call, so
+   *  the new profile decides the very next mediated call. */
+  frontDoorSetAllowance?(
+    name: string,
+    classes: Partial<Record<string, string>>,
+  ): Promise<{ ok: boolean; detail: string }>;
 }
 
 export interface PanelFrontDoorDelegateData {
@@ -1067,19 +1078,35 @@ export interface PanelFrontDoorReceiptData {
   shieldReceiptIds: string[];
 }
 
+export interface PanelFrontDoorUpstreamData {
+  id: string;
+  refused?: string;
+  connected: boolean;
+  lastError?: string;
+  scans: { path: string; verdict: string }[];
+}
+
+export interface PanelFrontDoorAllowanceData {
+  name: string;
+  /** The RESOLVED rule per class — what will actually happen on
+   *  the next call of that class (profile layered over the
+   *  built-in defaults), keyed by ToolClass. */
+  classes: Record<string, string>;
+}
+
 export interface PanelFrontDoorData {
   /** The MCP endpoint URL clients point at, or null when the
    *  gateway is not listening. */
   listening: string | null;
-  upstream: {
-    id: string;
-    refused?: string;
-    connected: boolean;
-    lastError?: string;
-    scans: { path: string; verdict: string }[];
-  } | null;
+  upstream: PanelFrontDoorUpstreamData | null;
   extraUpstreams: string[];
+  /** v0.55 (step 2): every registered upstream — all are proxied
+   *  now, not just the first. */
+  upstreams: PanelFrontDoorUpstreamData[];
   delegates: PanelFrontDoorDelegateData[];
+  /** v0.55 (step 2): resolved allowance rules per delegate (token
+   *  holders plus anyone with a profile on file). */
+  allowances: PanelFrontDoorAllowanceData[];
   receipts: PanelFrontDoorReceiptData[];
   /** Claude Code shape; the token rides as an env reference. */
   snippet: string;
