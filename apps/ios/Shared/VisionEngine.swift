@@ -84,16 +84,17 @@ enum VisionSettings {
 /// The routing decision, kept pure so the pin tests can
 /// hold it to its factors: a chat photo turn goes to the
 /// vision engine EXACTLY when the kill switch is on, the
-/// active brain is the curated vision brain, and its pair
-/// is fully on disk (ActiveBrain.resolved() is already
-/// presence-aware — the explicit isPresent states the
-/// pair requirement at the decision point, where a reader
-/// looks for it). Every other case keeps the honest
-/// can't-see behavior, byte-identical.
+/// active persona's brain is the curated vision brain,
+/// and its pair is fully on disk (the persona resolution
+/// — v0.57.0, ActiveBrain.resolved(forPersonaID:) — is
+/// already presence-aware; the explicit isPresent states
+/// the pair requirement at the decision point, where a
+/// reader looks for it). Every other case keeps the
+/// honest can't-see behavior, byte-identical.
 enum VisionRouting {
     static func useVisionEngine() -> Bool {
         guard VisionSettings.enabled else { return false }
-        guard let active = ActiveBrain.resolved() else { return false }
+        guard let active = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else { return false }
         return active.id == GUSModelManifest.brainVision.id
             && ModelStore.isPresent(active)
     }

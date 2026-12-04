@@ -1019,12 +1019,15 @@ final class CallSession: NSObject, ObservableObject {
             localBrain = nil
         }
         if localBrain == nil {
-            // The ACTIVE brain (v0.21.0): the person's library
-            // pick when it's on the phone, else the standard
-            // brain, else any downloaded brain — resolution is
-            // presence-aware, so a deleted pick falls back
-            // instead of dead-ending the call.
-            guard let entry = ActiveBrain.resolved() else {
+            // The ACTIVE PERSONA's brain (v0.21.0; v0.57.0 —
+            // resolved for the picked persona: its
+            // assignment-or-default when that's on the phone,
+            // else the app-wide resolution: the person's
+            // library pick, else the standard brain, else any
+            // downloaded brain — presence-aware throughout,
+            // so a deleted pick falls back instead of
+            // dead-ending the call).
+            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else {
                 fail("The on-device brain isn't downloaded yet — get it in Settings → On-device models, or switch calls to Core mode in Settings.")
                 return
             }
@@ -2238,7 +2241,7 @@ final class CallSession: NSObject, ObservableObject {
             localBrain = nil
         }
         if localBrain == nil {
-            guard let entry = ActiveBrain.resolved(),
+            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
                   let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
             else { return }
             localBrain = loaded

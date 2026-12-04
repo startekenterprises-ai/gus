@@ -1,10 +1,12 @@
 {
  "version": 1,
- "updated": "2026-12-03",
+ "updated": "2026-12-04",
  "notes": "Model delivery manifest for the GUS iOS app (v0.15.0 chunk 2, R4 M1). Weights are NEVER committed to git; the app downloads them on first launch into Application Support and verifies sha256 before use. Two delivery classes: 'downloads' are fetched and verified by the app's own ModelStore (Shared/ModelManifest.swift embeds the same entries; test/unit/ios-ondevice-models.test.ts keeps the two in sync). 'sdkManaged' assets are fetched and hash-verified by the pinned FluidAudio SDK against its own pinned manifest; they are inventoried here for the record.",
  "downloads": [
   {
    "id": "brain-qwen3-4b-instruct-2507-q4km",
+   "plainName": "Standard",
+   "plainDescription": "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything.",
    "role": "on-device LLM (the call's brain in on-device mode)",
    "fileName": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
    "url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
@@ -16,7 +18,9 @@
   },
   {
    "id": "brain-qwen3-4b-instruct-2507-abliterated-q4km",
-   "role": "OPTIONAL alternative on-device LLM — abliterated (refusal-removed, uncensored-style) build of the same Qwen3-4B-Instruct-2507: the library's first advanced CHOICE of character (Glenn, 2026-11-20). Wired as a real library choice in v0.21.0 (downloadable, deletable, selectable; the library is ModelLibrary in Shared/ModelDownloader.swift). Pins verified against the Hugging Face API (siblings/lfs) on 2026-11-20.",
+   "plainName": "Open brain",
+   "plainDescription": "The milder of the two uncensored brains — the standard brain with its built-in refusals removed.",
+   "role": "OPTIONAL alternative on-device LLM — abliterated (refusal-removed, uncensored-style) build of the same Qwen3-4B-Instruct-2507: the library's first advanced CHOICE of character (Glenn, 2026-11-20), and the milder of its two uncensored brains (v0.57.0). Wired as a real library choice in v0.21.0 (downloadable, deletable, selectable; the library is ModelLibrary in Shared/ModelDownloader.swift). Pins verified against the Hugging Face API (siblings/lfs) on 2026-11-20.",
    "fileName": "Huihui-Qwen3-4B-Instruct-2507-abliterated.Q4_K_M.gguf",
    "url": "https://huggingface.co/mradermacher/Huihui-Qwen3-4B-Instruct-2507-abliterated-GGUF/resolve/main/Huihui-Qwen3-4B-Instruct-2507-abliterated.Q4_K_M.gguf",
    "bytes": 2497281312,
@@ -27,7 +31,9 @@
   },
   {
    "id": "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km",
-   "role": "OPTIONAL alternative on-device LLM — HauhauCS's 'Aggressive' uncensored build of the same Qwen3-4B-Instruct-2507, the least filtered of the library's three brains. Added in v0.21.0. Pins verified against the Hugging Face repo itself (tree API: the Q4_K_M file's LFS oid is its sha256, LFS size its byte count) on 2026-11-27.",
+   "plainName": "Most open",
+   "plainDescription": "The uncensored one at standard size — tuned to almost never refuse a topic.",
+   "role": "OPTIONAL alternative on-device LLM — HauhauCS's 'Aggressive' uncensored build of the same Qwen3-4B-Instruct-2507, the least filtered of the library's brains; the picker's 'Most open' card (v0.57.0) and the Devil persona's shipped default brain. Added in v0.21.0. Pins verified against the Hugging Face repo itself (tree API: the Q4_K_M file's LFS oid is its sha256, LFS size its byte count) on 2026-11-27.",
    "fileName": "Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
    "url": "https://huggingface.co/HauhauCS/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive/resolve/main/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
    "bytes": 2497278912,
@@ -38,6 +44,8 @@
   },
   {
    "id": "brain-qwen25-vl-3b-instruct-q4km",
+   "plainName": "Vision",
+   "plainDescription": "The brain that can see — attach a photo in a chat and it tells you what's in it, right here on this iPhone.",
    "role": "OPTIONAL vision brain (v0.48.0) — Qwen2.5-VL-3B-Instruct at Q4_K_M, the llama.cpp project's own GGUF conversion (ggml-org). The library's first SEEING brain: chat photo turns route to the isolated mtmd vision engine (Shared/VisionEngine.swift + GUSVisionShim) when this brain is active and its pair is on disk. The entry is a PAIR: the model file below plus its vision projector (the nested 'projector' object) — ModelLibrary downloads both, verifies both, and the entry counts as present only when both are. Fit is judged on the COMBINED bytes against the 40%-of-RAM BrainFit cap, so the pair is not offered on phones it cannot fit. As a text brain it also loads through the ordinary text path. Pins verified against the Hugging Face tree API (each file's LFS oid is its sha256, LFS size its byte count) on 2026-11-28.",
    "fileName": "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
    "url": "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
@@ -55,7 +63,9 @@
   },
   {
    "id": "brain-llama-31-8b-instruct-q4ks",
-   "role": "OPTIONAL smarter-tier brain (v0.53.0, roadmap item 30) — Meta Llama 3.1 8B Instruct, bartowski's GGUF conversion, at Q4_K_S. The novice-facing 'Smarter' tier (BrainTier in Shared/ModelManifest.swift): a bigger brain than the standard one — slower answers, more battery, stated plainly at the pick. The quant is the fit gate's choice: Q4_K_M is 4,920,739,232 bytes, over the 40%-of-RAM BrainFit cap on a 12 GB phone (cap 4,800,000,000), while Q4_K_S is 4,692,673,952 bytes and fits with ~107 MB to spare; on smaller phones the tier is not offered (the picker's fit line). Pins verified against the Hugging Face LFS pointer files (the oid is the sha256, the size the byte count) on 2026-12-03.",
+   "plainName": "Smarter",
+   "plainDescription": "A larger brain that thinks harder about hard questions — slower answers, and more battery.",
+   "role": "OPTIONAL smarter brain (v0.53.0, roadmap item 30) — Meta Llama 3.1 8B Instruct, bartowski's GGUF conversion, at Q4_K_S. The picker's 'Smarter' card (Shared/ModelManifest.swift): a larger brain than the standard one — slower answers, more battery, stated plainly at the pick. The quant is the fit gate's choice: Q4_K_M is 4,920,739,232 bytes, over the 40%-of-RAM BrainFit cap on a 12 GB phone (cap 4,800,000,000), while Q4_K_S is 4,692,673,952 bytes and fits with ~107 MB to spare; on smaller phones the tier is not offered (the picker's fit line). Pins verified against the Hugging Face LFS pointer files (the oid is the sha256, the size the byte count) on 2026-12-03.",
    "fileName": "Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf",
    "url": "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf",
    "bytes": 4692673952,

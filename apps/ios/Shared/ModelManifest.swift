@@ -153,7 +153,7 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf")!,
         bytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-        plainName: "Standard brain",
+        plainName: "Standard",
         plainDescription: "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything."
     )
 
@@ -175,7 +175,7 @@ enum GUSModelManifest {
         bytes: 2_497_281_312,
         sha256: "b1324e2f1bd2e0610d591f54f93e38d90b187f69d1f215f4cace349eade678d7",
         plainName: "Open brain",
-        plainDescription: "The standard brain with its built-in refusals removed — it takes on topics the standard one declines."
+        plainDescription: "The milder of the two uncensored brains — the standard brain with its built-in refusals removed."
     )
 
     /// The second alternative (v0.21.0): HauhauCS's
@@ -192,8 +192,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/HauhauCS/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive/resolve/main/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf")!,
         bytes: 2_497_278_912,
         sha256: "6615b7b5184931e4df9c6d0ae9cd29ca9319b73908d4423283d4cc401a12a1cd",
-        plainName: "Most open brain",
-        plainDescription: "The least filtered of the three — tuned to almost never refuse a topic."
+        plainName: "Most open",
+        plainDescription: "The uncensored one at standard size — tuned to almost never refuse a topic."
     )
 
     /// The vision brain (v0.48.0): Qwen2.5-VL-3B-Instruct
@@ -216,7 +216,7 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf")!,
         bytes: 1_929_901_056,
         sha256: "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
-        plainName: "Vision brain",
+        plainName: "Vision",
         plainDescription: "The brain that can see — attach a photo in a chat and it tells you what's in it, right here on this iPhone.",
         projector: ProjectorFile(
             fileName: "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
@@ -244,8 +244,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf")!,
         bytes: 4_692_673_952,
         sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
-        plainName: "Smarter brain",
-        plainDescription: "A bigger brain that thinks harder about hard questions — slower answers, and more battery."
+        plainName: "Smarter",
+        plainDescription: "A larger brain that thinks harder about hard questions — slower answers, and more battery."
     )
 
     static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision, brainSmarter]
@@ -280,6 +280,40 @@ enum GUSModelManifest {
         let curatedOrLeg = downloads.first(where: { $0.id == id })
             ?? downloads.first(where: { $0.projectorLegID == id })?.projectorLegEntry()
         return curatedOrLeg ?? CustomBrainStore.shared.entry(id: id)
+    }
+}
+
+/// One persona's own brain (v0.57.0): the operator may give
+/// any persona any brain (the Personas tab's brain card),
+/// and the assignment persists per persona, keyed by the
+/// starter's stable id — the brain mirror of
+/// PersonaVoiceAssignment (KokoroTTS.swift). The store
+/// holds ONLY the id string: the weights live once on disk
+/// (ModelStore) and every persona pointing at the same
+/// brain shares the one file. Absent an assignment, the
+/// starter's shipped default is the persona's brain
+/// (PersonaStarter.assignedBrainID) — this store only ever
+/// holds the operator's own overrides, so a future build's
+/// rebalanced defaults still reach everyone who never
+/// overrode them. A stored id that no longer names a
+/// manifest entry reads as no assignment, never as a brain
+/// the library doesn't have.
+enum PersonaBrainAssignment {
+    private static func key(forPersona id: String) -> String {
+        "gus.brain.persona.\(id)"
+    }
+
+    static func brainID(forPersona id: String) -> String? {
+        let raw = UserDefaults.standard.string(forKey: key(forPersona: id)) ?? ""
+        return GUSModelManifest.entry(id: raw) != nil ? raw : nil
+    }
+
+    static func setBrainID(_ brainID: String?, forPersona id: String) {
+        if let brainID, GUSModelManifest.entry(id: brainID) != nil {
+            UserDefaults.standard.set(brainID, forKey: key(forPersona: id))
+        } else {
+            UserDefaults.standard.removeObject(forKey: key(forPersona: id))
+        }
     }
 }
 
@@ -323,6 +357,28 @@ enum ActiveBrain {
         // the phone at all — its presence is a real brain,
         // and the setup prompt must not claim otherwise.
         return CustomBrainStore.shared.entries.first(where: { ModelStore.isPresent($0) })
+    }
+
+    /// The brain a PERSONA runs on (v0.57.0): the persona's
+    /// own brain — the operator's assignment when one is
+    /// saved, else the brain the persona ships with
+    /// (PersonaStarter.assignedBrainID) — when that entry
+    /// is on the phone; else the app-wide resolution above,
+    /// unchanged. A persona whose brain isn't downloaded
+    /// falls back; resolution NEVER downloads (the picker
+    /// offers the download, and the fallback is said out
+    /// loud where it matters — the debate header note). A
+    /// nil persona id (no persona picked — General, a
+    /// hand-edited prompt) resolves exactly as resolved()
+    /// always has, as does an id the shelf doesn't carry.
+    static func resolved(forPersonaID personaID: String?) -> ModelDownloadEntry? {
+        if let personaID,
+           let starter = LocalBrain.starter(id: personaID),
+           let entry = GUSModelManifest.entry(id: starter.assignedBrainID),
+           ModelStore.isPresent(entry) {
+            return entry
+        }
+        return resolved()
     }
 
     /// Any brain at all on this phone — the first-launch

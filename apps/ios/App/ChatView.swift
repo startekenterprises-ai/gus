@@ -1613,7 +1613,7 @@ final class ChatModel: ObservableObject {
         // Routing said yes when the turn was dispatched; if
         // the world changed underneath it (the brain was
         // deleted mid-send), the honest note is the answer.
-        guard let entry = ActiveBrain.resolved(),
+        guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
               entry.id == GUSModelManifest.brainVision.id,
               let projectorURL = ModelStore.projectorURL(for: entry) else {
             setPhotoNote(exchangeID: exchangeID,
@@ -1711,9 +1711,12 @@ final class ChatModel: ObservableObject {
     /// an app restart (Glenn's friction: "Use this brain"
     /// felt like it did nothing).
     private func loadBrain(exchangeID: UUID) async -> LocalBrain? {
-        // The ACTIVE brain, same resolution as the call's
-        // (v0.21.0 — ActiveBrain in ModelManifest.swift).
-        guard let entry = ActiveBrain.resolved() else {
+        // The ACTIVE PERSONA's brain, same resolution as
+        // the call's (v0.21.0 — ActiveBrain in
+        // ModelManifest.swift; v0.57.0 — resolved for the
+        // picked persona: its assignment-or-default when
+        // that's on the phone, else the app-wide pick).
+        guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else {
             appendNotice(exchangeID: exchangeID,
                 text: "The on-device brain isn't downloaded yet — get it in Settings → On-device models, or switch the brain to Core in Settings.")
             return nil
@@ -1813,17 +1816,17 @@ final class ChatModel: ObservableObject {
     }
 
     /// The honest header note: a debater whose OWN brain
-    /// (its pairedBrainID) isn't on the phone answers with
-    /// the active brain instead — said out loud, never
-    /// silently (today only the Devil pairs, to the Most
-    /// open brain).
+    /// (its assignedBrainID — v0.57.0: its assignment, else
+    /// the brain it ships with; the Devil ships with the
+    /// Most open brain) isn't on the phone answers with the
+    /// fallback brain instead — said out loud, never
+    /// silently.
     var debateFallbackNote: String? {
         guard let pair = debateStarters else { return nil }
         for starter in pair {
-            if let pairedID = starter.pairedBrainID,
-               let entry = GUSModelManifest.entry(id: pairedID),
+            if let entry = GUSModelManifest.entry(id: starter.assignedBrainID),
                !ModelStore.isPresent(entry) {
-                let running = ActiveBrain.resolved()?.plainName ?? "no brain"
+                let running = ActiveBrain.resolved(forPersonaID: starter.id)?.plainName ?? "no brain"
                 return "\(starter.name) is running on the \(running) — its own brain (the \(entry.plainName)) isn't on this iPhone."
             }
         }
@@ -1942,10 +1945,12 @@ final class ChatModel: ObservableObject {
         replyingCount -= 1
     }
 
-    /// One persona's answer. Its brain: its OWN paired
-    /// brain when that brain is on the phone (the Devil on
-    /// the Most open brain), else the active brain — the
-    /// header note says which case the debate is in. The
+    /// One persona's answer. Its brain: its OWN brain when
+    /// that brain is on the phone (v0.57.0 — the persona
+    /// resolution: its assignment, else the brain it ships
+    /// with — the Devil on the Most open brain), else the
+    /// app-wide fallback — the header note says which case
+    /// the debate is in. The
     /// brain instance is built for this pass from the
     /// persona's composed prompt and let go after: two
     /// personas means two system prompts, and a loaded
@@ -1956,14 +1961,7 @@ final class ChatModel: ObservableObject {
     /// through the same reply-side Shield seam as any
     /// answer.
     private func runDebatePass(exchangeID: UUID, starter: PersonaStarter) async {
-        let entry: ModelDownloadEntry?
-        if let pairedID = starter.pairedBrainID,
-           let paired = GUSModelManifest.entry(id: pairedID),
-           ModelStore.isPresent(paired) {
-            entry = paired
-        } else {
-            entry = ActiveBrain.resolved()
-        }
+        let entry = ActiveBrain.resolved(forPersonaID: starter.id)
         guard let entry,
               let passBrain = LocalBrain(
                 modelURL: ModelStore.fileURL(for: entry),

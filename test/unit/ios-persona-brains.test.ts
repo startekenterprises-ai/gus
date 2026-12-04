@@ -1,0 +1,371 @@
+/**
+ * v0.57.0: per-persona default brains + the brain renames.
+ *
+ * Glenn's direction (2026-12-04): like the default voices,
+ * every persona ships with a default BRAIN and the operator
+ * can change any persona away from it — the Devil's shipped
+ * brain is the Most open brain, everyone else's is the
+ * standard one. And the picker names go plain: Standard /
+ * Smarter / Most open / Vision.
+ *
+ * What is pinned here:
+ *  - The assignment store (PersonaBrainAssignment) mirrors
+ *    PersonaVoiceAssignment: per-persona key, ids only,
+ *    validated against the manifest on read and on write.
+ *  - Resolution order: assignment → shipped default
+ *    (pairedBrainID) → the standard brain; the persona
+ *    resolver consults that entry's presence BEFORE the
+ *    app-wide resolution, and never downloads anything.
+ *  - The Devil's default is the Most open id; every other
+ *    shipped starter defaults to the Standard id.
+ *  - The readers resolve FOR the persona: chat dispatch,
+ *    both call load sites, vision routing, debate passes —
+ *    and LocalBrain.isCurrent(), without which a persona
+ *    switch would not reload and a stale brain would read
+ *    as current.
+ *  - Holders keep ONE brain slot each and drop the cached
+ *    instance before loading the next: no path holds two
+ *    resident models.
+ *  - The picker: a brain card beside the voice card, rows
+ *    from the library's downloaded entries, a reset row
+ *    only while an assignment stands — and NO global
+ *    useBrain anywhere on the persona-pick path.
+ *  - The renames: ids byte-identical across the Swift
+ *    manifest and manifest.json; only the plain names and
+ *    descriptions moved, and the two files agree on them.
+ *  - Storage: the manager's total line stands (assignments
+ *    store ids, so a persona's brain costs no extra disk).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const swiftManifest = read("apps/ios/Shared/ModelManifest.swift");
+const localBrain = read("apps/ios/Shared/LocalBrain.swift");
+const callSession = read("apps/ios/Shared/CallSession.swift");
+const visionEngine = read("apps/ios/Shared/VisionEngine.swift");
+const chatView = read("apps/ios/App/ChatView.swift");
+const picker = read("apps/ios/App/PersonaPickerView.swift");
+const managerView = read("apps/ios/App/BrainManagerView.swift");
+const manifest = JSON.parse(read("apps/ios/Models/manifest.json"));
+
+// The Swift manifest's curated entries: var name, id,
+// plain name, plain description, in file order.
+const swiftEntries = [
+  ...swiftManifest.matchAll(
+    /static let (brain\w*) = ModelDownloadEntry\(\s*id: "([^"]+)",[\s\S]*?plainName: "([^"]*)",\s*plainDescription: "([^"]*)"/g,
+  ),
+].map((m) => ({ varName: m[1], id: m[2], plainName: m[3], plainDescription: m[4] }));
+
+const byVar = new Map(swiftEntries.map((e) => [e.varName, e]));
+
+test("the lineup: five curated entries, parsed from the Swift manifest", () => {
+  assert.equal(swiftEntries.length, 5, "Standard, Open, Most open, Vision, Smarter");
+  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainSmarter"]) {
+    assert.ok(byVar.has(varName), `${varName} is a curated entry`);
+  }
+});
+
+test("renames: the plain names are the four-brain lineup, ids untouched", () => {
+  assert.equal(byVar.get("brain")!.plainName, "Standard");
+  assert.equal(byVar.get("brainSmarter")!.plainName, "Smarter");
+  assert.equal(byVar.get("brainAggressive")!.plainName, "Most open");
+  assert.equal(byVar.get("brainVision")!.plainName, "Vision");
+  assert.equal(
+    byVar.get("brainAbliterated")!.plainName,
+    "Open brain",
+    "the Manage-brains-only brain keeps its name and its place",
+  );
+  // The ids are the same strings the library has always
+  // keyed downloads, records, and assignments by.
+  assert.equal(byVar.get("brain")!.id, "brain-qwen3-4b-instruct-2507-q4km");
+  assert.equal(byVar.get("brainSmarter")!.id, "brain-llama-31-8b-instruct-q4ks");
+  assert.equal(byVar.get("brainAggressive")!.id, "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km");
+  assert.equal(byVar.get("brainVision")!.id, "brain-qwen25-vl-3b-instruct-q4km");
+  assert.equal(byVar.get("brainAbliterated")!.id, "brain-qwen3-4b-instruct-2507-abliterated-q4km");
+});
+
+test("renames: the descriptions carry the lineup's facts", () => {
+  const smarter = byVar.get("brainSmarter")!.plainDescription;
+  assert.ok(smarter.includes("slower"), "Smarter says slower");
+  assert.ok(smarter.includes("larger"), "Smarter says larger");
+  assert.ok(
+    byVar.get("brainAggressive")!.plainDescription.includes("standard size"),
+    "Most open is the uncensored one at standard size",
+  );
+  assert.ok(
+    byVar.get("brainAbliterated")!.plainDescription.includes("milder of the two uncensored"),
+    "the Open brain is placed as the milder of the two uncensored brains",
+  );
+});
+
+test("renames: Swift and manifest.json agree — same ids, same names, same lines", () => {
+  const jsonById = new Map(
+    (manifest.downloads as { id: string; plainName: string; plainDescription: string }[]).map(
+      (d) => [d.id, d],
+    ),
+  );
+  assert.deepEqual(
+    [...jsonById.keys()].sort(),
+    swiftEntries.map((e) => e.id).sort(),
+    "the id sets are byte-identical across the two files",
+  );
+  for (const entry of swiftEntries) {
+    const record = jsonById.get(entry.id)!;
+    assert.equal(record.plainName, entry.plainName, `${entry.id}: the name matches the record`);
+    assert.equal(
+      record.plainDescription,
+      entry.plainDescription,
+      `${entry.id}: the description matches the record`,
+    );
+  }
+});
+
+test("renames: the picker order reads Standard, Smarter, Most open, Vision", () => {
+  const listMatch = swiftManifest.match(
+    /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
+  );
+  assert.ok(listMatch, "pickerEntries is a literal list");
+  const names = listMatch[1]
+    .split(",")
+    .map((s) => s.trim())
+    .map((varName) => byVar.get(varName)!.plainName);
+  assert.deepEqual(names, ["Standard", "Smarter", "Most open", "Vision"]);
+});
+
+test("the assignment store mirrors the voice store: per-persona key, ids only", () => {
+  assert.ok(swiftManifest.includes("enum PersonaBrainAssignment"));
+  assert.ok(
+    swiftManifest.includes('"gus.brain.persona.\\(id)"'),
+    "the key is gus.brain.persona.<personaID>",
+  );
+  assert.ok(swiftManifest.includes("static func brainID(forPersona id: String) -> String?"));
+  assert.ok(swiftManifest.includes("static func setBrainID(_ brainID: String?, forPersona id: String)"));
+  const store = swiftManifest.slice(swiftManifest.indexOf("enum PersonaBrainAssignment"));
+  assert.ok(
+    store.includes("GUSModelManifest.entry(id: raw) != nil"),
+    "a stored id that names no entry reads as no assignment",
+  );
+  assert.ok(
+    store.includes("UserDefaults.standard.set(brainID, forKey: key(forPersona: id))"),
+    "the store writes the id string and nothing else — no weights, no copies",
+  );
+  assert.ok(
+    store.includes("UserDefaults.standard.removeObject(forKey: key(forPersona: id))"),
+    "clearing an assignment removes the key, back to the shipped default",
+  );
+});
+
+test("resolution order: assignment, then the shipped pairing, then Standard", () => {
+  const starter = localBrain.slice(
+    localBrain.indexOf("var assignedBrainID: String"),
+    localBrain.indexOf("var effectivePrompt: String"),
+  );
+  assert.ok(
+    starter.includes(
+      "PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brain.id",
+    ),
+    "PersonaStarter.assignedBrainID resolves in exactly that order",
+  );
+  const resolverStart = swiftManifest.indexOf(
+    "static func resolved(forPersonaID personaID: String?)",
+  );
+  const resolver = swiftManifest.slice(
+    resolverStart,
+    swiftManifest.indexOf("\n    }", resolverStart),
+  );
+  assert.ok(
+    resolver.includes("LocalBrain.starter(id: personaID)"),
+    "the resolver starts from the persona itself",
+  );
+  assert.ok(
+    resolver.includes("GUSModelManifest.entry(id: starter.assignedBrainID)"),
+    "the persona's own entry is consulted first",
+  );
+  assert.ok(
+    resolver.includes("ModelStore.isPresent(entry)"),
+    "presence gates the persona's own brain",
+  );
+  assert.ok(
+    resolver.trimEnd().endsWith("return resolved()"),
+    "anything else falls back to the app-wide resolution, unchanged",
+  );
+});
+
+test("resolution never downloads: a missing assignment falls back, silently and offline", () => {
+  const resolverStart = swiftManifest.indexOf(
+    "static func resolved(forPersonaID personaID: String?)",
+  );
+  const resolver = swiftManifest.slice(
+    resolverStart,
+    swiftManifest.indexOf("\n    }", resolverStart),
+  );
+  assert.ok(
+    !resolver.includes("download"),
+    "the persona resolver holds no download path (lowercase, per the useBrain pin — the return type's capital-D Download is not a call)",
+  );
+  const card = picker.slice(
+    picker.indexOf("private func brainCard(_ starter: PersonaStarter)"),
+    picker.indexOf("// MARK: - The memory card"),
+  );
+  assert.ok(!card.includes("library.download("), "the brain card never downloads either");
+  assert.ok(!card.includes("useBrain"), "the brain card never touches the global pick");
+});
+
+test("defaults: the Devil's shipped brain is Most open; everyone else's is Standard", () => {
+  const mostOpenID = byVar.get("brainAggressive")!.id;
+  const devil = localBrain.slice(localBrain.indexOf('id: "devil"'));
+  const devilPair = devil.match(/pairedBrainID: "([^"]+)"/);
+  assert.ok(devilPair, "the Devil declares his pairing");
+  assert.equal(devilPair[1], mostOpenID, "the Devil's default brain is the Most open brain");
+  const shelf = localBrain.slice(
+    localBrain.indexOf("static let personaStarters"),
+    localBrain.indexOf("static var allPersonas"),
+  );
+  const pairs = [...shelf.matchAll(/pairedBrainID: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(pairs, [mostOpenID], "exactly one shipped pairing stands — the Devil's");
+  // And the fallback under every unpaired starter is the
+  // standard brain's id, by the assignedBrainID chain.
+  assert.equal(byVar.get("brain")!.id, "brain-qwen3-4b-instruct-2507-q4km");
+});
+
+test("the readers resolve for the persona: chat, call, vision, debate", () => {
+  const chatLoads = chatView.split("ActiveBrain.resolved(forPersonaID:").length - 1;
+  assert.ok(chatLoads >= 4, "chat: loadBrain, the vision answer, the debate note, the debate pass");
+  assert.ok(
+    chatView.includes("ActiveBrain.resolved(forPersonaID: starter.id)"),
+    "a debate pass resolves for ITS persona, not the picked one",
+  );
+  const callLoads = callSession.split("ActiveBrain.resolved(forPersonaID:").length - 1;
+  assert.equal(callLoads, 2, "call: the connect load and the mid-call reload");
+  assert.ok(
+    visionEngine.includes(
+      "guard let active = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)",
+    ),
+    "vision routing asks for the active persona's brain",
+  );
+});
+
+test("isCurrent consults the persona resolver — a persona brain change reloads", () => {
+  const region = localBrain.slice(
+    localBrain.indexOf("func isCurrent() -> Bool"),
+    localBrain.indexOf("func stop()"),
+  );
+  assert.ok(
+    region.includes("ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)"),
+    "the staleness check resolves the active persona's brain",
+  );
+  assert.ok(
+    !region.includes("ActiveBrain.resolved()"),
+    "the app-wide-only check is gone — it would read a stale brain as current",
+  );
+});
+
+test("one resident model per holder: the slot is dropped before the next load", () => {
+  // The call: one slot, and both load sites nil it when
+  // the kept brain stops being current.
+  assert.equal(
+    callSession.split("private var localBrain: LocalBrain?").length - 1,
+    1,
+    "the call holds exactly one brain slot",
+  );
+  assert.equal(
+    callSession.split("if let kept = localBrain, !kept.isCurrent()").length - 1,
+    2,
+    "both call load sites check staleness first",
+  );
+  assert.equal(
+    callSession.split("localBrain = nil").length - 1,
+    2,
+    "a stale call brain is dropped before its replacement loads",
+  );
+  // The chat: one slot, kept only while current, and the
+  // replacement is assigned over the dropped one.
+  assert.equal(
+    chatView.split("private var brain: LocalBrain?").length - 1,
+    1,
+    "the chat holds exactly one brain slot",
+  );
+  assert.ok(chatView.includes("if let brain, brain.isCurrent() { return brain }"));
+  assert.ok(chatView.includes("brain = loaded"), "the fresh brain takes the one slot");
+});
+
+test("the picker: a brain card beside the voice card, rows from the downloaded library", () => {
+  assert.ok(picker.includes("voiceCard(starter)\n                    brainCard(starter)"),
+    "the brain card stands beside the voice card for the persona on");
+  assert.ok(picker.includes("private func brainCard(_ starter: PersonaStarter)"));
+  assert.ok(picker.includes('Text("Brain for \\(starter.name)")'));
+  assert.ok(
+    picker.includes("ForEach(library.downloadedEntries, id: \\.id)"),
+    "the rows are the brains actually on this phone",
+  );
+  assert.ok(
+    picker.includes("PersonaBrainAssignment.setBrainID(entry.id, forPersona: starter.id)"),
+    "a tap assigns the brain to this persona",
+  );
+  assert.ok(picker.includes("struct BrainChoiceRow: View"), "the row view exists");
+});
+
+test("the picker: the reset row shows only while an assignment stands", () => {
+  const card = picker.slice(
+    picker.indexOf("private func brainCard(_ starter: PersonaStarter)"),
+    picker.indexOf("// MARK: - The memory card"),
+  );
+  assert.ok(
+    card.includes("if PersonaBrainAssignment.brainID(forPersona: starter.id) != nil"),
+    "the reset row is gated on an assignment existing — the voice card's shape",
+  );
+  assert.ok(card.includes("Back to \\(starter.name)'s shipped brain"));
+  assert.ok(
+    card.includes("PersonaBrainAssignment.setBrainID(nil, forPersona: starter.id)"),
+    "reset clears the assignment, back to the shipped brain",
+  );
+  assert.ok(
+    card.includes("cardBrainID = starter.assignedBrainID"),
+    "after reset the card shows the shipped default again",
+  );
+});
+
+test("the pick path: choosing a persona moves no global brain state", () => {
+  assert.ok(
+    !picker.includes("library.useBrain("),
+    "no global useBrain call survives anywhere in the picker",
+  );
+  assert.ok(!picker.includes("func pairBrain"), "the old global-switch pairing is gone");
+  assert.ok(
+    picker.includes("offerBrainDownloadIfNeeded(for: starter)"),
+    "a pick only offers the download of the persona's own missing brain",
+  );
+  const offer = picker.slice(
+    picker.indexOf("private func offerBrainDownloadIfNeeded"),
+    picker.indexOf("private func finishPendingDownload"),
+  );
+  assert.ok(offer.includes("starter.assignedBrainID"), "the offer is the persona's effective brain");
+  assert.ok(offer.includes("if !ModelStore.isPresent(entry)"), "offered only when it isn't on the phone");
+  const finish = picker.slice(
+    picker.indexOf("private func finishPendingDownload"),
+    picker.indexOf("// MARK: - The voice card"),
+  );
+  assert.ok(!finish.includes("useBrain"), "a landed download switches nothing globally");
+  assert.ok(
+    finish.includes("starter.assignedBrainID == entry.id"),
+    "the landing note verifies the landed entry is still the picked persona's brain",
+  );
+  assert.ok(
+    !finish.includes("pairedBrainID"),
+    "the landing check reads the effective brain, not the raw pairing",
+  );
+});
+
+test("storage: the manager's total stands, and brains on disk are counted once", () => {
+  assert.ok(
+    managerView.includes(
+      "Brains are using \\(library.downloadedSizeText) on this iPhone",
+    ),
+    "the manager says plainly what the brains on this phone cost in space",
+  );
+});

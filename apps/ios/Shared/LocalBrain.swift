@@ -34,6 +34,14 @@ import LLM
 /// a BRAIN it works best with (`pairedBrainID`, a manifest
 /// id — only the Devil declares one; every other starter
 /// runs on whatever brain is active).
+///
+/// v0.57.0: EVERY starter has a default brain, the way
+/// every starter has a default voice — `assignedBrainID`
+/// below: the operator's per-persona assignment when one
+/// is saved, else the shipped pairing, else the standard
+/// brain. Resolution is per persona (ActiveBrain
+/// .resolved(forPersonaID:)); picking a persona no longer
+/// moves the app-wide brain for anyone else.
 struct PersonaStarter: Identifiable {
     let id: String
     let name: String
@@ -51,6 +59,19 @@ struct PersonaStarter: Identifiable {
     /// survives every later pick of the same persona.
     var assignedVoiceID: String {
         PersonaVoiceAssignment.voiceID(forPersona: id) ?? voiceID
+    }
+
+    /// The brain this persona actually runs on (v0.57.0):
+    /// the operator's own assignment when one is saved
+    /// (Personas tab → the persona's brain card), else the
+    /// brain it ships with — its pairedBrainID when it
+    /// declares one (only the Devil does: the Most open
+    /// brain), else the standard brain. The brain mirror
+    /// of assignedVoiceID above: a default that exists for
+    /// every persona, and an assignment store that only
+    /// ever holds the operator's overrides of it.
+    var assignedBrainID: String {
+        PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brain.id
     }
 
     /// The words this persona actually speaks with
@@ -997,8 +1018,18 @@ final class LocalBrain {
     /// load now — same resolved model file, same composed
     /// active prompt. Holders check before each use and
     /// reload when it answers false.
+    ///
+    /// v0.57.0: the model file is resolved FOR THE ACTIVE
+    /// PERSONA (ActiveBrain.resolved(forPersonaID:)), not
+    /// app-wide — a persona pick, or a change to the picked
+    /// persona's own brain assignment, makes the cached
+    /// instance stale even when the prompt is unchanged,
+    /// and the holder drops it and loads the persona's
+    /// brain. Without this the persona resolver's other
+    /// readers would load fresh while a kept instance ran
+    /// on, reading as current on the wrong file.
     func isCurrent() -> Bool {
-        guard let entry = ActiveBrain.resolved() else { return false }
+        guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else { return false }
         return modelURL == ModelStore.fileURL(for: entry)
             && systemPrompt == LocalBrain.activePrompt
     }

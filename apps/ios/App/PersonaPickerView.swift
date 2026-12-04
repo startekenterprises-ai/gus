@@ -23,14 +23,21 @@ import SwiftUI
 /// no blurbs; the selected face is ringed and a touch
 /// larger. And a pick is a package: the persona's prompt,
 /// its VOICE (gus.voice.kokoroVoice, the key Settings'
-/// voice picker reads), and — for the Devil — its BRAIN.
-/// Picking the Devil when the Most open brain is already on
-/// the phone switches brains in-process (holders reload at
-/// the next turn or call; no app restart); when it isn't,
-/// the card below the strip offers the download, and the
-/// switch happens on its own when the download lands if
-/// the Devil is still picked. The persona applies either
-/// way.
+/// voice picker reads), and its face.
+///
+/// v0.57.0: a pick no longer switches ANY brain globally
+/// (through v0.56.0, picking the Devil called the library's
+/// global useBrain when his paired brain was on the phone).
+/// Every persona has its OWN brain now — the one it ships
+/// with (the Devil's is the Most open brain; everyone
+/// else's is the standard brain), or the operator's
+/// per-persona assignment from the brain card below the
+/// strip — resolved per persona at load time
+/// (ActiveBrain.resolved(forPersonaID:)), so one persona's
+/// brain never moves another's. When the picked persona's
+/// own brain isn't on the phone, the card below the strip
+/// offers the download; when it lands, the persona simply
+/// has its brain. The persona applies either way.
 ///
 /// "General" clears the key: the general-purpose assistant,
 /// no persona, wearing the stock face. A prompt the
@@ -75,12 +82,20 @@ struct PersonaPickerView: View {
 
     /// The stored pick, mirrored live by PersonaSelection.
     private var currentPrompt: String? { selection.prompt }
-    /// A paired brain the picked persona wants that isn't
-    /// on the phone yet — drives the download card.
+    /// The picked persona's own brain, when it isn't on
+    /// the phone yet — drives the download card.
     @State private var downloadOffer: ModelDownloadEntry?
-    /// One plain line after a brain switch, so the switch
-    /// is said out loud instead of happening silently.
+    /// One plain line after a brain download lands, so the
+    /// landing is said out loud instead of happening
+    /// silently.
     @State private var switchNote: String?
+    /// The brain card's current brain for the persona on
+    /// (v0.57.0) — a mirror of its assignment-or-default,
+    /// refreshed when the pick changes and when a row is
+    /// tapped, since the assignment store is defaults, not
+    /// observable state. The voice card's mirror, for
+    /// brains.
+    @State private var cardBrainID: String?
     /// The voice card's current voice for the persona on
     /// (v0.33.0) — a mirror of its assignment-or-default,
     /// refreshed when the pick changes and when a row is
@@ -119,6 +134,7 @@ struct PersonaPickerView: View {
                 strip
                 if let starter = LocalBrain.activeStarter {
                     voiceCard(starter)
+                    brainCard(starter)
                 }
                 memoryCard
                 if let offer = downloadOffer {
@@ -130,7 +146,7 @@ struct PersonaPickerView: View {
                         .foregroundColor(.secondary)
                 }
                 manageCard
-                Text("A pick is a package: the persona's words, its voice, its face, and its memory change together, and they land right away — the brain reloads in this same app run with your next message or call. While the Gmail demo pitch is on (Settings → Call mode), it wins over any persona. A persona's voice can be changed in the card above (the Personas tab is its home — a pick made from the avatar sheet closes the sheet first): tap the play button to hear a voice say the persona's line before you choose it.")
+                Text("A pick is a package: the persona's words, its voice, its brain, its face, and its memory change together, and they land right away — the brain reloads in this same app run with your next message or call. A persona's brain is its own pick, in the card above: changing it changes no one else's brain. While the Gmail demo pitch is on (Settings → Call mode), it wins over any persona. A persona's voice can be changed in the card above (the Personas tab is its home — a pick made from the avatar sheet closes the sheet first): tap the play button to hear a voice say the persona's line before you choose it.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -141,15 +157,18 @@ struct PersonaPickerView: View {
         }
         .onAppear {
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
+            cardBrainID = LocalBrain.activeStarter?.assignedBrainID
         }
         .onChange(of: selection.prompt) { _ in
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
+            cardBrainID = LocalBrain.activeStarter?.assignedBrainID
         }
         // The offered download landed: if the persona that
-        // wanted this brain is still picked, switch to it
-        // on our own — the operator shouldn't have to come
-        // back and tap anything (Glenn's brain-switch
-        // friction, 2026-11-27).
+        // wanted this brain is still picked, say so — the
+        // persona's resolution finds its brain on the phone
+        // now, and the operator shouldn't have to come back
+        // and tap anything (Glenn's brain-switch friction,
+        // 2026-11-27).
         .onChange(of: pendingDownloadState) { state in
             if state == .ready { finishPendingDownload() }
         }
@@ -242,7 +261,7 @@ struct PersonaPickerView: View {
             if let voice = KokoroVoice.all.first(where: { $0.id == starter.assignedVoiceID }) {
                 KokoroVoice.selected = voice
             }
-            pairBrain(for: starter)
+            offerBrainDownloadIfNeeded(for: starter)
         }
         // A sheet pick normally closes the sheet — but a
         // pick that raised the download card keeps it open:
@@ -252,20 +271,18 @@ struct PersonaPickerView: View {
         if dismissOnSelect && downloadOffer == nil { dismiss() }
     }
 
-    /// The brain half of a pick (v0.31.0): a starter may
-    /// declare the brain it works best with (only the
-    /// Devil does — the Most open brain). Already running
-    /// on it: nothing to do. On the phone: switch, in
-    /// process. Not on the phone: offer the download; the
-    /// persona applies either way.
-    private func pairBrain(for starter: PersonaStarter) {
-        guard let pairedID = starter.pairedBrainID,
-              let entry = GUSModelManifest.entry(id: pairedID) else { return }
-        if ActiveBrain.resolved()?.id == pairedID { return }
-        if ModelStore.isPresent(entry) {
-            library.useBrain(entry)
-            switchNote = "Switched to the \(entry.plainName) — \(starter.name)'s own brain. It loads with your next message or call; no restart needed."
-        } else {
+    /// The brain half of a pick (v0.57.0): picking a
+    /// persona changes NO global brain state — each
+    /// persona runs on its own brain (its assignment, else
+    /// the one it ships with), resolved per persona at
+    /// load time, so there is nothing here to switch. The
+    /// only work a pick does: when that brain isn't on the
+    /// phone yet, offer its download below the strip. The
+    /// persona applies either way, thinking with the
+    /// fallback brain until its own lands.
+    private func offerBrainDownloadIfNeeded(for starter: PersonaStarter) {
+        guard let entry = GUSModelManifest.entry(id: starter.assignedBrainID) else { return }
+        if !ModelStore.isPresent(entry) {
             downloadOffer = entry
         }
     }
@@ -273,13 +290,17 @@ struct PersonaPickerView: View {
     private func finishPendingDownload() {
         guard let entry = downloadOffer else { return }
         downloadOffer = nil
-        // Switch only if the persona that wanted this
-        // brain is still the one picked — a download that
-        // lands after the operator moved on changes
-        // nothing under them.
-        guard LocalBrain.activeStarter?.pairedBrainID == entry.id else { return }
-        library.useBrain(entry)
-        switchNote = "The \(entry.plainName) is ready — switched to it. It loads with your next message or call."
+        // No switch happens (v0.57.0: there is no global
+        // brain to switch — the persona's resolution simply
+        // finds its brain on the phone now). The note lands
+        // only if the persona that wanted this brain is
+        // still the one picked and the landed entry is
+        // still its effective brain — a download that lands
+        // after the operator moved on, or reassigned the
+        // persona mid-download, changes nothing under them.
+        guard let starter = LocalBrain.activeStarter,
+              starter.assignedBrainID == entry.id else { return }
+        switchNote = "The \(entry.plainName) is ready — \(starter.name) thinks with it from your next message or call."
     }
 
     // MARK: - The voice card
@@ -326,6 +347,54 @@ struct PersonaPickerView: View {
                 Text(error)
                     .font(.caption)
                     .foregroundColor(.orange)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08))
+        .cornerRadius(12)
+    }
+
+    // MARK: - The brain card
+
+    /// The persona-on's brain card (v0.57.0): every brain
+    /// on this phone as a row — tap to make it this
+    /// persona's (the assignment persists per persona, the
+    /// way the voice card's does). Every persona has a
+    /// brain it ships with — the Devil's is the Most open
+    /// brain, everyone else's is the standard one — and a
+    /// reset row appears only while an assignment exists,
+    /// returning the persona to its shipped brain. The rows
+    /// are the library's downloaded entries: brains not on
+    /// the phone aren't rows (nothing here downloads or
+    /// switches anything globally — the download card below
+    /// offers the picked persona's own brain when it's
+    /// missing, and Settings → Brains is where downloads
+    /// live).
+    private func brainCard(_ starter: PersonaStarter) -> some View {
+        let current = cardBrainID ?? starter.assignedBrainID
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Brain for \(starter.name)")
+                .font(.callout)
+                .fontWeight(.semibold)
+            Text("\(starter.name) thinks with the brain you pick here — its own pick, kept per persona like its voice. It loads with your next message or call, and changing it changes no one else's brain.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            ForEach(library.downloadedEntries, id: \.id) { entry in
+                BrainChoiceRow(
+                    entry: entry,
+                    selected: current == entry.id
+                ) {
+                    PersonaBrainAssignment.setBrainID(entry.id, forPersona: starter.id)
+                    cardBrainID = entry.id
+                }
+            }
+            if PersonaBrainAssignment.brainID(forPersona: starter.id) != nil {
+                Button("Back to \(starter.name)'s shipped brain") {
+                    PersonaBrainAssignment.setBrainID(nil, forPersona: starter.id)
+                    cardBrainID = starter.assignedBrainID
+                }
+                .font(.callout)
             }
         }
         .padding(12)
@@ -453,12 +522,12 @@ struct PersonaPickerView: View {
                 .fontWeight(.semibold)
             switch library.state(of: entry) {
             case .ready:
-                Text("Ready — switching now…")
+                Text("Ready — it's \(personaName)'s brain now.")
                     .font(.callout)
                     .foregroundColor(.secondary)
             case .downloading(let fraction):
                 ProgressView(value: fraction) {
-                    Text("Downloading… \(Int(fraction * 100))% — it switches on its own when it lands.")
+                    Text("Downloading… \(Int(fraction * 100))% — it becomes \(personaName)'s brain on its own when it lands.")
                         .font(.caption)
                 }
             case .verifying:
@@ -474,7 +543,7 @@ struct PersonaPickerView: View {
                         .buttonStyle(.bordered)
                 }
             case .notDownloaded:
-                Text("It isn't on this iPhone yet — a \(entry.sizeText) download, once. \(personaName) still applies with the current brain if you'd rather not.")
+                Text("It isn't on this iPhone yet — a \(entry.sizeText) download, once. \(personaName) still applies, thinking with another brain, if you'd rather not.")
                     .font(.callout)
                     .foregroundColor(.secondary)
                 HStack(spacing: 10) {
@@ -553,6 +622,40 @@ struct ActivePersonaAvatarView: View {
         PersonaAvatarView(
             face: PersonaFace.current(stockGirl: stockAvatar == "girl"),
             side: side)
+    }
+}
+
+/// One brain's row in the persona brain card (v0.57.0) —
+/// VoiceChoiceRow's sibling: the plain name, the one line
+/// about its character, and a check when this brain is the
+/// persona's current pick. Tapping the row CHOOSES the
+/// brain for that persona only — no global switch, and no
+/// download: the card's rows are the brains already on
+/// the phone.
+struct BrainChoiceRow: View {
+    let entry: ModelDownloadEntry
+    let selected: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.plainName)
+                        .foregroundColor(.primary)
+                    Text(entry.plainDescription)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
