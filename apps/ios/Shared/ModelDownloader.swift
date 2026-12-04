@@ -46,6 +46,23 @@ import Foundation
 // two leg states plus what's actually on disk (state(of:)),
 // and presence itself is pair-aware (ModelStore), so no
 // surface can call the brain ready with half a pair.
+//
+// v0.56.1 — two hardening fixes on this path, after the
+// 4.69 GB Smarter brain's download crashed in the field
+// while the 2.5 GB brains landed fine. (1) A download now
+// checks the phone has room for it BEFORE it starts, and
+// says so in plain words when it doesn't — previously
+// nothing checked capacity at all, so a phone that
+// couldn't hold the file found out mid-transfer or at
+// the landing move, opaquely. (2) The progress delegate
+// republishes in half-percent steps instead of on every
+// buffer flush — over a multi-GB transfer the old
+// per-callback @Published churn was tens of thousands of
+// main-actor state writes re-rendering every screen that
+// watches the library. The transfer itself was already
+// file-backed end to end (background download task to
+// disk, chunked sha256): no step of it holds a model
+// file in memory, at any size.
 
 /// Where the AppDelegate parks the system's background-session
 /// completion handler until ModelLibrary's delegate has seen
@@ -363,6 +380,40 @@ final class ModelLibrary: NSObject, ObservableObject {
 
     // MARK: - Download
 
+    /// Slack demanded beyond a download's own bytes: the
+    /// landing path renames the arrived file twice
+    /// (staging, then .partial, then into place) — renames
+    /// on one volume, cheap — but the verify pass and the
+    /// system need breathing room while a multi-GB file
+    /// settles, so the room check asks for this much extra.
+    private static let downloadHeadroomBytes: Int64 = 256 * 1024 * 1024
+
+    /// The bytes a download of this entry still has to
+    /// land: the model file if it isn't on disk yet, plus
+    /// the projector if the pair's second leg is missing
+    /// (a pair resuming between legs only needs the leg
+    /// it doesn't have).
+    private static func bytesStillNeeded(for entry: ModelDownloadEntry) -> Int64 {
+        var needed: Int64 = ModelStore.filePresent(fileName: entry.fileName, bytes: entry.bytes)
+            ? 0 : entry.bytes
+        if let projector = entry.projector,
+           !ModelStore.filePresent(fileName: projector.fileName, bytes: projector.bytes) {
+            needed += projector.bytes
+        }
+        return needed
+    }
+
+    /// Free space on the volume holding the model
+    /// directory, as the system reports it for important
+    /// usage (space the system can reclaim already
+    /// counted). Nil when the system won't say — and an
+    /// unreadable gauge is never a refusal.
+    private static func availableDiskBytes() -> Int64? {
+        let values = try? ModelStore.directory.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+
     func download(_ entry: ModelDownloadEntry) {
         if ModelStore.isPresent(entry) {
             states[entry.id] = .ready
@@ -373,6 +424,19 @@ final class ModelLibrary: NSObject, ObservableObject {
         // is mid-download is ignored (its row keeps its own
         // state; the person can start it when this one lands).
         guard activeTasks.isEmpty else { return }
+        // Room first (v0.56.1): a multi-GB download that
+        // cannot fit must say so BEFORE it starts, in plain
+        // words — never die mid-transfer or at the landing
+        // move with an opaque system error, and never take
+        // the app with it. Judged on the bytes still
+        // missing, plus headroom.
+        let neededBytes = Self.bytesStillNeeded(for: entry)
+        if let freeBytes = Self.availableDiskBytes(),
+           freeBytes < neededBytes + Self.downloadHeadroomBytes {
+            states[entry.id] = .failed(
+                "There isn't room on this iPhone for this brain — it needs about \(ByteCountFormatter.string(fromByteCount: neededBytes, countStyle: .file)) of free space and this iPhone has \(ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file)) free. Delete a brain you aren't using, or free up space, and try again.")
+            return
+        }
         if entry.projector != nil {
             // The pair gate (v0.48.0): model + projector
             // COMBINED against the same 40%-of-RAM BrainFit
@@ -638,7 +702,17 @@ extension ModelLibrary: URLSessionDownloadDelegate {
         let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : entry.bytes
         let fraction = min(1, max(0, Double(totalBytesWritten) / Double(expected)))
         Task { @MainActor in
-            if case .downloading = self.states[id] {
+            // Throttled (v0.56.1): the session reports
+            // progress per buffer flush — over a multi-GB
+            // download that is tens of thousands of
+            // callbacks, and republishing @Published state
+            // on every one churns every screen watching
+            // the library for the whole transfer. The
+            // shown fraction moves in half-percent steps
+            // and always lands on 100%; nothing a person
+            // can see is lost.
+            if case .downloading(let shown) = self.states[id],
+               fraction >= 1 || abs(fraction - shown) >= 0.005 {
                 self.states[id] = .downloading(fraction)
             }
         }
