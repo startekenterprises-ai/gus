@@ -63,6 +63,33 @@ import Foundation
 // file-backed end to end (background download task to
 // disk, chunked sha256): no step of it holds a model
 // file in memory, at any size.
+//
+// v0.56.2 — the crash persisted on v0.56.1, and Glenn's
+// report pinned the moment: the very END of the
+// download, "when it is verifying or similar". The whole
+// finish path was re-audited line by line — the delegate
+// landing, the verify pass, the registration publish,
+// every observer of the ready state (the setup sheet,
+// the persona picker's auto-switch), and the inference
+// seam. Honest result: no culprit in the app's code.
+// Nothing after the last byte loads, probes, parses, or
+// re-reads the model (LocalBrain's engine is built
+// lazily at the first chat or call turn, never at
+// finish); the verify hashes in the same 4 MB chunks;
+// reconciliation settles per file by size, never by
+// re-hashing the library; the pair's second-leg logic
+// cannot run for a single-file brain; and the ready
+// publish reaches only cheap view state. What this
+// build changes is therefore hardening plus evidence,
+// not a claimed fix: (1) ALL finish-path file motion —
+// the staging rename and the landing move, which used
+// to ride the main actor — now runs inside the detached
+// verify task, so the main thread does bookkeeping only
+// at the end of a download; (2) DownloadTrail (above)
+// breadcrumbs every finish stage to a small file beside
+// the brains, so if the app still dies at the end of
+// this download, the trail's last line names the stage
+// and the hunt stops guessing.
 
 /// Where the AppDelegate parks the system's background-session
 /// completion handler until ModelLibrary's delegate has seen
@@ -71,6 +98,41 @@ import Foundation
 /// ModelLibrary on the main actor.
 enum GUSBackgroundSessionEvents {
     static var completionHandler: (() -> Void)?
+}
+
+/// The finish-path breadcrumb trail (v0.56.2): one small
+/// line per stage — downloaded → verifying → verified →
+/// registered → ready, plus a failed-<stage> line where a
+/// stage gives up — appended to a capped text file beside
+/// the brains. The 4.69 GB Smarter brain kept dying at the
+/// end of its download with the app-side finish path
+/// reading clean (see the ModelLibrary header), so the
+/// next field failure should name its stage in this file
+/// instead of needing the phone's crash log to guess.
+/// Every write is best-effort and serialized; the trail
+/// can never take the download down with it.
+enum DownloadTrail {
+    private static let lock = NSLock()
+
+    static func note(_ entry: ModelDownloadEntry, _ stage: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let url = ModelStore.directory.appendingPathComponent("download-trail.txt")
+        // Capped: past ~16 KB the trail starts over — the
+        // recent past is the part a diagnosis reads.
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber, size.int64Value > 16 * 1024 {
+            try? FileManager.default.removeItem(at: url)
+        }
+        let line = "\(Int(Date().timeIntervalSince1970 * 1000)) \(entry.id) \(stage)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
 }
 
 @MainActor
@@ -587,28 +649,54 @@ final class ModelLibrary: NSObject, ObservableObject {
                 return
             }
             self.states[entry.id] = .verifying
-            let partial = ModelStore.directory.appendingPathComponent(entry.fileName + ".partial")
-            try? FileManager.default.removeItem(at: partial)
-            do {
-                try FileManager.default.moveItem(at: location, to: partial)
-            } catch {
-                self.states[entry.id] = .failed("Download failed: couldn't store the file (\(error.localizedDescription)).")
-                return
-            }
             self.resumeData[entry.id] = nil
-            self.verifyPartial(entry: entry)
+            // The main actor does bookkeeping only from
+            // here (v0.56.2): the staging rename, the
+            // verify pass, and the landing move all run
+            // inside verifyAndLand's detached task, so no
+            // file motion of any size ever rides the main
+            // thread at the end of a download.
+            self.verifyAndLand(entry: entry, staging: location)
         }
     }
 
-    /// The verify-before-use pass over a .partial file: size
-    /// AND sha256 must match the manifest before the file is
-    /// moved into place; anything else is deleted and
-    /// reported. Runs off the main actor (a 2.5 GB hash takes
-    /// a while) and publishes the outcome back on it. Shared
-    /// by the fresh-arrival path and launch reconciliation.
+    /// Launch reconciliation's door into the same pass the
+    /// fresh-arrival path takes: the arrived file is
+    /// already staged as a .partial, so there is no staging
+    /// rename to run first.
     private func verifyPartial(entry: ModelDownloadEntry) {
+        verifyAndLand(entry: entry, staging: nil)
+    }
+
+    /// The whole finish, off the main actor (v0.56.2):
+    /// stage the arrived file as a .partial (fresh arrivals
+    /// only), run the verify-before-use pass over it — size
+    /// AND sha256 must match the manifest — then move it
+    /// into place. Anything that fails is deleted and
+    /// reported. Only the outcome publish (the state, the
+    /// active-brain resolution, a pair's next leg) returns
+    /// to the main actor; every byte of file motion and
+    /// hashing stays in this detached task, at any file
+    /// size. Shared by the fresh-arrival path and launch
+    /// reconciliation, and trailed stage by stage in
+    /// DownloadTrail so a death anywhere along it names
+    /// the stage it died in.
+    private func verifyAndLand(entry: ModelDownloadEntry, staging: URL?) {
         let partial = ModelStore.directory.appendingPathComponent(entry.fileName + ".partial")
         Task.detached(priority: .utility) {
+            DownloadTrail.note(entry, "verifying")
+            if let staging {
+                try? FileManager.default.removeItem(at: partial)
+                do {
+                    try FileManager.default.moveItem(at: staging, to: partial)
+                } catch {
+                    DownloadTrail.note(entry, "failed-stage")
+                    await MainActor.run { [weak self] in
+                        self?.states[entry.id] = .failed("Download failed: couldn't store the file (\(error.localizedDescription)).")
+                    }
+                    return
+                }
+            }
             let sizeOK = ((try? FileManager.default.attributesOfItem(atPath: partial.path))?[.size] as? NSNumber)?.int64Value == entry.bytes
             // Size is ALWAYS checked. The hash is checked
             // when the entry carries one; a custom brain
@@ -619,23 +707,33 @@ final class ModelLibrary: NSObject, ObservableObject {
             let hashOK = entry.sha256.map { expected in
                 (try? Self.sha256Hex(of: partial)) == expected
             } ?? true
+            guard sizeOK && hashOK else {
+                DownloadTrail.note(entry, "failed-verify")
+                try? FileManager.default.removeItem(at: partial)
+                await MainActor.run { [weak self] in
+                    self?.states[entry.id] = .failed("The download didn't match the manifest (size or integrity check failed) and was removed. Try again.")
+                }
+                return
+            }
+            DownloadTrail.note(entry, "verified")
+            let dest = ModelStore.fileURL(for: entry)
+            try? FileManager.default.removeItem(at: dest)
+            do {
+                try FileManager.default.moveItem(at: partial, to: dest)
+            } catch {
+                DownloadTrail.note(entry, "failed-land")
+                await MainActor.run { [weak self] in
+                    self?.states[entry.id] = .failed("Downloaded and verified, but couldn't move into place: \(error.localizedDescription)")
+                }
+                return
+            }
+            DownloadTrail.note(entry, "registered")
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                if sizeOK && hashOK {
-                    let dest = ModelStore.fileURL(for: entry)
-                    try? FileManager.default.removeItem(at: dest)
-                    do {
-                        try FileManager.default.moveItem(at: partial, to: dest)
-                        self.states[entry.id] = .ready
-                        self.activeEntryID = ActiveBrain.resolved()?.id
-                        self.legLanded(entry)
-                    } catch {
-                        self.states[entry.id] = .failed("Downloaded and verified, but couldn't move into place: \(error.localizedDescription)")
-                    }
-                } else {
-                    try? FileManager.default.removeItem(at: partial)
-                    self.states[entry.id] = .failed("The download didn't match the manifest (size or integrity check failed) and was removed. Try again.")
-                }
+                self.states[entry.id] = .ready
+                self.activeEntryID = ActiveBrain.resolved()?.id
+                DownloadTrail.note(entry, "ready")
+                self.legLanded(entry)
             }
         }
     }
@@ -681,6 +779,11 @@ extension ModelLibrary: URLSessionDownloadDelegate {
         let staging = ModelStore.directory.appendingPathComponent(entry.fileName + ".incoming")
         try? FileManager.default.removeItem(at: staging)
         let moved = (try? FileManager.default.moveItem(at: location, to: staging)) != nil
+        if moved {
+            DownloadTrail.note(entry, "downloaded")
+        } else {
+            DownloadTrail.note(entry, "failed-arrive")
+        }
         finishDownload(entry: entry, location: moved ? staging : nil, error: nil)
     }
 

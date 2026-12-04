@@ -30,6 +30,25 @@
  *    capacity check runs before any leg starts and
  *    refuses in plain words, and progress moves in
  *    half-percent steps.
+ *
+ * v0.56.2: the crash persisted, and Glenn's report
+ * pinned the moment — the very END of the download,
+ * "when it is verifying or similar". The finish path
+ * (delegate landing → verify → registration → the
+ * ready state's observers → the inference seam) was
+ * re-audited line by line. Honest result: no culprit
+ * in the app's code — nothing at finish loads, probes,
+ * parses, or re-reads the model, and every step that
+ * touches bytes was already bounded and off-main. So
+ * this build pins the two changes it does make:
+ * (1) ALL finish-path file motion (the staging rename
+ * and the landing move used to ride the main actor)
+ * now runs inside the detached verify task — the main
+ * actor does bookkeeping only; (2) a DownloadTrail
+ * breadcrumb (downloaded → verifying → verified →
+ * registered → ready, plus failed-<stage>) lands in a
+ * small capped file beside the brains, so the next
+ * field failure names its stage instead of guessing.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -60,6 +79,25 @@ const hashRegion = modelDownloader.slice(
 const progressRegion = modelDownloader.slice(
   modelDownloader.indexOf("didWriteData bytesWritten"),
   modelDownloader.indexOf("/// Every event the system held"),
+);
+
+// The completion bookkeeping: from finishDownload's
+// declaration to the reconciliation door below it.
+const finishRegion = modelDownloader.slice(
+  modelDownloader.indexOf("private nonisolated func finishDownload"),
+  modelDownloader.indexOf("private func verifyPartial"),
+);
+
+// The detached finish itself: staging, verify, landing.
+const landRegion = modelDownloader.slice(
+  modelDownloader.indexOf("private func verifyAndLand"),
+  modelDownloader.indexOf("private func legLanded"),
+);
+
+// The breadcrumb writer.
+const trailRegion = modelDownloader.slice(
+  modelDownloader.indexOf("enum DownloadTrail"),
+  modelDownloader.indexOf("@MainActor\nfinal class ModelLibrary"),
 );
 
 test("download: the transfer is a file-backed download task, never an in-memory fetch", () => {
@@ -145,4 +183,74 @@ test("progress: the delegate republishes in half-percent steps, not per buffer f
     progressRegion.includes("fraction >= 1"),
     "the final callback always lands the bar on 100%",
   );
+});
+
+test("finish: the main actor does bookkeeping only — no file motion at the end of a download", () => {
+  assert.ok(finishRegion.length > 0, "finishDownload is present");
+  assert.ok(
+    !finishRegion.includes("moveItem"),
+    "finishDownload must not move files on the main actor (the staging rename lives in the detached task)",
+  );
+  assert.ok(
+    !finishRegion.includes("removeItem"),
+    "finishDownload must not delete files on the main actor either",
+  );
+  assert.ok(
+    finishRegion.includes("verifyAndLand(entry: entry, staging: location)"),
+    "a fresh arrival hands its staged file to the detached finish",
+  );
+  assert.ok(
+    modelDownloader.includes("verifyAndLand(entry: entry, staging: nil)"),
+    "launch reconciliation reaches the same detached finish through verifyPartial",
+  );
+});
+
+test("finish: staging, verify, and the landing move all run inside the detached task", () => {
+  assert.ok(landRegion.length > 0, "verifyAndLand is present");
+  assert.ok(
+    landRegion.includes("Task.detached(priority: .utility)"),
+    "the finish runs detached at utility priority, off the main actor",
+  );
+  assert.ok(
+    landRegion.includes("moveItem(at: staging, to: partial)"),
+    "the staging rename happens inside the detached task, not on the main actor",
+  );
+  assert.ok(
+    landRegion.includes("moveItem(at: partial, to: dest)"),
+    "the landing move happens inside the detached task, not on the main actor",
+  );
+  const verifiedAt = landRegion.indexOf('DownloadTrail.note(entry, "verified")');
+  const landedAt = landRegion.indexOf("moveItem(at: partial, to: dest)");
+  assert.ok(
+    verifiedAt >= 0 && landedAt > verifiedAt,
+    "the file is verified BEFORE it is moved into place — never the other way round",
+  );
+});
+
+test("trail: every finish stage leaves a breadcrumb in a small capped file", () => {
+  assert.ok(trailRegion.length > 0, "DownloadTrail is present");
+  assert.ok(
+    trailRegion.includes("download-trail.txt"),
+    "the trail lives in one small file beside the brains",
+  );
+  assert.ok(
+    trailRegion.includes("seekToEnd()"),
+    "notes append to the trail — the file is never re-read or rebuilt whole",
+  );
+  assert.ok(
+    trailRegion.includes("16 * 1024"),
+    "the trail is capped, so the breadcrumb itself can never grow into a problem",
+  );
+  for (const stage of ["downloaded", "verifying", "verified", "registered", "ready"]) {
+    assert.ok(
+      modelDownloader.includes(`DownloadTrail.note(entry, "${stage}")`),
+      `the ${stage} stage is breadcrumbed`,
+    );
+  }
+  for (const stage of ["failed-arrive", "failed-stage", "failed-verify", "failed-land"]) {
+    assert.ok(
+      modelDownloader.includes(`DownloadTrail.note(entry, "${stage}")`),
+      `a death at ${stage} names itself in the trail`,
+    );
+  }
 });
