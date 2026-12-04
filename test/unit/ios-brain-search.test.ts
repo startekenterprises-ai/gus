@@ -46,6 +46,7 @@ const modelManifest = read("apps/ios/Shared/ModelManifest.swift");
 const modelDownloader = read("apps/ios/Shared/ModelDownloader.swift");
 const brainViews = read("apps/ios/App/BrainViews.swift");
 const settingsView = read("apps/ios/App/SettingsView.swift");
+const brainManagerView = read("apps/ios/App/BrainManagerView.swift");
 
 test("fit: the cap is 40% of physical RAM, computed purely", () => {
   assert.ok(brainSearch.includes("static let ramFraction = 0.40"));
@@ -260,10 +261,18 @@ test("downloads: the search rides the library's background machinery, no second 
 });
 
 test("ui: the Advanced door, the custom rows, and the search screen's honesty", () => {
-  assert.ok(settingsView.includes('NavigationLink("Find a brain (advanced)")'));
+  // v0.56.0: the Advanced door is Manage brains — Settings
+  // links to the manager, and the manager hosts the same
+  // search sections (BrainSearchSections) under its title.
+  assert.ok(settingsView.includes('NavigationLink("Manage brains")'));
+  assert.ok(brainManagerView.includes("BrainSearchSections()"));
   assert.ok(
-    settingsView.includes("ForEach(customBrains.entries, id: \\.id)"),
-    "custom brains render as library rows in Settings",
+    brainManagerView.includes("library.downloadedEntries"),
+    "custom brains render as library rows in the manager's on-device list (downloadedEntries covers the custom store)",
+  );
+  assert.ok(
+    modelDownloader.includes("CustomBrainStore.shared.entries"),
+    "the library's downloaded list is read from the same stores the rows settle from",
   );
   assert.ok(
     brainViews.includes("entry.id.hasPrefix(CustomBrainStore.idPrefix)"),

@@ -6,17 +6,37 @@ import SwiftUI
 /// either screen names a file, a format, or a repository.
 /// The technical record lives in the manifest, not the UI.
 
-/// One brain in the library: plain name, one honest line
+/// One brain, as a card (v0.56.0): plain name, ONE line
 /// about its character, its size, its state on this phone,
-/// and the controls that state allows. Used by Settings'
-/// On-device models section and by the setup sheet's
-/// Advanced path — the same row in both, so the two never
-/// drift apart.
+/// and the controls that state allows — nothing more. This
+/// is the only brain row there is: Settings' picker cards,
+/// the Manage brains list, the setup sheet's Advanced path,
+/// and the search results all render it, so the surfaces
+/// can never drift apart or disagree about a brain's state.
+/// The state comes from the one library (ModelLibrary) and
+/// the one disk record (ModelStore) — a brain that is on
+/// the phone offers Use, never Download.
 struct BrainRowView: View {
     let entry: ModelDownloadEntry
     @ObservedObject private var library = ModelLibrary.shared
 
     private var isActive: Bool { library.activeEntryID == entry.id }
+
+    /// Whether this phone can hold the brain at all: the
+    /// BrainFit gate (40% of physical memory, judged on the
+    /// entry's TOTAL bytes — a pair counts both files). The
+    /// required standard brain is always offered (it is the
+    /// one brain every phone must be able to start with);
+    /// every optional brain — the pair, the bigger brain, a
+    /// searched brain — is gated, so a phone that cannot
+    /// run one hears why instead of being offered a download
+    /// that cannot load. (Before v0.56.0 this gate lived in
+    /// two places — the row for pairs, the tier pick for
+    /// Smarter; the single card carries it for all.)
+    private var tooBigForThisPhone: Bool {
+        entry.id != GUSModelManifest.brain.id
+            && !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -42,29 +62,23 @@ struct BrainRowView: View {
             Text(entry.plainDescription)
                 .font(.caption)
                 .foregroundColor(.secondary)
-            if entry.sha256 == nil {
-                Text("\(entry.sizeText) download, size-checked before use — this repo publishes no checksum.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                Text("\(entry.sizeText) download, checked before use.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            if entry.projector != nil && !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes) {
-                // v0.48.0: a pair entry whose COMBINED size
-                // breaks this phone's memory cap is not
-                // offered at all — no Download button, just
-                // the plain reason. (ModelLibrary holds the
-                // same gate at its door; this is where the
-                // person meets it.)
-                Text("Too big for this iPhone — this brain needs more memory than this phone can give it, so it isn't offered here.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
             switch library.state(of: entry) {
             case .notDownloaded:
-                Button("Download") { library.download(entry) }
+                if tooBigForThisPhone {
+                    Text("Too big for this iPhone — this brain needs more memory than this phone can give it, so it isn't offered here.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(entry.sha256 == nil
+                             ? "\(entry.sizeText) download, size-checked before use — this repo publishes no checksum."
+                             : "\(entry.sizeText) download, checked before use.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Button("Download") { library.download(entry) }
+                    }
+                }
             case .downloading(let fraction):
                 ProgressView(value: fraction) {
                     Text("Downloading… \(Int(fraction * 100))%")
@@ -74,13 +88,16 @@ struct BrainRowView: View {
             case .verifying:
                 ProgressView() { Text("Checking it over…").font(.caption) }
             case .ready:
-                Text("On this iPhone.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                HStack {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("On this iPhone · \(entry.sizeText)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
                     if !isActive {
                         Button("Use this brain") { library.useBrain(entry) }
                     }
+                }
+                HStack {
                     Button("Verify again") { library.verify(entry) }
                     Button("Delete", role: .destructive) { library.delete(entry) }
                 }
@@ -90,84 +107,6 @@ struct BrainRowView: View {
                     .font(.caption)
                     .foregroundColor(.orange)
                 Button("Try again") { library.download(entry) }
-            }
-            }
-        }
-        .padding(.vertical, 2)
-    }
-}
-
-/// The novice brain pick (v0.53.0, roadmap item 30): the
-/// two BrainTier rows — Standard and Smarter — and nothing
-/// else. No model names, no file names, no formats: a person
-/// is choosing how GUS thinks, not shopping for a model.
-/// Each row carries its trade in plain words (Smarter says
-/// slower + more battery right on the row) and the controls
-/// its state allows, riding the SAME ModelLibrary machinery
-/// the library rows use — library.download to fetch,
-/// library.useBrain to select; there is no second path. A
-/// tier whose brain cannot fit this phone says so in plain
-/// words instead of offering a download that cannot load
-/// (the BrainFit gate, judged on the entry's total bytes —
-/// the same rule the vision pair's row applies).
-struct BrainTierPickerView: View {
-    @ObservedObject private var library = ModelLibrary.shared
-
-    var body: some View {
-        ForEach(BrainTier.allCases, id: \.self) { tier in
-            tierRow(tier)
-        }
-    }
-
-    private func tierRow(_ tier: BrainTier) -> some View {
-        let entry = tier.entry
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(tier.displayName)
-                    .font(.callout)
-                if library.activeEntryID == entry.id {
-                    Text("Active")
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.accentColor)
-                }
-            }
-            Text(tier.tradeoffLine)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            if !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes) {
-                Text("Too big for this iPhone — this brain needs more memory than this phone can give it, so it isn't offered here.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } else {
-                switch library.state(of: entry) {
-                case .notDownloaded:
-                    Text("\(entry.sizeText) download, checked before use.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Button("Download") { library.download(entry) }
-                case .downloading(let fraction):
-                    ProgressView(value: fraction) {
-                        Text("Downloading… \(Int(fraction * 100))%")
-                            .font(.caption)
-                    }
-                    Button("Cancel download") { library.cancelDownload(entry) }
-                case .verifying:
-                    ProgressView() { Text("Checking it over…").font(.caption) }
-                case .ready:
-                    Text("On this iPhone.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    if library.activeEntryID != entry.id {
-                        Button("Use this brain") { library.useBrain(entry) }
-                            .font(.callout)
-                    }
-                case .failed(let message):
-                    Text(message)
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                    Button("Try again") { library.download(entry) }
-                }
             }
         }
         .padding(.vertical, 2)

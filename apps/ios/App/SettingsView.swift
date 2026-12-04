@@ -8,7 +8,6 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var model: SessionModel
     @ObservedObject private var library = ModelLibrary.shared
-    @ObservedObject private var customBrains = CustomBrainStore.shared
     @ObservedObject private var kokoro = KokoroRuntime.shared
     /// The voice audition's state (v0.33.0) — observed so
     /// a failed preview's words land under the voice list.
@@ -52,7 +51,7 @@ struct SettingsView: View {
             // v0.50.0 (Glenn: Settings felt like one long
             // muddy scroll): the same settings, regrouped
             // into five named sections — Connection & Mode,
-            // Persona starters, Voice, Brain & Models,
+            // Persona starters, Voice, Brains,
             // Shield & Privacy — plus About and sign-out.
             // Where two old sections merged, the absorbed
             // section's footer rides as a caption row
@@ -278,22 +277,26 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // v0.53.0 (roadmap item 30): the novice
-                    // pick leads the section — Standard or
-                    // Smarter, two plain choices with the
-                    // trade stated on the row. The full
-                    // library list follows below for anyone
-                    // who wants every brain, and Find a brain
-                    // stays the Advanced door it already was.
-                    BrainTierPickerView()
-                    ForEach(GUSModelManifest.downloads, id: \.id) { entry in
+                    // v0.56.0: ONE brain surface. The four
+                    // picker cards (GUSModelManifest
+                    // .pickerEntries — Standard, Smarter,
+                    // Most open, Vision) are the whole simple
+                    // view: each card is the manifest entry
+                    // itself, so its state is the library's
+                    // state — a downloaded brain offers Use,
+                    // never Download. (v0.53.0's separate
+                    // Standard/Smarter tier pick stood above
+                    // a full library list that ALSO carried a
+                    // Smarter card, and the two could
+                    // disagree; both are gone. Everything
+                    // else — the rest of the library, what's
+                    // on the phone, the search — lives one
+                    // level down in Manage brains.)
+                    ForEach(GUSModelManifest.pickerEntries, id: \.id) { entry in
                         BrainRowView(entry: entry)
                     }
-                    ForEach(customBrains.entries, id: \.id) { entry in
-                        BrainRowView(entry: entry)
-                    }
-                    NavigationLink("Find a brain (advanced)") {
-                        BrainSearchView()
+                    NavigationLink("Manage brains") {
+                        BrainManagerView()
                     }
                     // v0.48.0: the vision kill switch. On,
                     // the vision brain (when it's the active
@@ -311,9 +314,9 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
                     kokoroRow
                 } header: {
-                    Text("Brain & Models")
+                    Text("Brains")
                 } footer: {
-                    Text("Brains are downloaded once, verified against the model manifest before use, and stored on this iPhone. You can keep more than one and switch freely — switching never deletes anything, and the switch takes effect right away: the new brain loads in this same app run with your next message or call, no restart needed. The brain marked Active is the one that loads. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Brains marked Custom came from Find a brain: they come straight from Hugging Face, are size-checked — and checksum-checked when the repo publishes one — before use, and aren't vetted by GUS.")
+                    Text("Brains download once, are checked against the model manifest before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again. The brain marked Active is the one that loads, and a switch lands with your next message or call, no restart needed. Manage brains holds every brain on this iPhone, the storage they're using, the rest of the library, and the search for more. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
                 }
 
                 Section {

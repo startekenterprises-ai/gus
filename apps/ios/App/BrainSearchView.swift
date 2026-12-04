@@ -12,13 +12,32 @@ import SwiftUI
 /// are third-party models GUS has not vetted; a file that
 /// cannot run on this iPhone gets no download button; a
 /// repo's vision files are badged, never downloaded.
+///
+/// v0.56.0: the search lives in BrainSearchSections (list
+/// sections, below), and this view is the standalone door
+/// to it. The Manage brains screen hosts the SAME sections
+/// under its own title — one search, never two copies.
 struct BrainSearchView: View {
+    var body: some View {
+        List {
+            BrainSearchSections()
+        }
+        .navigationTitle("Find a brain")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The search as list sections: the honesty line, the
+/// search field and filters, and the results. Hosted by
+/// BrainSearchView (standalone) and by BrainManagerView
+/// (as the find-more half of the manager).
+struct BrainSearchSections: View {
     @StateObject private var search = BrainSearchModel()
     @ObservedObject private var customBrains = CustomBrainStore.shared
     @State private var expandedRepo: String?
 
     var body: some View {
-        List {
+        Group {
             Section {
                 Text("These brains come straight from Hugging Face and aren't vetted by GUS. Shield still scans your conversations as always.")
                     .font(.callout)
@@ -64,8 +83,6 @@ struct BrainSearchView: View {
             }
             results
         }
-        .navigationTitle("Find a brain")
-        .navigationBarTitleDisplayMode(.inline)
         .task { await search.loadPopularIfNeeded() }
     }
 

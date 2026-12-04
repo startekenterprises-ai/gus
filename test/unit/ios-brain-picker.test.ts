@@ -1,0 +1,250 @@
+/**
+ * v0.56.0: the single brain surface pins.
+ *
+ * Glenn's field report on v0.55.0 (2026-12-04, with a
+ * screenshot): the iOS brain options were a wall of text,
+ * Smarter appeared TWICE (the v0.53.0 tier pick and the
+ * library's Smarter card — and they could disagree), and
+ * switching felt like it needed a re-download. The fix:
+ *
+ *  - ONE surface: Settings' Brains section is four picker
+ *    cards (GUSModelManifest.pickerEntries) and nothing
+ *    else. The tier pick and the duplicate library list
+ *    are gone; no BrainTier layer remains anywhere.
+ *  - One source of truth: the cards ARE the manifest
+ *    entries — the same ids drive ModelLibrary's state,
+ *    the download records, and ActiveBrain — so a card can
+ *    never offer Download for a brain that is on the phone:
+ *    its ready state offers Use, and only Use.
+ *  - Persistence: activation (ModelLibrary.useBrain) is
+ *    presence-guarded and contains no download call at
+ *    all; files live in Application Support and launch
+ *    reconciliation settles them back to ready — switching
+ *    between downloaded brains is a defaults write.
+ *  - The manager: "Manage brains" holds the on-device
+ *    list with per-model sizes and the total storage, the
+ *    rest of the curated library, and the same Hugging
+ *    Face search sections the standalone screen hosts.
+ *  - Cards stay cards: every curated description is one
+ *    short line, and the card renders it exactly once.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const swiftManifest = read("apps/ios/Shared/ModelManifest.swift");
+const modelDownloader = read("apps/ios/Shared/ModelDownloader.swift");
+const brainViews = read("apps/ios/App/BrainViews.swift");
+const settingsView = read("apps/ios/App/SettingsView.swift");
+const managerView = read("apps/ios/App/BrainManagerView.swift");
+const searchView = read("apps/ios/App/BrainSearchView.swift");
+
+function swiftFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...swiftFiles(p));
+    else if (entry.name.endsWith(".swift")) out.push(p);
+  }
+  return out;
+}
+
+// The card view: from its struct to the setup sheet that
+// follows it in BrainViews.swift.
+const cardRegion = brainViews.slice(
+  brainViews.indexOf("struct BrainRowView"),
+  brainViews.indexOf("/// The first-launch brain setup"),
+);
+
+test("one surface: no tier control survives anywhere in the iOS app", () => {
+  for (const file of swiftFiles("apps/ios")) {
+    const source = read(file);
+    assert.ok(
+      !source.includes("BrainTier"),
+      `${file} carries no BrainTier layer — the tier pick is gone, not hidden`,
+    );
+    assert.ok(
+      !source.includes("BrainTierPickerView"),
+      `${file} carries no tier picker view`,
+    );
+  }
+  assert.ok(!settingsView.includes("Find a brain (advanced)"),
+    "the old Advanced link is gone — the door is Manage brains");
+});
+
+test("one surface: Settings' Brains section is the picker cards, once", () => {
+  const occurrences = settingsView.split("GUSModelManifest.pickerEntries").length - 1;
+  assert.equal(occurrences, 1, "the picker list is hosted exactly once");
+  assert.ok(
+    !settingsView.includes("ForEach(GUSModelManifest.downloads"),
+    "the duplicate full-library list no longer stands in Settings",
+  );
+  assert.ok(
+    !settingsView.includes("ForEach(customBrains.entries"),
+    "custom rows no longer stand in Settings — they live in the manager",
+  );
+  assert.ok(
+    !settingsView.includes("brainSmarter"),
+    "Settings names no brain itself — Smarter appears only as a card in the one list",
+  );
+  assert.ok(settingsView.includes('Text("Brains")'), "the section is Brains");
+});
+
+test("one source of truth: the picker list is four manifest entries, in order", () => {
+  const listMatch = swiftManifest.match(
+    /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
+  );
+  assert.ok(listMatch, "pickerEntries is a literal list of entries");
+  const cards = listMatch[1].split(",").map((s) => s.trim());
+  assert.deepEqual(
+    cards,
+    ["brain", "brainSmarter", "brainAggressive", "brainVision"],
+    "Standard, Smarter, Most open, Vision — four cards, no more",
+  );
+  const downloadsMatch = swiftManifest.match(
+    /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
+  );
+  assert.ok(downloadsMatch, "the downloads list exists");
+  const downloads = downloadsMatch[1].split(",").map((s) => s.trim());
+  for (const card of cards) {
+    assert.ok(
+      downloads.includes(card),
+      `${card} is one of the library's downloads — the card and the record are the same entry`,
+    );
+  }
+});
+
+test("one source of truth: a downloaded brain's card offers Use, never Download", () => {
+  const readyRegion = cardRegion.slice(
+    cardRegion.indexOf("case .ready:"),
+    cardRegion.indexOf("case .failed"),
+  );
+  assert.ok(readyRegion.length > 0, "the card has a ready state");
+  assert.ok(readyRegion.includes("On this iPhone"), "ready says where the brain is");
+  assert.ok(readyRegion.includes('Button("Use this brain")'), "ready offers Use");
+  assert.ok(
+    readyRegion.includes("library.useBrain(entry)"),
+    "Use is the library's activation, the only one",
+  );
+  assert.ok(
+    !readyRegion.includes("Download"),
+    "the ready state never offers a download — the v0.55.0 contradiction cannot recur",
+  );
+  // And the not-downloaded state is the only one holding
+  // the Download button.
+  const downloadButtons = cardRegion.split('Button("Download")').length - 1;
+  assert.equal(downloadButtons, 1, "exactly one Download button on the card");
+  const notDownloadedRegion = cardRegion.slice(
+    cardRegion.indexOf("case .notDownloaded:"),
+    cardRegion.indexOf("case .downloading"),
+  );
+  assert.ok(notDownloadedRegion.includes('Button("Download")'));
+  assert.ok(notDownloadedRegion.includes("library.download(entry)"));
+});
+
+test("persistence: activation never routes through the downloader", () => {
+  const start = modelDownloader.indexOf("func useBrain(_ entry: ModelDownloadEntry)");
+  assert.ok(start >= 0, "useBrain exists");
+  const body = modelDownloader.slice(start, modelDownloader.indexOf("\n    }", start));
+  assert.ok(
+    body.includes("guard ModelStore.isPresent(entry) else { return }"),
+    "activation turns away a brain that is not already on the phone",
+  );
+  assert.ok(body.includes("ActiveBrain.select(entry)"), "activation is the pick write");
+  assert.ok(
+    !body.includes("download"),
+    "the activation path contains no download call — switching is instant and offline",
+  );
+  assert.ok(
+    modelDownloader.includes("func download(_ entry: ModelDownloadEntry)"),
+    "the downloader still exists — for downloads, not for switching",
+  );
+});
+
+test("persistence: downloaded brains stay on device across restarts", () => {
+  assert.ok(
+    swiftManifest.includes(".applicationSupportDirectory"),
+    "brains live in Application Support — not Caches, which iOS may purge",
+  );
+  assert.ok(
+    modelDownloader.includes("refresh()\n        reconcileAfterLaunch()"),
+    "launch settles on-disk brains back to ready before anything offers a download",
+  );
+  const refreshRegion = modelDownloader.slice(
+    modelDownloader.indexOf("func refresh()"),
+    modelDownloader.indexOf("/// Any brain ready"),
+  );
+  assert.ok(
+    refreshRegion.includes("ModelStore.isPresent(entry)")
+      || refreshRegion.includes("ModelStore.filePresent"),
+    "refresh reads presence from the disk record — the same record the cards read",
+  );
+});
+
+test("cards stay cards: every curated description is one short line", () => {
+  const descriptions = [...swiftManifest.matchAll(/plainDescription: "([^"]*)"/g)]
+    .map((m) => m[1])
+    .filter((d) => d.length > 0);
+  assert.ok(descriptions.length >= 5, "the five curated descriptions are found");
+  for (const line of descriptions) {
+    assert.ok(
+      line.length <= 115,
+      `one line, not a paragraph (${line.length} chars): ${line.slice(0, 40)}…`,
+    );
+  }
+  const renders = cardRegion.split("entry.plainDescription").length - 1;
+  assert.equal(renders, 1, "the card renders the one line exactly once — no wall of text");
+});
+
+test("the manager: on-device list, storage total, the rest of the library, the search", () => {
+  assert.ok(settingsView.includes('NavigationLink("Manage brains")'));
+  assert.ok(settingsView.includes("BrainManagerView()"));
+  assert.ok(managerView.includes('Text("On this iPhone")'), "the manager leads with what's on the phone");
+  assert.ok(
+    managerView.includes("ForEach(library.downloadedEntries, id: \\.id)"),
+    "the on-device list is the library's presence-checked inventory",
+  );
+  assert.ok(managerView.includes("BrainRowView(entry: entry)"),
+    "manager rows are the same card — Use / Verify / Delete included");
+  assert.ok(
+    managerView.includes("library.downloadedSizeText"),
+    "the total storage brains use is shown",
+  );
+  assert.ok(
+    modelDownloader.includes("var downloadedEntries: [ModelDownloadEntry]"),
+    "the inventory is the library's own — one count every surface agrees on",
+  );
+  assert.ok(
+    modelDownloader.includes("var downloadedBytes: Int64"),
+    "the storage total derives from the same inventory",
+  );
+  assert.ok(
+    managerView.includes("GUSModelManifest.downloads.filter"),
+    "the rest of the curated library (the Open brain) has its home here, not duplicated in Settings",
+  );
+  assert.ok(managerView.includes("BrainSearchSections()"),
+    "the manager hosts the Hugging Face search");
+  assert.ok(searchView.includes("struct BrainSearchSections"),
+    "the search is one sections view, hosted by both doors");
+  assert.ok(searchView.includes("BrainSearchSections()"),
+    "the standalone Find a brain screen hosts the same sections");
+});
+
+test("the manager: the fit gate and the Vision badge survive the move", () => {
+  assert.ok(
+    cardRegion.includes("BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes)"),
+    "the card keeps the 40%-of-memory fit gate, judged on total bytes",
+  );
+  assert.ok(
+    cardRegion.includes("entry.id != GUSModelManifest.brain.id"),
+    "the required standard brain is exempt — every phone can start with it",
+  );
+  assert.ok(searchView.includes('Text("Vision")'),
+    "searched repos still carry the Vision badge");
+  assert.ok(searchView.includes("hasVisionFiles"),
+    "the badge still derives from the repo's vision files");
+});

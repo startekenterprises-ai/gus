@@ -20,10 +20,11 @@ import Foundation
 //     choice of character, (v0.48.0) the vision brain —
 //     a PAIR entry whose model file travels with a vision
 //     projector file (see ProjectorFile) — and (v0.53.0)
-//     the smarter-tier brain behind the novice "Smarter"
-//     pick (see BrainTier below). Any of them may
-//     sit on disk at once; ActiveBrain (below) says which
-//     one loads.
+//     the smarter brain behind the novice "Smarter" pick.
+//     Any of them may sit on disk at once; ActiveBrain
+//     (below) says which one loads. (v0.56.0: the novice
+//     pick IS four of these entries — see pickerEntries;
+//     there is no separate tier layer over the library.)
 //   - sdkManaged: the Kokoro CoreML assets are fetched and
 //     hash-verified by the pinned FluidAudio SDK against its
 //     own pinned manifest (KokoroTTS.swift). They are listed
@@ -153,7 +154,7 @@ enum GUSModelManifest {
         bytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
         plainName: "Standard brain",
-        plainDescription: "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything. The one most people want."
+        plainDescription: "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything."
     )
 
     /// The first ALTERNATIVE brain (v0.15.4): huihui-ai's
@@ -174,7 +175,7 @@ enum GUSModelManifest {
         bytes: 2_497_281_312,
         sha256: "b1324e2f1bd2e0610d591f54f93e38d90b187f69d1f215f4cace349eade678d7",
         plainName: "Open brain",
-        plainDescription: "The same brain with its built-in refusals removed — it will take on topics the standard brain declines. Which topics you bring to it is your call."
+        plainDescription: "The standard brain with its built-in refusals removed — it takes on topics the standard one declines."
     )
 
     /// The second alternative (v0.21.0): HauhauCS's
@@ -192,7 +193,7 @@ enum GUSModelManifest {
         bytes: 2_497_278_912,
         sha256: "6615b7b5184931e4df9c6d0ae9cd29ca9319b73908d4423283d4cc401a12a1cd",
         plainName: "Most open brain",
-        plainDescription: "The least filtered of the three — tuned to almost never refuse a topic. Same size, the strongest change of character."
+        plainDescription: "The least filtered of the three — tuned to almost never refuse a topic."
     )
 
     /// The vision brain (v0.48.0): Qwen2.5-VL-3B-Instruct
@@ -216,7 +217,7 @@ enum GUSModelManifest {
         bytes: 1_929_901_056,
         sha256: "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
         plainName: "Vision brain",
-        plainDescription: "The brain that can see — attach a photo in a chat and it will tell you what's in it, right here on this iPhone. A smaller brain than the standard one, and looking takes longer than talking. In a call or a plain chat it talks like the others.",
+        plainDescription: "The brain that can see — attach a photo in a chat and it tells you what's in it, right here on this iPhone.",
         projector: ProjectorFile(
             fileName: "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
             url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf")!,
@@ -244,10 +245,26 @@ enum GUSModelManifest {
         bytes: 4_692_673_952,
         sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
         plainName: "Smarter brain",
-        plainDescription: "A bigger brain that thinks harder about hard questions. It answers more slowly and uses more battery — that is the honest trade for the extra smarts."
+        plainDescription: "A bigger brain that thinks harder about hard questions — slower answers, and more battery."
     )
 
     static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision, brainSmarter]
+
+    /// The Settings picker's cards (v0.56.0): the ONE
+    /// simple brain surface — four of the downloads above,
+    /// in the order a person meets them (Standard, Smarter,
+    /// Most open, Vision). The cards ARE these entries, not
+    /// a layer over them: the same ids drive the download
+    /// records and ActiveBrain, so the card, the records,
+    /// and the active brain can never disagree. (Before
+    /// v0.56.0 a separate Standard/Smarter tier pick sat
+    /// above the library list and the two could contradict
+    /// each other — the tier said Smarter while the Smarter
+    /// card still offered Download. The tier pick is gone;
+    /// this list is the picker.) The fifth download (the
+    /// Open brain) is a Manage-brains choice, one level
+    /// down with the rest of the library.
+    static let pickerEntries: [ModelDownloadEntry] = [brain, brainSmarter, brainAggressive, brainVision]
 
     static func entry(id: String) -> ModelDownloadEntry? {
         // The curated manifest first; a custom brain the
@@ -311,55 +328,6 @@ enum ActiveBrain {
     /// Any brain at all on this phone — the first-launch
     /// prompt shows exactly when this is false.
     static var anyPresent: Bool { resolved() != nil }
-}
-
-/// The novice-facing brain pick (v0.53.0, roadmap item 30):
-/// two plain choices and nothing else — Standard and
-/// Smarter. A tier is a NAME over a manifest entry, never a
-/// second library: picking one downloads and selects through
-/// the same ModelLibrary / ActiveBrain machinery the library
-/// rows use, and the full list (plus Advanced brain search)
-/// stays one level down for people who want it. Model names
-/// never appear on the tier surface — a person choosing
-/// "Smarter" is choosing how GUS thinks, not shopping for
-/// a model.
-enum BrainTier: CaseIterable {
-    case standard
-    case smarter
-
-    /// The manifest entry this tier stands for.
-    var entry: ModelDownloadEntry {
-        switch self {
-        case .standard: return GUSModelManifest.brain
-        case .smarter: return GUSModelManifest.brainSmarter
-        }
-    }
-
-    /// The name a person sees — the whole vocabulary of the
-    /// novice pick.
-    var displayName: String {
-        switch self {
-        case .standard: return "Standard"
-        case .smarter: return "Smarter"
-        }
-    }
-
-    /// One honest line about the trade, in plain words. The
-    /// Smarter line states its cost — slower answers, more
-    /// battery — where the pick is made, not after.
-    var tradeoffLine: String {
-        switch self {
-        case .standard: return "Fast answers, easy on the battery — the right brain for everyday talk."
-        case .smarter: return "Thinks harder about hard questions. The trade: slower answers, and more battery."
-        }
-    }
-
-    /// The tier an entry belongs to, when it belongs to one.
-    /// The library's other brains belong to no tier — they
-    /// are Advanced choices, not rungs on the novice ladder.
-    static func tier(forEntryID id: String) -> BrainTier? {
-        allCases.first(where: { $0.entry.id == id })
-    }
 }
 
 /// Where downloaded models live: Application Support/GUSModels.

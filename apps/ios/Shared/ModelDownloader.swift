@@ -305,6 +305,29 @@ final class ModelLibrary: NSObject, ObservableObject {
             || CustomBrainStore.shared.entries.contains { state(of: $0) == .ready }
     }
 
+    /// Every brain actually on this phone right now
+    /// (v0.56.0): the curated downloads and the custom
+    /// brains together, presence-checked against the disk —
+    /// the Manage brains screen's list, and the one count
+    /// every surface agrees on because it is read from the
+    /// same ModelStore the cards read.
+    var downloadedEntries: [ModelDownloadEntry] {
+        (GUSModelManifest.downloads + CustomBrainStore.shared.entries)
+            .filter { ModelStore.isPresent($0) }
+    }
+
+    /// The storage those brains occupy, by their pinned
+    /// sizes (presence IS the size check, so the pinned
+    /// total is the on-disk total).
+    var downloadedBytes: Int64 {
+        downloadedEntries.reduce(0) { $0 + $1.totalBytes }
+    }
+
+    /// That total as a person would say it ("7.4 GB").
+    var downloadedSizeText: String {
+        ByteCountFormatter.string(fromByteCount: downloadedBytes, countStyle: .file)
+    }
+
     // MARK: - The standard brain (the pre-library call sites)
 
     var brainState: EntryState { state(of: GUSModelManifest.brain) }
@@ -321,6 +344,17 @@ final class ModelLibrary: NSObject, ObservableObject {
     /// check their cached brain against what would load now
     /// (LocalBrain.isCurrent) and reload at the next turn or
     /// call — no app restart, and Settings now says that.
+    ///
+    /// The persistence contract (v0.56.0, pinned): this is
+    /// the ONLY activation path, and it never downloads —
+    /// the presence guard turns away a brain that is not
+    /// already on the phone, and below it there is no call
+    /// into the download machinery at all. Downloaded files
+    /// live in Application Support (ModelStore), survive
+    /// switches and restarts, and are settled back to ready
+    /// by refresh() at launch — so switching between two
+    /// downloaded brains is a defaults write and nothing
+    /// more: instant, offline, free.
     func useBrain(_ entry: ModelDownloadEntry) {
         guard ModelStore.isPresent(entry) else { return }
         ActiveBrain.select(entry)

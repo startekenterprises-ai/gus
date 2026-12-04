@@ -254,7 +254,7 @@ test("settings: five named groups — the one-long-scroll headers are gone", () 
   for (const header of [
     'Text("Connection & Mode")',
     'Text("Voice")',
-    'Text("Brain & Models")',
+    'Text("Brains")',
     'Text("Shield & Privacy")',
     'Text("Persona starters")',
   ]) {
