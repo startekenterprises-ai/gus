@@ -391,7 +391,10 @@ enum MacPersona {
             previewLine: "Well, hello. I'm the Devil — I argue the tempting side, and I argue it well.",
             face: MacPersonaFace(
                 imageName: "PersonaDevil",
-                cropOriginX: 0.12, cropOriginY: 0.08, cropSide: 0.70))
+                // v0.54.0: the re-shot level-head portrait
+                // (see the iPhone roster's note) — the crop
+                // window follows the new art.
+                cropOriginX: 0.164, cropOriginY: 0.105, cropSide: 0.66))
     ]
 
     /// A starter by its stable id — nil for an id the

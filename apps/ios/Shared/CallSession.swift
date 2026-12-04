@@ -294,6 +294,17 @@ final class CallSession: NSObject, ObservableObject {
     /// GUS is not speaking. Nothing in the hearing path
     /// (recognizer, watchdog, echo guard) ever reads it.
     @Published private(set) var voiceLevel: Float = 0
+    /// The mouth's current sentence (v0.54.0): the viseme
+    /// timeline for the sentence now playing and the moment
+    /// its playback started, so the call screen can read
+    /// mouth shapes off the playback clock (VisemeSync).
+    /// Empty whenever no local sentence is playing — Core
+    /// mode's speech is never named by an engine, and the
+    /// face keeps its amplitude flap there. Fed once per
+    /// sentence by the speech engine, beside voiceLevel;
+    /// nothing in the hearing path ever reads it.
+    @Published private(set) var utteranceVisemes: [VisemeSync.Segment] = []
+    @Published private(set) var utteranceStartedAt: Date?
     /// Which transport this call is running (CallView captions
     /// it, so the operator can SEE where the brain lives).
     @Published private(set) var callMode: CallMode = CallMode.preferred
@@ -556,6 +567,14 @@ final class CallSession: NSObject, ObservableObject {
         // frame, and the hearing paths never see it.
         speaker.onLevelChange = { [weak self] level in
             Task { @MainActor in self?.voiceLevel = level }
+        }
+        // The viseme mouth (v0.54.0): when a sentence starts
+        // playing, the engine names it — text and duration —
+        // and the session lays its viseme timeline against
+        // the playback clock. Once per sentence, on the main
+        // actor; the audio path never sees it.
+        speaker.onUtteranceChange = { [weak self] text, duration in
+            Task { @MainActor in self?.beginUtterance(text: text, duration: duration) }
         }
         // Synthesize-ahead (v0.17.1; two deep since
         // v0.17.4): when a sentence starts playing, top the
@@ -1076,6 +1095,8 @@ final class CallSession: NSObject, ObservableObject {
         // stopHearing no longer stops it — see there).
         if audioEngine.isRunning { audioEngine.stop() }
         voiceLevel = 0
+        utteranceVisemes = []
+        utteranceStartedAt = nil
         if let id = sessionId {
             Task { _ = try? await client.voiceSessionEnd(sessionId: id) }
         }
@@ -2358,6 +2379,16 @@ final class CallSession: NSObject, ObservableObject {
     /// waits in the lineup for the pump to act on at pop
     /// time, and the lineup fills in behind it, so one
     /// blocked sentence no longer drains the bench.
+    /// A sentence started playing (v0.54.0): compute its
+    /// viseme timeline and start its playback clock. One
+    /// string scan per sentence, here on the main actor —
+    /// pure arithmetic on text the engine already held, so
+    /// the mouth's timing costs the audio path nothing.
+    private func beginUtterance(text: String, duration: Double) {
+        utteranceVisemes = VisemeSync.segments(for: text, duration: duration)
+        utteranceStartedAt = Date()
+    }
+
     private func prepareNextLocalSentence() {
         guard transport == .local, phase == .live else { return }
         while preparedLineup.count < preparedLineupDepth {

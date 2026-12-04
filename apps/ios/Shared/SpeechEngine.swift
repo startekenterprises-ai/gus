@@ -72,6 +72,17 @@ protocol SpeechEngine: AnyObject {
     /// view concern — resolution and speech never depend
     /// on it.
     var onLevelChange: ((Float) -> Void)? { get set }
+    /// The sentence that just started playing, with its
+    /// length in seconds (v0.54.0): an engine that synthesizes
+    /// sentences it can name reports (text, duration) at the
+    /// moment playback starts, so the call screen can time
+    /// viseme mouth shapes to the playback clock (VisemeSync).
+    /// The numbers are already in the engine's hands — the
+    /// text it was handed and the samples it made, counted —
+    /// so reporting them adds no work to the audio path. An
+    /// engine with no sentence to name leaves this unset,
+    /// and the face keeps its amplitude flap.
+    var onUtteranceChange: ((String, Double) -> Void)? { get set }
     /// Fired when a sentence's audio actually starts playing
     /// (v0.17.1) — the call session lines up the next
     /// sentence's synthesis on this signal, because at that
@@ -166,6 +177,13 @@ final class KokoroSpeechEngine: SpeechEngine {
         get { player.onLevelChange }
         set { player.onLevelChange = newValue }
     }
+
+    /// The sentence now playing, for the viseme mouth
+    /// (v0.54.0): this engine knows the text it spoke and
+    /// counts the samples it made, so it can name both —
+    /// fired from speak() at playback start (see there).
+    /// The player cannot hold this one: it never sees text.
+    var onUtteranceChange: ((String, Double) -> Void)?
 
     /// Available ONLY when the runtime is genuinely ready —
     /// assets downloaded, hash-verified by the SDK, models
@@ -274,6 +292,15 @@ final class KokoroSpeechEngine: SpeechEngine {
                 self.finish(gen)
                 return
             }
+            // The sentence is making sound — name it for
+            // the viseme mouth (v0.54.0): the text spoken
+            // and the length of the samples just scheduled,
+            // counted, not measured. Arithmetic on values
+            // already in hand; the audio path gains nothing.
+            let utteranceDuration = speech.sampleRate > 0
+                ? Double(speech.samples.count) / speech.sampleRate
+                : 0
+            self.onUtteranceChange?(text, utteranceDuration)
             // The sentence is making sound — tell the
             // session, so it can line up the next one.
             self.onPlaybackStarted?()
@@ -330,6 +357,9 @@ final class StudioVoiceEngine: SpeechEngine {
     /// Nothing plays in this build, so there is no level to
     /// report — the avatar's mouth simply stays settled.
     var onLevelChange: ((Float) -> Void)?
+    /// Nothing plays in this build, so no sentence ever
+    /// starts and there is no utterance to name.
+    var onUtteranceChange: ((String, Double) -> Void)?
     /// Nothing plays in this build, so no playback ever
     /// starts and there is nothing to prepare ahead.
     var onPlaybackStarted: (() -> Void)?

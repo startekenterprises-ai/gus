@@ -283,6 +283,13 @@ test("mouths: the v0.32.0 measured centers, converted into crop space", () => {
   // own window — the values pinned here are those
   // conversions, so a future "eyeball" can't silently
   // drift the flap off the mouth again.
+  // v0.54.0: the devil's line above is the OLD portrait's
+  // mouth. His portrait was re-shot straight that build
+  // (see the roster note), and the new art's mouth was
+  // measured fresh: center (0.494, 0.633), corners level
+  // at y 0.614 / 0.618 — the pin below is the new
+  // conversion, (0.494 − 0.164) / 0.66 = 0.50 and
+  // (0.633 − 0.105) / 0.66 = 0.80.
   const block = startersBlock();
   // Parse per starter chunk — a whole-block lazy match
   // would hand the therapist's mouth to Gus (his face is
@@ -295,7 +302,7 @@ test("mouths: the v0.32.0 measured centers, converted into crop space", () => {
   }
   assert.deepEqual(mouths.get("agent-shield"), [0.487, 0.859]);
   assert.deepEqual(mouths.get("ai-priest"), [0.5, 0.785]);
-  assert.deepEqual(mouths.get("devil"), [0.543, 0.864]);
+  assert.deepEqual(mouths.get("devil"), [0.5, 0.8]);
   assert.deepEqual(mouths.get("debbie-downer"), [0.505, 0.784]);
   assert.deepEqual(mouths.get("ai-doctor"), [0.52, 0.778]);
   assert.deepEqual(mouths.get("therapist"), [0.516, 0.795]);

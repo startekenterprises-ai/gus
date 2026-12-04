@@ -922,10 +922,22 @@ final class LocalBrain {
                 """,
             voiceID: "bm_george",
             pairedBrainID: "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km",
+            // v0.54.0: the Devil's portrait was re-shot
+            // straight — head level, front-facing, mouth
+            // horizontal — because the original's cocked
+            // head put his mouth on a slant the axis-aligned
+            // mouth shapes could never sit on (the "lips go
+            // straight" fakeness). Same man, same sly smile;
+            // the tilt is the only thing that went. Mouth
+            // MEASURED on the new art (vision grounding,
+            // 2026-12-03): center (0.494, 0.633) and corners
+            // at y 0.614 / 0.618 in full-art fractions —
+            // level to ~0.004 — converted into this crop
+            // window as (measured − origin) / side.
             face: PersonaFace(
                 imageName: "AvatarDevil",
-                cropOriginX: 0.12, cropOriginY: 0.08, cropSide: 0.70,
-                mouthCenterX: 0.543, mouthCenterY: 0.864, mouthWidth: 0.34)),
+                cropOriginX: 0.164, cropOriginY: 0.105, cropSide: 0.66,
+                mouthCenterX: 0.50, mouthCenterY: 0.80, mouthWidth: 0.314)),
     ]
 
     /// The whole shelf (v0.44.0): the shipped starters

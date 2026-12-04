@@ -766,6 +766,8 @@ struct CallView: View {
             AvatarFaceView(level: call.voiceLevel,
                            speaking: call.gusSpeaking,
                            listening: inCall && call.corePhase == "listening",
+                           visemes: call.utteranceVisemes,
+                           utteranceStart: call.utteranceStartedAt,
                            side: side)
         }
         .buttonStyle(.plain)
@@ -1341,6 +1343,22 @@ private struct CallControlButton: View {
 /// PersonaFace note). Still an amplitude flap, honestly:
 /// prettier, not a viseme engine.
 ///
+/// v0.54.0: now it is one — when the sentence playing is
+/// one the phone synthesized itself. The speech engine
+/// names each sentence as it starts (text + duration,
+/// SpeechEngine.onUtteranceChange), the session lays a
+/// viseme timeline against the playback clock
+/// (VisemeSync), and the ellipse takes the current
+/// viseme's WIDTH as well as its openness: lips pressed
+/// on B/P/M, rounded small on O/U, dropped open on A.
+/// The MouthFlap smoother still stands between the
+/// target and the patch, so shapes land at a syllable
+/// cadence instead of snapping. Core mode names no
+/// sentence, so there the flap remains exactly what it
+/// was. Nothing was added to the audio path: the
+/// timeline is computed once per sentence on the main
+/// actor, and a tick here is one lookup.
+///
 /// Each face's crop and mouth calibration lives in
 /// PersonaFace (LocalBrain.swift, beside the persona it
 /// belongs to); every constant is eyeballed until Glenn
@@ -1369,6 +1387,13 @@ private struct AvatarFaceView: View {
     let level: Float
     let speaking: Bool
     let listening: Bool
+    /// The current sentence's viseme timeline and the
+    /// moment its playback started (v0.54.0), handed down
+    /// from the call session. Empty whenever no local
+    /// sentence is playing (Core mode) — the mouth then
+    /// keeps the amplitude flap it has always had.
+    let visemes: [VisemeSync.Segment]
+    let utteranceStart: Date?
 
     @State private var breathe = false
     @State private var pulse = false
@@ -1447,16 +1472,22 @@ private struct AvatarFaceView: View {
                 TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { context in
                     // One smoother step per tick (v0.32.0):
                     // the ellipse follows the flap's memory,
-                    // never the raw published level — and the
+                    // never the raw target — and the
                     // spring that used to animate the raw
                     // level's steps is gone; it was half the
-                    // jitter.
-                    let tickLevel = flap.advance(toward: speaking ? CGFloat(level) : 0)
+                    // jitter. v0.54.0: the target is the
+                    // current viseme's openness when a
+                    // sentence's timeline is known, and the
+                    // width follows the viseme too — the
+                    // smoother now irons shape changes the
+                    // same way it ironed level changes.
+                    let target = mouthTarget(at: context.date)
+                    let tickOpen = flap.advance(toward: speaking ? target.open : 0)
                     ZStack {
                         Ellipse()
                             .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.78))
-                            .frame(width: s * face.mouthWidth,
-                                   height: mouthHeight(at: context.date, level: tickLevel))
+                            .frame(width: s * face.mouthWidth * target.width,
+                                   height: mouthHeight(at: context.date, level: tickOpen))
                             .blur(radius: max(1, s * 0.008))
                             .position(x: s * face.mouthCenterX, y: s * face.mouthCenterY)
                     }
@@ -1466,6 +1497,28 @@ private struct AvatarFaceView: View {
         }
         .frame(width: side, height: side)
         .clipShape(Circle())
+    }
+
+    /// What the mouth is reaching for at this instant
+    /// (v0.54.0): when the playing sentence's viseme
+    /// timeline is known, the viseme in force at the
+    /// playback clock's elapsed time — its openness, gated
+    /// on there being real volume (a named sentence whose
+    /// level is ~0 is not actually sounding), and its
+    /// width. When no sentence is known (Core mode), the
+    /// target is the amplitude flap exactly as it was:
+    /// openness = the level, width unchanged. Pure view
+    /// math — a timeline lookup and a comparison; the
+    /// audio path never hears about any of this.
+    private func mouthTarget(at date: Date) -> (open: CGFloat, width: CGFloat) {
+        if let utteranceStart, !visemes.isEmpty {
+            let elapsed = date.timeIntervalSince(utteranceStart)
+            let viseme = VisemeSync.viseme(at: elapsed, in: visemes)
+            let sounding = level > 0.01
+            return (sounding ? CGFloat(viseme.shape.openFactor) : 0,
+                    CGFloat(viseme.shape.widthFactor))
+        }
+        return (CGFloat(level), 1.0)
     }
 
     /// Mouth height for a tick, from the SMOOTHED level:
