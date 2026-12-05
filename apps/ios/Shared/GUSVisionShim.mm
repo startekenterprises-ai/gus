@@ -52,6 +52,15 @@ void setError(char *buffer, size_t length, const char *message) {
     std::snprintf(buffer, length, "%s", message);
 }
 
+// The formatted sibling (v0.60.1): a failure that carries
+// its llama.cpp return code says WHICH check refused, not
+// just that one did — the code is the difference between a
+// field report that diagnoses itself and one that shrugs.
+void setErrorCode(char *buffer, size_t length, const char *message, int32_t code) {
+    if (buffer == nullptr || length == 0) { return; }
+    std::snprintf(buffer, length, "%s (code %d)", message, (int)code);
+}
+
 struct ModelDeleter   { void operator()(llama_model *p)     const { if (p) { llama_model_free(p); } } };
 struct ContextDeleter { void operator()(llama_context *p)   const { if (p) { llama_free(p); } } };
 struct MtmdDeleter    { void operator()(mtmd_context *p)    const { if (p) { mtmd_free(p); } } };
@@ -186,9 +195,11 @@ char *describeImpl(const char *modelPath,
         // Evaluate the whole prompt — text and image chunks
         // in order — with logits on the final position.
         llama_pos nPast = 0;
-        if (mtmd_helper_eval_chunks(vision.get(), context.get(), chunks.get(),
-                                    0, 0, kBatchSize, true, &nPast) != 0) {
-            setError(errorBuffer, errorBufferLength, "looking at the photo failed partway");
+        const int32_t evalRc = mtmd_helper_eval_chunks(
+            vision.get(), context.get(), chunks.get(), 0, 0, kBatchSize, true, &nPast);
+        if (evalRc != 0) {
+            setErrorCode(errorBuffer, errorBufferLength,
+                         "looking at the photo failed partway", evalRc);
             return nullptr;
         }
 
@@ -199,7 +210,7 @@ char *describeImpl(const char *modelPath,
         const llama_vocab *vocab = llama_model_get_vocab(model.get());
         std::unique_ptr<llama_sampler, SamplerDeleter> sampler(llama_sampler_init_greedy());
         if (!sampler) {
-            setError(errorBuffer, errorBufferLength, "answering failed partway");
+            setError(errorBuffer, errorBufferLength, "answering couldn't start");
             return nullptr;
         }
         std::string answer;
@@ -216,6 +227,18 @@ char *describeImpl(const char *modelPath,
                 answer.append(piece, (size_t)n);
             }
             llama_batch batch = llama_batch_init(1, 0, 1);
+            // llama_batch_init ALLOCATES the arrays and
+            // leaves the count at ZERO — the count is the
+            // caller's to state (every llama.cpp consumer
+            // sets or increments it; llama_batch_add does
+            // batch.n_tokens++). Through v0.60.0 this loop
+            // filled slot 0 but never said the batch held a
+            // token, so llama_decode was handed an EMPTY
+            // batch and refused it: every photo turn died
+            // here, on the first generated token, after the
+            // look itself had fully succeeded — the field's
+            // "answering failed partway" (v0.60.1).
+            batch.n_tokens = 1;
             batch.token[0] = token;
             batch.pos[0] = nPast;
             batch.n_seq_id[0] = 1;
@@ -224,7 +247,8 @@ char *describeImpl(const char *modelPath,
             const int32_t rc = llama_decode(context.get(), batch);
             llama_batch_free(batch);
             if (rc != 0) {
-                setError(errorBuffer, errorBufferLength, "answering failed partway");
+                setErrorCode(errorBuffer, errorBufferLength,
+                             "answering failed partway", rc);
                 return nullptr;
             }
             nPast++;

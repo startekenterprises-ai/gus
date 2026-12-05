@@ -75,6 +75,29 @@ enum VisionError: Error {
         case .engine: return "failed-engine"
         }
     }
+
+    /// The full trail line (v0.60.1): the stage AND, for
+    /// an engine failure, the engine's own reason after
+    /// it. Through v0.60.0 the trail kept only the stage —
+    /// so Glenn's field screenshots could say THAT the
+    /// engine failed (twice, 6.6 s and 4.6 s in, both
+    /// configurations) but never WHY, even though the
+    /// shim had handed back a reason and the chat note
+    /// quoted it. The log is the thing a screenshot
+    /// carries home; it keeps the reason now. Flattened
+    /// to one line and capped — a trail line is a
+    /// breadcrumb, not a transcript.
+    var trailLine: String {
+        switch self {
+        case .timedOut:
+            return trailStage
+        case .engine(let reason):
+            let flat = reason
+                .replacingOccurrences(of: "\r", with: " ")
+                .replacingOccurrences(of: "\n", with: " ")
+            return "\(trailStage) \(String(flat.prefix(120)))"
+        }
+    }
 }
 
 /// The Settings kill switch (v0.48.0): "On-device vision",

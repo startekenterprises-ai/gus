@@ -1650,7 +1650,14 @@ final class ChatModel: ObservableObject {
             VisionTrail.note("engine-answered")
             reply = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         case .failure(let error):
-            VisionTrail.note(error.trailStage)
+            // v0.60.1: the trail takes the error's whole
+            // line — stage plus the engine's own reason —
+            // not the bare stage. The note under the photo
+            // already quoted the reason (honestLine); the
+            // log a field screenshot carries home didn't,
+            // and two field failures said only THAT the
+            // engine had failed, never why.
+            VisionTrail.note(error.trailLine)
             reply = error.honestLine
         }
         // The reply lands like any on-device answer: Shield

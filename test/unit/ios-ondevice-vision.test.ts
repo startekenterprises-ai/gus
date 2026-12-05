@@ -67,6 +67,35 @@
  *    engine-answered / failed-*), surfaced in Settings
  *    → About's Vision log (pinned in ios-about-settings)
  *    — the next field test reports itself either way.
+ *
+ * v0.60.1 — the engine itself, found and fixed. The
+ * routing fix held in the field (both doors routed),
+ * but every turn still died: attempt → routed →
+ * engine-start → failed-engine, 6.6 s and 4.6 s in, in
+ * both configurations. The note under the photo quoted
+ * the shim's own reason — "answering failed partway" —
+ * which exists at exactly the generation sites in
+ * GUSVisionShim.mm: the look (load, projector, tokenize,
+ * eval) had fully succeeded, and the turn died in the
+ * hand-rolled decode loop. The defect: llama_batch_init
+ * ALLOCATES the batch's arrays and leaves n_tokens at
+ * ZERO — the count is the caller's to state (every
+ * llama.cpp consumer sets or increments it) — and the
+ * loop filled slot 0 without ever stating it, so
+ * llama_decode was handed an empty batch and refused
+ * it, on the first generated token, every time. What
+ * is pinned now:
+ *  - The generation batch states its count
+ *    (batch.n_tokens = 1) before llama_decode.
+ *  - A decode/eval refusal carries its llama.cpp
+ *    return code in the error, and the sampler's own
+ *    failure has its own words — the two sites that
+ *    shared one generic sentence are distinguishable.
+ *  - The trail keeps the REASON, not just the stage:
+ *    VisionError.trailLine (stage + the engine's words,
+ *    flattened, capped) is what runVisionAnswer notes.
+ *    The v0.60.0 pin on the bare trailStage call was
+ *    updated in place for exactly this.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -356,8 +385,8 @@ test("vision trail: every stage leaves a breadcrumb (v0.60.0)", () => {
     "an answer is crumbed");
   assert.ok(chatView.includes('VisionTrail.note("failed-pair")'),
     "a mid-send pair loss is crumbed");
-  assert.ok(chatView.includes("VisionTrail.note(error.trailStage)"),
-    "an engine failure crumbs its own stage");
+  assert.ok(chatView.includes("VisionTrail.note(error.trailLine)"),
+    "an engine failure crumbs its whole line — stage plus reason (v0.60.1)");
   // The failure stages themselves, on VisionError.
   assert.ok(visionEngine.includes('return "failed-timeout"'), "the watchdog's stage");
   assert.ok(visionEngine.includes('return "failed-engine"'), "the engine's stage");
@@ -403,6 +432,64 @@ test("entry init: explicit, with the projector default on the parameter (v0.48.1
     !entry.includes("let projector: ProjectorFile? = nil"),
     "the stored property carries no default of its own",
   );
+});
+
+test("generation loop: the batch states its token count (v0.60.1)", () => {
+  // llama_batch_init allocates the arrays and leaves
+  // n_tokens at ZERO — the count is the caller's to
+  // state. Through v0.60.0 the loop filled slot 0 and
+  // never stated it, so llama_decode refused the empty
+  // batch and EVERY photo turn died on its first
+  // generated token, after the look had succeeded.
+  const loop = shimImpl.slice(shimImpl.indexOf("llama_sampler_init_greedy"));
+  assert.ok(loop.includes("batch.n_tokens = 1"),
+    "the one-token decode batch says it holds one token");
+  assert.ok(
+    loop.indexOf("batch.n_tokens = 1") < loop.indexOf("llama_decode(context.get(), batch)"),
+    "the count is stated before the decode that reads it",
+  );
+  // The hand-off order around it is unchanged: sample,
+  // then decode the sampled token to advance the KV.
+  assert.ok(loop.includes("llama_sampler_sample(sampler.get(), context.get(), -1)"),
+    "sampling still reads the last logits");
+});
+
+test("error capture: refusals carry their code, the trail keeps the reason (v0.60.1)", () => {
+  // The shim's refusal sites name their llama.cpp code,
+  // so the reason the engine hands back distinguishes
+  // WHICH check refused — and the sampler's failure no
+  // longer shares the decode failure's sentence.
+  assert.ok(shimImpl.includes("setErrorCode(errorBuffer, errorBufferLength,"),
+    "a formatted, code-carrying error setter exists and is used");
+  assert.ok(shimImpl.includes('"answering failed partway", rc'),
+    "the decode refusal carries its return code");
+  assert.ok(shimImpl.includes('"looking at the photo failed partway", evalRc'),
+    "the eval refusal carries its return code");
+  assert.ok(shimImpl.includes('"answering couldn\'t start"'),
+    "the sampler's failure has its own words");
+  // Swift side: the trail line is stage + reason,
+  // flattened and capped, and the vision turn notes the
+  // whole line. The chat note already quoted the reason
+  // (honestLine, pinned by the honest paths above).
+  const visionError = visionEngine.slice(
+    visionEngine.indexOf("enum VisionError"),
+    visionEngine.indexOf("enum VisionSettings"),
+  );
+  assert.ok(visionError.includes("var trailLine: String"),
+    "VisionError composes the full trail line");
+  assert.ok(visionError.includes('return "failed-engine"'),
+    "the engine stage still names itself");
+  assert.ok(visionError.includes("prefix(120)"), "the reason is capped in the line");
+  assert.ok(visionError.includes('replacingOccurrences(of: "\\n", with: " ")'),
+    "the reason is flattened to one line");
+  const turn = chatView.slice(
+    chatView.indexOf("private func runVisionAnswer"),
+    chatView.indexOf("/// Shield on the way out"),
+  );
+  assert.ok(turn.includes("VisionTrail.note(error.trailLine)"),
+    "the turn notes the line with the reason in it");
+  assert.ok(turn.includes("reply = error.honestLine"),
+    "the note under the photo still quotes the reason");
 });
 
 test("shim imports: Foundation for the @catch door (v0.48.2)", () => {
