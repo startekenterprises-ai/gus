@@ -392,15 +392,6 @@ struct SettingsView: View {
                     Text("Every chat message on this iPhone is deleted now, and the deletion reaches your Mac on the next sync — the messages are removed there too, not just hidden. Shield security receipts are not chat content and are kept: they're your audit trail. This cannot be undone.")
                 }
 
-                // v0.22.0: About — "which version is this
-                // phone running?" had no answer anywhere in
-                // the app. v0.35.0: the section is its own
-                // view (AboutSection, below) because Chat's
-                // hamburger menu opens the very same About —
-                // one About, two doors (the v0.30.0 same-view
-                // pattern).
-                AboutSection()
-
                 Section {
                     Button(role: .destructive) {
                         Task { await model.signOut() }
@@ -410,6 +401,20 @@ struct SettingsView: View {
                 } footer: {
                     Text("Signs this install out of the GUS identity (the core ends its session). The connection above stays, so signing back in is one step.")
                 }
+
+                // v0.22.0: About — "which version is this
+                // phone running?" had no answer anywhere in
+                // the app. v0.35.0: the section became its own
+                // view (AboutSection, below) because Chat's
+                // hamburger menu opened the very same About —
+                // one About, two doors (the v0.30.0 same-view
+                // pattern). v0.58.1 (Glenn, with Perplexity's
+                // Settings as the model): About lives HERE
+                // only, as the form's FINAL section — the
+                // hamburger door is gone, and the section ends
+                // with the centered version line at the very
+                // bottom, the way Perplexity's settings end.
+                AboutSection()
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -481,23 +486,40 @@ struct SettingsView: View {
     }
 }
 
-/// About (v0.22.0), as its own section so two doors show the
-/// very same view: Settings' form above, and Chat's
-/// hamburger menu (v0.35.0). Three plain rows — the app
-/// version and build from the bundle, and the brain a call
-/// would load. The voice path's own record rides here too
-/// (VoiceFailureLog): when a call goes silent, these lines —
-/// the path, the route, and any failure with its error —
-/// are what a report can quote.
+/// About (v0.22.0). Through v0.57.x it sat mid-form, and
+/// Chat's hamburger menu opened the very same section in a
+/// sheet of its own — one About, two doors. v0.58.1
+/// (Glenn, with Perplexity's Settings as the model): ONE
+/// door — this section is the Settings form's FINAL
+/// section, its diagnostic rows first and a centered
+/// version line at the very bottom. Three plain rows —
+/// the app version and build from the bundle, and the
+/// brain a call would load. The voice path's own record
+/// rides here too (VoiceFailureLog): when a call goes
+/// silent, these lines — the path, the route, and any
+/// failure with its error — are what a report can quote.
+/// And since v0.58.1 the download path's record rides
+/// here too (DownloadTrail): when a brain download dies
+/// at the end, the trail's last line names the stage it
+/// reached — the same screenshot-a-report loop as voice.
 struct AboutSection: View {
     @State private var voiceLogLines: [String] = []
+    @State private var downloadLogLines: [String] = []
+
+    /// The bundle's short version, for the Version row and
+    /// the centered line at the section's foot — read from
+    /// the bundle, never a literal, so the line can't drift
+    /// from the build it names.
+    private var bundleVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
 
     var body: some View {
         Section {
             HStack {
                 Text("Version")
                 Spacer()
-                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")
+                Text(bundleVersion)
                     .foregroundColor(.secondary)
             }
             HStack {
@@ -525,13 +547,46 @@ struct AboutSection: View {
                 }
                 .padding(.vertical, 2)
             }
+            // The download path's record (v0.58.1): the
+            // trail's last lines, read fresh on appear —
+            // when a download dies at "checking it over,"
+            // the last line here is the stage it died at,
+            // and a screenshot of this block is the report.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Download log")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Text("If a brain download stops or the app closes, the last line here shows how far it got.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                if downloadLogLines.isEmpty {
+                    Text("No downloads yet on this iPhone.")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(Array(downloadLogLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.caption2.monospaced())
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
         } header: {
             Text("About")
         } footer: {
-            Text("The voice lines are the call path's own record — formats, route, and any playback failure with its error — kept so a silent call can say why.")
+            VStack(spacing: 10) {
+                Text("The voice lines are the call path's own record — formats, route, and any playback failure with its error — kept so a silent call can say why. The download lines are the download path's own breadcrumbs — downloaded, verifying, verified, registered, ready — kept so a stopped download can say where.")
+                // Perplexity's shape (v0.58.1): the form
+                // ends with the version, centered, quiet.
+                Text("GUS v\(bundleVersion)")
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+            }
         }
         .onAppear {
             voiceLogLines = VoiceFailureLog.shared.recentLines
+            downloadLogLines = DownloadTrail.recentLines(limit: 12)
         }
     }
 }

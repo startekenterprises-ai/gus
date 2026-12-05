@@ -59,9 +59,11 @@ struct ChatView: View {
     /// the launch gate and (through v0.34.0) the Settings
     /// tab used, passed in rather than rebuilt.
     @ObservedObject var session: SessionModel
-    /// The hamburger menu's sheets (v0.35.0).
+    /// The hamburger menu's sheet (v0.35.0; About rode
+    /// here too until v0.58.1 moved it into Settings for
+    /// good — the bottom of the Settings form is its only
+    /// door now).
     @State private var showSettings = false
-    @State private var showAbout = false
     /// The slide-out drawer (v0.50.0): the hamburger
     /// opens this now, not a pop-up menu — the
     /// conversations list with New Chat, and Settings
@@ -267,6 +269,8 @@ struct ChatView: View {
                 // direction — the Muse-app arrangement):
                 // New chat, the full Settings, and About move
                 // up here, and Settings leaves the tab bar.
+                // v0.58.1: About no longer rides along — it
+                // lives at the bottom of Settings now.
                 // v0.50.0: the hamburger opens the slide-out
                 // DRAWER (chatDrawer, below) instead of a
                 // pop-up menu — the conversations list, with
@@ -319,17 +323,15 @@ struct ChatView: View {
             .sheet(isPresented: $showPersonaPicker) {
                 PersonaPickerSheet()
             }
-            // The hamburger's doors (v0.35.0): the FULL
+            // The hamburger's door (v0.35.0): the FULL
             // Settings view (its own navigation stack, the
-            // same instance RootView's gate uses) and the
-            // same About section Settings shows — each in a
-            // sheet with its own Done, the picker sheet's
-            // house pattern.
+            // same instance RootView's gate uses) in a sheet
+            // with its own Done, the picker sheet's house
+            // pattern. v0.58.1: the About sheet that rode
+            // beside it is gone — About lives at the bottom
+            // of that Settings view now, one door only.
             .sheet(isPresented: $showSettings) {
                 SettingsSheet(session: session)
-            }
-            .sheet(isPresented: $showAbout) {
-                AboutSheet()
             }
             // The drawer (v0.50.0): an overlay over the
             // whole chat surface, nav bar included — a
@@ -438,7 +440,11 @@ struct ChatView: View {
     /// is a single scroll; an entry is a place in it, not
     /// a separate thread — startNewChat's notice says
     /// the same). The sheets the rows open are the
-    /// v0.35.0 doors, unchanged.
+    /// v0.35.0 doors, unchanged. v0.58.1: the About row
+    /// that sat beside the cog is gone — About lives at
+    /// the bottom of Settings now (Glenn's Perplexity
+    /// direction), so the cog is the drawer's only
+    /// footer door.
     private var chatDrawer: some View {
         ZStack(alignment: .leading) {
             Color.black.opacity(0.35)
@@ -507,16 +513,6 @@ struct ChatView: View {
                     showSettings = true
                 } label: {
                     Label("Settings", systemImage: "gearshape")
-                        .foregroundColor(.primary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-
-                Button {
-                    showDrawer = false
-                    showAbout = true
-                } label: {
-                    Label("About", systemImage: "info.circle")
                         .foregroundColor(.primary)
                 }
                 .padding(.horizontal, 16)
@@ -2395,24 +2391,7 @@ private struct SettingsSheet: View {
     }
 }
 
-/// The hamburger's About door (v0.35.0): the very same
-/// AboutSection Settings shows — version, build, brain,
-/// and the voice path's record — in a sheet of its own.
-private struct AboutSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                AboutSection()
-            }
-            .navigationTitle("About")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-    }
-}
+/// (v0.58.1: the hamburger's About sheet that stood
+/// here is gone — About lives at the bottom of Settings
+/// now, its only door. The section itself lives in
+/// SettingsView.swift.)

@@ -26,8 +26,11 @@
  *    in the center — the structure pins live in
  *    ios-nav-cleanup.test.ts); Settings is gone from it
  *    and lives behind Chat's hamburger, which also carries
- *    New Chat and About; the Shield tab hosts the hub, and
- *    the hub hosts the same ShieldLogView (embedded).
+ *    New Chat (About rode there too until v0.58.1 moved it
+ *    to the bottom of Settings — its pins live in
+ *    ios-about-settings.test.ts); the Shield tab hosts the
+ *    hub, and the hub hosts the same ShieldLogView
+ *    (embedded).
  *  - New Chat's honesty: the model drops the cached brain
  *    (the on-device context reset) and resets the session
  *    style, and its notices never claim a new thread or a
@@ -125,11 +128,10 @@ test("tabs: three roots, Settings gone, Shield tab is the hub", () => {
     "Chat receives RootView's session for its Settings door");
 });
 
-test("hamburger: New chat, Settings, About — and New Chat's honest reset", () => {
+test("hamburger: New chat and Settings — and New Chat's honest reset", () => {
   assert.ok(chatView.includes("line.3.horizontal"), "the hamburger glyph");
   assert.ok(chatView.includes('Label("New chat", systemImage: "square.and.pencil")'));
   assert.ok(chatView.includes('Label("Settings", systemImage: "gearshape")'));
-  assert.ok(chatView.includes('Label("About", systemImage: "info.circle")'));
   assert.ok(chatView.includes("SettingsSheet(session: session)"));
   // The reset itself: drop the cached brain (its LLM
   // history is the on-device context) + reset session style.
@@ -140,10 +142,13 @@ test("hamburger: New chat, Settings, About — and New Chat's honest reset", () 
   // NOT deleted, and Core has no running context to clear.
   assert.ok(chatView.includes("Your history above is still saved; deleting it lives in Settings → Privacy."));
   assert.ok(chatView.includes("every message is already its own job, so there is no running conversation context there to clear"));
-  // About is ONE view behind both doors.
+  // About is ONE view behind ONE door (v0.58.1): the
+  // bottom of Settings. Chat carries no About path at
+  // all — the full pins live in ios-about-settings.test.ts.
   assert.ok(settingsView.includes("struct AboutSection: View"));
   assert.ok(settingsView.includes("AboutSection()"));
-  assert.ok(chatView.includes("AboutSection()"));
+  assert.ok(!chatView.includes("AboutSection()"));
+  assert.ok(!chatView.includes("showAbout"));
   // The pill sits in Chat, under the mode line.
   assert.ok(chatView.includes("ProtectionStatusPill()"));
 });

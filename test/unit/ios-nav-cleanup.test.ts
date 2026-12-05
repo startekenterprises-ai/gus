@@ -226,7 +226,8 @@ test("chat: the hamburger opens a drawer — conversations, cog at the bottom", 
   assert.ok(conversationsAt > newChatAt, "the conversation list sits under New Chat");
   assert.ok(settingsAt > conversationsAt,
     "the Settings cog is at the BOTTOM of the drawer, below the conversations");
-  assert.ok(drawer.includes('Label("About", systemImage: "info.circle")'), "About rides with the cog");
+  assert.ok(!drawer.includes('Label("About", systemImage: "info.circle")'),
+    "v0.58.1: About no longer rides with the cog — it lives at the bottom of Settings");
   assert.ok(drawer.includes("conversationEntries"), "the drawer lists the conversation entries");
   assert.ok(drawer.includes("drawerScrollTarget = entry.firstMessageID"),
     "tapping an entry jumps the one history to that exchange");

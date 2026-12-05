@@ -133,6 +133,20 @@ enum DownloadTrail {
             try? line.write(to: url, atomically: true, encoding: .utf8)
         }
     }
+
+    /// The trail's tail, for Settings → About's Download
+    /// log (v0.58.1): the last `limit` lines verbatim, or
+    /// an empty array when the file doesn't exist yet —
+    /// the About block shows its "no downloads yet" line
+    /// for exactly that case. Read fresh on every call;
+    /// the About section calls it on appear, never caches,
+    /// so the lines a report quotes are the file's own.
+    static func recentLines(limit: Int) -> [String] {
+        let url = ModelStore.directory.appendingPathComponent("download-trail.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        return Array(lines.suffix(limit))
+    }
 }
 
 @MainActor

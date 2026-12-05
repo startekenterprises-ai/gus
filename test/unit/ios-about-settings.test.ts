@@ -1,0 +1,122 @@
+/**
+ * v0.58.1: About moves to the bottom of Settings, and
+ * the download trail surfaces there.
+ *
+ * Glenn's direction (2026-12-04, with Perplexity's
+ * Settings as the model): About lives inside Settings at
+ * the bottom — support/diagnostic rows first, a centered
+ * version line at the very end. And the Smarter-brain
+ * download that keeps dying at "checking it over" is
+ * still undiagnosed after two code audits, so the stage
+ * breadcrumb file v0.56.2 started writing
+ * (download-trail.txt, DownloadTrail in
+ * ModelDownloader.swift) gets a readout on that same
+ * About surface: the next crash becomes a screenshot,
+ * the About-log loop this project already uses for
+ * voice diagnostics.
+ *
+ * What is pinned here:
+ *  - AboutSection is the Settings form's FINAL section:
+ *    its call site sits after the Sign out section, and
+ *    no further Section stands between it and the form's
+ *    navigation title.
+ *  - The centered version line at the section's foot is
+ *    built from the bundle's short version — never a
+ *    hardcoded string (the ui-copy-versions pins guard
+ *    the same rule from the other side).
+ *  - The old About door is GONE: ChatView carries no
+ *    About sheet, no About state, no About label, and no
+ *    AboutSection() — Settings is the only path.
+ *  - The Download log block reads the trail through
+ *    DownloadTrail.recentLines, renders the tail
+ *    monospaced under its plain caption, and shows the
+ *    empty-state line when no trail exists yet.
+ *  - Both log reads happen on appear — the section never
+ *    shows a cached value.
+ *  - The voice record's behavior is preserved verbatim:
+ *    same log, same last-six-lines treatment, read on
+ *    appear.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const settingsView = read("apps/ios/App/SettingsView.swift");
+const chatView = read("apps/ios/App/ChatView.swift");
+const downloader = read("apps/ios/Shared/ModelDownloader.swift");
+
+const aboutAt = settingsView.indexOf("struct AboutSection: View");
+const about = settingsView.slice(aboutAt);
+
+test("about: the FINAL section of Settings, after Sign out", () => {
+  assert.ok(aboutAt >= 0, "AboutSection lives in SettingsView");
+  const callAt = settingsView.indexOf("AboutSection()");
+  const signOutAt = settingsView.indexOf('Text("Sign out")');
+  assert.ok(callAt >= 0 && signOutAt >= 0, "both landmarks exist");
+  assert.ok(callAt > signOutAt,
+    "the About call site stands after the Sign out section");
+  const tail = settingsView.slice(callAt, settingsView.indexOf('.navigationTitle("Settings")'));
+  assert.ok(!tail.includes("Section {"),
+    "no section follows About before the form's navigation title");
+  assert.ok(callAt < aboutAt,
+    "the call site precedes the section's own definition");
+});
+
+test("about: centered version line at the very bottom, bundle-sourced", () => {
+  assert.ok(about.includes('Text("GUS v\\(bundleVersion)")'),
+    "the footer's version line names the app and the version");
+  assert.ok(about.includes(".multilineTextAlignment(.center)"),
+    "the version line is centered, Perplexity-style");
+  assert.ok(about.includes('Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")'),
+    "the version comes from the bundle, never a literal");
+  assert.ok(about.includes('Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")'),
+    "the Build row still reads the bundle too");
+});
+
+test("about: Chat carries no About path anymore — one door only", () => {
+  assert.ok(!chatView.includes("AboutSection()"),
+    "Chat no longer presents the About section");
+  assert.ok(!chatView.includes("showAbout"), "no About sheet state");
+  assert.ok(!chatView.includes('Label("About", systemImage: "info.circle")'),
+    "no About row in the drawer or anywhere in Chat");
+  assert.ok(!chatView.includes(".sheet(isPresented: $showAbout)"),
+    "no About sheet presentation");
+});
+
+test("download log: the trail's tail, monospaced, under its plain caption", () => {
+  assert.ok(about.includes('Text("Download log")'), "the block is titled");
+  assert.ok(about.includes(
+    "If a brain download stops or the app closes, the last line here shows how far it got."),
+    "the plain caption rides with the block");
+  assert.ok(about.includes('Text("No downloads yet on this iPhone.")'),
+    "the empty state covers a phone with no trail file yet");
+  assert.ok(about.includes(".font(.caption2.monospaced())"),
+    "the trail lines render monospaced, like a log");
+  assert.ok(about.includes("downloadLogLines.enumerated()"),
+    "the block renders the lines it read");
+});
+
+test("download log: DownloadTrail reads download-trail.txt and returns its tail", () => {
+  assert.ok(downloader.includes("static func recentLines(limit: Int) -> [String]"),
+    "the trail has a reader beside its writer");
+  const reader = downloader.slice(downloader.indexOf("static func recentLines"));
+  assert.ok(reader.includes('appendingPathComponent("download-trail.txt")'),
+    "the reader opens the same file the writer appends to");
+  assert.ok(reader.includes("lines.suffix(limit)"),
+    "the reader returns the tail, not the whole file");
+});
+
+test("about: both logs are read on appear — nothing cached", () => {
+  assert.ok(about.includes("voiceLogLines = VoiceFailureLog.shared.recentLines"),
+    "the voice record is read on appear, as before");
+  assert.ok(about.includes("downloadLogLines = DownloadTrail.recentLines(limit: 12)"),
+    "the trail is read on appear, capped at the last dozen lines");
+  // The voice block's treatment is unchanged: last six
+  // lines, shown only when there are lines to show.
+  assert.ok(about.includes("voiceLogLines.suffix(6)"),
+    "the voice record still shows its last six lines");
+});
