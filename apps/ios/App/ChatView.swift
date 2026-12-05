@@ -1961,7 +1961,11 @@ final class ChatModel: ObservableObject {
         guard let entry,
               let passBrain = LocalBrain(
                 modelURL: ModelStore.fileURL(for: entry),
-                systemPrompt: LocalBrain.composedPrompt(starter.effectivePrompt, personaID: starter.id))
+                systemPrompt: LocalBrain.composedPrompt(starter.effectivePrompt, personaID: starter.id),
+                // v0.59.0: the pass answers with THIS
+                // persona's generation knobs, not the
+                // picked persona's.
+                generationPersonaID: starter.id)
         else {
             appendNotice(exchangeID: exchangeID,
                 text: "\(starter.name) couldn't answer — its brain isn't downloaded or wouldn't load.")

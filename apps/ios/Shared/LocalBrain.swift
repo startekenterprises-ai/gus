@@ -74,6 +74,15 @@ struct PersonaStarter: Identifiable {
         PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brain.id
     }
 
+    /// How this persona's brain ANSWERS (v0.59.0): its
+    /// saved generation knobs (PersonaGenerationSettings),
+    /// every field at the engine default where the
+    /// operator never tuned it — the third sibling of
+    /// assignedVoiceID / assignedBrainID.
+    var generationSettings: PersonaGenerationSettings {
+        PersonaGenerationSettings.settings(forPersona: id)
+    }
+
     /// The words this persona actually speaks with
     /// (v0.44.0): the operator's saved edit when one
     /// exists (Personas tab → Edit, kept as an override in
@@ -501,6 +510,133 @@ final class PersonaSessionStyle {
             }
         }
         return parts.isEmpty ? "" : "\n\n" + parts.joined(separator: "\n\n")
+    }
+}
+
+/// How a persona's brain ANSWERS (v0.59.0) — the third
+/// per-persona assignment, beside its voice
+/// (PersonaVoiceAssignment) and its brain
+/// (PersonaBrainAssignment): the sampling knobs the
+/// on-device engine actually takes, kept per persona in
+/// the same spirit. The record's fields are all
+/// OPTIONAL: a field left nil means "the engine
+/// default" (engineDefaults below), and no stored
+/// record at all means every field stands at its
+/// default — so a persona the operator never tuned
+/// answers exactly as it always has.
+///
+/// WHICH KNOBS EXIST is the engine's call, not the
+/// UI's: LLM.swift 3.0.3 (the pinned runtime) takes
+/// temperature, top-p, and a repeat penalty — at load,
+/// and live on the loaded instance (assigning one
+/// rebuilds its sampler chain). It has NO per-reply
+/// length cap: its only token-count parameter
+/// (maxTokenCount) is the context window's size, fixed
+/// when the model loads and stored as a let — so there
+/// is deliberately no length knob here. A slider
+/// the engine can't honor would be a lie, and this
+/// store holds none.
+///
+/// THE DEFAULTS RECORD is today's behavior, written
+/// once: temperature 0.7 is GUS's own standing choice
+/// (the value LocalBrain has loaded with since the
+/// on-device brain shipped); top-p 0.95 and repeat
+/// penalty 1.2 are LLM.swift 3.0.3's own init defaults,
+/// which GUS has never overridden. LocalBrain loads
+/// FROM this record, so the Advanced card's "Default"
+/// labels and the engine's behavior are the same
+/// numbers by construction.
+struct PersonaGenerationSettings: Codable, Equatable {
+    var temperature: Double?
+    var topP: Double?
+    var repeatPenalty: Double?
+
+    /// The engine's own numbers, spelled out in full —
+    /// the record the resolved accessors fall back to
+    /// (provenance in the note above).
+    struct Defaults {
+        let temperature: Double
+        let topP: Double
+        let repeatPenalty: Double
+    }
+
+    static let engineDefaults = Defaults(
+        temperature: 0.7, topP: 0.95, repeatPenalty: 1.2)
+
+    /// True when no field carries an override — the
+    /// state the store refuses to persist (no record IS
+    /// the all-defaults record).
+    var isAllDefaults: Bool {
+        temperature == nil && topP == nil && repeatPenalty == nil
+    }
+
+    // The resolved values: the operator's override where
+    // one stands, else the recorded engine default.
+    var resolvedTemperature: Double { temperature ?? Self.engineDefaults.temperature }
+    var resolvedTopP: Double { topP ?? Self.engineDefaults.topP }
+    var resolvedRepeatPenalty: Double { repeatPenalty ?? Self.engineDefaults.repeatPenalty }
+
+    private static func key(forPersona id: String) -> String {
+        "gus.gen.persona.\(id)"
+    }
+
+    /// A persona's saved knobs — an all-nil record when
+    /// none stand (never an error, never a partial read:
+    /// a record that won't decode reads as no record). A
+    /// nil persona id — no persona picked, General, a
+    /// hand-edited prompt — has no card and no store: it
+    /// answers on the engine defaults, exactly as it did
+    /// before this store existed.
+    static func settings(forPersona id: String?) -> PersonaGenerationSettings {
+        guard let id,
+              let data = UserDefaults.standard.data(forKey: key(forPersona: id)),
+              let decoded = try? JSONDecoder().decode(
+                PersonaGenerationSettings.self, from: data)
+        else { return PersonaGenerationSettings() }
+        return decoded
+    }
+
+    /// Save a persona's knobs. An all-defaults record
+    /// REMOVES the key: the store holds only overrides,
+    /// the way the voice and brain stores hold only
+    /// theirs.
+    static func setSettings(_ settings: PersonaGenerationSettings?, forPersona id: String) {
+        if let settings, !settings.isAllDefaults,
+           let data = try? JSONEncoder().encode(settings) {
+            UserDefaults.standard.set(data, forKey: key(forPersona: id))
+        } else {
+            UserDefaults.standard.removeObject(forKey: key(forPersona: id))
+        }
+    }
+}
+
+/// Restore ALL per-persona assignments (v0.59.0) —
+/// Settings' one "Restore all settings" door, for the
+/// operator who customized too much and wants to start
+/// over. It sweeps exactly the three assignment key
+/// families — voice, brain, generation — and nothing
+/// else: every key it removes carries one of these
+/// prefixes, so the persona pick itself
+/// (gus.brain.personaPrompt — note the missing dot),
+/// the app-wide brain pick, chats, persona memories,
+/// downloaded brains, custom personas, and every
+/// Governor/Shield setting stand untouched. The sweep
+/// is by prefix rather than by persona id, so created
+/// personas' assignments clear with the shipped
+/// shelf's.
+enum PersonaAssignmentRestore {
+    static let keyPrefixes = [
+        "gus.voice.persona.",
+        "gus.brain.persona.",
+        "gus.gen.persona.",
+    ]
+
+    static func restoreAll() {
+        let defaults = UserDefaults.standard
+        for key in defaults.dictionaryRepresentation().keys
+        where keyPrefixes.contains(where: { key.hasPrefix($0) }) {
+            defaults.removeObject(forKey: key)
+        }
     }
 }
 
@@ -1002,22 +1138,67 @@ final class LocalBrain {
     let modelURL: URL
     let systemPrompt: String
 
+    /// The persona whose generation settings this
+    /// instance answers with (v0.59.0): the persona it
+    /// was loaded for — the picked persona for the chat
+    /// and call holders (the default), the pass's own
+    /// persona for a debate brain. Captured at load: a
+    /// persona change already makes a cached instance
+    /// stale through isCurrent (the prompt is part of
+    /// what it loaded with), so the capture can never
+    /// outlive its persona.
+    let generationPersonaID: String?
+
     /// Fails (nil) when the model file can't be loaded — the
     /// caller treats that as "on-device mode unavailable",
     /// never as a silent dead end. The prompt defaults to
     /// the composed active prompt; debate passes pass a
     /// persona's own composed prompt explicitly.
-    init?(modelURL: URL, systemPrompt: String = LocalBrain.activePrompt) {
+    init?(modelURL: URL, systemPrompt: String = LocalBrain.activePrompt,
+          generationPersonaID: String? = LocalBrain.activeStarter?.id) {
+        // Born tuned (v0.59.0): the serving persona's
+        // resolved knobs ride the load, so the first
+        // answer already speaks with them — and respond
+        // re-applies them every turn besides, so a change
+        // made in the Personas tab lands on the next
+        // answer without a reload. The values come from
+        // the settings record: its engineDefaults are
+        // what this init used to spell as a literal
+        // (temp 0.7 was the only knob it named; top-p and
+        // the repeat penalty rode the engine's own
+        // defaults, 0.95 and 1.2).
+        let settings = PersonaGenerationSettings.settings(forPersona: generationPersonaID)
         guard let bot = LLM(
             from: modelURL,
             template: .chatML(systemPrompt),
-            temp: 0.7,
+            topP: Float(settings.resolvedTopP),
+            temp: Float(settings.resolvedTemperature),
+            repeatPenalty: Float(settings.resolvedRepeatPenalty),
             historyLimit: 40,
             maxTokenCount: 4096
         ) else { return nil }
         self.bot = bot
         self.modelURL = modelURL
         self.systemPrompt = systemPrompt
+        self.generationPersonaID = generationPersonaID
+    }
+
+    /// Put the serving persona's knobs on the engine
+    /// (v0.59.0), at the top of every answer: the
+    /// settings are read fresh, so a change in the
+    /// Personas tab — or a Restore defaults — lands on
+    /// the very next answer with no reload. Only a knob
+    /// whose value actually moved is assigned: assigning
+    /// one rebuilds the engine's sampler chain, and an
+    /// unchanged turn shouldn't pay for it.
+    private func applyGenerationSettings() {
+        let settings = PersonaGenerationSettings.settings(forPersona: generationPersonaID)
+        let temp = Float(settings.resolvedTemperature)
+        if bot.temp != temp { bot.temp = temp }
+        let topP = Float(settings.resolvedTopP)
+        if bot.topP != topP { bot.topP = topP }
+        let repeatPenalty = Float(settings.resolvedRepeatPenalty)
+        if bot.repeatPenalty != repeatPenalty { bot.repeatPenalty = repeatPenalty }
     }
 
     /// True when this instance is the brain the app would
@@ -1052,6 +1233,9 @@ final class LocalBrain {
     /// actor. Returns the full reply as spoken (the turn
     /// record's text) once generation ends.
     func respond(to input: String, onSentence: @escaping (String) -> Void) async -> String {
+        // The serving persona's knobs, read fresh for
+        // this turn (v0.59.0) — see applyGenerationSettings.
+        applyGenerationSettings()
         let splitter = SentenceSplitter()
         let box = ReplyBox()
         await bot.respond(to: input) { stream in

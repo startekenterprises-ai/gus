@@ -102,6 +102,16 @@ struct PersonaPickerView: View {
     /// tapped, since the assignment store is defaults, not
     /// observable state.
     @State private var cardVoiceID: String?
+    /// The Advanced card's mirror of the persona-on's
+    /// generation settings (v0.59.0) — refreshed when the
+    /// pick changes and when a knob moves, since the
+    /// settings store is defaults, not observable state.
+    /// The voice/brain cards' mirror pattern, third verse.
+    @State private var cardGenSettings = PersonaGenerationSettings()
+    /// The Advanced disclosure's open state (v0.59.0) —
+    /// closed by default: the knobs are a power door, and
+    /// the house rule keeps power options behind it.
+    @State private var advancedOpen = false
 
     /// A saved prompt that no persona on the shelf
     /// matches — the operator's own hand-edited words
@@ -135,6 +145,7 @@ struct PersonaPickerView: View {
                 if let starter = LocalBrain.activeStarter {
                     voiceCard(starter)
                     brainCard(starter)
+                    advancedCard(starter)
                 }
                 memoryCard
                 if let offer = downloadOffer {
@@ -158,10 +169,12 @@ struct PersonaPickerView: View {
         .onAppear {
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
             cardBrainID = LocalBrain.activeStarter?.assignedBrainID
+            cardGenSettings = LocalBrain.activeStarter?.generationSettings ?? PersonaGenerationSettings()
         }
         .onChange(of: selection.prompt) { _ in
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
             cardBrainID = LocalBrain.activeStarter?.assignedBrainID
+            cardGenSettings = LocalBrain.activeStarter?.generationSettings ?? PersonaGenerationSettings()
         }
         // The offered download landed: if the persona that
         // wanted this brain is still picked, say so — the
@@ -401,6 +414,126 @@ struct PersonaPickerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.08))
         .cornerRadius(12)
+    }
+
+    // MARK: - The Advanced card
+
+    /// The persona-on's Advanced card (v0.59.0): how its
+    /// brain ANSWERS — the sampling knobs the on-device
+    /// engine actually takes (temperature, top-p, repeat
+    /// penalty), each showing its current value or
+    /// "Default" and one plain sentence on what it does
+    /// to the answers. The knobs live behind the Advanced
+    /// disclosure — the house rule keeps power options
+    /// behind the Advanced door — and a Restore defaults
+    /// row, shown only while an override stands, clears
+    /// THIS persona's knobs and no one else's. There is
+    /// no length knob: the engine's only token count is
+    /// its context window, fixed when the brain loads —
+    /// a slider for it would promise what the engine
+    /// can't do (PersonaGenerationSettings says why).
+    /// Changes land on the persona's next answer: the
+    /// brain reads its knobs fresh every turn.
+    private func advancedCard(_ starter: PersonaStarter) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Advanced for \(starter.name)")
+                .font(.callout)
+                .fontWeight(.semibold)
+            DisclosureGroup(isExpanded: $advancedOpen) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("How \(starter.name)'s brain answers — the fine-tuning under its voice and brain. Most people never need these; the defaults are what \(starter.name) shipped with, and a change lands on its next answer.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    generationKnob(
+                        name: "Temperature",
+                        explainer: "How adventurous the answers are: higher is more surprising and creative, but less predictable; lower is steadier and more literal.",
+                        value: cardGenSettings.temperature,
+                        defaultValue: PersonaGenerationSettings.engineDefaults.temperature,
+                        range: 0.0...1.5, step: 0.05
+                    ) { newValue in
+                        cardGenSettings.temperature = newValue
+                        PersonaGenerationSettings.setSettings(cardGenSettings, forPersona: starter.id)
+                    }
+                    generationKnob(
+                        name: "Top-p",
+                        explainer: "How wide a net the brain casts for its next word: higher lets in rarer, less obvious words; lower sticks to the safest few choices.",
+                        value: cardGenSettings.topP,
+                        defaultValue: PersonaGenerationSettings.engineDefaults.topP,
+                        range: 0.1...1.0, step: 0.01
+                    ) { newValue in
+                        cardGenSettings.topP = newValue
+                        PersonaGenerationSettings.setSettings(cardGenSettings, forPersona: starter.id)
+                    }
+                    generationKnob(
+                        name: "Repeat penalty",
+                        explainer: "How hard the brain avoids saying the same words again: higher means fewer repeats, but too high can make answers dodge words they need.",
+                        value: cardGenSettings.repeatPenalty,
+                        defaultValue: PersonaGenerationSettings.engineDefaults.repeatPenalty,
+                        range: 1.0...1.5, step: 0.01
+                    ) { newValue in
+                        cardGenSettings.repeatPenalty = newValue
+                        PersonaGenerationSettings.setSettings(cardGenSettings, forPersona: starter.id)
+                    }
+                    if !cardGenSettings.isAllDefaults {
+                        Button("Restore \(starter.name)'s defaults") {
+                            PersonaGenerationSettings.setSettings(nil, forPersona: starter.id)
+                            cardGenSettings = PersonaGenerationSettings()
+                        }
+                        .font(.callout)
+                    }
+                }
+                .padding(.top, 6)
+            } label: {
+                Text("Answer style")
+                    .font(.callout)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08))
+        .cornerRadius(12)
+    }
+
+    /// One knob's row in the Advanced card (v0.59.0):
+    /// the name, the value — "Default" while no override
+    /// stands, the number once one does — the one plain
+    /// sentence on what it does, and the slider. Dragging
+    /// writes the override through at once; the Default
+    /// button beside the slider (offered only while an
+    /// override stands) clears just this knob.
+    private func generationKnob(
+        name: String,
+        explainer: String,
+        value: Double?,
+        defaultValue: Double,
+        range: ClosedRange<Double>,
+        step: Double,
+        onSet: @escaping (Double?) -> Void
+    ) -> some View {
+        let shown = value ?? defaultValue
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name)
+                    .font(.callout)
+                Spacer()
+                Text(value == nil ? "Default" : String(format: "%.2f", shown))
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+            }
+            Text(explainer)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Slider(value: Binding(
+                    get: { shown },
+                    set: { onSet($0) }
+                ), in: range, step: step)
+                if value != nil {
+                    Button("Default") { onSet(nil) }
+                        .font(.caption)
+                }
+            }
+        }
     }
 
     // MARK: - The memory card

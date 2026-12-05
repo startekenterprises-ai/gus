@@ -45,6 +45,10 @@ struct SettingsView: View {
     /// that says it landed.
     @State private var confirmDeleteHistory = false
     @State private var historyDeleted = false
+    /// v0.59.0: the restore-all confirm, and the line
+    /// that says it landed.
+    @State private var confirmRestoreAll = false
+    @State private var settingsRestored = false
 
     var body: some View {
         NavigationStack {
@@ -400,6 +404,43 @@ struct SettingsView: View {
                     }
                 } footer: {
                     Text("Signs this install out of the GUS identity (the core ends its session). The connection above stays, so signing back in is one step.")
+                }
+
+                // v0.59.0: Restore all settings — the one
+                // door back to shipped for every per-persona
+                // choice at once (Glenn: for people who
+                // customize too much and want to start
+                // over). It clears ONLY the three
+                // per-persona assignment families — voice,
+                // brain, and the Advanced answer-style
+                // knobs — through PersonaAssignmentRestore;
+                // the confirm copy says what resets and,
+                // just as plainly, what does not.
+                Section {
+                    Button(role: .destructive) {
+                        confirmRestoreAll = true
+                    } label: {
+                        Text("Restore all settings")
+                    }
+                    if settingsRestored {
+                        Text("Restored — every persona is back to the voice, brain, and answer style it shipped with.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                } footer: {
+                    Text("Undoes the per-persona choices made in the Personas tab — each persona's voice, brain, and answer style — and nothing else.")
+                }
+                .confirmationDialog(
+                    "Restore all settings?",
+                    isPresented: $confirmRestoreAll
+                ) {
+                    Button("Restore everything", role: .destructive) {
+                        PersonaAssignmentRestore.restoreAll()
+                        settingsRestored = true
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Every persona goes back to its shipped voice, brain, and answer style. Your chats, persona memories, downloaded brains, and your own personas are not touched — and neither is anything else in Settings.")
                 }
 
                 // v0.22.0: About — "which version is this
