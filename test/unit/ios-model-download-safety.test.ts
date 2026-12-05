@@ -49,6 +49,26 @@
  * registered → ready, plus failed-<stage>) lands in a
  * small capped file beside the brains, so the next
  * field failure names its stage instead of guessing.
+ *
+ * v0.58.2: the trail named the stage. On v0.58.1 both
+ * 4.69 GB brains (Smarter, Most open Smarter) wrote
+ * "downloaded" → "verifying" → nothing, three attempts
+ * running, while the 2.5 GB class verifies fine — death
+ * inside the hash pass, size-correlated, 100%
+ * reproducible. The old loop read via FileHandle, whose
+ * chunks are Objective-C-backed and autoreleased, and
+ * ran inside ONE long detached-task invocation with no
+ * autoreleasepool anywhere: ~1,170 iterations of
+ * undrained 4 MB chunks grew the footprint with the
+ * file until iOS jetsam killed the process mid-hash.
+ * The pins below hold the rewrite: one preallocated
+ * buffer reused for every chunk (POSIX read, SHA256's
+ * buffer-pointer API), an explicit autoreleasepool per
+ * iteration, no per-iteration allocation surviving the
+ * iteration — peak memory is O(chunk) at any file
+ * size — plus verifying-25/50/75 quarter-step
+ * breadcrumbs inside the hash, so a future mid-hash
+ * death still says how far it got.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -126,12 +146,65 @@ test("download: the transfer is a file-backed download task, never an in-memory 
 test("verify: the sha256 pass hashes the file in bounded chunks", () => {
   assert.ok(hashRegion.length > 0, "sha256Hex is present");
   assert.ok(
-    hashRegion.includes("handle.read(upToCount: 4 * 1024 * 1024)"),
-    "the hash reads the file 4 MB at a time — bounded memory at any file size",
+    hashRegion.includes("var buffer = [UInt8](repeating: 0, count: 4 * 1024 * 1024)"),
+    "the hash allocates ONE 4 MB buffer for the whole pass — the chunk is the memory ceiling",
   );
   assert.ok(
     !hashRegion.includes("Data(contentsOf"),
     "the hash must never load the whole file to hash it",
+  );
+});
+
+test("verify: the hash loop's memory is flat — reused buffer, drained pool, no accumulation", () => {
+  assert.ok(hashRegion.length > 0, "sha256Hex is present");
+  // The buffer is allocated ONCE, before the loop; the
+  // loop itself only reads into it.
+  const allocAt = hashRegion.indexOf("var buffer = [UInt8](repeating: 0");
+  const loopAt = hashRegion.indexOf("while true");
+  assert.ok(allocAt >= 0 && loopAt > allocAt, "the one buffer is allocated before the read loop, never inside it");
+  assert.ok(
+    hashRegion.includes("read(fd, $0.baseAddress, $0.count)"),
+    "each chunk is a POSIX read straight into the reused buffer — no per-chunk Data exists",
+  );
+  assert.ok(
+    hashRegion.includes("hasher.update(bufferPointer:"),
+    "the hasher is fed through its buffer-pointer API, not a copied chunk",
+  );
+  assert.ok(
+    hashRegion.includes("let chunkBytes = autoreleasepool {"),
+    "every iteration runs inside an explicit autoreleasepool — nothing per-iteration survives the iteration",
+  );
+  assert.ok(
+    !hashRegion.includes("read(upToCount:"),
+    "the FileHandle chunk read is gone — its autoreleased chunks were the accumulation the field crash exposed",
+  );
+  assert.ok(
+    !hashRegion.includes("FileHandle"),
+    "the hash pass holds no FileHandle at all anymore",
+  );
+  assert.ok(
+    !hashRegion.includes("hasher.update(data:"),
+    "no Data is ever handed to the hasher — there is no chunk object to accumulate",
+  );
+  assert.ok(
+    !/\+= Data|append\(contentsOf/.test(hashRegion),
+    "nothing in the loop grows by appending chunk bytes",
+  );
+});
+
+test("verify: the hash pass breadcrumbs its quarter steps", () => {
+  assert.ok(hashRegion.length > 0, "sha256Hex is present");
+  assert.ok(
+    hashRegion.includes('DownloadTrail.note(trailEntry, "verifying-\\(notedQuarter * 25)")'),
+    "crossing each quarter of the expected bytes leaves a verifying-25/50/75 breadcrumb",
+  );
+  assert.ok(
+    hashRegion.includes("min(3, Int(hashed * 4 / expectedBytes))"),
+    "the quarter is computed from hashed-vs-expected Int64 bytes and capped at 75% — the 100% mark is the verified line's job",
+  );
+  assert.ok(
+    landRegion.includes("sha256Hex(of: partial, trailEntry: entry, expectedBytes: entry.bytes)"),
+    "the download verify path supplies the entry and its expected size, so its hash is the breadcrumbed one",
   );
 });
 

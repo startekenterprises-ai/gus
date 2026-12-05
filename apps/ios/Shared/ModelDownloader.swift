@@ -90,6 +90,32 @@ import Foundation
 // the brains, so if the app still dies at the end of
 // this download, the trail's last line names the stage
 // and the hunt stops guessing.
+//
+// v0.58.2 — the trail did its job. On v0.58.1 the field
+// evidence came back verbatim: both 4.69 GB brains
+// (Smarter, Most open Smarter) wrote "downloaded" then
+// "verifying" and then nothing, across three attempts,
+// while the 2.5 GB class verifies fine — death sits
+// INSIDE the hash pass, between the verifying and
+// verified breadcrumbs, 100% reproducible and
+// size-correlated. The old loop's shape explains it:
+// FileHandle.read(upToCount:) is Objective-C-backed, so
+// each 4 MB chunk's storage is autoreleased — and the
+// loop ran inside ONE long detached-task invocation
+// (~1,170 iterations at 4.69 GB) with no autoreleasepool
+// anywhere, so nothing drained the pool between
+// iterations and the footprint grew with the file until
+// iOS jetsam killed the process mid-hash. A 2.5 GB file
+// (~610 iterations) finished under the kill line; a
+// 4.69 GB file crossed it partway through. The hash
+// loop is rewritten flat (see sha256Hex): a POSIX read
+// into ONE preallocated buffer reused for every chunk,
+// fed to SHA256 through its buffer-pointer API, each
+// iteration wrapped in an explicit autoreleasepool —
+// peak memory is O(chunk), independent of file size.
+// The pass also breadcrumbs its quarter steps
+// (verifying-25/50/75) so if a future build ever dies
+// mid-hash again, the trail shows how far it got.
 
 /// Where the AppDelegate parks the system's background-session
 /// completion handler until ModelLibrary's delegate has seen
@@ -103,7 +129,9 @@ enum GUSBackgroundSessionEvents {
 /// The finish-path breadcrumb trail (v0.56.2): one small
 /// line per stage — downloaded → verifying → verified →
 /// registered → ready, plus a failed-<stage> line where a
-/// stage gives up — appended to a capped text file beside
+/// stage gives up, and (v0.58.2) the hash pass's quarter
+/// steps verifying-25/50/75 inside the verifying stage —
+/// appended to a capped text file beside
 /// the brains. The 4.69 GB Smarter brain kept dying at the
 /// end of its download with the app-side finish path
 /// reading clean (see the ModelLibrary header), so the
@@ -719,7 +747,7 @@ final class ModelLibrary: NSObject, ObservableObject {
             // named in the entry's own description, never a
             // silent skip dressed up as a verification.
             let hashOK = entry.sha256.map { expected in
-                (try? Self.sha256Hex(of: partial)) == expected
+                (try? Self.sha256Hex(of: partial, trailEntry: entry, expectedBytes: entry.bytes)) == expected
             } ?? true
             guard sizeOK && hashOK else {
                 DownloadTrail.note(entry, "failed-verify")
@@ -767,15 +795,61 @@ final class ModelLibrary: NSObject, ObservableObject {
         startLeg(legEntry)
     }
 
-    /// Streaming sha256 — a 2.5 GB file is never loaded whole.
-    nonisolated static func sha256Hex(of url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
+    /// Streaming sha256 with a FLAT memory profile
+    /// (v0.58.2): one preallocated buffer, reused for
+    /// every read, so the pass's peak footprint is the
+    /// chunk size no matter how large the file is. The
+    /// pre-v0.58.2 loop read through FileHandle, whose
+    /// chunks are Objective-C-backed and autoreleased;
+    /// inside one long detached-task invocation nothing
+    /// drained the pool between its ~1,170 iterations
+    /// over a 4.69 GB file, the footprint grew with the
+    /// file, and iOS jetsam killed the process mid-hash
+    /// (the trail showed "verifying" with no "verified"
+    /// after it, three attempts running, while 2.5 GB
+    /// files finished under the kill line). This loop
+    /// reads with POSIX read() straight into the reused
+    /// buffer — no per-chunk allocation exists to drain
+    /// — feeds SHA256 through its buffer-pointer API,
+    /// and still wraps each iteration in an explicit
+    /// autoreleasepool, so nothing per-iteration can
+    /// survive the iteration whatever it is backed by.
+    /// When a trail entry and its expected byte count
+    /// are supplied (the download verify path), the pass
+    /// breadcrumbs its quarter steps — verifying-25,
+    /// verifying-50, verifying-75 — so a death inside a
+    /// future hash still says how far it got.
+    nonisolated static func sha256Hex(of url: URL, trailEntry: ModelDownloadEntry? = nil, expectedBytes: Int64 = 0) throws -> String {
+        let fd = open(url.path, O_RDONLY)
+        guard fd >= 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: nil)
+        }
+        defer { close(fd) }
         var hasher = SHA256()
+        var buffer = [UInt8](repeating: 0, count: 4 * 1024 * 1024)
+        var hashed: Int64 = 0
+        var notedQuarter = 0
         while true {
-            let chunk = try handle.read(upToCount: 4 * 1024 * 1024) ?? Data()
-            if chunk.isEmpty { break }
-            hasher.update(data: chunk)
+            let chunkBytes = autoreleasepool { () -> Int in
+                let n = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+                guard n > 0 else { return n }
+                buffer.withUnsafeBytes { raw in
+                    hasher.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: n))
+                }
+                return n
+            }
+            if chunkBytes == 0 { break }
+            if chunkBytes < 0 {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: nil)
+            }
+            hashed += Int64(chunkBytes)
+            if let trailEntry, expectedBytes > 0 {
+                let quarter = min(3, Int(hashed * 4 / expectedBytes))
+                while notedQuarter < quarter {
+                    notedQuarter += 1
+                    DownloadTrail.note(trailEntry, "verifying-\(notedQuarter * 25)")
+                }
+            }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
