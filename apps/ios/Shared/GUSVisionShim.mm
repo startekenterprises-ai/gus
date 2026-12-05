@@ -52,6 +52,38 @@ constexpr int32_t kBatchSize = 512;
 constexpr int kMaxAnswerTokens = 256;
 constexpr int kThreads = 4;
 
+// Where vision computes (v0.60.3) — CPU, BOTH halves,
+// each half named so it can be flipped back on its own.
+// The field failure this answers: v0.60.2's sampler fix
+// held mechanically (the turn reached engine-answered),
+// but the answer was random token soup — mixed-language
+// fragments and code-like tokens, different every token.
+// That is the signature of sampling from near-noise
+// logits: the pipeline ran end to end, but the model
+// state it read was garbage. The same shim code and the
+// same hash-verified pair files answer cleanly and stop
+// at EOS on CPU in the lab harness, so code and files
+// are exonerated and the difference is the on-device
+// execution environment. The language model was already
+// CPU (zero GPU layers since baby step 1) — but the
+// projector was never pinned: mtmd's own default is
+// use_gpu = true, so on the phone the clip encoder ran
+// on Metal while the lab's CPU-only build never could.
+// Qwen2.5-VL on llama.cpp's Metal path has a rough
+// history, and the image embeddings are exactly the
+// input whose corruption produces this signature —
+// coherent plumbing, meaningless semantics. Pinning
+// both halves to CPU is the decisive experiment: a
+// coherent answer on CPU convicts the Metal path (the
+// follow-up refinement flips one pin at a time to learn
+// which half), while soup on CPU clears the device and
+// indicts the app path instead. CPU is slower — a 3B
+// look takes longer — and that is an acceptable price
+// for a right answer, in the test and, if it comes to
+// it, in the shipping configuration.
+constexpr int32_t kVisionModelGpuLayers = 0;
+constexpr bool kVisionProjectorUseGpu = false;
+
 void setError(char *buffer, size_t length, const char *message) {
     if (buffer == nullptr || length == 0) { return; }
     std::snprintf(buffer, length, "%s", message);
@@ -88,14 +120,15 @@ char *describeImpl(const char *modelPath,
     try {
         ensureBackend();
 
-        // Load the language model — CPU only for the LLM
-        // half (n_gpu_layers = 0, stated rather than left to
-        // a default): baby step 1 buys stability, and a CPU
-        // context can never fight the text engine's runtime
-        // over the GPU. The vision encoder keeps mtmd's own
-        // default device choice, the standard iOS path.
+        // Load the language model on the device the
+        // v0.60.3 pins name (CPU: zero GPU layers, stated
+        // rather than left to a default). Baby step 1's
+        // reason still holds — a CPU context can never
+        // fight the text engine's runtime over the GPU —
+        // and v0.60.3 extends the same pin to the
+        // projector below.
         llama_model_params modelParams = llama_model_default_params();
-        modelParams.n_gpu_layers = 0;
+        modelParams.n_gpu_layers = kVisionModelGpuLayers;
         std::unique_ptr<llama_model, ModelDeleter> model(
             llama_model_load_from_file(modelPath, modelParams));
         if (!model) {
@@ -120,6 +153,11 @@ char *describeImpl(const char *modelPath,
         // so a warmup encode would be pure overhead on
         // every photo.
         mtmd_context_params visionParams = mtmd_context_params_default();
+        // The projector's device, pinned (v0.60.3): the
+        // default this replaces is use_gpu = true — the
+        // one unpinned device choice the engine had, and
+        // the prime suspect in the field's token soup.
+        visionParams.use_gpu = kVisionProjectorUseGpu;
         visionParams.n_threads = kThreads;
         visionParams.print_timings = false;
         visionParams.warmup = false;

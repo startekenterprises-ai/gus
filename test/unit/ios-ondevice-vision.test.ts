@@ -129,6 +129,38 @@
  *    stands between sampling and detokenizing, and
  *    the one-token decode batch keeps its v0.60.1
  *    facts.
+ *
+ * v0.60.3 — the answer is token soup. The v0.60.2
+ * sampler held mechanically (engine-answered), but the
+ * reply was random fragments — mixed English, Chinese
+ * characters, code-like tokens — different every token:
+ * sampling from near-noise logits, not a sampler defect
+ * (the new chain's stochasticity is exactly what makes
+ * garbage state VISIBLE as varying soup where greedy
+ * showed one repeated token). The lab contrast is the
+ * evidence: the verbatim shim code (harness2) and the
+ * hash-verified pair answer cleanly on CPU, where no
+ * GPU backend exists at all. On the phone the language
+ * model was already CPU (zero GPU layers since baby
+ * step 1) but the projector was never pinned — mtmd's
+ * default is use_gpu = true, so the clip encoder ran on
+ * Metal, the one execution-environment difference left.
+ * What is pinned now:
+ *  - Both device choices are NAMED constants, one per
+ *    half, so the follow-up refinement can flip exactly
+ *    one: kVisionModelGpuLayers (0) feeds the model
+ *    load, kVisionProjectorUseGpu (false) feeds the
+ *    mtmd params — the projector's pin REPLACES the
+ *    mtmd default rather than inheriting it.
+ *  - The call-site audit (suspect 3) found no fix to
+ *    make: the app passes the person's own words or the
+ *    same default ask the harness uses (no persona or
+ *    system text reaches the shim), and the context
+ *    params are the shim's own constants on both sides
+ *    of the comparison. The image's provenance differs
+ *    (the app's downscaledJPEG re-encode vs the lab's
+ *    prepared files) — noted, not pinned: the CPU run
+ *    on the phone is the test that speaks to it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -586,6 +618,42 @@ test("sampling: the example's chain, not a bare greedy sampler (v0.60.2)", () =>
     loop.indexOf("llama_decode(context.get(), batch)") < loop.indexOf("nPast++"),
     "the position advances after the decode, never before",
   );
+});
+
+test("device pins: vision computes on CPU, both halves named (v0.60.3)", () => {
+  // The field failure: engine-answered token soup —
+  // sampling from near-noise logits. The verbatim shim
+  // and the pinned pair answer cleanly on CPU in the
+  // lab, where no GPU backend exists; on the phone the
+  // projector silently took mtmd's use_gpu = true
+  // default and ran on Metal. Both halves are pinned
+  // to CPU now, each behind its own named constant so
+  // the follow-up can flip exactly one.
+  assert.ok(shimImpl.includes("constexpr int32_t kVisionModelGpuLayers = 0;"),
+    "the model half's pin is a named constant at zero GPU layers");
+  assert.ok(shimImpl.includes("constexpr bool kVisionProjectorUseGpu = false;"),
+    "the projector half's pin is a named constant, GPU off");
+  assert.ok(shimImpl.includes("modelParams.n_gpu_layers = kVisionModelGpuLayers;"),
+    "the model load reads its pin, not a literal or a default");
+  assert.ok(shimImpl.includes("visionParams.use_gpu = kVisionProjectorUseGpu;"),
+    "the mtmd params read their pin, replacing the use_gpu = true default");
+  // The pins are stated before the loads that consume
+  // them — a constant declared after its use is a
+  // comment, not a pin.
+  assert.ok(
+    shimImpl.indexOf("kVisionModelGpuLayers = 0") < shimImpl.indexOf("llama_model_load_from_file"),
+    "the model pin is declared before the model load",
+  );
+  assert.ok(
+    shimImpl.indexOf("kVisionProjectorUseGpu = false") < shimImpl.indexOf("mtmd_init_from_file"),
+    "the projector pin is declared before the projector load",
+  );
+  // And the loads still happen exactly once each — the
+  // pin changed WHERE they run, not whether they run.
+  assert.equal(shimImpl.split("llama_model_load_from_file").length - 1, 1,
+    "one model load");
+  assert.equal(shimImpl.split("mtmd_init_from_file").length - 1, 1,
+    "one projector load");
 });
 
 test("shim imports: Foundation for the @catch door (v0.48.2)", () => {
