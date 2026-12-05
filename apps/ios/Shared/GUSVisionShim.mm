@@ -4,8 +4,13 @@
 // own mtmd-cli at the pinned b10068) reduced to one call:
 // template the prompt with the media marker first, tokenize
 // text + image into chunks, evaluate the chunks, then a
-// greedy decode loop. Greedy on purpose: baby step 1 buys
-// determinism and stability, not flair.
+// decode loop sampling through a sampler CHAIN built the
+// way mtmd-cli's common sampler builds it (penalties,
+// top-k, top-p, min-p, temperature, dist — v0.60.2; the
+// bare greedy sampler baby step 1 started with is gone:
+// it has no escape from an argmax attractor and no
+// repetition penalty, and the field showed exactly that
+// failure — one token, repeated to the cap).
 //
 // Pinned surface: every symbol used here is exported by the
 // llama.framework inside the xcframework LLM.swift 3.0.3
@@ -203,16 +208,44 @@ char *describeImpl(const char *modelPath,
             return nullptr;
         }
 
-        // The answer: greedy sampling, one token at a time,
-        // positions continuing from where the helper left
-        // nPast (its count is already M-RoPE-aware for the
-        // prompt; generated text tokens advance it by one).
+        // The answer: sampled one token at a time through
+        // a sampler chain, positions continuing from where
+        // the helper left nPast (its count is already
+        // M-RoPE-aware for the prompt; generated text
+        // tokens advance it by one).
+        //
+        // The chain mirrors mtmd-cli's common sampler in
+        // composition and order — penalties first, dist
+        // last — with the app's own engine defaults for
+        // the values (temperature 0.7, top-p 0.95, repeat
+        // penalty 1.2: the same defaults the text brain
+        // ships with) and common's defaults for the rest
+        // (top-k 40, min-p 0.05, penalty window 64). The
+        // bare greedy sampler that stood here through
+        // v0.60.1 has NO repetition penalty and no way out
+        // of an argmax attractor: in the field (v0.60.1)
+        // it answered a photo with a single token repeated
+        // to the cap, no EOS. The batch, position, and EOS
+        // mechanics around the sampler were audited line
+        // by line against mtmd-cli and the helper at
+        // b10068 and match; the sampler was the one
+        // divergence left. llama_sampler_sample accepts
+        // each sampled token into the chain itself (the
+        // penalties sampler's history), so no separate
+        // accept call belongs here.
         const llama_vocab *vocab = llama_model_get_vocab(model.get());
-        std::unique_ptr<llama_sampler, SamplerDeleter> sampler(llama_sampler_init_greedy());
+        std::unique_ptr<llama_sampler, SamplerDeleter> sampler(
+            llama_sampler_chain_init(llama_sampler_chain_default_params()));
         if (!sampler) {
             setError(errorBuffer, errorBufferLength, "answering couldn't start");
             return nullptr;
         }
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(64, 1.2f, 0.0f, 0.0f));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(0.95f, 1));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_min_p(0.05f, 1));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.7f));
+        llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         std::string answer;
         for (int generated = 0; generated < kMaxAnswerTokens; generated++) {
             const llama_token token = llama_sampler_sample(sampler.get(), context.get(), -1);

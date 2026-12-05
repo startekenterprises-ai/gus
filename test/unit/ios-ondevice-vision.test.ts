@@ -96,6 +96,39 @@
  *    flattened, capped) is what runVisionAnswer notes.
  *    The v0.60.0 pin on the bare trailStage call was
  *    updated in place for exactly this.
+ *
+ * v0.60.2 — the answer degenerates. The v0.60.1 fix
+ * held mechanically (the field log shows two turns
+ * reaching engine-answered), but the reply to a photo
+ * was one token — "NEW" — repeated to the answer cap,
+ * no EOS. The generation loop was audited line by line
+ * against llama.cpp's own mtmd-cli at the pinned
+ * b10068 (and its mtmd-helper): the decode batch's
+ * logits flag, token count, positions (the helper's
+ * M-RoPE-aware nPast, continued scalar — the same
+ * continuation common_batch_add performs), the EOG
+ * check, and the chunk eval path all MATCH the
+ * example; the verbatim shim code, run against the
+ * pinned pair, answers cleanly and stops at EOS. The
+ * one divergence left was the sampler: the example
+ * samples through common's chain (penalties, top-k,
+ * top-p, min-p, temperature, dist); the shim sampled
+ * with a bare greedy sampler — no repetition penalty,
+ * no escape from an argmax attractor. What is pinned
+ * now:
+ *  - The sampler is a chain, composed in the example's
+ *    order, at the app's own engine defaults
+ *    (penalties 64/1.2, top-k 40, top-p 0.95, min-p
+ *    0.05, temp 0.7, dist last) — and the greedy
+ *    sampler is GONE from the shim. The v0.48 "engine
+ *    isolation" pin on llama_sampler_init_greedy and
+ *    the v0.60.1 loop pin's slice marker were updated
+ *    in place for exactly this.
+ *  - The mechanics the audit cleared stay pinned: the
+ *    sample reads the last logits, the EOG check
+ *    stands between sampling and detokenizing, and
+ *    the one-token decode batch keeps its v0.60.1
+ *    facts.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -238,7 +271,7 @@ test("engine isolation: one protocol, one C door, no traps", () => {
     "mtmd_tokenize",
     "mtmd_helper_eval_chunks",
     "llama_chat_apply_template",
-    "llama_sampler_init_greedy",
+    "llama_sampler_chain_init",
   ]) {
     assert.ok(shimImpl.includes(symbol), `the shim calls ${symbol}`);
   }
@@ -441,7 +474,7 @@ test("generation loop: the batch states its token count (v0.60.1)", () => {
   // never stated it, so llama_decode refused the empty
   // batch and EVERY photo turn died on its first
   // generated token, after the look had succeeded.
-  const loop = shimImpl.slice(shimImpl.indexOf("llama_sampler_init_greedy"));
+  const loop = shimImpl.slice(shimImpl.indexOf("llama_sampler_chain_init"));
   assert.ok(loop.includes("batch.n_tokens = 1"),
     "the one-token decode batch says it holds one token");
   assert.ok(
@@ -490,6 +523,69 @@ test("error capture: refusals carry their code, the trail keeps the reason (v0.6
     "the turn notes the line with the reason in it");
   assert.ok(turn.includes("reply = error.honestLine"),
     "the note under the photo still quotes the reason");
+});
+
+test("sampling: the example's chain, not a bare greedy sampler (v0.60.2)", () => {
+  // The field failure: engine-answered, but the answer
+  // was one token repeated to the cap. The audit against
+  // mtmd-cli at b10068 cleared the batch, position, EOS,
+  // and eval mechanics (pinned above and below); the
+  // sampler was the divergence — the example samples
+  // through common's chain, the shim sampled greedy.
+  assert.ok(!shimImpl.includes("llama_sampler_init_greedy"),
+    "the bare greedy sampler is gone — it had no repetition penalty and no exit");
+  const chain = shimImpl.slice(
+    shimImpl.indexOf("llama_sampler_chain_init"),
+    shimImpl.indexOf("std::string answer;"),
+  );
+  // Composition, in the example's order: penalties
+  // first, dist last — at the app's own engine
+  // defaults (the text brain's: temp 0.7, top-p 0.95,
+  // repeat penalty 1.2) and common's (top-k 40,
+  // min-p 0.05, penalty window 64).
+  const stages = [
+    "llama_sampler_init_penalties(64, 1.2f, 0.0f, 0.0f)",
+    "llama_sampler_init_top_k(40)",
+    "llama_sampler_init_top_p(0.95f, 1)",
+    "llama_sampler_init_min_p(0.05f, 1)",
+    "llama_sampler_init_temp(0.7f)",
+    "llama_sampler_init_dist(LLAMA_DEFAULT_SEED)",
+  ];
+  for (const stage of stages) {
+    assert.ok(chain.includes(`llama_sampler_chain_add(sampler.get(), ${stage})`),
+      `the chain adds: ${stage}`);
+  }
+  for (let i = 1; i < stages.length; i++) {
+    assert.ok(
+      chain.indexOf(stages[i - 1]) < chain.indexOf(stages[i]),
+      `chain order holds: ${stages[i - 1]} before ${stages[i]}`,
+    );
+  }
+  // The mechanics the audit cleared, still in place:
+  // the sample reads the last position's logits (the
+  // helper flagged exactly that position), and the EOG
+  // check stands between sampling and detokenizing —
+  // the stop the greedy loop never reached.
+  const loop = shimImpl.slice(shimImpl.indexOf("std::string answer;"));
+  assert.ok(loop.includes("llama_sampler_sample(sampler.get(), context.get(), -1)"),
+    "sampling still reads the last logits");
+  assert.ok(loop.includes("llama_vocab_is_eog(vocab, token)"),
+    "the EOS check still guards the loop");
+  assert.ok(
+    loop.indexOf("llama_sampler_sample") < loop.indexOf("llama_vocab_is_eog"),
+    "the check follows the sample it judges",
+  );
+  // Position continuity, as the example performs it:
+  // the sampled token is decoded at the helper's
+  // nPast, and only then does the count advance.
+  assert.ok(loop.includes("batch.pos[0] = nPast"),
+    "the token decodes at the position the prompt left");
+  assert.ok(loop.includes("batch.logits[0] = 1"),
+    "the decode batch flags its one position for logits");
+  assert.ok(
+    loop.indexOf("llama_decode(context.get(), batch)") < loop.indexOf("nPast++"),
+    "the position advances after the decode, never before",
+  );
 });
 
 test("shim imports: Foundation for the @catch door (v0.48.2)", () => {
