@@ -543,9 +543,15 @@ struct SettingsView: View {
 /// here too (DownloadTrail): when a brain download dies
 /// at the end, the trail's last line names the stage it
 /// reached — the same screenshot-a-report loop as voice.
+/// Since v0.60.0 the photo path's record rides here too
+/// (VisionTrail): when a photo gets no answer, the
+/// trail's last line names the stage that refused or
+/// failed it — the loop that finally explained why
+/// on-device vision "didn't work" in the field.
 struct AboutSection: View {
     @State private var voiceLogLines: [String] = []
     @State private var downloadLogLines: [String] = []
+    @State private var visionLogLines: [String] = []
 
     /// The bundle's short version, for the Version row and
     /// the centered line at the section's foot — read from
@@ -613,11 +619,37 @@ struct AboutSection: View {
                 }
             }
             .padding(.vertical, 2)
+            // The photo path's record (v0.60.0): the
+            // vision trail's last lines, read fresh on
+            // appear — when a photo gets no answer, the
+            // last line here is the stage that refused it
+            // or failed it, and a screenshot of this block
+            // is the report.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Vision log")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Text("If a photo doesn't get an answer, the last line here shows how far looking at it got.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                if visionLogLines.isEmpty {
+                    Text("No photos have been looked at on this iPhone yet.")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(Array(visionLogLines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.caption2.monospaced())
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
         } header: {
             Text("About")
         } footer: {
             VStack(spacing: 10) {
-                Text("The voice lines are the call path's own record — formats, route, and any playback failure with its error — kept so a silent call can say why. The download lines are the download path's own breadcrumbs — downloaded, verifying, verified, registered, ready — kept so a stopped download can say where.")
+                Text("The voice lines are the call path's own record — formats, route, and any playback failure with its error — kept so a silent call can say why. The download lines are the download path's own breadcrumbs — downloaded, verifying, verified, registered, ready — kept so a stopped download can say where. The vision lines are the photo path's own breadcrumbs — attempt, routed, refused, answered — kept so an unanswered photo can say why.")
                 // Perplexity's shape (v0.58.1): the form
                 // ends with the version, centered, quiet.
                 Text("GUS v\(bundleVersion)")
@@ -628,6 +660,7 @@ struct AboutSection: View {
         .onAppear {
             voiceLogLines = VoiceFailureLog.shared.recentLines
             downloadLogLines = DownloadTrail.recentLines(limit: 12)
+            visionLogLines = VisionTrail.recentLines(limit: 12)
         }
     }
 }

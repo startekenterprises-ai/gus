@@ -30,6 +30,43 @@
  *    its caption carries the never-leaves-the-phone fact.
  *  - The library's not-offered gate for a pair that
  *    doesn't fit this phone.
+ *
+ * v0.60.0 — the field failure and its fix. Glenn's
+ * report: on-device vision "is not working yet," no
+ * error, no crash. The trace: VisionRouting read ONLY
+ * the per-persona resolution (v0.57.0), which returns a
+ * persona's own brain whenever it is on the phone and
+ * consults the app-wide pick only when it isn't. No
+ * persona ships paired with the vision brain, so the
+ * Settings library's "Use this brain" on the Vision
+ * card — the door the card's own copy and the Settings
+ * toggle caption both describe — could NEVER satisfy
+ * the routing condition; every photo turn took the
+ * generic can't-see note. And runVisionAnswer's guard
+ * re-derived its entry from the same per-persona
+ * resolution, so even a routed turn would have failed
+ * its own guard under the app-wide door. What is pinned
+ * now, in place of the old routing/honest-path pins:
+ *  - Routing has TWO doors to "the vision brain is the
+ *    active brain": the persona's resolved brain OR the
+ *    app-wide resolved pick — behind the kill switch and
+ *    the pair-presence gate, in that order — and the
+ *    decision is expressed as a reason
+ *    (VisionUnavailable) when it refuses.
+ *  - A refused chat photo turn is refused BY NAME: the
+ *    note under the photo states which door is shut
+ *    (off / pair not ready / not the active brain) and
+ *    where the key is. The generic line survives only
+ *    on the CALL path (CallSession), where one spoken
+ *    sentence is the right size. Incognito's own note
+ *    survives byte-identical.
+ *  - The vision turn guards on the PAIR itself, not on
+ *    any persona resolution.
+ *  - Every stage leaves a VisionTrail breadcrumb
+ *    (attempt / routed / refused-* / engine-start /
+ *    engine-answered / failed-*), surfaced in Settings
+ *    → About's Vision log (pinned in ios-about-settings)
+ *    — the next field test reports itself either way.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -186,33 +223,84 @@ test("engine isolation: one protocol, one C door, no traps", () => {
   assert.ok(!pbxproj.includes("LlamaVision"), "no wrapper package duplicates the framework");
 });
 
-test("routing: the decision's factors, and the honest paths byte-identical", () => {
-  const routing = visionEngine.slice(visionEngine.indexOf("enum VisionRouting"));
+test("routing: two doors to active, behind the switch and the pair (v0.60.0)", () => {
+  const routing = visionEngine.slice(
+    visionEngine.indexOf("enum VisionRouting"),
+    visionEngine.indexOf("enum VisionTrail"),
+  );
   assert.ok(routing.includes("VisionSettings.enabled"), "factor 1: the kill switch");
-  assert.ok(routing.includes("GUSModelManifest.brainVision.id"), "factor 2: the vision brain is active");
-  assert.ok(routing.includes("ModelStore.isPresent(active)"), "factor 3: the pair is on disk");
-  // The ordinary dispatch consults routing BEFORE the honest note.
+  assert.ok(routing.includes("ModelStore.isPresent(vision)"),
+    "factor 2: the pair is fully on disk");
+  // The two doors, persona first, then the app-wide pick
+  // the Settings library's "Use this brain" writes — the
+  // door v0.57.0's per-persona-only reading had welded
+  // shut.
+  assert.ok(routing.includes("ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)?.id == vision.id"),
+    "door 1: the persona's own brain is the vision brain");
+  assert.ok(routing.includes("ActiveBrain.resolved()?.id == vision.id"),
+    "door 2: the app-wide pick is the vision brain");
+  // Order: switch, then pair, then the doors — a refusal
+  // names the FIRST shut door a person would check.
+  assert.ok(
+    routing.indexOf("VisionSettings.enabled") <
+      routing.indexOf("ModelStore.isPresent(vision)"),
+    "the switch is judged before the pair");
+  assert.ok(
+    routing.indexOf("ModelStore.isPresent(vision)") <
+      routing.indexOf("ActiveBrain.resolved(forPersonaID:"),
+    "the pair is judged before the picks");
+  // The decision is a reason, and useVisionEngine is
+  // exactly its absence.
+  assert.ok(routing.includes("static func unavailableReason() -> VisionUnavailable?"),
+    "routing speaks in reasons");
+  assert.ok(routing.includes("unavailableReason() == nil"),
+    "useVisionEngine is the reason's absence, nothing else");
+});
+
+test("refusals: named, not generic — and incognito's line survives (v0.60.0)", () => {
+  // The three reasons, each with its plain-words note
+  // and its trail stage, live on VisionUnavailable.
+  const reasons = visionEngine.slice(
+    visionEngine.indexOf("enum VisionUnavailable"),
+    visionEngine.indexOf("enum VisionRouting"),
+  );
+  assert.ok(reasons.includes("on-device vision is turned off in Settings"),
+    "the off refusal names the switch");
+  assert.ok(reasons.includes("the Vision brain isn't ready on this iPhone"),
+    "the pair refusal names the missing brain");
+  assert.ok(reasons.includes("the Vision brain isn't the active brain"),
+    "the inactive refusal names the pick");
+  for (const stage of ["refused-off", "refused-pair", "refused-inactive"]) {
+    assert.ok(reasons.includes(`return "${stage}"`), `the refusal leaves its stage: ${stage}`);
+  }
+  // The ordinary dispatch asks for the reason BEFORE the
+  // note is set, and stamps the reason's own words.
   const dispatch = chatView.slice(
     chatView.indexOf("private func dispatch(exchangeID: UUID, text: String, photo: Data?)"),
     chatView.indexOf("private func setPhotoNote"),
   );
-  assert.ok(dispatch.includes("VisionRouting.useVisionEngine()"), "dispatch consults routing");
+  assert.ok(dispatch.includes("VisionRouting.unavailableReason()"), "dispatch asks the reason");
+  assert.ok(dispatch.includes("setPhotoNote(exchangeID: exchangeID, note: reason.note)"),
+    "the note under the photo is the reason's own words");
   assert.ok(
-    dispatch.indexOf("VisionRouting.useVisionEngine()") <
-      dispatch.indexOf("This brain can't look at photos yet"),
-    "routing is asked before the honest note is set",
+    dispatch.indexOf("VisionRouting.unavailableReason()") <
+      dispatch.indexOf("note: reason.note"),
+    "the reason is asked before the note is set",
   );
-  // The honest lines survive word for word, in both dispatches.
-  assert.ok(chatView.includes(
-    "This brain can't look at photos yet — switch to Core to ask about pictures."));
+  // The generic line is GONE from chat (the call path
+  // keeps it — ios-voice-first pins that side).
+  assert.ok(!chatView.includes(
+    "This brain can't look at photos yet — switch to Core to ask about pictures."),
+    "chat no longer refuses by formula");
+  // Incognito's own line survives word for word, and
+  // incognito consults the same reasoned decision.
   assert.ok(chatView.includes(
     "Incognito stays on this iPhone, and this brain can't look at photos — the photo wasn't sent anywhere."));
-  // Incognito routes through the same decision.
   const incognito = chatView.slice(
     chatView.indexOf("private func dispatchIncognito"),
     chatView.indexOf("// MARK: Debate (v0.31.0)"),
   );
-  assert.ok(incognito.includes("VisionRouting.useVisionEngine()"),
+  assert.ok(incognito.includes("VisionRouting.unavailableReason()"),
     "incognito consults the same routing");
   // The vision turn itself: chained like a text answer,
   // reached only through the protocol, with a default ask.
@@ -227,6 +315,52 @@ test("routing: the decision's factors, and the honest paths byte-identical", () 
   assert.ok(chatView.includes(
     "Photo attached — photos need Core mode; this brain can't see pictures."),
     "and keeps the old words when it can't see");
+});
+
+test("the vision turn guards on the pair itself, not a persona (v0.60.0)", () => {
+  const turn = chatView.slice(
+    chatView.indexOf("private func runVisionAnswer"),
+    chatView.indexOf("/// Shield on the way out"),
+  );
+  assert.ok(turn.includes("let entry = GUSModelManifest.brainVision"),
+    "the turn's subject is the vision entry itself");
+  assert.ok(turn.includes("ModelStore.isPresent(entry)"),
+    "the guard is the pair's own presence");
+  assert.ok(!turn.includes("resolved(forPersonaID"),
+    "no persona resolution stands between routing and the engine anymore");
+  assert.ok(turn.includes("VisionUnavailable.pairNotReady.note"),
+    "a pair that vanished mid-send is refused by name too");
+});
+
+test("vision trail: every stage leaves a breadcrumb (v0.60.0)", () => {
+  // The trail itself: DownloadTrail's shape, vision's file.
+  assert.ok(visionEngine.includes("enum VisionTrail"), "the trail exists");
+  const trail = visionEngine.slice(visionEngine.indexOf("enum VisionTrail"));
+  assert.ok(trail.includes('appendingPathComponent("vision-trail.txt")'),
+    "its own file, beside the brains");
+  assert.ok(trail.includes("16 * 1024"), "the same ~16 KB cap as the download trail");
+  assert.ok(trail.includes("GUSModelManifest.brainVision.id"),
+    "lines carry the vision brain's id, like download lines carry theirs");
+  assert.ok(trail.includes("static func recentLines(limit: Int) -> [String]"),
+    "a reader beside the writer, for the About Vision log");
+  assert.ok(trail.includes("lines.suffix(limit)"), "the reader returns the tail");
+  // The stages at their call sites: dispatch crumbs in
+  // both dispatches, engine crumbs around the one call.
+  assert.ok(chatView.includes('VisionTrail.note("attempt")'), "an attempt is crumbed");
+  assert.ok(chatView.includes('VisionTrail.note("routed")'), "a routing is crumbed");
+  assert.ok(chatView.includes("VisionTrail.note(reason.trailStage)"),
+    "a refusal crumbs the reason's stage");
+  assert.ok(chatView.includes('VisionTrail.note("engine-start")'),
+    "the engine call is crumbed before it runs");
+  assert.ok(chatView.includes('VisionTrail.note("engine-answered")'),
+    "an answer is crumbed");
+  assert.ok(chatView.includes('VisionTrail.note("failed-pair")'),
+    "a mid-send pair loss is crumbed");
+  assert.ok(chatView.includes("VisionTrail.note(error.trailStage)"),
+    "an engine failure crumbs its own stage");
+  // The failure stages themselves, on VisionError.
+  assert.ok(visionEngine.includes('return "failed-timeout"'), "the watchdog's stage");
+  assert.ok(visionEngine.includes('return "failed-engine"'), "the engine's stage");
 });
 
 test("kill switch: exists in Settings, defaults on, caption carries the privacy fact", () => {

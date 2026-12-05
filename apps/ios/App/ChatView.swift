@@ -1487,15 +1487,21 @@ final class ChatModel: ObservableObject {
             // pair on disk, and the Settings kill switch on
             // (VisionRouting). Then the photo is looked at
             // right here by the isolated vision engine and
-            // never sent anywhere. Every other on-device case
-            // keeps the note below, word for word.
+            // never sent anywhere.
+            // v0.60.0: every other on-device case is refused
+            // by NAME, not by formula — the note under the
+            // photo says which door is shut (the switch, the
+            // pair, the pick), and the VisionTrail keeps the
+            // stage, so a refusal is a diagnosis, not a shrug.
             if mode == .onDevice {
-                if VisionRouting.useVisionEngine() {
-                    dispatchVision(exchangeID: exchangeID, text: text, photo: photo)
+                VisionTrail.note("attempt")
+                if let reason = VisionRouting.unavailableReason() {
+                    VisionTrail.note(reason.trailStage)
+                    setPhotoNote(exchangeID: exchangeID, note: reason.note)
                     return
                 }
-                setPhotoNote(exchangeID: exchangeID,
-                    note: "This brain can't look at photos yet — switch to Core to ask about pictures.")
+                VisionTrail.note("routed")
+                dispatchVision(exchangeID: exchangeID, text: text, photo: photo)
                 return
             }
             dispatchCore(exchangeID: exchangeID, text: text, images: [photo])
@@ -1606,14 +1612,24 @@ final class ChatModel: ObservableObject {
     }
 
     private func runVisionAnswer(exchangeID: UUID, text: String, photo: Data) async {
-        // Routing said yes when the turn was dispatched; if
-        // the world changed underneath it (the brain was
-        // deleted mid-send), the honest note is the answer.
-        guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
-              entry.id == GUSModelManifest.brainVision.id,
+        // The pair itself is the subject (v0.60.0): routing
+        // may have said yes through the app-wide pick while
+        // this persona runs a different text brain — the
+        // vision engine is a side door that loads the pair
+        // directly and never touches the chat brain, so the
+        // pair's own presence is the only guard that
+        // matters here. (Through v0.59.0 this guard
+        // re-derived the entry from the per-persona
+        // resolution, so a turn routed by the app-wide door
+        // would have failed its own guard.) If the world
+        // changed underneath the turn (the pair was deleted
+        // mid-send), the honest note is the answer.
+        let entry = GUSModelManifest.brainVision
+        guard ModelStore.isPresent(entry),
               let projectorURL = ModelStore.projectorURL(for: entry) else {
+            VisionTrail.note("failed-pair")
             setPhotoNote(exchangeID: exchangeID,
-                note: "This brain can't look at photos yet — switch to Core to ask about pictures.")
+                note: VisionUnavailable.pairNotReady.note)
             replyingCount -= 1
             return
         }
@@ -1623,6 +1639,7 @@ final class ChatModel: ObservableObject {
             ? "Describe what you see in this photo, briefly."
             : text
         let engine: VisionDescribing = LlamaVisionEngine()
+        VisionTrail.note("engine-start")
         let result = await engine.describe(
             image: photo, prompt: prompt,
             modelURL: ModelStore.fileURL(for: entry),
@@ -1630,8 +1647,10 @@ final class ChatModel: ObservableObject {
         let reply: String
         switch result {
         case .success(let answer):
+            VisionTrail.note("engine-answered")
             reply = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         case .failure(let error):
+            VisionTrail.note(error.trailStage)
             reply = error.honestLine
         }
         // The reply lands like any on-device answer: Shield
@@ -1789,13 +1808,25 @@ final class ChatModel: ObservableObject {
     /// too, shown and forgotten like every incognito reply.
     private func dispatchIncognito(exchangeID: UUID, text: String, photo: Data?) {
         if let photo {
-            if VisionRouting.useVisionEngine() {
+            // v0.60.0: the same routing decision and the
+            // same trail as the ordinary dispatch — an
+            // incognito refusal leaves its stage too (the
+            // trail holds stages only, never content, so
+            // incognito's bargain is kept). The NOTE stays
+            // incognito's own line, word for word: what an
+            // incognito photo needs said is that it went
+            // nowhere.
+            VisionTrail.note("attempt")
+            if let reason = VisionRouting.unavailableReason() {
+                VisionTrail.note(reason.trailStage)
+                setPhotoNote(exchangeID: exchangeID,
+                    note: "Incognito stays on this iPhone, and this brain can't look at photos — the photo wasn't sent anywhere.")
+                if text.isEmpty { return }
+            } else {
+                VisionTrail.note("routed")
                 dispatchVision(exchangeID: exchangeID, text: text, photo: photo)
                 return
             }
-            setPhotoNote(exchangeID: exchangeID,
-                note: "Incognito stays on this iPhone, and this brain can't look at photos — the photo wasn't sent anywhere.")
-            if text.isEmpty { return }
         }
         dispatchOnDevice(exchangeID: exchangeID, text: text)
     }

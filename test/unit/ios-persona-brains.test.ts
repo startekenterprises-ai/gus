@@ -253,7 +253,16 @@ test("defaults: the Devil's shipped brain is Most open Smarter; everyone else's 
 
 test("the readers resolve for the persona: chat, call, vision, debate", () => {
   const chatLoads = chatView.split("ActiveBrain.resolved(forPersonaID:").length - 1;
-  assert.ok(chatLoads >= 4, "chat: loadBrain, the vision answer, the debate note, the debate pass");
+  // v0.60.0: the count drops from four to three — the
+  // vision ANSWER no longer resolves for the persona.
+  // Its guard was the second half of the field failure:
+  // routing (fixed to honor the app-wide pick too) could
+  // say yes while the guard, re-deriving its entry from
+  // the per-persona resolution alone, said no. The vision
+  // turn now guards on the pair itself; the persona
+  // resolution still serves loadBrain, the debate note,
+  // and the debate pass.
+  assert.ok(chatLoads >= 3, "chat: loadBrain, the debate note, the debate pass");
   assert.ok(
     chatView.includes("ActiveBrain.resolved(forPersonaID: starter.id)"),
     "a debate pass resolves for ITS persona, not the picked one",
@@ -262,9 +271,9 @@ test("the readers resolve for the persona: chat, call, vision, debate", () => {
   assert.equal(callLoads, 2, "call: the connect load and the mid-call reload");
   assert.ok(
     visionEngine.includes(
-      "guard let active = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)",
+      "ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)?.id == vision.id",
     ),
-    "vision routing asks for the active persona's brain",
+    "vision routing asks for the active persona's brain — as one of its two doors (v0.60.0)",
   );
 });
 

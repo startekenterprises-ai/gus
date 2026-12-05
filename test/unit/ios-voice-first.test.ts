@@ -127,7 +127,14 @@ test("camera: the photo turn — one pipeline, honest on-device, dispatched in C
   // same string Chat stamps, pinned on both surfaces.
   assert.ok(callSession.includes(`note: "${HONEST_LINE}"`));
   assert.ok(callSession.includes(`canned: "${HONEST_LINE}"`));
-  assert.ok(chatView.includes(HONEST_LINE), "chat carries the same honest line");
+  // v0.60.0: chat no longer stamps this generic line —
+  // a refused CHAT photo turn names its reason (the
+  // switch, the pair, the pick: VisionUnavailable in
+  // VisionEngine.swift, pinned in ios-ondevice-vision).
+  // The call keeps the established line: a spoken turn
+  // gets one sentence, not a settings lesson.
+  assert.ok(!chatView.includes(HONEST_LINE),
+    "chat's photo refusals name their reason since v0.60.0");
   assert.ok(callSession.includes('transcript: "[Photo]"'),
     "the spoken turn is recorded as a photo, chat's placeholder convention");
   // Core: the established note, and a refusal rewrites it.

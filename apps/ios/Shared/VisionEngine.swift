@@ -65,6 +65,16 @@ enum VisionError: Error {
             return "I couldn't look at that photo — \(reason). The photo never left this iPhone."
         }
     }
+
+    /// The VisionTrail stage this failure leaves behind
+    /// (v0.60.0): a field report can name how looking
+    /// failed without quoting the conversation.
+    var trailStage: String {
+        switch self {
+        case .timedOut: return "failed-timeout"
+        case .engine: return "failed-engine"
+        }
+    }
 }
 
 /// The Settings kill switch (v0.48.0): "On-device vision",
@@ -81,22 +91,148 @@ enum VisionSettings {
     }
 }
 
+/// Why a photo turn can't be looked at, when it can't
+/// (v0.60.0). Each case carries the two things the turn
+/// leaves behind: the VisionTrail stage that names the
+/// refusal, and the note under the photo that says it in
+/// plain words. A photo turn is never refused silently
+/// and never refused generically — the person is told
+/// which door is shut and where the key is.
+enum VisionUnavailable {
+    /// The Settings kill switch is off.
+    case switchedOff
+    /// The vision pair (model or projector) is not fully
+    /// on this phone.
+    case pairNotReady
+    /// The pair is on the phone, but the vision brain is
+    /// not the active brain by either door (below).
+    case notActiveBrain
+
+    var trailStage: String {
+        switch self {
+        case .switchedOff: return "refused-off"
+        case .pairNotReady: return "refused-pair"
+        case .notActiveBrain: return "refused-inactive"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .switchedOff:
+            return "I can't look at photos right now — on-device vision is turned off in Settings. The photo never left this iPhone."
+        case .pairNotReady:
+            return "I can't look at photos right now — the Vision brain isn't ready on this iPhone. You can get it in Settings, under On-device models. The photo never left this iPhone."
+        case .notActiveBrain:
+            return "I can't look at photos right now — the Vision brain isn't the active brain. Tap \"Use this brain\" on the Vision brain in Settings, or give the Vision brain to this persona in the Personas tab. The photo never left this iPhone."
+        }
+    }
+}
+
 /// The routing decision, kept pure so the pin tests can
 /// hold it to its factors: a chat photo turn goes to the
 /// vision engine EXACTLY when the kill switch is on, the
-/// active persona's brain is the curated vision brain,
-/// and its pair is fully on disk (the persona resolution
-/// — v0.57.0, ActiveBrain.resolved(forPersonaID:) — is
-/// already presence-aware; the explicit isPresent states
-/// the pair requirement at the decision point, where a
-/// reader looks for it). Every other case keeps the
-/// honest can't-see behavior, byte-identical.
+/// vision pair is fully on disk, and the vision brain is
+/// the active brain by EITHER of the app's two doors —
+/// this persona's own brain (its assignment or shipped
+/// pairing, v0.57.0), or the app-wide pick the Settings
+/// library's "Use this brain" writes.
+///
+/// v0.60.0 — the field failure this fixes: through
+/// v0.59.0 the decision read ONLY the per-persona
+/// resolution. That resolution returns the persona's own
+/// brain whenever it is on the phone and consults the
+/// app-wide pick only when it isn't — and no persona
+/// ships paired with the vision brain, so on any phone
+/// holding a persona's (present) paired brain, the
+/// app-wide pick could NEVER make this condition true.
+/// The one door that satisfied it — assigning the vision
+/// brain to the persona in the Personas tab — is a door
+/// nothing pointed to: the Vision card's own copy
+/// promises "attach a photo in a chat and it tells you
+/// what's in it," and the Settings toggle caption says
+/// vision works "when the vision brain is the active
+/// brain." Both were written against the app-wide
+/// meaning of active (the only one that existed when
+/// vision shipped in v0.48.0); v0.57.0 changed the
+/// meaning underneath them. The vision engine is an
+/// isolated side engine — it loads the pair, looks, and
+/// unloads without touching the chat's text brain — so
+/// honoring the app-wide pick here costs the persona
+/// layer nothing: a persona keeps its text brain, and
+/// its photo turns can still see.
 enum VisionRouting {
+    /// Nil when the turn may look; otherwise the reason
+    /// it may not, in the order a person would check
+    /// them: the switch, the pair, the pick.
+    static func unavailableReason() -> VisionUnavailable? {
+        guard VisionSettings.enabled else { return .switchedOff }
+        let vision = GUSModelManifest.brainVision
+        guard ModelStore.isPresent(vision) else { return .pairNotReady }
+        if ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)?.id == vision.id {
+            return nil
+        }
+        if ActiveBrain.resolved()?.id == vision.id {
+            return nil
+        }
+        return .notActiveBrain
+    }
+
     static func useVisionEngine() -> Bool {
-        guard VisionSettings.enabled else { return false }
-        guard let active = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else { return false }
-        return active.id == GUSModelManifest.brainVision.id
-            && ModelStore.isPresent(active)
+        unavailableReason() == nil
+    }
+}
+
+/// The photo path's breadcrumb trail (v0.60.0): one
+/// small line per stage of a photo turn — attempt →
+/// routed → engine-start → engine-answered, or the
+/// refusal/failure stage where it stopped (refused-off,
+/// refused-pair, refused-inactive, failed-pair,
+/// failed-timeout, failed-engine) — appended to a capped
+/// text file beside the brains, the DownloadTrail
+/// pattern (ModelDownloader.swift) carried to vision.
+/// Vision's field failure through v0.59.0 left no trace
+/// at all — the app said one generic line and the trail
+/// of WHY existed nowhere — so now the turn's stages are
+/// written as they happen, and Settings → About's Vision
+/// log shows the tail: the next field test reports
+/// itself either way. Lines carry no content — no
+/// prompt, no photo, no answer — only the stage. Every
+/// write is best-effort and serialized; the trail can
+/// never take a photo turn down with it.
+enum VisionTrail {
+    private static let lock = NSLock()
+
+    static func note(_ stage: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        let url = ModelStore.directory.appendingPathComponent("vision-trail.txt")
+        // Capped: past ~16 KB the trail starts over — the
+        // recent past is the part a diagnosis reads.
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber, size.int64Value > 16 * 1024 {
+            try? FileManager.default.removeItem(at: url)
+        }
+        let line = "\(Int(Date().timeIntervalSince1970 * 1000)) \(GUSModelManifest.brainVision.id) \(stage)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data(line.utf8))
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The trail's tail, for Settings → About's Vision
+    /// log: the last `limit` lines verbatim, or an empty
+    /// array when the file doesn't exist yet — the About
+    /// block shows its "no photos yet" line for exactly
+    /// that case. Read fresh on every call; the About
+    /// section calls it on appear, never caches.
+    static func recentLines(limit: Int) -> [String] {
+        let url = ModelStore.directory.appendingPathComponent("vision-trail.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        return Array(lines.suffix(limit))
     }
 }
 

@@ -36,6 +36,15 @@
  *  - The voice record's behavior is preserved verbatim:
  *    same log, same last-six-lines treatment, read on
  *    appear.
+ *
+ * v0.60.0: the photo path's record joins the section —
+ * the Vision log block, the Download log's twin: the
+ * vision trail's tail (vision-trail.txt, VisionTrail in
+ * VisionEngine.swift) monospaced under its plain
+ * caption, its own empty state, read on appear like the
+ * others. Vision's field failure through v0.59.0 left
+ * no trace anywhere; now a refused or failed photo turn
+ * names its stage here.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,6 +57,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const settingsView = read("apps/ios/App/SettingsView.swift");
 const chatView = read("apps/ios/App/ChatView.swift");
 const downloader = read("apps/ios/Shared/ModelDownloader.swift");
+const visionEngine = read("apps/ios/Shared/VisionEngine.swift");
 
 const aboutAt = settingsView.indexOf("struct AboutSection: View");
 const about = settingsView.slice(aboutAt);
@@ -110,11 +120,34 @@ test("download log: DownloadTrail reads download-trail.txt and returns its tail"
     "the reader returns the tail, not the whole file");
 });
 
-test("about: both logs are read on appear — nothing cached", () => {
+test("vision log: the trail's tail, monospaced, under its plain caption", () => {
+  assert.ok(about.includes('Text("Vision log")'), "the block is titled");
+  assert.ok(about.includes(
+    "If a photo doesn't get an answer, the last line here shows how far looking at it got."),
+    "the plain caption rides with the block");
+  assert.ok(about.includes('Text("No photos have been looked at on this iPhone yet.")'),
+    "the empty state covers a phone with no trail file yet");
+  assert.ok(about.includes("visionLogLines.enumerated()"),
+    "the block renders the lines it read");
+});
+
+test("vision log: VisionTrail reads vision-trail.txt and returns its tail", () => {
+  assert.ok(visionEngine.includes("static func recentLines(limit: Int) -> [String]"),
+    "the trail has a reader beside its writer");
+  const reader = visionEngine.slice(visionEngine.indexOf("enum VisionTrail"));
+  assert.ok(reader.includes('appendingPathComponent("vision-trail.txt")'),
+    "the reader opens the same file the writer appends to");
+  assert.ok(reader.includes("lines.suffix(limit)"),
+    "the reader returns the tail, not the whole file");
+});
+
+test("about: all three logs are read on appear — nothing cached", () => {
   assert.ok(about.includes("voiceLogLines = VoiceFailureLog.shared.recentLines"),
     "the voice record is read on appear, as before");
   assert.ok(about.includes("downloadLogLines = DownloadTrail.recentLines(limit: 12)"),
     "the trail is read on appear, capped at the last dozen lines");
+  assert.ok(about.includes("visionLogLines = VisionTrail.recentLines(limit: 12)"),
+    "the vision trail is read on appear, capped at the last dozen lines");
   // The voice block's treatment is unchanged: last six
   // lines, shown only when there are lines to show.
   assert.ok(about.includes("voiceLogLines.suffix(6)"),
