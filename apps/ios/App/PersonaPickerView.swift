@@ -39,8 +39,14 @@ import SwiftUI
 /// offers the download; when it lands, the persona simply
 /// has its brain. The persona applies either way.
 ///
-/// "General" clears the key: the general-purpose assistant,
-/// no persona, wearing the stock face. A prompt the
+/// v0.64.0: the strip's front cell is the WILDCARD — the
+/// dice persona (Wildcard.swift): no face, an SF Symbol
+/// treatment, and a tap opens the preview card where a
+/// character is rolled and met, rerolled, or kept. It
+/// takes the slot General held through v0.63.x: General
+/// is retired, and Gus — the first starter — is the
+/// default assistant an unsettled install lands on
+/// (LocalBrain.settleDefaultPersona). A prompt the
 /// operator edited in Settings matches no starter; the
 /// picker says so with a Custom cell rather than
 /// pretending a starter is selected. The precedence is
@@ -78,6 +84,10 @@ struct PersonaPickerView: View {
     /// to edit, a created persona to edit, or a new one
     /// to make. Presented as a sheet over the picker.
     @State private var editorTarget: PersonaEditorTarget?
+    /// The Wildcard preview card's presentation
+    /// (v0.64.0): the front cell's tap deals the card as
+    /// a sheet over the picker.
+    @State private var wildcardOpen = false
     @AppStorage("gus.avatar.stock") private var stockAvatar = "boy"
 
     /// The stored pick, mirrored live by PersonaSelection.
@@ -149,9 +159,10 @@ struct PersonaPickerView: View {
         return !LocalBrain.allPersonas.contains { $0.effectivePrompt == currentPrompt }
     }
 
-    /// The stock face — what General wears (and what a
-    /// custom prompt wears): the girl only when Settings'
-    /// stock pick says so, the boy otherwise.
+    /// The stock face — what the unsettled state wears
+    /// (and what a custom prompt wears): the girl only
+    /// when Settings' stock pick says so, the boy
+    /// otherwise.
     private var stockFace: PersonaFace {
         stockAvatar == "girl" ? .girl : .boy
     }
@@ -191,6 +202,40 @@ struct PersonaPickerView: View {
         .sheet(item: $editorTarget) { target in
             PersonaEditorView(target: target)
         }
+        .sheet(isPresented: $wildcardOpen) {
+            WildcardPreviewView(
+                onMeet: { roll in
+                    wildcardOpen = false
+                    // The roll takes its seat BEFORE the
+                    // pick lands on it, so the pick resolves
+                    // to the character (WildcardSession is
+                    // where allPersonas finds it).
+                    WildcardSession.shared.adopt(roll)
+                    choose(roll.starter)
+                },
+                onKeep: { roll in
+                    wildcardOpen = false
+                    // Kept: the roll becomes a created
+                    // persona through the ordinary store —
+                    // its name, its composed words, its
+                    // borrowed face, its rolled voice — and
+                    // the pick lands on the record, which
+                    // carries the character from here. The
+                    // ephemeral seat empties; the trail
+                    // notes the keeping.
+                    let record = customStore.create(
+                        name: roll.name, prompt: roll.prompt,
+                        voiceID: roll.voiceID,
+                        faceImageName: roll.face.imageName)
+                    WildcardTrail.note(roll, stage: "kept")
+                    if WildcardSession.shared.current?.id == roll.id {
+                        WildcardSession.shared.clear()
+                    }
+                    if let starter = customStore.starters.first(where: { $0.id == record.id }) {
+                        choose(starter)
+                    }
+                })
+        }
         .onAppear {
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
             cardBrainID = LocalBrain.activeStarter?.assignedBrainID
@@ -219,10 +264,7 @@ struct PersonaPickerView: View {
     private var strip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
-                cell(name: "General", face: stockFace,
-                     selected: currentPrompt == nil) {
-                    choose(nil)
-                }
+                wildcardCell
                 ForEach(LocalBrain.personaStarters) { starter in
                     cell(name: starter.name, face: starter.face,
                          selected: currentPrompt == starter.effectivePrompt) {
@@ -246,6 +288,48 @@ struct PersonaPickerView: View {
             .padding(.horizontal, 2)
             .padding(.vertical, 4)
         }
+    }
+
+    /// The Wildcard cell (v0.64.0): the strip's front
+    /// cell, where General sat through v0.63.x. It wears
+    /// no face — a roll has no face until it is dealt —
+    /// so the cell is an SF Symbol treatment (the dice)
+    /// in the strip's own cell shape, ringed while a roll
+    /// is the persona on. Its tap deals the preview card;
+    /// it never picks anything itself.
+    private var wildcardCell: some View {
+        let selected = LocalBrain.activeStarter?.id.hasPrefix("wildcard-") == true
+        return Button {
+            wildcardOpen = true
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    if selected {
+                        Circle()
+                            .stroke(Color.accentColor, lineWidth: 3)
+                            .frame(width: 72, height: 72)
+                    }
+                    Circle()
+                        .fill(Color.secondary.opacity(0.15))
+                        .frame(width: 64, height: 64)
+                    Image(systemName: "dice.fill")
+                        .font(.system(size: 30))
+                        .foregroundColor(.accentColor)
+                }
+                .frame(width: 76, height: 76)
+                .scaleEffect(selected ? 1.05 : 1.0)
+                Text("Wildcard")
+                    .font(.caption)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundColor(selected ? .primary : .secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 76)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Wildcard — a new character every time, roll the dice")
     }
 
     private func cell(name: String, face: PersonaFace, selected: Bool,
@@ -667,13 +751,16 @@ struct PersonaPickerView: View {
     /// Whose memory the card below opens: the id is
     /// LocalBrain.activeMemoryPersonaID — the one
     /// derivation injection and Remember also use — and
-    /// the name is the picker's own word for that state
-    /// (the general bucket's owner is "General" here,
-    /// though the same state answers to Gus in a chat).
+    /// the name is the picker's own word for that state.
+    /// The general bucket is the retired General's
+    /// leftover home (v0.64.0): the unsettled state that
+    /// carries it answers to Gus everywhere, so it is
+    /// named Gus here too — its lines stay apart from
+    /// the Gus starter's own bucket, as they always have.
     private var memoryBucket: (id: String, name: String) {
         let id = LocalBrain.activeMemoryPersonaID
         if let starter = LocalBrain.activeStarter { return (id, starter.name) }
-        return (id, id == "general" ? "General" : "Custom")
+        return (id, id == "general" ? "Gus" : "Custom")
     }
 
     /// The memory door (v0.39.0): one card for whoever is

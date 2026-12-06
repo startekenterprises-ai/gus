@@ -385,9 +385,9 @@ enum PersonaBrainAssignment {
 /// it is deliberately NOT one of PersonaAssignmentRestore's
 /// three families (voice, brain, answer style), the way
 /// the stock-avatar pick isn't either. A nil persona id
-/// (General, a hand-edited prompt) has no card and no
-/// store: its line shows, as it does for every persona
-/// never toggled off.
+/// (the unsettled no-pick state, a hand-edited prompt)
+/// has no card and no store: its line shows, as it does
+/// for every persona never toggled off.
 enum PersonaBrainLine {
     private static func key(forPersona id: String) -> String {
         "gus.brainline.persona.\(id)"
@@ -458,9 +458,10 @@ enum ActiveBrain {
     /// falls back; resolution NEVER downloads (the picker
     /// offers the download, and the fallback is said out
     /// loud where it matters — the debate header note). A
-    /// nil persona id (no persona picked — General, a
-    /// hand-edited prompt) resolves exactly as resolved()
-    /// always has, as does an id the shelf doesn't carry.
+    /// nil persona id (no persona picked — the unsettled
+    /// state, a hand-edited prompt) resolves exactly as
+    /// resolved() always has, as does an id the shelf
+    /// doesn't carry.
     static func resolved(forPersonaID personaID: String?) -> ModelDownloadEntry? {
         if let personaID,
            let starter = LocalBrain.starter(id: personaID),

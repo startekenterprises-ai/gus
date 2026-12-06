@@ -607,10 +607,12 @@ struct ChatView: View {
 
     /// Who is on, in the name every surface shows — the
     /// one derivation in LocalBrain (v0.32.0): the starter's
-    /// name, "Gus" for General, "Custom" for edited words.
-    /// (Through v0.31.0 this view kept its own copy of the
-    /// rule and called the no-persona state "General"; the
-    /// call screen showed no name at all.)
+    /// name, "Gus" for the no-persona state, "Custom" for
+    /// edited words. (Through v0.31.0 this view kept its
+    /// own copy of the rule and called the no-persona state
+    /// "General" — the name the state itself answered to
+    /// until General retired in v0.64.0; the call screen
+    /// showed no name at all.)
     private var activePersonaDisplayName: String {
         LocalBrain.activeDisplayName
     }

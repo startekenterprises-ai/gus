@@ -1065,7 +1065,16 @@ final class CallSession: NSObject, ObservableObject {
         startWatchdog()
         // GUS speaks first (v0.31.0): the greeting turn goes
         // out through the same pump as any answer.
-        greetLocally()
+        // v0.64.0: a Wildcard character opens with its own
+        // rolled greeting line through the canned-turn
+        // path — the dice composed the line with the
+        // character, so the first words are the character's
+        // own, in character, with no generation wait.
+        if let roll = WildcardSession.activeRoll {
+            speakCannedLocalTurn(transcript: nil, canned: roll.greetingLine)
+        } else {
+            greetLocally()
+        }
     }
 
     /// The greeting (v0.31.0, item 9): a connected call

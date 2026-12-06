@@ -6,9 +6,10 @@ import SwiftUI
 ///
 /// Reached from the Personas tab's memory card, which
 /// names the bucket for whoever is picked (a starter,
-/// General, or Custom) — this page is keyed by that same
-/// persona id, so the page the operator reads is the
-/// bucket the prompt is composed from.
+/// the unsettled Gus state, or Custom) — this page is
+/// keyed by that same persona id, so the page the
+/// operator reads is the bucket the prompt is composed
+/// from.
 ///
 /// The copy carries the two facts that define the feature:
 /// memories are NOT chat history (Settings → Privacy's

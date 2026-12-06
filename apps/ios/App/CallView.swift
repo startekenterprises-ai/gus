@@ -1343,7 +1343,8 @@ private struct CallControlButton: View {
 ///
 /// v0.31.0 (Glenn): the face is the ACTIVE PERSONA's —
 /// PersonaFace.current resolves it (the persona's own
-/// portrait, or the stock pick for General/Custom) — and
+/// portrait, or the stock pick for the unsettled/Custom
+/// states) — and
 /// it is MUCH larger: 232 pt, the screen's dominant
 /// visual in the shape of Muse's call screen, with the
 /// transcript flexing around it and the controls unmoved

@@ -48,7 +48,7 @@ enum PersonaEditorTarget: Identifiable {
 /// says the hard part out loud: its saved memories are
 /// deleted with it (CustomPersonaStore.delete forgets
 /// the bucket and clears the voice assignment). Deleting
-/// the persona that is on falls back to General.
+/// the persona that is on falls back to Gus.
 struct PersonaEditorView: View {
     let target: PersonaEditorTarget
 
@@ -372,10 +372,11 @@ struct PersonaEditorView: View {
         let wasActive = LocalBrain.activeStarter?.id == record.id
         customStore.delete(id: record.id)
         // Deleting the persona that is on falls back to
-        // General — the pick is cleared, never left
-        // pointing at words nobody owns anymore.
+        // Gus (v0.64.0: General is retired) — the pick
+        // lands on Gus's words, never left pointing at
+        // words nobody owns anymore.
         if wasActive {
-            LocalBrain.customPrompt = nil
+            LocalBrain.fallBackToGus()
         }
         dismiss()
     }

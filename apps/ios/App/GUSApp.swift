@@ -15,6 +15,15 @@ import UIKit
 final class GUSAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // v0.64.0: the persona settle, before any surface
+        // reads the pick. A Wildcard roll met in a past run
+        // left its composed prompt as the saved pick — the
+        // character is ephemeral and gone, so its words are
+        // swept; then an install with no pick standing
+        // (fresh, or one whose pick was the retired
+        // General) settles on Gus, the default assistant.
+        WildcardSession.sweepOrphanedPick()
+        LocalBrain.settleDefaultPersona()
         _ = ModelLibrary.shared
         return true
     }

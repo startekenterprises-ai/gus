@@ -583,10 +583,10 @@ struct PersonaGenerationSettings: Codable, Equatable {
     /// A persona's saved knobs — an all-nil record when
     /// none stand (never an error, never a partial read:
     /// a record that won't decode reads as no record). A
-    /// nil persona id — no persona picked, General, a
-    /// hand-edited prompt — has no card and no store: it
-    /// answers on the engine defaults, exactly as it did
-    /// before this store existed.
+    /// nil persona id — no persona picked, a hand-edited
+    /// prompt — has no card and no store: it answers on
+    /// the engine defaults, exactly as it did before this
+    /// store existed.
     static func settings(forPersona id: String?) -> PersonaGenerationSettings {
         guard let id,
               let data = UserDefaults.standard.data(forKey: key(forPersona: id)),
@@ -697,15 +697,36 @@ final class LocalBrain {
         }
     }
 
+    /// Pick Gus himself (v0.64.0): the pick lands on the
+    /// Gus starter's effective words — the same write a
+    /// tap on his picker cell makes.
+    static func fallBackToGus() {
+        customPrompt = personaStarters.first { $0.id == "gus" }?.effectivePrompt
+    }
+
+    /// The default settle (v0.64.0): General is retired —
+    /// the no-persona state is no longer a persona the
+    /// picker offers, and Gus is the default assistant.
+    /// An install with no pick standing (a fresh install,
+    /// or a saved install whose pick was General) settles
+    /// on Gus at launch (GUSAppDelegate runs this after
+    /// the Wildcard orphan sweep). Per-persona state the
+    /// old state left behind — its "general" memory
+    /// bucket, any assignment keyed to it — stays in the
+    /// defaults, orphaned and harmless, exactly as a
+    /// retired starter's does.
+    static func settleDefaultPersona() {
+        if customPrompt == nil { fallBackToGus() }
+    }
+
     /// The name the UI shows for whoever is on (v0.32.0):
     /// the picked starter's own name; "Gus" when no persona
-    /// is picked (General IS Gus — the consolidated roster's
-    /// first cell and the no-persona state wear the same
-    /// face and answer to the same name); "Custom" for the
-    /// operator's own edited words, which are nobody in
-    /// particular. One derivation, here, so Chat's header,
-    /// the call screen, and the picker can never disagree
-    /// about who they're showing.
+    /// is picked (the unsettled state — it answers to Gus
+    /// too, and settles on him at launch since v0.64.0);
+    /// "Custom" for the operator's own edited words, which
+    /// are nobody in particular. One derivation, here, so
+    /// Chat's header, the call screen, and the picker can
+    /// never disagree about who they're showing.
     static var activeDisplayName: String {
         if let starter = activeStarter { return starter.name }
         return customPrompt == nil ? "Gus" : "Custom"
@@ -750,13 +771,15 @@ final class LocalBrain {
 
     /// The memory bucket the active persona carries
     /// (v0.39.0): the picked starter's own bucket; "general"
-    /// when no persona is picked (the no-persona state —
-    /// it displays as Gus, but its memories are its own,
-    /// not the Gus starter's); "custom" for the operator's
-    /// own edited words, which match no starter. One
-    /// derivation, here, so prompt injection, the Remember
-    /// action, and the Personas tab's memory card can never
-    /// disagree about whose memory is whose.
+    /// when no persona is picked (the unsettled state —
+    /// since v0.64.0 it exists only between a cleared pick
+    /// and the launch settle onto Gus; its bucket is the
+    /// retired General's, kept apart from the Gus starter's
+    /// own, and lines left in it stay harmless); "custom"
+    /// for the operator's own edited words, which match no
+    /// starter. One derivation, here, so prompt injection,
+    /// the Remember action, and the Personas tab's memory
+    /// card can never disagree about whose memory is whose.
     static var activeMemoryPersonaID: String {
         if let starter = activeStarter { return starter.id }
         return customPrompt == nil ? "general" : "custom"
@@ -1107,7 +1130,10 @@ final class LocalBrain {
     /// above plus the operator's own created personas
     /// (CustomPersonaStore, vended as starters), in picker
     /// order — shipped first, then their own in the order
-    /// they were made. Identity resolution reads this (the
+    /// they were made. v0.64.0: the live Wildcard roll
+    /// rides at the end while it is on (WildcardSession —
+    /// runtime state like the customs, never a shipped
+    /// literal). Identity resolution reads this (the
     /// pick, debate slots, message attribution), so a
     /// created persona is a first-class citizen everywhere
     /// a shipped one is. Surfaces that mean the SHIPPED
@@ -1118,6 +1144,7 @@ final class LocalBrain {
     /// are runtime state that never touches it.
     static var allPersonas: [PersonaStarter] {
         personaStarters + CustomPersonaStore.shared.starters
+            + WildcardSession.shared.currentStarters
     }
 
     private let bot: LLM

@@ -41,7 +41,9 @@
  *    picked the moment it exists, defaulting to
  *    am_michael over a template skeleton; a delete sits
  *    behind a confirm that names the memories, and
- *    deleting the persona that is on clears the pick.
+ *    deleting the persona that is on falls back to Gus
+ *    (through v0.63.x it cleared the pick to the
+ *    no-persona state; General retired in v0.64.0).
  *  - Debate enumerates the whole shelf and composes
  *    effective prompts (the memory test pins the bucket
  *    side of that line).
@@ -194,7 +196,11 @@ test("editor: create — template seed, am_michael default, picked on save", () 
 test("editor: delete — confirm names the memories; deleting the pick falls back", () => {
   assert.ok(editor.includes("its saved memories are deleted with it"));
   assert.ok(editor.includes("customStore.delete(id: record.id)"));
-  assert.ok(editor.includes("if wasActive {\n            LocalBrain.customPrompt = nil"));
+  // v0.64.0: the fallback is Gus himself (General is
+  // retired) — the pick lands on his words, never on
+  // the cleared no-persona state.
+  assert.ok(editor.includes("if wasActive {\n            LocalBrain.fallBackToGus()"));
+  assert.ok(!editor.includes("LocalBrain.customPrompt = nil"));
 });
 
 test("debate: the menus enumerate the whole shelf", () => {

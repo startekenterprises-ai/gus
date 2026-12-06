@@ -181,14 +181,15 @@ struct SettingsView: View {
                             LocalBrain.customPrompt = newValue
                         }
                     if !personaText.isEmpty {
-                        Button("Use the general assistant instead") {
-                            personaText = ""
+                        Button("Use Gus instead") {
+                            personaText = LocalBrain.personaStarters
+                                .first { $0.id == "gus" }?.effectivePrompt ?? ""
                         }
                     }
                 } header: {
                     Text("Persona starters")
                 } footer: {
-                    Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty means the general assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
+                    Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
                 }
 
                 Section {
