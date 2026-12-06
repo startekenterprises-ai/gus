@@ -108,7 +108,11 @@ test("trigger: a half-second tick of cheap checks consults the schedule — no f
     localWatch.indexOf("private func maybeStartWatchLook()"),
     localWatch.indexOf("private func startWatchLook(")
   );
-  assert.match(maybe, /watchSchedule\.lookDue\(now: Date\(\), frameHash: hash\)/);
+  // v0.66.0: the schedule is consulted at the current
+  // quality tier (its pace is the tier's); the gates
+  // themselves are unchanged — see ios-watch-quality.
+  assert.match(maybe, /let quality = WatchQuality\.current/);
+  assert.match(maybe, /watchSchedule\.lookDue\(now: Date\(\), frameHash: hash, quality: quality\)/);
   assert.match(maybe, /watchCapture\.latestFrame\(for: slot\)/);
   assert.match(maybe, /WatchFrameEncoder\.averageHash\(of: frame\)/);
   // A look only starts into a listening call: no
@@ -125,10 +129,14 @@ test("the swap: the conversation brain is dropped BEFORE the pair loads; the loo
     look.indexOf("localBrain = nil") < look.indexOf("engine.describe("),
     "the brain yields the slot before the vision pair loads"
   );
-  // The look runs through the same VisionDescribing door
-  // and the same default observation prompt as chat.
+  // The look runs through the same VisionDescribing
+  // door. v0.66.0: the ask and the frame size are the
+  // quality tier's — Balanced's prompt is byte-identical
+  // to the one this pin used to hold here (and to
+  // chat's); ios-watch-quality.test.ts pins the tiers.
   assert.match(look, /let engine: VisionDescribing = LlamaVisionEngine\(\)/);
-  assert.match(look, /"Describe what you see in this photo, briefly\."/);
+  assert.match(look, /prompt: quality\.observationPrompt/);
+  assert.match(look, /maxLongEdge: quality\.frameMaxLongEdge/);
   // Trail crumbs distinguish a Watch look from a chat one.
   assert.match(look, /VisionTrail\.note\("watch-engine-start"\)/);
   assert.match(look, /VisionTrail\.note\("watch-engine-answered"\)/);

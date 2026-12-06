@@ -70,6 +70,132 @@ enum WatchLookPacing {
     static func pace(afterLookDuration duration: TimeInterval) -> TimeInterval {
         min(max(duration * paceFactor, minPaceSeconds), maxPaceSeconds)
     }
+
+    /// The rest owed after a look, at a chosen quality
+    /// (v0.66.0): the tier's own fraction and clamps.
+    /// Balanced IS the spelling above — its constants are
+    /// the statics on this type, so the two can never
+    /// disagree about what the standard look costs.
+    static func pace(afterLookDuration duration: TimeInterval,
+                     quality: WatchQuality) -> TimeInterval {
+        min(max(duration * quality.paceFactor, quality.minPaceSeconds),
+            quality.maxPaceSeconds)
+    }
+}
+
+/// How carefully the phone's eyes look during an
+/// on-device Watch call (v0.66.0, Glenn's ask after the
+/// first field test: the looks work, and they're a tad
+/// slow). Three tiers trading speed for detail on the
+/// three levers that actually cost time:
+///
+///   1. The frame's size — image tokens dominate a
+///      look's cost, so the cap on the frame's long edge
+///      is the big lever.
+///   2. The observation prompt's ask — a shorter answer
+///      is fewer tokens to decode.
+///   3. The pace between looks — how soon the next look
+///      may start after one ends.
+///
+/// Balanced is exactly the behavior Watch shipped with
+/// in v0.63.0 (768-pixel frames, the brief prompt, the
+/// 0.35 pace) and is the default. The change threshold
+/// is NOT a lever here: the average hash is computed on
+/// the frame before any downscale, so what counts as a
+/// changed scene means the same thing at every tier —
+/// six bits, always. Everything else about a look is
+/// frozen across tiers: one at a time, newest frame
+/// wins, no queue, a held turn outranks the observation,
+/// frames never saved, looks only into a listening call.
+enum WatchQuality: String, CaseIterable, Identifiable {
+    case quick
+    case balanced
+    case detailed
+
+    var id: String { rawValue }
+
+    /// The persisted pick (UserDefaults, the gus.*
+    /// namespace, the VisionSettings shape). An absent
+    /// or unreadable value is Balanced — the shipped
+    /// behavior is the fallback, never a surprise tier.
+    static let defaultsKey = "gus.watch.quality"
+
+    static var current: WatchQuality {
+        get {
+            WatchQuality(
+                rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? ""
+            ) ?? .balanced
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
+    }
+
+    /// The segmented control's word for the tier.
+    var displayName: String {
+        switch self {
+        case .quick: return "Quick"
+        case .balanced: return "Balanced"
+        case .detailed: return "Detailed"
+        }
+    }
+
+    /// Lever 1: the cap on the frame's long edge handed
+    /// to the vision engine. Balanced's 768 is the cap
+    /// the engine shipped with (LlamaVisionEngine
+    /// .maxLongEdge); Quick's smaller frame is roughly a
+    /// third of its image tokens, Detailed's larger one
+    /// not quite double.
+    var frameMaxLongEdge: CGFloat {
+        switch self {
+        case .quick: return 448
+        case .balanced: return 768
+        case .detailed: return 1024
+        }
+    }
+
+    /// Lever 2: what the look asks for. Balanced's line
+    /// is byte-identical to the prompt Watch (and chat)
+    /// shipped with — the standard look must not drift.
+    var observationPrompt: String {
+        switch self {
+        case .quick:
+            return "Name the main thing you see in this photo in one short phrase."
+        case .balanced:
+            return "Describe what you see in this photo, briefly."
+        case .detailed:
+            return "Describe what you see in this photo in a few sentences — the main subjects, what they are doing, and anything notable in the scene."
+        }
+    }
+
+    /// Lever 3: the pace fraction — the rest after a
+    /// look, as a fraction of that look's duration.
+    /// Quick rests more (its point is a lighter
+    /// presence, not a faster narrator); Detailed rests
+    /// less, so a changing scene is picked up sooner.
+    var paceFactor: TimeInterval {
+        switch self {
+        case .quick: return 0.6
+        case .balanced: return 0.35
+        case .detailed: return 0.2
+        }
+    }
+
+    /// The pace gap's floor at this tier.
+    var minPaceSeconds: TimeInterval {
+        switch self {
+        case .quick: return 4
+        case .balanced: return 2
+        case .detailed: return 1
+        }
+    }
+
+    /// The pace gap's ceiling at this tier.
+    var maxPaceSeconds: TimeInterval {
+        switch self {
+        case .quick: return 20
+        case .balanced: return 12
+        case .detailed: return 8
+        }
+    }
 }
 
 /// One Watch session's look schedule: what was last
@@ -106,5 +232,21 @@ struct WatchLookSchedule {
         else { return false }
         return now >= ended.addingTimeInterval(
             WatchLookPacing.pace(afterLookDuration: lastLookDuration))
+    }
+
+    /// The same question at a chosen quality (v0.66.0):
+    /// identical gates — the first frame is always due,
+    /// the change threshold is the same six bits at every
+    /// tier — with the tier's own pace standing in for
+    /// the standard one.
+    func lookDue(now: Date, frameHash: String, quality: WatchQuality) -> Bool {
+        guard let lastHash = lastLookedHash, let ended = lastLookEndedAt
+        else { return true }
+        guard WatchLookPacing.hashDistance(frameHash, lastHash)
+                >= WatchLookPacing.changeThresholdBits
+        else { return false }
+        return now >= ended.addingTimeInterval(
+            WatchLookPacing.pace(afterLookDuration: lastLookDuration,
+                                 quality: quality))
     }
 }

@@ -334,6 +334,9 @@ struct CallView: View {
                             .cornerRadius(10)
                             .clipped()
                         watchControlsRow
+                        if call.callMode == .onDevice {
+                            watchQualityRow
+                        }
                     }
                     if call.screenSharing {
                         screenSharingPill
@@ -869,6 +872,33 @@ struct CallView: View {
             }
             .disabled(!call.watchTorchUsable)
             .opacity(call.watchTorchUsable ? 1 : 0.4)
+        }
+    }
+
+    /// Live Vision's quality pick (v0.66.0): how
+    /// carefully the phone's own eyes look while
+    /// watching — Quick trades detail for speed,
+    /// Detailed the other way. The segmented control
+    /// writes the one persisted preference
+    /// (WatchQuality.current) that Settings mirrors,
+    /// and the look loop reads it fresh, so a change
+    /// lands on the next look, mid-call. On-device
+    /// only: Core-mode Watch looks on the core, and
+    /// its looks have no tiers to pick.
+    private var watchQualityRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Look quality", selection: Binding(
+                get: { WatchQuality.current },
+                set: { WatchQuality.current = $0 }
+            )) {
+                ForEach(WatchQuality.allCases) { quality in
+                    Text(quality.displayName).tag(quality)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text("How carefully GUS looks: Quick is faster with less detail, Detailed is slower and takes in more of the scene.")
+                .font(.caption2)
+                .foregroundColor(.secondary)
         }
     }
 

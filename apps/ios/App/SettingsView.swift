@@ -36,6 +36,12 @@ struct SettingsView: View {
     /// written on change; Chat's routing reads the setting
     /// itself at every photo turn.
     @State private var onDeviceVision: Bool = VisionSettings.enabled
+    /// v0.66.0: the Live Vision quality pick
+    /// (WatchQuality) — read once when Settings opens,
+    /// written on change; the call screen's own control
+    /// writes the same preference, and the look loop
+    /// reads it fresh at every look.
+    @State private var watchQuality: WatchQuality = WatchQuality.current
     @State private var personaText: String = LocalBrain.customPrompt ?? ""
     @State private var stockAvatar: String = UserDefaults.standard.string(forKey: "gus.avatar.stock") ?? "boy"
     @State private var shieldEnabled: Bool = ShieldSettings.enabled
@@ -315,6 +321,22 @@ struct SettingsView: View {
                             VisionSettings.enabled = newValue
                         }
                     Text("On: when the vision brain is the active brain, it can look at photos you attach in a chat. The photo is read right here on this iPhone and never leaves it — looking happens on the phone, not on a server. Off: attached photos get a note saying the brain can't see pictures, even with the vision brain active.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    // v0.66.0: the Live Vision quality
+                    // pick, mirrored with the call
+                    // screen's own control — one
+                    // preference, two doors.
+                    Picker("Live Vision quality", selection: $watchQuality) {
+                        ForEach(WatchQuality.allCases) { quality in
+                            Text(quality.displayName).tag(quality)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: watchQuality) { newValue in
+                        WatchQuality.current = newValue
+                    }
+                    Text("How carefully GUS looks while Live Vision is on during an on-device call. Quick: faster looks, less detail. Balanced: the standard look. Detailed: slower looks that take in more of the scene. The same pick sits in the call screen while you're watching.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     kokoroRow

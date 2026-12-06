@@ -1759,10 +1759,15 @@ final class CallSession: NSObject, ObservableObject {
               let frame = watchCapture.latestFrame(for: slot)
         else { return }
         let hash = WatchFrameEncoder.averageHash(of: frame)
+        // The quality pick is read fresh at every tick:
+        // a tier changed mid-call (the call screen's own
+        // control writes the same key) governs the very
+        // next look — its pace, its frame size, its ask.
+        let quality = WatchQuality.current
         guard !hash.isEmpty,
-              watchSchedule.lookDue(now: Date(), frameHash: hash)
+              watchSchedule.lookDue(now: Date(), frameHash: hash, quality: quality)
         else { return }
-        startWatchLook(frame: frame, hash: hash)
+        startWatchLook(frame: frame, hash: hash, quality: quality)
     }
 
     /// One look: encode the frame (in memory — nothing is
@@ -1781,7 +1786,7 @@ final class CallSession: NSObject, ObservableObject {
     /// pays one brain reload. In exchange the look itself
     /// never slows a reply already being composed, because
     /// a look only starts into a listening call.
-    private func startWatchLook(frame: CGImage, hash: String) {
+    private func startWatchLook(frame: CGImage, hash: String, quality: WatchQuality) {
         let entry = GUSModelManifest.brainVision
         guard let projectorURL = ModelStore.projectorURL(for: entry),
               let encoded = WatchFrameEncoder.encode(frame)
@@ -1794,9 +1799,10 @@ final class CallSession: NSObject, ObservableObject {
             let engine: VisionDescribing = LlamaVisionEngine()
             let result = await engine.describe(
                 image: encoded.data,
-                prompt: "Describe what you see in this photo, briefly.",
+                prompt: quality.observationPrompt,
                 modelURL: ModelStore.fileURL(for: entry),
-                projectorURL: projectorURL)
+                projectorURL: projectorURL,
+                maxLongEdge: quality.frameMaxLongEdge)
             guard let self else { return }
             self.watchLookInFlight = false
             self.watchSchedule.noteLookFinished(

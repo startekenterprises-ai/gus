@@ -44,6 +44,28 @@ protocol VisionDescribing {
     /// is processed entirely on this device.
     func describe(image: Data, prompt: String,
                   modelURL: URL, projectorURL: URL) async -> Result<String, VisionError>
+
+    /// The same look with a caller-chosen cap on the
+    /// frame's long edge (v0.66.0): on-device Watch's
+    /// quality tiers feed smaller or larger frames than
+    /// the engine's standard cap. Chat photo turns never
+    /// call this — they keep the standard cap through
+    /// the spelling above.
+    func describe(image: Data, prompt: String,
+                  modelURL: URL, projectorURL: URL,
+                  maxLongEdge: CGFloat) async -> Result<String, VisionError>
+}
+
+extension VisionDescribing {
+    /// A conformer that doesn't take a cap answers at
+    /// its own standard size — the capped spelling
+    /// forwards to the plain one.
+    func describe(image: Data, prompt: String,
+                  modelURL: URL, projectorURL: URL,
+                  maxLongEdge: CGFloat) async -> Result<String, VisionError> {
+        await describe(image: image, prompt: prompt,
+                       modelURL: modelURL, projectorURL: projectorURL)
+    }
 }
 
 /// A vision failure, in plain words. The chat shows
@@ -293,12 +315,25 @@ final class LlamaVisionEngine: VisionDescribing {
 
     func describe(image: Data, prompt: String,
                   modelURL: URL, projectorURL: URL) async -> Result<String, VisionError> {
+        await describe(image: image, prompt: prompt,
+                       modelURL: modelURL, projectorURL: projectorURL,
+                       maxLongEdge: Self.maxLongEdge)
+    }
+
+    /// The capped look (v0.66.0): Watch's quality tiers
+    /// arrive here with their own frame cap; everything
+    /// else about the call — the serial queue, the
+    /// watchdog, the one C call — is the standard look's.
+    func describe(image: Data, prompt: String,
+                  modelURL: URL, projectorURL: URL,
+                  maxLongEdge: CGFloat) async -> Result<String, VisionError> {
         await withCheckedContinuation { continuation in
             let resumeOnce = ResumeOnce(continuation)
             Self.queue.async {
                 resumeOnce.resume(Self.perform(
                     image: image, prompt: prompt,
-                    modelURL: modelURL, projectorURL: projectorURL))
+                    modelURL: modelURL, projectorURL: projectorURL,
+                    maxLongEdge: maxLongEdge))
             }
             Task.detached {
                 try? await Task.sleep(nanoseconds: Self.timeoutSeconds * 1_000_000_000)
@@ -310,8 +345,9 @@ final class LlamaVisionEngine: VisionDescribing {
     /// The blocking work, on the serial queue: downscale,
     /// then the one C call, then translate its outcome.
     private static func perform(image: Data, prompt: String,
-                                modelURL: URL, projectorURL: URL) -> Result<String, VisionError> {
-        guard let jpeg = downscaledJPEG(image) else {
+                                modelURL: URL, projectorURL: URL,
+                                maxLongEdge: CGFloat) -> Result<String, VisionError> {
+        guard let jpeg = downscaledJPEG(image, maxLongEdge: maxLongEdge) else {
             return .failure(.engine("that photo couldn't be read"))
         }
         var errorBuffer = [CChar](repeating: 0, count: 512)
@@ -336,12 +372,12 @@ final class LlamaVisionEngine: VisionDescribing {
         return .success(text)
     }
 
-    /// Downscale to the engine's cap and re-encode as JPEG.
+    /// Downscale to the given cap and re-encode as JPEG.
     /// A photo already under the cap still re-encodes, so
     /// the C side always receives the one format the
     /// pipeline is exercised against. Nil when the bytes
     /// aren't an image this phone can decode.
-    private static func downscaledJPEG(_ data: Data) -> Data? {
+    private static func downscaledJPEG(_ data: Data, maxLongEdge: CGFloat) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
         let longEdge = max(image.size.width, image.size.height)
         guard longEdge > maxLongEdge else {
