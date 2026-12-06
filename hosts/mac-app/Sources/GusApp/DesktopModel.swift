@@ -420,6 +420,12 @@ final class DesktopModel: ObservableObject {
     var pollingSuspended = false
 
     init() {
+        // v0.71.0: a Wildcard roll met in a past run left
+        // its composed prompt behind as the saved pick;
+        // the character is gone with that run, so the
+        // leftover words are swept BEFORE the pick loads —
+        // the launch lands on General, the Mac's settle.
+        MacWildcardSession.sweepOrphanedPick()
         loadIdentity()
         refreshAll()
         refreshIdentitySession()

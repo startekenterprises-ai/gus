@@ -39,6 +39,12 @@ import Foundation
 // own, exactly as the iPhone's are its own), and the
 // brain library/search (the Mac's model story is core
 // providers — a different shape, out of this build).
+//
+// v0.71.0: the Wildcard mechanism (Wildcard.swift) joins
+// the mirror — the dice, the preview card, the trail,
+// and the kept-roll store — and MacPersona.allStarters
+// is the pool a pick resolves against: the shipped shelf
+// above, then created personas, then the live roll.
 
 /// One persona's face on the Mac: which bundled portrait,
 /// and the square window on it the round avatar frames —
@@ -103,11 +109,29 @@ enum MacPersona {
         }
     }
 
+    /// Everyone a pick can land on (v0.71.0): the shipped
+    /// starters, the operator's created personas
+    /// (MacCustomPersonaStore — in this build, kept
+    /// Wildcard rolls), and the live Wildcard roll
+    /// (MacWildcardSession) — the Mac's allPersonas, the
+    /// pool LocalBrain resolves a pick against on the
+    /// iPhone. The shipped shelf above stays the published
+    /// text the parity test pins; this pool is runtime
+    /// state layered over it, never a second roster.
+    static var allStarters: [MacPersonaStarter] {
+        personaStarters
+            + MacCustomPersonaStore.shared.starters
+            + MacWildcardSession.shared.currentStarters
+    }
+
     /// The starter the operator has picked, if the saved
-    /// prompt is exactly a starter's words.
+    /// prompt is exactly a starter's words — searched
+    /// across the whole pool, so a kept roll and a live
+    /// roll resolve by their own words exactly as a
+    /// shipped starter does.
     static func activeStarter(for prompt: String?) -> MacPersonaStarter? {
         guard let prompt else { return nil }
-        return personaStarters.first { $0.prompt == prompt }
+        return allStarters.first { $0.prompt == prompt }
     }
 
     /// Who the surfaces name: the starter's name; "Gus"
@@ -659,10 +683,17 @@ enum MacPersonaAvatars {
     private static var cache: [String: NSImage?] = [:]
 
     static func image(for starter: MacPersonaStarter) -> NSImage? {
-        if let cached = cache[starter.face.imageName] { return cached }
-        let image = Bundle.main.url(forResource: starter.face.imageName, withExtension: "png")
+        image(named: starter.face.imageName)
+    }
+
+    /// One bundled portrait by its resource name — the
+    /// lookup the Wildcard preview's carousel deals in,
+    /// where faces exist before any starter does.
+    static func image(named name: String) -> NSImage? {
+        if let cached = cache[name] { return cached }
+        let image = Bundle.main.url(forResource: name, withExtension: "png")
             .flatMap { NSImage(contentsOf: $0) }
-        cache[starter.face.imageName] = image
+        cache[name] = image
         return image
     }
 }

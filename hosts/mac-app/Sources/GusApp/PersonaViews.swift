@@ -46,8 +46,10 @@ struct PersonaAvatarView: View {
 }
 
 /// The persona picker (v0.43.0): a horizontal strip of
-/// faces — General first (the app's own avatar; no
-/// persona), then the seven starters — name underneath,
+/// faces — the Wildcard cell first (v0.71.0: the dice,
+/// pinned at the front as on the iPhone), then General
+/// (the app's own avatar; no persona), then the nine
+/// starters, then any kept rolls — name underneath,
 /// the selected face ringed and a touch larger, exactly
 /// the iPhone picker's shape. One component, two hosts:
 /// the Chat top bar (compact) and the Identity tab's
@@ -58,6 +60,12 @@ struct PersonaAvatarView: View {
 /// same beat, and the next turn carries the pick.
 struct PersonaStripView: View {
     @ObservedObject var model: DesktopModel
+    // v0.71.0: the Wildcard's live seat and the kept
+    // rolls — observed so a meet, a keep, or a replaced
+    // roll re-renders the strip in the beat it happens.
+    @ObservedObject private var wildcardSession = MacWildcardSession.shared
+    @ObservedObject private var customStore = MacCustomPersonaStore.shared
+    @State private var wildcardOpen = false
     var compact = false
 
     private var faceSide: CGFloat { compact ? 34 : 44 }
@@ -66,8 +74,12 @@ struct PersonaStripView: View {
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
+                    wildcardCell
                     generalCell
                     ForEach(MacPersona.personaStarters) { starter in
+                        starterCell(starter)
+                    }
+                    ForEach(customStore.starters) { starter in
                         starterCell(starter)
                     }
                 }
@@ -80,6 +92,69 @@ struct PersonaStripView: View {
                     .foregroundColor(.secondary)
                     .lineLimit(2)
             }
+        }
+        .sheet(isPresented: $wildcardOpen) {
+            MacWildcardPreviewView(
+                onMeet: { roll in
+                    wildcardOpen = false
+                    // The roll takes its seat BEFORE the
+                    // pick lands on it, so the pick resolves
+                    // to the character (MacWildcardSession is
+                    // where MacPersona.allStarters finds it).
+                    MacWildcardSession.shared.adopt(roll)
+                    model.pickPersona(roll.starter)
+                },
+                onKeep: { roll in
+                    wildcardOpen = false
+                    // Kept: the roll becomes a created
+                    // persona through the ordinary store —
+                    // its name, its composed words, its
+                    // borrowed face, its rolled voice — and
+                    // the pick lands on the record, which
+                    // carries the character from here. The
+                    // ephemeral seat empties; the trail
+                    // notes the keeping.
+                    let record = customStore.create(
+                        name: roll.name, prompt: roll.prompt,
+                        voiceID: roll.voiceID,
+                        faceImageName: roll.face.imageName)
+                    MacWildcardTrail.note(roll, stage: "kept")
+                    if MacWildcardSession.shared.current?.id == roll.id {
+                        MacWildcardSession.shared.clear()
+                    }
+                    if let starter = customStore.starters.first(where: { $0.id == record.id }) {
+                        model.pickPersona(starter)
+                    }
+                })
+        }
+    }
+
+    /// The Wildcard cell (v0.71.0): the strip's front
+    /// cell, pinned before General and the shelf — the
+    /// iPhone's placement, where the dice stand before
+    /// every persona. It wears no face — a roll has no
+    /// face until it is dealt — so the cell is a symbol
+    /// treatment (the dice) in the strip's own cell shape,
+    /// ringed while a roll is the persona on. Its tap
+    /// deals the preview card; it never picks anything
+    /// itself.
+    private var wildcardCell: some View {
+        cell(
+            selected: model.activePersona?.id.hasPrefix("wildcard-") == true,
+            name: "Wildcard",
+            help: "Wildcard — a new character every time, roll the dice."
+        ) {
+            wildcardOpen = true
+        } face: {
+            ZStack {
+                Circle()
+                    .fill(Color.secondary.opacity(0.15))
+                    .frame(width: faceSide, height: faceSide)
+                Image(systemName: "dice.fill")
+                    .font(.system(size: faceSide * 0.45))
+                    .foregroundColor(.accentColor)
+            }
+            .frame(width: faceSide, height: faceSide)
         }
     }
 
