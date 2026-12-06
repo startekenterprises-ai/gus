@@ -34,6 +34,15 @@
  *    failed fetch: no alert, a plain-words inline note,
  *    and the jobs already on screen are never cleared by
  *    a failure.
+ *  - v0.67.0: the deal is presented as a slot machine
+ *    settling — the face carousels through the roll's own
+ *    gender-matched pool with decelerating swaps, lands
+ *    on the rolled face with a bounce and one light
+ *    haptic, the words reveal at the settle, and the
+ *    doors stay disabled while it turns. Reduce Motion
+ *    deals the card face-up at once, as v0.64.0 did. The
+ *    roll itself is untouched: computed instantly, trailed
+ *    at roll time — the spin is presentation only.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -88,7 +97,9 @@ test("wildcard: the front cell — dice, no face, a tap that deals the card", ()
 
 test("wildcard: the preview card — the roll on paper before any voice", () => {
   // Face, name, identity, archetype/quirk, voice name.
-  assert.ok(preview.includes("PersonaAvatarView(face: roll.face"));
+  // v0.67.0: the avatar shows the carousel's face, which
+  // is the rolled face once the spin settles.
+  assert.ok(preview.includes("PersonaAvatarView(face: displayFace"));
   assert.ok(preview.includes("Text(roll.name)"));
   assert.ok(preview.includes("roll.identityLine"));
   assert.ok(preview.includes("roll.archetype.name"));
@@ -101,7 +112,53 @@ test("wildcard: the preview card — the roll on paper before any voice", () => 
   assert.ok(preview.includes('Text("Keep this one")'));
   // Rolling again deals a fresh roll from the dice.
   assert.ok(preview.includes("roll = WildcardDice.roll()"));
-  assert.ok(preview.includes("_roll = State(initialValue: WildcardDice.roll())"));
+  assert.ok(preview.includes("let dealt = WildcardDice.roll()"));
+  assert.ok(preview.includes("_roll = State(initialValue: dealt)"));
+});
+
+test("wildcard: the deal spins like a slot machine settling (v0.67.0)", () => {
+  // The carousel draws from the roll's own gender-matched
+  // pool — the same borrow the dice made.
+  assert.ok(preview.includes("PersonaFaceCatalog.choices.filter"));
+  assert.ok(preview.includes("WildcardIngredients.maleFaceNames"));
+  assert.ok(preview.includes("WildcardIngredients.femaleFaceNames"));
+  // Decelerating swaps: the gap grows a step at a time
+  // over a ~1.25-second run, then the rolled face lands.
+  assert.ok(preview.includes("gap *= 1.16"), "the swaps decelerate");
+  assert.ok(preview.includes("while elapsed < 1.25"), "a ~1.25s spin");
+  assert.ok(preview.includes("displayFace = target"), "the spin lands on the rolled face");
+  // One light haptic and a small bounce at the settle.
+  assert.ok(preview.includes("UIImpactFeedbackGenerator(style: .light).impactOccurred()"));
+  assert.ok(preview.includes("settleScale = 1.14"));
+  assert.ok(preview.includes(".spring(response: 0.35, dampingFraction: 0.5)"));
+  // The words reveal at the settle, not during the spin,
+  // and the doors stay shut while the carousel turns.
+  assert.ok(preview.includes(".opacity(spinning ? 0 : 1)"));
+  assert.ok(preview.includes(".disabled(spinning)"));
+  // The spin runs on the card's appearance and on every
+  // re-roll; leaving the card stops it.
+  assert.ok(preview.includes(".onAppear { startSpin() }"));
+  assert.ok(preview.includes(".onDisappear { spinTask?.cancel() }"));
+  const rollAgainAt = preview.indexOf('Text("Roll again")');
+  const reroll = preview.slice(Math.max(0, rollAgainAt - 200), rollAgainAt);
+  assert.ok(reroll.includes("roll = WildcardDice.roll()"));
+  assert.ok(reroll.includes("startSpin()"), "Roll again spins the new deal");
+});
+
+test("wildcard: Reduce Motion deals the card face-up at once (v0.67.0)", () => {
+  assert.ok(preview.includes("@Environment(\\.accessibilityReduceMotion) private var reduceMotion"));
+  // The guard stands before any spin state is set: no
+  // carousel, no bounce — the rolled face, immediately.
+  const spinFn = preview.slice(preview.indexOf("private func startSpin()"));
+  const guardAt = spinFn.indexOf("guard !reduceMotion else {");
+  assert.ok(guardAt >= 0, "the Reduce Motion guard exists");
+  const guard = spinFn.slice(guardAt, guardAt + 160);
+  assert.ok(guard.includes("displayFace = roll.face"));
+  assert.ok(guard.includes("spinning = false"));
+  assert.ok(
+    guardAt < spinFn.indexOf("spinning = true"),
+    "the guard precedes the spin",
+  );
 });
 
 test("general retired: the settle, the fallbacks, the launch order", () => {
