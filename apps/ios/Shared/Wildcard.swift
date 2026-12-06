@@ -330,9 +330,9 @@ enum WildcardDice {
                 ? $0.id.hasPrefix("af") || $0.id.hasPrefix("bf")
                 : $0.id.hasPrefix("am") || $0.id.hasPrefix("bm")
         }
-        let voiceID = (voices.isEmpty
+        let voiceID = voices.isEmpty
             ? (gender == .female ? "af_heart" : "am_michael")
-            : pick(voices)).id
+            : pick(voices).id
         // The face agrees too: borrowed from the same
         // pool created personas pick from.
         let faceNames = gender == .male
