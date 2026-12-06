@@ -553,22 +553,20 @@ struct AboutSection: View {
     @State private var downloadLogLines: [String] = []
     @State private var visionLogLines: [String] = []
 
-    /// The bundle's short version, for the Version row and
-    /// the centered line at the section's foot — read from
-    /// the bundle, never a literal, so the line can't drift
-    /// from the build it names.
+    /// The bundle's short version, for the centered line
+    /// at the section's foot — read from the bundle, never
+    /// a literal, so the line can't drift from the build
+    /// it names. v0.62.0: that centered line is the ONLY
+    /// version display — the "Version" row that used to
+    /// stand at this section's head said the same thing
+    /// twice, and it is gone (the Build row below is a
+    /// different number and stays).
     private var bundleVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
     var body: some View {
         Section {
-            HStack {
-                Text("Version")
-                Spacer()
-                Text(bundleVersion)
-                    .foregroundColor(.secondary)
-            }
             HStack {
                 Text("Build")
                 Spacer()

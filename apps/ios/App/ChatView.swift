@@ -107,6 +107,11 @@ struct ChatView: View {
     /// avatar (v0.30.0): the face at the top is the door
     /// to switching personas.
     @State private var showPersonaPicker = false
+    /// The library picker's presentation, behind the
+    /// composer's + menu (v0.62.0): the menu's photo door
+    /// sets this, and the .photosPicker modifier below
+    /// the composer presents the picker's sheet.
+    @State private var showPhotoPicker = false
 
     /// The last message of each exchange — the Shield line
     /// renders under it, once per exchange.
@@ -169,17 +174,14 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
 
-                // The compact protection indicator (v0.35.0):
-                // the Shield hub's DEFCON status, small, on
-                // the main screen — it derives from the same
-                // persisted Shield settings the hub's toggles
-                // write, so it moves the moment protection
-                // changes anywhere. Deliberately NOT in the
-                // toolbar: the bar already carries the menu,
-                // incognito, share, and the call, and the
-                // avatar + name above keep their room.
-                ProtectionStatusPill()
-                    .padding(.top, 4)
+                // v0.62.0: the compact DEFCON pill that sat
+                // here (v0.35.0–v0.61.0) is GONE from Chat —
+                // the header was crowded, and the level now
+                // rides as a small badge on the Shield tab
+                // itself (RootView), with the full status
+                // one tap away inside the hub, where it has
+                // always lived. Nothing about protection
+                // changes; only where its number shows.
 
                 if incognitoMode.isOn {
                     incognitoBanner
@@ -461,6 +463,25 @@ struct ChatView: View {
                 }
                 .padding(16)
 
+                // v0.62.0: Start a debate's drawer door —
+                // it moved out of the chat header to right
+                // under New chat (the composer's + menu is
+                // its other door). Offered only while no
+                // debate runs; a running debate is ended
+                // from its own bar in Chat.
+                if !model.debateActive {
+                    Button {
+                        showDrawer = false
+                        model.startDebate()
+                    } label: {
+                        Label("Start a debate — two personas", systemImage: "person.2.wave.2")
+                            .font(.headline)
+                            .foregroundColor(.primary)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                }
+
                 Divider()
 
                 Text("Conversations")
@@ -551,6 +572,31 @@ struct ChatView: View {
                         .font(.callout)
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
+                    // The brain line (v0.62.0, Glenn: while
+                    // using a persona it was tough to
+                    // remember which brain it runs): the
+                    // brain in use and its actual model,
+                    // muted, under the name — the same
+                    // per-persona resolution dispatch
+                    // answers with, so the line can't name
+                    // a brain the persona isn't using. The
+                    // persona's own toggle (its brain card)
+                    // can put the line away; it defaults on.
+                    // On-device only: in Core mode the brain
+                    // in use is the core's, and the mode
+                    // caption below already says so — a line
+                    // naming a local brain there would lie.
+                    if model.mode == .onDevice,
+                       PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id),
+                       let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) {
+                        Text(entry.modelLabel.isEmpty
+                             ? entry.plainName
+                             : "\(entry.plainName) · \(entry.modelLabel)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -581,10 +627,14 @@ struct ChatView: View {
         }
     }
 
-    /// The debate controls: off, one quiet button under the
-    /// header; on, the two debater menus (face + name), the
-    /// fallback-brain note when a debater's own brain isn't
-    /// on the phone, and the way out.
+    /// The debate controls while a debate runs: the two
+    /// debater menus (face + name), the fallback-brain note
+    /// when a debater's own brain isn't on the phone, and
+    /// the way out. STARTING a debate is not here anymore
+    /// (v0.62.0, Glenn: the header was crowded) — it lives
+    /// under New chat in the drawer and on the composer's
+    /// + menu, the two doors this bar's old button moved
+    /// to. While no debate runs this renders nothing.
     @ViewBuilder
     private var debateBar: some View {
         if model.debateActive {
@@ -610,15 +660,6 @@ struct ChatView: View {
             .padding(.vertical, 8)
             .background(Color.secondary.opacity(0.06))
             .padding(.top, 8)
-        } else {
-            Button {
-                model.startDebate()
-            } label: {
-                Label("Start a debate — two personas", systemImage: "person.2.wave.2")
-                    .font(.callout)
-            }
-            .padding(.top, 8)
-            .padding(.bottom, 2)
         }
     }
 
@@ -955,6 +996,31 @@ struct ChatView: View {
 
     // MARK: - Composer
 
+    /// The attached photo's caption, on-device (v0.62.0):
+    /// the caption names the actual shut door, the same
+    /// reason dispatch will refuse by at send time
+    /// (VisionRouting.unavailableReason) — and since the
+    /// one-tap offers landed, two of the three doors open
+    /// from the refusal itself, so the caption points at
+    /// them instead of at Core mode. (Through the previous
+    /// build the can't-see caption said photos need Core
+    /// mode — stale the moment the Look with Vision offer
+    /// existed: an on-device photo is never refused for
+    /// lack of a Mac.) The kill switch is the one door
+    /// with no offer: vision was turned off on purpose.
+    private var photoCaptionOnDevice: String {
+        switch VisionRouting.unavailableReason() {
+        case nil:
+            return "Photo attached — the vision brain will look at it right here on this iPhone."
+        case .notActiveBrain:
+            return "Photo attached — this brain can't see pictures, but the Vision brain can: send it, then tap Look with Vision."
+        case .pairNotReady:
+            return "Photo attached — this brain can't see pictures; the Vision brain needs a one-time download before it can look."
+        case .switchedOff:
+            return "Photo attached — on-device vision is turned off in Settings, so no brain on this iPhone will look at it."
+        }
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let data = model.photoData, let image = UIImage(data: data) {
@@ -966,9 +1032,7 @@ struct ChatView: View {
                         .clipped()
                         .cornerRadius(8)
                     Text(model.mode == .onDevice
-                         ? (VisionRouting.useVisionEngine()
-                            ? "Photo attached — the vision brain will look at it right here on this iPhone."
-                            : "Photo attached — photos need Core mode; this brain can't see pictures.")
+                         ? photoCaptionOnDevice
                          : "Photo attached — it sends with your message, and GUS sees it on your Mac.")
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -980,11 +1044,37 @@ struct ChatView: View {
                 }
             }
             HStack(alignment: .bottom, spacing: 10) {
-                PhotosPicker(selection: $model.photoItem, matching: .images, photoLibrary: .shared()) {
-                    Image(systemName: "photo")
+                // The + menu (v0.62.0, Glenn: the photo
+                // button becomes a +): two doors — add a
+                // photo, or add a persona (a debate, the
+                // header button's new home beside the
+                // drawer's). The photo door keeps its old
+                // gate exactly: it is live only while the
+                // core is configured, the state the caption
+                // under the composer explains; the persona
+                // door is an on-device thing and is never
+                // gated by the core. The picker itself is
+                // presented by the .photosPicker modifier
+                // on this menu — the menu item only asks.
+                Menu {
+                    Button {
+                        showPhotoPicker = true
+                    } label: {
+                        Label("Add a photo", systemImage: "photo")
+                    }
+                    .disabled(!model.coreConnected)
+                    Button {
+                        model.startDebate()
+                    } label: {
+                        Label("Add a persona — start a debate", systemImage: "person.2.wave.2")
+                    }
+                    .disabled(model.debateActive)
+                } label: {
+                    Image(systemName: "plus.circle.fill")
                         .font(.title3)
                 }
-                .disabled(!model.coreConnected)
+                .accessibilityLabel("Add a photo or a persona")
+                .photosPicker(isPresented: $showPhotoPicker, selection: $model.photoItem, matching: .images, photoLibrary: .shared())
                 .onChange(of: model.photoItem) { _, newItem in
                     model.photoPicked(newItem)
                 }

@@ -373,6 +373,40 @@ enum PersonaBrainAssignment {
     }
 }
 
+/// Whether Chat's header names the brain under a
+/// persona's name (v0.62.0): the muted line under the
+/// face — the brain in use and its actual model — so
+/// which brain a persona is thinking with stops being
+/// something the operator has to remember. The toggle
+/// lives in the persona's brain card (PersonaPickerView)
+/// and defaults ON: the store holds only an explicit
+/// OFF, so a persona the operator never touched shows
+/// its line. A display preference, not an assignment —
+/// it is deliberately NOT one of PersonaAssignmentRestore's
+/// three families (voice, brain, answer style), the way
+/// the stock-avatar pick isn't either. A nil persona id
+/// (General, a hand-edited prompt) has no card and no
+/// store: its line shows, as it does for every persona
+/// never toggled off.
+enum PersonaBrainLine {
+    private static func key(forPersona id: String) -> String {
+        "gus.brainline.persona.\(id)"
+    }
+
+    static func showsLine(forPersona id: String?) -> Bool {
+        guard let id else { return true }
+        return UserDefaults.standard.object(forKey: key(forPersona: id)) as? Bool ?? true
+    }
+
+    static func setShowsLine(_ on: Bool, forPersona id: String) {
+        if on {
+            UserDefaults.standard.removeObject(forKey: key(forPersona: id))
+        } else {
+            UserDefaults.standard.set(false, forKey: key(forPersona: id))
+        }
+    }
+}
+
 /// Which brain the call and the chat load (v0.21.0). The
 /// person's pick persists as a manifest id; RESOLUTION is
 /// presence-aware, so the answer is always a brain that is

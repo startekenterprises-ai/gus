@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import AVFoundation
+import PhotosUI
 import ReplayKit
 import UIKit
 
@@ -99,6 +100,15 @@ struct CallView: View {
     /// camera button — presented only after the permission
     /// gate in openCamera() says the way is clear.
     @State private var showCamera = false
+    /// v0.62.0: Analyze Photo asks where the photo comes
+    /// from first — the camera (the v0.36.0 flow, behind
+    /// openCamera's gate) or the library (the picker
+    /// below). Through v0.61.0 the button was camera-only:
+    /// a photo already on the phone had no way into a
+    /// call.
+    @State private var showPhotoSourceChoice = false
+    @State private var showLibraryPicker = false
+    @State private var libraryPhotoItem: PhotosPickerItem?
     /// v0.50.0: the audio-devices sheet behind the Speaker
     /// control's menu — the system route picker, hosted on
     /// its own sheet now that the Devices circle is gone.
@@ -202,6 +212,31 @@ struct CallView: View {
                     }
                 }
                 .ignoresSafeArea()
+            }
+            // Analyze Photo's source choice (v0.62.0): the
+            // dock button asks first. Take photo runs the
+            // v0.36.0 camera gate unchanged; Choose from
+            // library opens the photo library — a picked
+            // photo joins the call through the very same
+            // sendPhotoTurn the camera's does, so both
+            // sources get the same transport, the same
+            // transcript entry, and the same answer.
+            .confirmationDialog("Analyze a photo", isPresented: $showPhotoSourceChoice) {
+                Button("Take photo") { openCamera() }
+                Button("Choose from library") { showLibraryPicker = true }
+                Button("Cancel", role: .cancel) {}
+            }
+            .photosPicker(isPresented: $showLibraryPicker, selection: $libraryPhotoItem, matching: .images, photoLibrary: .shared())
+            .onChange(of: libraryPhotoItem) { _, newItem in
+                guard let newItem else { return }
+                libraryPhotoItem = nil
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        call.sendPhotoTurn(rawImageData: data)
+                    } else {
+                        call.notePhotoProblem("That photo couldn't be read from the library.")
+                    }
+                }
             }
             // Shield quarantine (v0.15.7): a held turn waits
             // here for the operator's one-time decision. Send
@@ -716,12 +751,13 @@ struct CallView: View {
     /// each half the screen wide — the two things a call
     /// can DO, as opposed to the call-state controls up
     /// top. The labels say what happens (Glenn: "Watch"
-    /// vs "Vision" confused even him): Analyze Photo takes
-    /// one photo and sends it as the next turn (v0.36.0's
-    /// camera, renamed); Live Vision is the call's camera
-    /// as the persona's eyes (v0.37.0's Watch, renamed),
-    /// an explicit per-call toggle that never starts
-    /// itself.
+    /// vs "Vision" confused even him): Analyze Photo sends
+    /// one photo as the next turn — taken on the spot
+    /// (v0.36.0's camera, renamed) or chosen from the
+    /// library (v0.62.0; the button asks which first);
+    /// Live Vision is the call's camera as the persona's
+    /// eyes (v0.37.0's Watch, renamed), an explicit
+    /// per-call toggle that never starts itself.
     private var callDockRow: some View {
         HStack(spacing: 8) {
             CallControlButton(
@@ -729,7 +765,7 @@ struct CallView: View {
                 systemImage: "camera.fill",
                 filled: false,
                 fillColor: .accentColor
-            ) { openCamera() }
+            ) { showPhotoSourceChoice = true }
 
             CallControlButton(
                 title: call.watchOn ? "Watching" : "Live Vision",

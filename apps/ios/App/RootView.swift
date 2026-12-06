@@ -1,3 +1,4 @@
+import ShieldKit
 import SwiftUI
 
 /// The app's root: the launch gate in front, the tabs behind
@@ -24,6 +25,21 @@ struct RootView: View {
     /// re-starts a call.
     @State private var showStartCall = false
     @State private var didStartInCall = false
+    /// The Shield tab's DEFCON badge (v0.62.0): the level
+    /// that used to ride in Chat's header as a pill now
+    /// rides on the Shield tab itself — the same persisted
+    /// Shield settings the hub's toggles write (the keys
+    /// ARE ShieldSettings' keys), run through the one
+    /// derivation, so the badge, the hub's banner, and the
+    /// scanner can never hold different truths.
+    @AppStorage("gus.shield.enabled") private var shieldEnabled = true
+    @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
+
+    private var shieldStatus: ShieldProtectionStatus {
+        ShieldProtectionStatus.current(
+            enabled: shieldEnabled,
+            posture: ShieldPosture(rawValue: shieldPostureRaw) ?? .standard)
+    }
 
     var body: some View {
         Group {
@@ -89,6 +105,10 @@ struct RootView: View {
                         ShieldHubView()
                     }
                     .toolbar(.visible, for: .tabBar)
+                    // The DEFCON badge (v0.62.0): "D4" at
+                    // Standard — the level in two characters
+                    // on the tab, the full status inside.
+                    .badge("D\(shieldStatus.level)")
                     .tabItem { Label("Shield", systemImage: "shield") }
                     NavigationStack {
                         PersonaPickerView()

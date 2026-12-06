@@ -450,9 +450,30 @@ test("refusals: named, not generic — and incognito's line survives (v0.60.0)",
   // The composer's attached-photo note tells the truth in the vision case.
   assert.ok(chatView.includes(
     "Photo attached — the vision brain will look at it right here on this iPhone."));
-  assert.ok(chatView.includes(
-    "Photo attached — photos need Core mode; this brain can't see pictures."),
-    "and keeps the old words when it can't see");
+  // v0.62.0: the can't-see caption names the actual shut
+  // door and points at the one-tap offers — the old
+  // "photos need Core mode" words are gone, because an
+  // on-device photo is never refused for lack of a Mac.
+  assert.ok(!chatView.includes("photos need Core mode"),
+    "the stale Core-mode caption is gone");
+  assert.ok(chatView.includes("private var photoCaptionOnDevice: String"),
+    "the on-device caption is reasoned, not a formula");
+  const captionAt = chatView.indexOf("private var photoCaptionOnDevice");
+  const caption = chatView.slice(
+    captionAt,
+    chatView.indexOf("private var composer: some View", captionAt),
+  );
+  assert.ok(caption.includes("VisionRouting.unavailableReason()"),
+    "the caption asks the same reason dispatch will refuse by");
+  assert.ok(caption.includes(
+    "Photo attached — this brain can't see pictures, but the Vision brain can: send it, then tap Look with Vision."),
+    "the inactive-brain caption points at the switch offer");
+  assert.ok(caption.includes(
+    "Photo attached — this brain can't see pictures; the Vision brain needs a one-time download before it can look."),
+    "the pair-missing caption points at the download");
+  assert.ok(caption.includes(
+    "Photo attached — on-device vision is turned off in Settings, so no brain on this iPhone will look at it."),
+    "the kill-switch caption says the switch is the door");
 });
 
 test("the vision turn guards on the pair itself, not a persona (v0.60.0)", () => {

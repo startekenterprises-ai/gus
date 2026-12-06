@@ -331,8 +331,12 @@ test("the picker: a brain card beside the voice card, rows from the downloaded l
     "the rows are the brains actually on this phone",
   );
   assert.ok(
-    picker.includes("PersonaBrainAssignment.setBrainID(entry.id, forPersona: starter.id)"),
-    "a tap assigns the brain to this persona",
+    picker.includes("pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)"),
+    "a tap goes through the one pick path (v0.62.0: it holds the vision-losing pick for its warning)",
+  );
+  assert.ok(
+    picker.includes("PersonaBrainAssignment.setBrainID(entryID, forPersona: personaID)"),
+    "an applied pick assigns the brain to this persona",
   );
   assert.ok(picker.includes("struct BrainChoiceRow: View"), "the row view exists");
 });
@@ -348,12 +352,16 @@ test("the picker: the reset row shows only while an assignment stands", () => {
   );
   assert.ok(card.includes("Back to \\(starter.name)'s shipped brain"));
   assert.ok(
-    card.includes("PersonaBrainAssignment.setBrainID(nil, forPersona: starter.id)"),
-    "reset clears the assignment, back to the shipped brain",
+    card.includes("pickBrain(entryID: nil,"),
+    "reset runs through the same pick path (v0.62.0: it can be the vision-losing pick too)",
   );
   assert.ok(
-    card.includes("cardBrainID = starter.assignedBrainID"),
-    "after reset the card shows the shipped default again",
+    card.includes("PersonaBrainAssignment.setBrainID(entryID, forPersona: personaID)"),
+    "an applied reset clears the assignment, back to the shipped brain",
+  );
+  assert.ok(
+    card.includes("cardBrainID = entryID ?? shippedBrainID"),
+    "after a pick the card shows the brain it landed on — the shipped default after a reset",
   );
 });
 

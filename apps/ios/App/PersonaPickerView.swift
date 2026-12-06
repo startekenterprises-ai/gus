@@ -112,6 +112,31 @@ struct PersonaPickerView: View {
     /// closed by default: the knobs are a power door, and
     /// the house rule keeps power options behind it.
     @State private var advancedOpen = false
+    /// The brain card's mirror of the persona-on's
+    /// brain-line toggle (v0.62.0) — refreshed with the
+    /// other card mirrors, since the store is defaults,
+    /// not observable state. The voice/brain cards'
+    /// mirror pattern, fourth verse.
+    @State private var cardBrainLineOn = true
+    /// A brain pick held for the vision warning
+    /// (v0.62.0): tapping a non-vision brain for a
+    /// persona whose brain IS the Vision brain holds
+    /// the pick here until the operator confirms —
+    /// the pick is never applied silently over the
+    /// warning.
+    @State private var pendingBrainPick: PendingBrainPick?
+
+    /// One held brain pick (v0.62.0): what was tapped
+    /// (nil = back to the shipped brain), whose card it
+    /// was tapped on, and the names the warning speaks.
+    private struct PendingBrainPick: Identifiable {
+        let id = UUID()
+        let entryID: String?
+        let plainName: String
+        let personaID: String
+        let personaName: String
+        let shippedBrainID: String
+    }
 
     /// A saved prompt that no persona on the shelf
     /// matches — the operator's own hand-edited words
@@ -170,11 +195,13 @@ struct PersonaPickerView: View {
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
             cardBrainID = LocalBrain.activeStarter?.assignedBrainID
             cardGenSettings = LocalBrain.activeStarter?.generationSettings ?? PersonaGenerationSettings()
+            cardBrainLineOn = PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id)
         }
         .onChange(of: selection.prompt) { _ in
             cardVoiceID = LocalBrain.activeStarter?.assignedVoiceID
             cardBrainID = LocalBrain.activeStarter?.assignedBrainID
             cardGenSettings = LocalBrain.activeStarter?.generationSettings ?? PersonaGenerationSettings()
+            cardBrainLineOn = PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id)
         }
         // The offered download landed: if the persona that
         // wanted this brain is still picked, say so — the
@@ -384,8 +411,22 @@ struct PersonaPickerView: View {
     /// offers the picked persona's own brain when it's
     /// missing, and Settings → Brains is where downloads
     /// live).
+    ///
+    /// v0.62.0: the card also carries the persona's vision
+    /// line (can / can't see photos with the picked brain,
+    /// with a warning held over any pick that turns sight
+    /// off) and the Show brain details toggle for Chat's
+    /// header line.
     private func brainCard(_ starter: PersonaStarter) -> some View {
         let current = cardBrainID ?? starter.assignedBrainID
+        // The vision line's fact (v0.62.0): this persona
+        // sees photos exactly when its own brain is the
+        // Vision brain AND the pair is on the phone —
+        // the same two factors the router checks on its
+        // per-persona door, so the line can't claim
+        // sight the engine doesn't have.
+        let vision = GUSModelManifest.brainVision
+        let canSeePhotos = current == vision.id && ModelStore.isPresent(vision)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Brain for \(starter.name)")
                 .font(.callout)
@@ -393,27 +434,112 @@ struct PersonaPickerView: View {
             Text("\(starter.name) thinks with the brain you pick here — its own pick, kept per persona like its voice. It loads with your next message or call, and changing it changes no one else's brain.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            // The vision line (v0.62.0, Glenn: one obvious
+            // place where a persona's seeing is on or
+            // off): the card's standing fact about the
+            // brain currently picked, in plain words.
+            HStack(spacing: 6) {
+                Image(systemName: canSeePhotos ? "eye" : "eye.slash")
+                Text(canSeePhotos
+                     ? "\(starter.name) can see photos"
+                     : "\(starter.name) can't see photos with this brain")
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
             ForEach(library.downloadedEntries, id: \.id) { entry in
                 BrainChoiceRow(
                     entry: entry,
                     selected: current == entry.id
                 ) {
-                    PersonaBrainAssignment.setBrainID(entry.id, forPersona: starter.id)
-                    cardBrainID = entry.id
+                    pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)
                 }
             }
             if PersonaBrainAssignment.brainID(forPersona: starter.id) != nil {
                 Button("Back to \(starter.name)'s shipped brain") {
-                    PersonaBrainAssignment.setBrainID(nil, forPersona: starter.id)
-                    cardBrainID = starter.assignedBrainID
+                    let shipped = GUSModelManifest.entry(id: starter.assignedBrainID)
+                    pickBrain(entryID: nil, plainName: shipped?.plainName ?? "its shipped brain", starter: starter)
                 }
                 .font(.callout)
+            }
+            Divider()
+            // The brain-line toggle (v0.62.0): Chat's
+            // header names the brain under this persona's
+            // name unless the operator puts it away here.
+            // It defaults on (PersonaBrainLine holds only
+            // an explicit off).
+            Toggle(isOn: Binding(
+                get: { cardBrainLineOn },
+                set: { newValue in
+                    PersonaBrainLine.setShowsLine(newValue, forPersona: starter.id)
+                    cardBrainLineOn = newValue
+                })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Show brain details")
+                        .font(.callout)
+                    Text("The line under \(starter.name)'s name in Chat, naming the brain in use and its model.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.08))
         .cornerRadius(12)
+        // The vision warning (v0.62.0): a held pick is
+        // applied only on the operator's explicit word —
+        // switching this persona off the Vision brain
+        // turns its photo sight off, and that is said
+        // BEFORE it happens, never after.
+        .confirmationDialog(
+            "Turn off \(starter.name)'s photo sight?",
+            isPresented: Binding(
+                get: { pendingBrainPick != nil },
+                set: { if !$0 { pendingBrainPick = nil } }
+            ),
+            presenting: pendingBrainPick
+        ) { pick in
+            Button("Use \(pick.plainName) anyway") {
+                applyBrainPick(entryID: pick.entryID, personaID: pick.personaID, shippedBrainID: pick.shippedBrainID)
+                pendingBrainPick = nil
+            }
+            Button("Keep the Vision brain", role: .cancel) {
+                pendingBrainPick = nil
+            }
+        } message: { pick in
+            Text("\(pick.personaName) can see photos with the Vision brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
+        }
+    }
+
+    /// One brain pick from the card (v0.62.0): applied
+    /// at once, EXCEPT the pick that takes a persona off
+    /// the Vision brain it currently sees with — that one
+    /// is held for the warning above (the reset row runs
+    /// through here too: going back to a non-vision
+    /// shipped brain is the same loss). The warning fires
+    /// only while sight is actually on: the current brain
+    /// is the Vision brain and its pair is on the phone.
+    private func pickBrain(entryID: String?, plainName: String, starter: PersonaStarter) {
+        let current = cardBrainID ?? starter.assignedBrainID
+        let vision = GUSModelManifest.brainVision
+        let landsOn = entryID ?? starter.assignedBrainID
+        if current == vision.id, landsOn != vision.id, ModelStore.isPresent(vision) {
+            pendingBrainPick = PendingBrainPick(
+                entryID: entryID, plainName: plainName,
+                personaID: starter.id, personaName: starter.name,
+                shippedBrainID: starter.assignedBrainID)
+        } else {
+            applyBrainPick(entryID: entryID, personaID: starter.id, shippedBrainID: starter.assignedBrainID)
+        }
+    }
+
+    /// Apply a brain pick: the assignment write and the
+    /// card's mirror move together, exactly as the row
+    /// taps did before the warning existed. A nil entry
+    /// is the reset — back to the shipped brain.
+    private func applyBrainPick(entryID: String?, personaID: String, shippedBrainID: String) {
+        PersonaBrainAssignment.setBrainID(entryID, forPersona: personaID)
+        cardBrainID = entryID ?? shippedBrainID
     }
 
     // MARK: - The Advanced card

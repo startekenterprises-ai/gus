@@ -38,6 +38,13 @@
  *    both notices say so.
  *  - The Mac's main screen carries the badge and the
  *    Protection shortcut (settingsSection = .protection).
+ *
+ * v0.62.0: the compact DEFCON pill leaves Chat's header
+ * and the pill struct is retired — the level rides as a
+ * badge on the Shield tab itself (RootView, derived from
+ * the same keys through the same ShieldProtectionStatus
+ * .current), and the full status lives in the hub. The
+ * "hamburger" test below carries the new pins.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -113,8 +120,8 @@ test("hub: toggles write ShieldSettings' own keys — no parallel state", () => 
   // The hub hosts the log, embedded, as its lower half.
   assert.ok(hub.includes("ShieldLogView(embedded: true)"));
   assert.ok(shieldLog.includes("var embedded = false"));
-  // The compact pill derives from the same keys.
-  assert.ok(hub.includes("struct ProtectionStatusPill"));
+  // The hub's banner derives from the same keys, through
+  // the one derivation.
   assert.ok(hub.includes("ShieldProtectionStatus.current("));
 });
 
@@ -149,8 +156,17 @@ test("hamburger: New chat and Settings — and New Chat's honest reset", () => {
   assert.ok(settingsView.includes("AboutSection()"));
   assert.ok(!chatView.includes("AboutSection()"));
   assert.ok(!chatView.includes("showAbout"));
-  // The pill sits in Chat, under the mode line.
-  assert.ok(chatView.includes("ProtectionStatusPill()"));
+  // v0.62.0: the pill no longer sits in Chat — the
+  // DEFCON level rides as a badge on the Shield tab
+  // (RootView), and the full status lives in the hub.
+  assert.ok(!chatView.includes("ProtectionStatusPill()"),
+    "Chat carries no DEFCON pill anymore");
+  assert.ok(!hub.includes("struct ProtectionStatusPill"),
+    "the pill itself is retired, not just unpinned from Chat");
+  assert.ok(rootView.includes('.badge("D\\(shieldStatus.level)")'),
+    "the Shield tab carries the level as its badge");
+  assert.ok(rootView.includes("ShieldProtectionStatus.current("),
+    "the badge derives through the one derivation, from the same keys");
 });
 
 test("mac: badge + protection shortcut on the main screen", () => {

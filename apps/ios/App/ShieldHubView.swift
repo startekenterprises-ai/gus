@@ -61,7 +61,7 @@ struct ShieldHubView: View {
     }
 
     private var status: ShieldProtectionStatus {
-        .current(enabled: shieldEnabled, posture: posture)
+        ShieldProtectionStatus.current(enabled: shieldEnabled, posture: posture)
     }
 
     /// Which lower section the hub shows (v0.50.0): the
@@ -168,33 +168,13 @@ struct ShieldHubView: View {
     }
 }
 
-/// The compact protection indicator (v0.35.0): the hub's
-/// DEFCON status, small enough for the main screens — a
-/// colored dot and the level in the level's own color.
-/// It derives from the same @AppStorage keys the hub's
-/// toggles write, so it moves the moment protection changes
-/// anywhere in the app.
-struct ProtectionStatusPill: View {
-    @AppStorage("gus.shield.enabled") private var shieldEnabled = true
-    @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
-
-    var body: some View {
-        let status = ShieldProtectionStatus.current(
-            enabled: shieldEnabled,
-            posture: ShieldPosture(rawValue: shieldPostureRaw) ?? .standard
-        )
-        HStack(spacing: 5) {
-            Circle()
-                .fill(status.color)
-                .frame(width: 8, height: 8)
-            Text("DEFCON \(status.level) · \(status.label)")
-                .font(.caption2)
-                .fontWeight(.semibold)
-                .foregroundColor(status.color)
-        }
-        .accessibilityLabel("Protection: DEFCON \(status.level), \(status.label) — \(status.gloss)")
-    }
-}
+/// v0.62.0: the compact protection pill that rode in
+/// Chat's header (v0.35.0–v0.61.0, ProtectionStatusPill)
+/// is retired — the DEFCON level now rides as a small
+/// badge on the Shield tab itself (RootView), derived
+/// from these same settings, and the full status lives
+/// here in the hub, one tap away. The header it left was
+/// crowded; the level didn't need a second home.
 
 extension ShieldProtectionStatus {
     /// The level's color as a SwiftUI Color, from the page's
