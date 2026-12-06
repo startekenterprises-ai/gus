@@ -2480,7 +2480,7 @@ final class CallSession: NSObject, ObservableObject {
         turns.append(VoiceSessionState.Turn(
             index: turns.count, kind: "voice", detail: "",
             transcript: transcript, replyText: nil, interrupted: false,
-            watch: watchObservation ? true : nil))
+            photos: nil, watch: watchObservation ? true : nil))
         corePhase = "thinking"
         if localAnswerTask != nil {
             localBrain?.stop()
