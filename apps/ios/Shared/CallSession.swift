@@ -593,8 +593,8 @@ final class CallSession: NSObject, ObservableObject {
         // and the session lays its viseme timeline against
         // the playback clock. Once per sentence, on the main
         // actor; the audio path never sees it.
-        speaker.onUtteranceChange = { [weak self] text, duration in
-            Task { @MainActor in self?.beginUtterance(text: text, duration: duration) }
+        speaker.onUtteranceChange = { [weak self] text, duration, timeline in
+            Task { @MainActor in self?.beginUtterance(text: text, duration: duration, timeline: timeline) }
         }
         // Synthesize-ahead (v0.17.1; two deep since
         // v0.17.4): when a sentence starts playing, top the
@@ -2686,7 +2686,28 @@ final class CallSession: NSObject, ObservableObject {
     /// string scan per sentence, here on the main actor —
     /// pure arithmetic on text the engine already held, so
     /// the mouth's timing costs the audio path nothing.
-    private func beginUtterance(text: String, duration: Double) {
+    /// v0.70.0: when the synthesis carried its own
+    /// phoneme timeline (Kokoro's result does — the real
+    /// phonemes with the model's predicted durations),
+    /// that timeline is laid first: it is the speech
+    /// itself, not an estimate of it. The grapheme scan
+    /// below remains for any sentence whose synthesis
+    /// brought no timeline — and an empty phoneme layout
+    /// (an alignment that did not reconcile) falls
+    /// through to it as well, never to a frozen mouth.
+    private func beginUtterance(text: String, duration: Double, timeline: KokoroSpeechTimeline?) {
+        if let timeline {
+            let timed = VisemeSync.segments(
+                phonemes: timeline.phonemes,
+                inputIds: timeline.inputIds,
+                tokenFrames: timeline.tokenFrames,
+                duration: duration)
+            if !timed.isEmpty {
+                utteranceVisemes = timed
+                utteranceStartedAt = Date()
+                return
+            }
+        }
         utteranceVisemes = VisemeSync.segments(for: text, duration: duration)
         utteranceStartedAt = Date()
     }

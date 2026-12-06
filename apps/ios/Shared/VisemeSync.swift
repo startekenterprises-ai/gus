@@ -37,6 +37,15 @@ import Foundation
 /// Everything here is a pure function of (text, duration),
 /// so the suite pins the mapping and the timing math
 /// directly (test/unit/ios-viseme-mouth.test.ts).
+///
+/// v0.70.0 (the avatar panel round, 9 of 9 seats): the
+/// grapheme timeline below is no longer the best rung.
+/// Kokoro's synthesis result carries the model's own
+/// phoneme timeline — the phoneme string, token ids, and
+/// predicted per-token durations — and the section at the
+/// foot of this file lays THOSE against the duration
+/// when the engine hands them up. The grapheme scan
+/// remains, as the fallback it always honestly was.
 
 /// One mouth shape. The set is deliberately small — the
 /// shapes a still portrait's mouth patch can actually
@@ -110,16 +119,16 @@ enum VisemeSync {
         let units = scan(text)
         let totalWeight = units.reduce(0) { $0 + $1.weight }
         guard totalWeight > 0 else { return [] }
-        var segments: [Segment] = []
+        var laid: [Segment] = []
         var cursor = 0.0
         for (index, unit) in units.enumerated() {
             let end = index == units.count - 1
                 ? duration
                 : cursor + duration * unit.weight / totalWeight
-            segments.append(Segment(viseme: unit.viseme, start: cursor, end: end))
+            laid.append(Segment(viseme: unit.viseme, start: cursor, end: end))
             cursor = end
         }
-        return segments
+        return laid
     }
 
     /// The viseme in force at `time` seconds into the
@@ -194,5 +203,204 @@ enum VisemeSync {
             i += 1
         }
         return units
+    }
+
+    // MARK: - The phoneme timeline (v0.70.0)
+
+    /// The panel round's timing fix, landed on evidence:
+    /// the grapheme scan above was an ESTIMATE of the
+    /// speech — letters guessed into shapes. But Kokoro's
+    /// own synthesis result carries the REAL timeline: the
+    /// exact IPA phoneme string the chain spoke, the token
+    /// ids it encoded to, and the model's predicted
+    /// duration for every token, in acoustic frames — the
+    /// very durations the vocoder consumed. FluidAudio's
+    /// KokoroAneSynthesisResult exposes all three
+    /// (phonemes / inputIds / predictedDurations), and
+    /// KokoroRuntime hands them up with the samples. This
+    /// section lays those frames against the utterance's
+    /// real duration (samples ÷ sample rate, counted by
+    /// the speech engine as before): seconds per frame is
+    /// the duration divided by the frames' total, so the
+    /// timeline self-calibrates — no hop size is assumed,
+    /// and the shapes land when the sounds actually do.
+    ///
+    /// Alignment is positional and checked, never hoped:
+    /// token ids walk in order; id 0 is BOS/EOS (Kokoro's
+    /// vocab gives no real phoneme id 0), each other token
+    /// consumes the next phoneme scalar. If the counts do
+    /// not reconcile exactly — a chunked synthesis, an
+    /// out-of-vocab drop — the frames are not trusted
+    /// piecemeal and the SAME phoneme sequence is laid out
+    /// by class weights across the duration instead
+    /// (segments(phonemes:duration:)). And if there is no
+    /// phoneme data at all, the caller keeps the grapheme
+    /// timeline above: the ladder is real frames → phoneme
+    /// weights → graphemes → the amplitude flap, honest at
+    /// every rung.
+
+    /// One phoneme's mouth. The map is by sound class,
+    /// over the IPA scalars Misaki (Kokoro's G2P) emits:
+    /// silence and punctuation rest; the bilabials press
+    /// shut; the open vowels drop the jaw; the front
+    /// vowels spread; the back vowels and W round; F/V
+    /// draw to the teeth; everything else — the remaining
+    /// consonants and the schwas — is the small neutral
+    /// opening.
+    static func viseme(forPhoneme scalar: Unicode.Scalar) -> Viseme {
+        switch scalar {
+        case "p", "b", "m":
+            return .closed
+        case "a", "æ", "ɑ", "ʌ":
+            return .open
+        case "i", "ɪ", "e", "ɛ":
+            return .wide
+        case "o", "ɔ", "u", "ʊ", "w":
+            return .round
+        case "f", "v":
+            return .teeth
+        case " ", ".", ",", "!", "?", ";", ":", "…",
+             "'", "’", "\"", "“", "”", "(", ")", "-", "–", "—", "/":
+            return .rest
+        default:
+            return .small
+        }
+    }
+
+    /// A phoneme MODIFIER: a stress mark, a length mark,
+    /// or a combining diacritic. Modifiers are their own
+    /// tokens in Kokoro's string, with their own predicted
+    /// frames — but they are not sounds of their own; the
+    /// mouth holds the shape of the sound they modify.
+    static func isPhonemeModifier(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x02C8, 0x02CC, 0x02D0: // ˈ ˌ ː
+            return true
+        case 0x0300...0x036F: // combining diacriticals (nasal tilde & friends)
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The sentence's viseme timeline from Kokoro's own
+    /// phonemes and predicted token frames, laid against
+    /// the utterance's real `duration`. Empty when there
+    /// is nothing to time (no duration, no tokens, no
+    /// frames) — the caller's cue to fall back a rung.
+    static func segments(
+        phonemes: String,
+        inputIds: [Int32],
+        tokenFrames: [Int32],
+        duration: Double
+    ) -> [Segment] {
+        guard duration > 0,
+              inputIds.count == tokenFrames.count,
+              !inputIds.isEmpty
+        else { return [] }
+        let totalFrames = tokenFrames.reduce(0, +)
+        guard totalFrames > 0 else { return [] }
+        let scalars = Array(phonemes.unicodeScalars)
+        // The checked walk: BOS/EOS (id 0) rest with their
+        // real frames; every other token consumes one
+        // phoneme scalar, in order. A modifier inherits
+        // the shape in force. Any count that fails to
+        // reconcile sends the whole sequence to the
+        // weighted layout rather than trusting a shifted
+        // alignment.
+        var units: [(viseme: Viseme, frames: Int32)] = []
+        var scalarIndex = 0
+        var inForce: Viseme = .rest
+        for (index, id) in inputIds.enumerated() {
+            let frames = tokenFrames[index]
+            if id == 0 {
+                units.append((viseme: .rest, frames: frames))
+                inForce = .rest
+                continue
+            }
+            guard scalarIndex < scalars.count else {
+                return segments(phonemes: phonemes, duration: duration)
+            }
+            let scalar = scalars[scalarIndex]
+            scalarIndex += 1
+            if isPhonemeModifier(scalar) {
+                units.append((viseme: inForce, frames: frames))
+            } else {
+                let shape = viseme(forPhoneme: scalar)
+                units.append((viseme: shape, frames: frames))
+                inForce = shape
+            }
+        }
+        guard scalarIndex == scalars.count else {
+            return segments(phonemes: phonemes, duration: duration)
+        }
+        // Lay the frames out: seconds per frame from the
+        // REAL duration, consecutive equal shapes merged,
+        // and the last segment ending exactly on the
+        // duration, as the grapheme timeline promises.
+        let secondsPerFrame = duration / Double(totalFrames)
+        var laid: [Segment] = []
+        var cursor = 0.0
+        for unit in units where unit.frames > 0 {
+            let end = cursor + Double(unit.frames) * secondsPerFrame
+            if let last = laid.last, last.viseme == unit.viseme {
+                laid[laid.count - 1] = Segment(
+                    viseme: last.viseme, start: last.start, end: end)
+            } else {
+                laid.append(Segment(viseme: unit.viseme, start: cursor, end: end))
+            }
+            cursor = end
+        }
+        if let last = laid.last {
+            laid[laid.count - 1] = Segment(
+                viseme: last.viseme, start: last.start, end: duration)
+        }
+        return laid
+    }
+
+    /// The same phoneme sequence laid out by class
+    /// weights when the model's frames cannot be aligned
+    /// to it: the sounds are still Kokoro's real phonemes
+    /// (never letters), only their lengths are estimated.
+    static func segments(phonemes: String, duration: Double) -> [Segment] {
+        guard duration > 0 else { return [] }
+        var units: [Unit] = []
+        var inForce: Viseme = .rest
+        for scalar in phonemes.unicodeScalars {
+            if isPhonemeModifier(scalar) {
+                units.append(Unit(viseme: inForce, weight: 0.3))
+                continue
+            }
+            let shape = viseme(forPhoneme: scalar)
+            units.append(Unit(viseme: shape, weight: phonemeWeight(for: shape)))
+            inForce = shape
+        }
+        let totalWeight = units.reduce(0) { $0 + $1.weight }
+        guard totalWeight > 0 else { return [] }
+        var segments: [Segment] = []
+        var cursor = 0.0
+        for (index, unit) in units.enumerated() {
+            let end = index == units.count - 1
+                ? duration
+                : cursor + duration * unit.weight / totalWeight
+            segments.append(Segment(viseme: unit.viseme, start: cursor, end: end))
+            cursor = end
+        }
+        return segments
+    }
+
+    /// Spoken-length classes for the weighted layout —
+    /// the grapheme scan's weights, carried to the sound
+    /// classes they always described.
+    private static func phonemeWeight(for viseme: Viseme) -> Double {
+        switch viseme {
+        case .rest: return 1.0
+        case .closed: return 0.8
+        case .open: return 1.3
+        case .wide: return 1.1
+        case .round: return 1.2
+        case .teeth: return 0.9
+        case .small: return 0.8
+        }
     }
 }

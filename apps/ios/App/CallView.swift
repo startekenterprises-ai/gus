@@ -1426,6 +1426,26 @@ private struct CallControlButton: View {
 /// timeline is computed once per sentence on the main
 /// actor, and a tick here is one lookup.
 ///
+/// v0.70.0 (the avatar panel round, 9 of 9 seats —
+/// "putting the mouth where the lips actually are, and
+/// moving it when the speech actually says so"): three
+/// changes. PLACEMENT: a face's geometry is derived from
+/// the portrait itself by Apple Vision (FaceLandmarks)
+/// — lips and eyes measured, not estimated — and the
+/// measured PersonaFace record is now the fallback for
+/// the window before a verdict lands. THE GATE: a
+/// portrait Vision cannot place confidently gets NO
+/// mouth at all — the still portrait and this view's
+/// speaking treatment (disc, ring, sway) carry the call;
+/// a mouth is never drawn at a guessed spot. TIMING:
+/// the timeline the shapes come from is Kokoro's own
+/// phoneme timeline when the synthesis carries one (the
+/// grapheme estimate stands behind it, the flap behind
+/// that). And the garnish the panel bundled in: a
+/// procedural blink on the measured eyes and a subtle
+/// sway — both off under Reduce Motion, both gone when
+/// the call ends and this view leaves the screen.
+///
 /// Each face's crop and mouth calibration lives in
 /// PersonaFace (LocalBrain.swift, beside the persona it
 /// belongs to); every constant is eyeballed until Glenn
@@ -1464,11 +1484,24 @@ private struct AvatarFaceView: View {
 
     @State private var breathe = false
     @State private var pulse = false
+    @State private var sway = false
+    /// When this face appeared — the blink's clock
+    /// (v0.70.0): lid positions are a pure function of
+    /// the time since, read off the mouth's own tick.
+    @State private var faceShownAt = Date()
     @StateObject private var flap = MouthFlap()
     /// The pick, observed (v0.32.0) — the face re-derives
     /// the moment a persona is picked, like every other
     /// surface (see CallView's note).
     @ObservedObject private var personaSelection = PersonaSelection.shared
+    /// The landmark verdicts, observed (v0.70.0): when a
+    /// portrait's Vision pass lands — placed or gated —
+    /// this face re-resolves its geometry in the beat.
+    @ObservedObject private var faceGeometry = FaceGeometryStore.shared
+    /// Reduce Motion stills the garnish (v0.70.0): no
+    /// breathing, no sway, no blink — the portrait and
+    /// the mouth's shapes only.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// v0.20.0: the stock avatar pick (Settings → Avatar),
     /// the same key the Mac keeps — "girl" shows AvatarGirl,
@@ -1479,6 +1512,17 @@ private struct AvatarFaceView: View {
     @AppStorage("gus.avatar.stock") private var stockAvatar = "boy"
     private var face: PersonaFace {
         PersonaFace.current(stockGirl: stockAvatar == "girl")
+    }
+
+    /// The geometry this face draws with (v0.70.0): the
+    /// measured record, resolved against whatever Vision
+    /// verdict the cache holds for the portrait — placed
+    /// landmarks when the pass found the face, the gate
+    /// (no mouth) when it did not, the record alone until
+    /// a verdict lands.
+    private var resolved: ResolvedFaceGeometry {
+        FaceGeometryResolver.resolve(
+            face: face, derived: faceGeometry.geometry(for: face.imageName))
     }
 
     /// v0.31.0: properly large (see the type comment) —
@@ -1516,14 +1560,39 @@ private struct AvatarFaceView: View {
             faceView
         }
         .scaleEffect(breathe ? 1.03 : 1.0)
+        // The sway (v0.70.0): a sub-2pt drift on a slower
+        // clock than the breathing, so the portrait rests
+        // like a person holding still, not a statue
+        // swelling — and nothing at all under Reduce
+        // Motion, where sway never starts and the offset
+        // reads zero.
+        .offset(x: reduceMotion ? 0 : (sway ? 1.5 : -1.5),
+                y: reduceMotion ? 0 : (sway ? 0.8 : -0.8))
         .accessibilityHidden(true)
         .onAppear {
-            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) {
-                breathe = true
+            faceShownAt = Date()
+            faceGeometry.ensureDerived(for: face)
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) {
+                    breathe = true
+                }
+                withAnimation(.easeInOut(duration: 5.3).repeatForever(autoreverses: true)) {
+                    sway = true
+                }
             }
             withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
                 pulse = true
             }
+        }
+        .onDisappear {
+            // The call ended: every garnish stops with the
+            // view, and a later call's face starts settled.
+            breathe = false
+            sway = false
+            pulse = false
+        }
+        .onChange(of: face.imageName) { _, _ in
+            faceGeometry.ensureDerived(for: face)
         }
     }
 
@@ -1551,12 +1620,43 @@ private struct AvatarFaceView: View {
                     let target = mouthTarget(at: context.date)
                     let tickOpen = flap.advance(toward: speaking ? target.open : 0)
                     ZStack {
-                        Ellipse()
-                            .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.78))
-                            .frame(width: s * face.mouthWidth * target.width,
-                                   height: mouthHeight(at: context.date, level: tickOpen))
-                            .blur(radius: max(1, s * 0.008))
-                            .position(x: s * face.mouthCenterX, y: s * face.mouthCenterY)
+                        // THE GATE (v0.70.0): the mouth patch
+                        // exists only when the geometry is
+                        // allowed one — a placed Vision
+                        // verdict or the measured record. A
+                        // gated portrait draws no mouth at
+                        // all, ever: the portrait and the
+                        // speaking disc/ring carry the call.
+                        if resolved.mouthAllowed {
+                            Ellipse()
+                                .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.78))
+                                .frame(width: s * resolved.mouthWidth * target.width,
+                                       height: mouthHeight(at: context.date, level: tickOpen))
+                                .blur(radius: max(1, s * 0.008))
+                                .position(x: s * resolved.mouthCenter.x, y: s * resolved.mouthCenter.y)
+                        }
+                        // The blink (v0.70.0): a soft lid
+                        // shadow over each MEASURED eye,
+                        // its height the closure BlinkSync
+                        // reads off the time since this face
+                        // appeared. Unmeasured eyes — and
+                        // Reduce Motion — draw nothing.
+                        if !reduceMotion,
+                           let leftEye = resolved.leftEye,
+                           let rightEye = resolved.rightEye {
+                            let closure = BlinkSync.lidClosure(
+                                at: context.date.timeIntervalSince(faceShownAt))
+                            if closure > 0.01 {
+                                ForEach([leftEye, rightEye], id: \.x) { eye in
+                                    Ellipse()
+                                        .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.5))
+                                        .frame(width: s * resolved.eyeWidth * 1.2,
+                                               height: s * resolved.eyeWidth * 0.30 * closure)
+                                        .blur(radius: max(1, s * 0.006))
+                                        .position(x: s * eye.x, y: s * eye.y)
+                                }
+                            }
+                        }
                     }
                     .frame(width: s, height: s)
                 }

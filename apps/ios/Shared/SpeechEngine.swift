@@ -82,7 +82,13 @@ protocol SpeechEngine: AnyObject {
     /// so reporting them adds no work to the audio path. An
     /// engine with no sentence to name leaves this unset,
     /// and the face keeps its amplitude flap.
-    var onUtteranceChange: ((String, Double) -> Void)? { get set }
+    /// v0.70.0: the sentence's phoneme timeline rides
+    /// along when the synthesizer exposed one (Kokoro's
+    /// result carries its own phonemes and predicted
+    /// per-token durations) — nil for any engine or result
+    /// without one, and the session then lays the timeline
+    /// from the text as it did before.
+    var onUtteranceChange: ((String, Double, KokoroSpeechTimeline?) -> Void)? { get set }
     /// Fired when a sentence's audio actually starts playing
     /// (v0.17.1) — the call session lines up the next
     /// sentence's synthesis on this signal, because at that
@@ -125,6 +131,11 @@ protocol SpeechEngine: AnyObject {
 struct PreparedSpeech {
     let samples: [Float]
     let sampleRate: Double
+    /// The utterance's phoneme timeline (v0.70.0), when
+    /// the synthesis result carried a whole one — it
+    /// waits with the samples, so a lined-up sentence
+    /// brings its timing to speak() with it.
+    let timeline: KokoroSpeechTimeline?
 }
 
 final class KokoroSpeechEngine: SpeechEngine {
@@ -183,7 +194,9 @@ final class KokoroSpeechEngine: SpeechEngine {
     /// counts the samples it made, so it can name both —
     /// fired from speak() at playback start (see there).
     /// The player cannot hold this one: it never sees text.
-    var onUtteranceChange: ((String, Double) -> Void)?
+    /// v0.70.0: the synthesis's phoneme timeline rides
+    /// along (see the protocol note).
+    var onUtteranceChange: ((String, Double, KokoroSpeechTimeline?) -> Void)?
 
     /// Available ONLY when the runtime is genuinely ready —
     /// assets downloaded, hash-verified by the SDK, models
@@ -222,7 +235,7 @@ final class KokoroSpeechEngine: SpeechEngine {
         }
         let task = Task {
             let result = try await KokoroRuntime.shared.synthesize(text)
-            return PreparedSpeech(samples: result.samples, sampleRate: result.sampleRate)
+            return PreparedSpeech(samples: result.samples, sampleRate: result.sampleRate, timeline: result.timeline)
         }
         preparedLineup.append((text: text, task: task))
         lock.unlock()
@@ -259,7 +272,7 @@ final class KokoroSpeechEngine: SpeechEngine {
                     speech = try await preparation.value
                 } else {
                     let result = try await KokoroRuntime.shared.synthesize(text)
-                    speech = PreparedSpeech(samples: result.samples, sampleRate: result.sampleRate)
+                    speech = PreparedSpeech(samples: result.samples, sampleRate: result.sampleRate, timeline: result.timeline)
                 }
             } catch {
                 // A barge-in cancel is not an engine failure —
@@ -300,7 +313,7 @@ final class KokoroSpeechEngine: SpeechEngine {
             let utteranceDuration = speech.sampleRate > 0
                 ? Double(speech.samples.count) / speech.sampleRate
                 : 0
-            self.onUtteranceChange?(text, utteranceDuration)
+            self.onUtteranceChange?(text, utteranceDuration, speech.timeline)
             // The sentence is making sound — tell the
             // session, so it can line up the next one.
             self.onPlaybackStarted?()
@@ -359,7 +372,7 @@ final class StudioVoiceEngine: SpeechEngine {
     var onLevelChange: ((Float) -> Void)?
     /// Nothing plays in this build, so no sentence ever
     /// starts and there is no utterance to name.
-    var onUtteranceChange: ((String, Double) -> Void)?
+    var onUtteranceChange: ((String, Double, KokoroSpeechTimeline?) -> Void)?
     /// Nothing plays in this build, so no playback ever
     /// starts and there is nothing to prepare ahead.
     var onPlaybackStarted: (() -> Void)?

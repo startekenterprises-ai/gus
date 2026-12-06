@@ -174,14 +174,14 @@ test("viseme timing: digraphs are one sound; lookups outside are rest", () => {
 
 test("viseme wiring: the engine names the sentence, the session times it", () => {
   assert.ok(
-    speechEngine.includes("var onUtteranceChange: ((String, Double) -> Void)? { get set }"),
-    "the protocol carries the utterance seam",
+    speechEngine.includes("var onUtteranceChange: ((String, Double, KokoroSpeechTimeline?) -> Void)? { get set }"),
+    "the protocol carries the utterance seam (v0.70.0: the phoneme timeline rides along)",
   );
   assert.ok(
     speechEngine.includes("Double(speech.samples.count) / speech.sampleRate"),
     "the duration is counted from the samples, never measured",
   );
-  assert.ok(speechEngine.includes("self.onUtteranceChange?(text, utteranceDuration)"));
+  assert.ok(speechEngine.includes("self.onUtteranceChange?(text, utteranceDuration, speech.timeline)"));
   assert.ok(
     callSession.includes("speaker.onUtteranceChange = {"),
     "the session wires the seam beside onLevelChange",
@@ -199,8 +199,8 @@ test("viseme wiring: the face reads shapes off the playback clock", () => {
   assert.ok(callView.includes("utteranceStart: call.utteranceStartedAt"));
   assert.ok(callView.includes("VisemeSync.viseme(at: elapsed, in: visemes)"));
   assert.ok(
-    callView.includes("width: s * face.mouthWidth * target.width"),
-    "the patch takes the viseme's width as well as its openness",
+    callView.includes("width: s * resolved.mouthWidth * target.width"),
+    "the patch takes the viseme's width as well as its openness (v0.70.0: at the resolved geometry)",
   );
   assert.ok(
     callView.includes("return (CGFloat(level), 1.0)"),

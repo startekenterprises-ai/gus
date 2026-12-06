@@ -210,6 +210,35 @@ enum KokoroSpeed {
     }
 }
 
+/// One utterance's phoneme timeline, straight from
+/// Kokoro's synthesis result (v0.70.0): the exact IPA
+/// phoneme string the chain spoke, the token ids it
+/// encoded to, and the model's predicted duration for
+/// each token in acoustic frames — the very durations
+/// the vocoder consumed, which the SDK exposes
+/// (KokoroAneSynthesisResult's phonemes / inputIds /
+/// predictedDurations) so callers can derive token
+/// timing without re-aligning audio. The call session
+/// lays the call screen's mouth timeline from these;
+/// this file only carries them up beside the samples,
+/// the way it carries the level — the audio path gains
+/// nothing, and a result without a whole timeline
+/// (ids and frames must pair up, one per token) simply
+/// carries none.
+struct KokoroSpeechTimeline: Equatable {
+    let phonemes: String
+    let inputIds: [Int32]
+    let tokenFrames: [Int32]
+
+    init?(phonemes: String, inputIds: [Int32], predictedDurations: [Int32]) {
+        guard !inputIds.isEmpty, inputIds.count == predictedDurations.count
+        else { return nil }
+        self.phonemes = phonemes
+        self.inputIds = inputIds
+        self.tokenFrames = predictedDurations
+    }
+}
+
 final class KokoroRuntime: ObservableObject {
     static let shared = KokoroRuntime()
 
@@ -256,7 +285,7 @@ final class KokoroRuntime: ObservableObject {
     /// the gate: the manager is never asked for two utterances
     /// at once (a barged-in sentence may still be finishing
     /// when the next begins).
-    func synthesize(_ text: String) async throws -> (samples: [Float], sampleRate: Double) {
+    func synthesize(_ text: String) async throws -> (samples: [Float], sampleRate: Double, timeline: KokoroSpeechTimeline?) {
         try await synthesize(text, voice: KokoroVoice.selected.id)
     }
 
@@ -270,7 +299,7 @@ final class KokoroRuntime: ObservableObject {
     /// the operator hears in a preview is what a call in
     /// that voice would sound like, because it is the same
     /// code making the sound.
-    func synthesize(_ text: String, voice voiceID: String) async throws -> (samples: [Float], sampleRate: Double) {
+    func synthesize(_ text: String, voice voiceID: String) async throws -> (samples: [Float], sampleRate: Double, timeline: KokoroSpeechTimeline?) {
         try await awaitReady()
         guard let manager else {
             throw NSError(domain: "GUS.Kokoro", code: 1, userInfo: [
@@ -290,7 +319,16 @@ final class KokoroRuntime: ObservableObject {
             let result = try await manager.synthesizeDetailed(
                 text: text, voice: voiceID, speed: Float(KokoroSpeed.selected))
             await gate.release()
-            return (result.samples, Double(result.sampleRate))
+            // v0.70.0: the result's own phoneme timeline
+            // rides up with the samples (see
+            // KokoroSpeechTimeline) — read off the result
+            // already in hand, no second call, nothing on
+            // the playback path.
+            let timeline = KokoroSpeechTimeline(
+                phonemes: result.phonemes,
+                inputIds: result.inputIds,
+                predictedDurations: result.predictedDurations)
+            return (result.samples, Double(result.sampleRate), timeline)
         } catch {
             await gate.release()
             throw error
