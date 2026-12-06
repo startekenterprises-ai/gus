@@ -268,7 +268,12 @@ test("the readers resolve for the persona: chat, call, vision, debate", () => {
     "a debate pass resolves for ITS persona, not the picked one",
   );
   const callLoads = callSession.split("ActiveBrain.resolved(forPersonaID:").length - 1;
-  assert.equal(callLoads, 2, "call: the connect load and the mid-call reload");
+  assert.equal(
+    callLoads,
+    3,
+    "call: the connect load, the mid-call reload, and v0.63.0's held-turn dispatch " +
+      "reloading the brain an on-device Watch look dropped",
+  );
   assert.ok(
     visionEngine.includes(
       "ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)?.id == vision.id",
@@ -307,8 +312,9 @@ test("one resident model per holder: the slot is dropped before the next load", 
   );
   assert.equal(
     callSession.split("localBrain = nil").length - 1,
-    2,
-    "a stale call brain is dropped before its replacement loads",
+    3,
+    "a stale call brain is dropped before its replacement loads (two load sites), " +
+      "plus v0.63.0's third drop: an on-device Watch look yields the slot before the vision pair loads",
   );
   // The chat: one slot, kept only while current, and the
   // replacement is assigned over the dropped one.

@@ -207,12 +207,13 @@ final class CallSession: NSObject, ObservableObject {
     // per-call tap (CallView's Watch control) is the ONLY
     // way in — Watch never starts itself, not even on a
     // start-in-call launch. While on, the WatchCapture
-    // controller runs the camera(s) and this session samples
-    // its latest frames to the core, which holds them in
-    // memory as the session's eyes and drops them when
-    // Watch turns off or the call ends. On-device calls
-    // can't watch (the local brain has no vision) — the
-    // toggle says so in plain words and captures nothing.
+    // controller runs the camera(s). In Core mode this
+    // session samples its latest frames to the core, which
+    // holds them in memory as the session's eyes and drops
+    // them when Watch turns off or the call ends. On-device
+    // (v0.63.0) the phone keeps the frames and does its own
+    // seeing — the look loop below — and nothing leaves the
+    // phone.
     @Published private(set) var watchOn = false
     @Published private(set) var watchMode: WatchCameraMode = .back
     /// A Watch problem, in plain words for the call screen:
@@ -231,6 +232,25 @@ final class CallSession: NSObject, ObservableObject {
     @Published private(set) var watchBothSupported = false
     private let watchCapture = WatchCaptureController()
     private var watchSamplerTask: Task<Void, Never>?
+
+    // On-device Watch (v0.63.0): the phone's own looks.
+    // The loop task ticks cheap checks; a look itself is
+    // one engine call, guarded by watchLookInFlight so a
+    // second can never start behind it (no backlog — the
+    // design's first rule). The schedule carries the
+    // change/pacing decision (WatchLookPacing.swift). A
+    // turn the operator speaks mid-look is HELD in
+    // watchHeldTurn and dispatched the moment the look
+    // completes — the words are never dropped, and the
+    // newest held words win, like the frames.
+    private var watchLookTask: Task<Void, Never>?
+    private var watchLookInFlight = false
+    private var watchSchedule = WatchLookSchedule()
+    private var watchHeldTurn: String?
+    /// A failed look leaves ONE transcript note per Watch
+    /// session, not one per attempt — the trail and the
+    /// failure log carry the rest.
+    private var watchLookFailureNoted = false
 
     // Screen viewing (v0.45.0): Watch's sibling — the
     // operator shares their SCREEN into a Core call. The
@@ -1556,13 +1576,14 @@ final class CallSession: NSObject, ObservableObject {
     // MARK: - Watch mode (v0.37.0)
 
     /// The Watch toggle (CallView's Watch control): the one
-    /// and only way the camera starts. On-device, there is
-    /// nothing to start — the local brain has no vision, so
-    /// the toggle explains itself in plain words on the call
-    /// screen and in the transcript, and NO frame is ever
-    /// captured. In Core mode the core is told first (its
-    /// refusal, if any, is the answer the operator sees);
-    /// only then does the capture start and the sampler run.
+    /// and only way the camera starts. In Core mode the core
+    /// is told first (its refusal, if any, is the answer the
+    /// operator sees); only then does the capture start and
+    /// the sampler run. On-device (v0.63.0) the phone does
+    /// its own seeing — startLocalWatch below — through the
+    /// same camera-permission discipline and the same
+    /// plain-words refusals when a door is shut (vision off,
+    /// the pair not downloaded, camera denied).
     func setWatch(on: Bool) {
         if on {
             startWatch()
@@ -1573,7 +1594,11 @@ final class CallSession: NSObject, ObservableObject {
 
     private func startWatch() {
         guard phase == .live else { return }
-        guard transport == .core, let id = sessionId else {
+        if transport == .local {
+            startLocalWatch()
+            return
+        }
+        guard let id = sessionId else {
             let words = "Watching needs Core mode — this brain can't see yet."
             watchNotice = words
             appendPhotoEntry(imageData: nil, note: words)
@@ -1607,6 +1632,226 @@ final class CallSession: NSObject, ObservableObject {
         let words = "Camera access is off for GUS — turn it on in Settings → GUS → Camera if you want GUS to watch."
         watchNotice = words
         appendPhotoEntry(imageData: nil, note: words)
+    }
+
+    // MARK: - On-device Watch (v0.63.0)
+
+    /// Watch's on-device door: the phone does its own
+    /// seeing, with the chat-proven vision pair, and no Mac
+    /// is involved — the Core path above is untouched. The
+    /// doors are checked in the order a person would check
+    /// them, each refusal in plain words on the call screen
+    /// and in the transcript, and NO frame is captured
+    /// behind a shut door: the Settings kill switch (vision
+    /// was turned off on purpose, so the toggle doesn't
+    /// argue — it explains), the pair's one-time download,
+    /// then the camera's own permission, asked in context
+    /// exactly as the Core path asks it.
+    private func startLocalWatch() {
+        guard VisionSettings.enabled else {
+            let words = "Watching needs on-device vision — it's turned off in Settings."
+            watchNotice = words
+            appendPhotoEntry(imageData: nil, note: words)
+            return
+        }
+        guard ModelStore.isPresent(GUSModelManifest.brainVision) else {
+            let words = "Watching needs the Vision brain — it needs a one-time download first (Settings → Brains)."
+            watchNotice = words
+            appendPhotoEntry(imageData: nil, note: words)
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            beginLocalWatch()
+        case .notDetermined:
+            Task {
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                guard granted else {
+                    self.watchPermissionDenied()
+                    return
+                }
+                guard self.phase == .live, self.transport == .local else { return }
+                self.beginLocalWatch()
+            }
+        case .denied, .restricted:
+            watchPermissionDenied()
+        @unknown default:
+            watchPermissionDenied()
+        }
+    }
+
+    /// The local watch stands up: capture starts (ONE
+    /// camera — a Both left over from a Core call clamps
+    /// to the back camera, and the start note names the
+    /// camera actually used, so the clamp is never silent),
+    /// and the look loop starts ticking. The start note is
+    /// the naming honesty the feature owes: snapshots
+    /// checked while you talk, not live video.
+    private func beginLocalWatch() {
+        if watchMode == .both { watchMode = .back }
+        watchOn = true
+        watchNotice = nil
+        // Both cameras is a Core-mode offer in this build:
+        // the flip control stays, the Both control goes.
+        watchBothSupported = false
+        watchSchedule.reset()
+        watchLookFailureNoted = false
+        watchCapture.onEffectiveModeChange = { [weak self] mode in
+            Task { @MainActor in self?.watchFellBack(to: mode) }
+        }
+        watchCapture.onFailure = { [weak self] words in
+            Task { @MainActor in
+                guard let self else { return }
+                self.watchNotice = words
+                self.appendPhotoEntry(imageData: nil, note: words)
+                self.stopWatch(announce: false)
+            }
+        }
+        watchCapture.start(mode: watchMode)
+        refreshWatchTorch()
+        appendPhotoEntry(
+            imageData: nil,
+            note: "Watching on — GUS checks snapshots from the \(watchMode.label) while you talk and speaks up when something catches its eye. It isn't live video, and frames aren't saved.")
+        startWatchLookLoop()
+    }
+
+    /// The look loop: a half-second tick of cheap checks —
+    /// a flag, a clock, a hash — that can only ever START
+    /// one look, never queue one. The sampler's 12 s Core
+    /// cadence is not this: a fixed timer would look at
+    /// unchanged rooms and miss changed ones, which is the
+    /// failure the design names.
+    private func startWatchLookLoop() {
+        watchLookTask?.cancel()
+        watchLookTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard let self, self.watchOn, self.phase == .live,
+                      !self.watchSuspended, !self.watchLookInFlight
+                else { continue }
+                self.maybeStartWatchLook()
+            }
+        }
+    }
+
+    /// Is a look due, and is the conversation quiet enough
+    /// to take it? A look only starts into a listening
+    /// call: no generation in flight, GUS not speaking, no
+    /// Shield-held turn waiting on the operator. Anything
+    /// else defers the look to a later tick — the scene
+    /// will still be there, and the frame read is the
+    /// capture's newest at the moment the look starts.
+    private func maybeStartWatchLook() {
+        guard transport == .local,
+              corePhase == "listening", localGenerationDone, !gusSpeaking,
+              pendingShieldQuarantine == nil
+        else { return }
+        guard let slot = watchMode.slots.first,
+              let frame = watchCapture.latestFrame(for: slot)
+        else { return }
+        let hash = WatchFrameEncoder.averageHash(of: frame)
+        guard !hash.isEmpty,
+              watchSchedule.lookDue(now: Date(), frameHash: hash)
+        else { return }
+        startWatchLook(frame: frame, hash: hash)
+    }
+
+    /// One look: encode the frame (in memory — nothing is
+    /// written to any file), yield the engine slot, and
+    /// ask the pair. The swap is the design's named risk,
+    /// handled the way both brain holders already swap:
+    /// the kept conversation brain is DROPPED before the
+    /// pair loads (LLM.swift frees its context with the
+    /// instance), so the two models never hold the phone's
+    /// memory together, and the next turn reloads the
+    /// conversation brain through beginLocalTurn's existing
+    /// path. The latency cost is honest: a look runs
+    /// ~15 s of CPU vision while the conversation waits —
+    /// turns spoken during it are held, not lost (see
+    /// answerLocally) — and the first turn after a look
+    /// pays one brain reload. In exchange the look itself
+    /// never slows a reply already being composed, because
+    /// a look only starts into a listening call.
+    private func startWatchLook(frame: CGImage, hash: String) {
+        let entry = GUSModelManifest.brainVision
+        guard let projectorURL = ModelStore.projectorURL(for: entry),
+              let encoded = WatchFrameEncoder.encode(frame)
+        else { return }
+        watchLookInFlight = true
+        let started = Date()
+        localBrain = nil
+        VisionTrail.note("watch-engine-start")
+        Task { [weak self] in
+            let engine: VisionDescribing = LlamaVisionEngine()
+            let result = await engine.describe(
+                image: encoded.data,
+                prompt: "Describe what you see in this photo, briefly.",
+                modelURL: ModelStore.fileURL(for: entry),
+                projectorURL: projectorURL)
+            guard let self else { return }
+            self.watchLookInFlight = false
+            self.watchSchedule.noteLookFinished(
+                hash: hash, endedAt: Date(),
+                duration: Date().timeIntervalSince(started))
+            switch result {
+            case .success:
+                VisionTrail.note("watch-engine-answered")
+            case .failure(let error):
+                VisionTrail.note("watch-\(error.trailLine)")
+                VoiceFailureLog.shared.recordInfo(
+                    "On-device Watch look failed: \(error.trailLine)")
+            }
+            // A held turn outranks the observation: the
+            // operator's live words describe the present,
+            // and narrating the just-seen past over them is
+            // the failure mode the design names. The look
+            // still counted — the schedule above keeps its
+            // hash and pace — only the telling is skipped.
+            if self.watchOn, self.phase == .live, self.watchHeldTurn == nil {
+                switch result {
+                case .success(let answer):
+                    let text = answer.trimmingCharacters(
+                        in: .whitespacesAndNewlines)
+                    if !text.isEmpty { self.speakWatchObservation(text) }
+                case .failure:
+                    if !self.watchLookFailureNoted {
+                        self.watchLookFailureNoted = true
+                        self.appendPhotoEntry(
+                            imageData: nil,
+                            note: "A Watch look didn't work — GUS is still listening, and the next change gets another try.")
+                    }
+                }
+            }
+            self.dispatchHeldWatchTurn()
+        }
+    }
+
+    /// One Watch observation, spoken as its own turn: the
+    /// canned-turn path with the watch marker, so the
+    /// transcript labels it GUS LOOKED — nobody spoke — and
+    /// the pump's reply-side Shield scan applies to it like
+    /// everything else GUS says.
+    private func speakWatchObservation(_ text: String) {
+        speakCannedLocalTurn(transcript: nil, canned: text, watchObservation: true)
+    }
+
+    /// The held turn goes through the normal door the
+    /// moment no look owns the slot — Shield gate first,
+    /// exactly as if it had just been spoken. The brain
+    /// the look dropped is reloaded first (answerLocally's
+    /// own guard asks for a loaded brain; beginLocalTurn
+    /// would reload it a breath later regardless).
+    private func dispatchHeldWatchTurn() {
+        guard let held = watchHeldTurn else { return }
+        watchHeldTurn = nil
+        guard phase == .live, transport == .local else { return }
+        if localBrain == nil {
+            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
+                  let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
+            else { return }
+            localBrain = loaded
+        }
+        answerLocally(held)
     }
 
     private func beginWatch(sessionId id: String) {
@@ -1670,6 +1915,7 @@ final class CallSession: NSObject, ObservableObject {
     private func watchFellBack(to mode: WatchCameraMode) {
         guard watchOn else { return }
         watchMode = mode
+        if transport == .local { watchSchedule.reset() }
         refreshWatchTorch()
         appendPhotoEntry(
             imageData: nil,
@@ -1693,6 +1939,15 @@ final class CallSession: NSObject, ObservableObject {
         watchOn = false
         watchSamplerTask?.cancel()
         watchSamplerTask = nil
+        // The on-device look loop stops with the watch. A
+        // look already in flight is NOT cut: the engine
+        // call is bounded by its own watchdog, its
+        // completion clears the flag and dispatches any
+        // held turn, and its observation is simply never
+        // spoken into a watch that is off.
+        watchLookTask?.cancel()
+        watchLookTask = nil
+        watchSchedule.reset()
         watchCapture.stop()
         watchTorchOn = false
         watchSuspended = false
@@ -1716,6 +1971,10 @@ final class CallSession: NSObject, ObservableObject {
     func setWatchMode(_ newMode: WatchCameraMode) {
         guard newMode != watchMode else { return }
         watchMode = newMode
+        // A new camera is a new scene: the on-device
+        // schedule owes it a first look, not a comparison
+        // against the other lens's room.
+        if transport == .local { watchSchedule.reset() }
         guard watchOn else { return }
         watchCapture.setMode(newMode)
         refreshWatchTorch()
@@ -2122,6 +2381,18 @@ final class CallSession: NSObject, ObservableObject {
     /// scanned here; the core runs its own Shield server-side.
     /// Shield OFF means no scan and no receipt at all.
     private func answerLocally(_ text: String) {
+        // On-device Watch (v0.63.0): while a look owns the
+        // engine slot, a spoken turn is HELD, never dropped
+        // and never answered by a brain that isn't loaded —
+        // it dispatches the moment the look completes
+        // (dispatchHeldWatchTurn), through this same Shield
+        // gate. The newest held words win, like the frames:
+        // an earlier held fragment is a stale scene in
+        // words.
+        if watchLookInFlight {
+            watchHeldTurn = text
+            return
+        }
         guard localBrain != nil, phase == .live else { return }
         guard pendingShieldQuarantine == nil else { return }
         if ShieldSettings.enabled {
@@ -2160,6 +2431,13 @@ final class CallSession: NSObject, ObservableObject {
         guard let held = pendingShieldQuarantine else { return }
         pendingShieldQuarantine = nil
         guard phase == .live else { return }
+        // A look in flight holds the override too — it
+        // dispatches with the held turns when the look
+        // completes, still exactly once.
+        if watchLookInFlight {
+            watchHeldTurn = held.text
+            return
+        }
         // The operator's own override: the turn is theirs
         // again, and the session style hears it now (it was
         // not noted while held — see answerLocally).
@@ -2191,12 +2469,18 @@ final class CallSession: NSObject, ObservableObject {
     /// block above and the camera turn's honest line below —
     /// both are cases where the app itself owes the operator
     /// an answer in words, out loud, on the record.
-    private func speakCannedLocalTurn(transcript: String, canned: String) {
+    /// v0.63.0: a Watch observation rides the same path
+    /// with no transcript (nobody spoke) and the turn's
+    /// watch marker set, so the call screen labels it
+    /// GUS LOOKED, never a reply to words.
+    private func speakCannedLocalTurn(transcript: String?, canned: String,
+                                      watchObservation: Bool = false) {
         localTurnCounter += 1
         let turnID = localTurnCounter
         turns.append(VoiceSessionState.Turn(
             index: turns.count, kind: "voice", detail: "",
-            transcript: transcript, replyText: nil, interrupted: false))
+            transcript: transcript, replyText: nil, interrupted: false,
+            watch: watchObservation ? true : nil))
         corePhase = "thinking"
         if localAnswerTask != nil {
             localBrain?.stop()

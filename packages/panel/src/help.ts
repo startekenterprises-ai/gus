@@ -148,7 +148,9 @@ export const HELP_ENTRIES: HelpEntry[] = [
     tip: "See the resident Mac while GUS works: the latest screen frame beside the timeline of actions and gate decisions. Frames are fetched only while the view is open, served only on this machine, and never stored.",
     body:
       "The Watch view asks the Mac bridge for a fresh observation — the same observation path GUS itself uses — at most about once a second, and only while you are looking. Nothing is captured in the background, frames are never written to disk or sent anywhere, and pausing the view stops the requests entirely.\n\n" +
-      "The frame needs the Screen Recording permission macOS grants to GUS.app. Without it the frame area says so plainly and the view still shows the timeline: every action, park, approval and gate decision from the durable event and gate logs, each line traceable to its receipt where one exists.",
+      "The frame needs the Screen Recording permission macOS grants to GUS.app. Without it the frame area says so plainly and the view still shows the timeline: every action, park, approval and gate decision from the durable event and gate logs, each line traceable to its receipt where one exists." +
+      "\n\n" +
+      "One namesake, kept separate: in a voice call on the phone, Live Vision is GUS watching through the phone's camera. On a call connected to this Mac, the frames come here and the Mac does the seeing, as they always have. On an on-device call the phone now does its own watching instead — it checks snapshots while you talk (it is not live video), speaks up when something catches its eye, and no frame leaves the phone.",
   },
   {
     id: "devices",

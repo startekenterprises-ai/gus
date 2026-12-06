@@ -66,18 +66,21 @@ test("Watch controls: flip, both (only when supported), and torch (only when usa
   assert.match(callView, /\.disabled\(!call\.watchTorchUsable\)/);
 });
 
-test("on-device Watch: the plain-words explanation, and no capture at all", () => {
-  assert.match(
-    callSession,
-    /Watching needs Core mode — this brain can't see yet\./
-  );
-  // The explanation path returns before any capture work:
-  // beginWatch is only reachable through the Core branch.
+test("on-device Watch: its own door since v0.63.0; the Core door is unchanged", () => {
+  // Through v0.62.0 an on-device toggle got the
+  // plain-words explanation and no capture at all.
+  // v0.63.0 gives the phone its own seeing (the full
+  // contract is pinned in ios-ondevice-watch.test.ts);
+  // what this file still holds: startWatch routes the
+  // local transport to that door FIRST, and the Core
+  // path below it — session guard, core told first,
+  // beginWatch — is exactly the v0.37.0 shape.
   const startWatch = callSession.slice(
     callSession.indexOf("private func startWatch()"),
     callSession.indexOf("private func watchPermissionDenied()")
   );
-  assert.match(startWatch, /guard transport == \.core, let id = sessionId else/);
+  assert.match(startWatch, /if transport == \.local \{\s+startLocalWatch\(\)\s+return\s+\}/);
+  assert.match(startWatch, /guard let id = sessionId else/);
   assert.match(startWatch, /beginWatch\(sessionId: id\)/);
 });
 
