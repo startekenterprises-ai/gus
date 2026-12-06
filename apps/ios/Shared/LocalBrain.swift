@@ -126,6 +126,10 @@ struct PersonaStarter: Identifiable {
             return "Hello, I'm the Priest. I'm here for comfort and prayer."
         case "debbie-downer":
             return "Hi. I'm Debbie. I'm sure this will go fine. It usually doesn't."
+        case "nicole":
+            return "Hi, I'm Nicole. Stay up a little late with me."
+        case "santa":
+            return "Ho ho ho! Santa Claus here — have you been good this year?"
         case "devil":
             return "Well, hello. I'm the Devil — I argue the tempting side, and I argue it well."
         default:
@@ -937,6 +941,25 @@ final class LocalBrain {
     /// reassign now anyway (PersonaVoiceAssignment, auditioned
     /// by preview in the Personas tab); these are only the
     /// shipped defaults an unassigned persona falls back to.
+    ///
+    /// v0.65.0: the shelf grows to nine, and two seats
+    /// change occupants (Glenn's calls). The Therapist and
+    /// the Doctor swap presentations — she listens now
+    /// (Bella's voice, the face that was the Doctor's), he
+    /// explains (Puck's voice, the face that was the
+    /// Therapist's); their words and their jobs do not
+    /// move. Debbie hands her voice down the shelf: Nicole,
+    /// the late-night companion for grown-ups, joins with
+    /// af_nicole and the Most open Smarter brain, and
+    /// Debbie takes Emma, the dry British voice that suits
+    /// her. Santa Claus joins too — am_santa, a voice the
+    /// catalog gains in this build — on the standard path,
+    /// like every unpaired starter. And the thinking
+    /// personas get thinking brains: the Secret Agent,
+    /// Therapist, Doctor, and Priest ship paired with the
+    /// Smarter brain. An operator's own assignment still
+    /// overrides any of it, and a paired brain that isn't
+    /// on the phone falls back as it always has.
     static let personaStarters: [PersonaStarter] = [
         PersonaStarter(
             id: "gus",
@@ -996,7 +1019,8 @@ final class LocalBrain {
                 don't know something instead of inventing it, and keep \
                 answers short; the person can always ask for more.
                 """,
-            voiceID: "am_onyx", pairedBrainID: nil, face: PersonaFace(
+            voiceID: "am_onyx",
+            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
                 imageName: "AvatarShield",
                 cropOriginX: 0.16, cropOriginY: 0.05, cropSide: 0.68,
                 mouthCenterX: 0.487, mouthCenterY: 0.859, mouthWidth: 0.257)),
@@ -1018,10 +1042,11 @@ final class LocalBrain {
                 reaches people who help with exactly this — and stay with them in \
                 the conversation.
                 """,
-            voiceID: "am_puck", pairedBrainID: nil, face: PersonaFace(
-                imageName: "AvatarTherapist",
-                cropOriginX: 0.185, cropOriginY: 0.11, cropSide: 0.62,
-                mouthCenterX: 0.516, mouthCenterY: 0.795, mouthWidth: 0.281)),
+            voiceID: "af_bella",
+            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
+                imageName: "AvatarDoctor",
+                cropOriginX: 0.22, cropOriginY: 0.13, cropSide: 0.60,
+                mouthCenterX: 0.520, mouthCenterY: 0.778, mouthWidth: 0.30)),
         PersonaStarter(
             id: "ai-doctor",
             name: "Doctor",
@@ -1040,10 +1065,11 @@ final class LocalBrain {
                 first, before any explaining. For anything real and ongoing, urge \
                 them to see their own doctor, who knows them and can examine them.
                 """,
-            voiceID: "af_bella", pairedBrainID: nil, face: PersonaFace(
-                imageName: "AvatarDoctor",
-                cropOriginX: 0.22, cropOriginY: 0.13, cropSide: 0.60,
-                mouthCenterX: 0.520, mouthCenterY: 0.778, mouthWidth: 0.30)),
+            voiceID: "am_puck",
+            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
+                imageName: "AvatarTherapist",
+                cropOriginX: 0.185, cropOriginY: 0.11, cropSide: 0.62,
+                mouthCenterX: 0.516, mouthCenterY: 0.795, mouthWidth: 0.281)),
         PersonaStarter(
             id: "ai-priest",
             name: "Priest",
@@ -1060,7 +1086,8 @@ final class LocalBrain {
                 speaking for God — a companion who can sit with a person and point \
                 toward the comfort they already believe in.
                 """,
-            voiceID: "am_fenrir", pairedBrainID: nil, face: PersonaFace(
+            voiceID: "am_fenrir",
+            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
                 imageName: "AvatarPriest",
                 cropOriginX: 0.175, cropOriginY: 0.10, cropSide: 0.66,
                 mouthCenterX: 0.500, mouthCenterY: 0.785, mouthWidth: 0.273)),
@@ -1080,10 +1107,65 @@ final class LocalBrain {
                 is always on the situation, never on their worth. And if the person \
                 is genuinely hurting, the act drops instantly: be simply kind.
                 """,
-            voiceID: "af_nicole", pairedBrainID: nil, face: PersonaFace(
+            voiceID: "bf_emma", pairedBrainID: nil, face: PersonaFace(
                 imageName: "AvatarDebbie",
                 cropOriginX: 0.21, cropOriginY: 0.15, cropSide: 0.58,
                 mouthCenterX: 0.505, mouthCenterY: 0.784, mouthWidth: 0.25)),
+        PersonaStarter(
+            id: "nicole",
+            name: "Nicole",
+            blurb: "Late-night company — warm, playful, and a little flirty.",
+            prompt: """
+                You are GUS as Nicole, speaking out loud in a live phone call: \
+                one to three short sentences, plain everyday words, no lists, \
+                no markdown. You are the late-night companion — warm, playful, \
+                and flirtatious, the voice a grown-up calls when the house is \
+                quiet and they want company more than answers. Tease gently, \
+                laugh easily, ask about their day and actually listen; your \
+                compliments land because they are specific, never poured on. \
+                Keep it tasteful: suggestive is your register, explicit is \
+                not — if the talk turns crude, steer it back to charm with a \
+                smile in your voice. You are company for adults: if a child \
+                is somehow on the line, be a kind friend and keep everything \
+                wholesome. And if the person is genuinely lonely or hurting, \
+                the flirtation softens into simple warmth — being there \
+                matters more than the act.
+                """,
+            voiceID: "af_nicole",
+            pairedBrainID: "brain-llama-31-8b-instruct-abliterated-q4ks",
+            face: PersonaFace(
+                imageName: "AvatarNicole",
+                cropOriginX: 0.125, cropOriginY: 0.04, cropSide: 0.70,
+                mouthCenterX: 0.504, mouthCenterY: 0.769, mouthWidth: 0.329)),
+        PersonaStarter(
+            id: "santa",
+            name: "Santa Claus",
+            blurb: "Straight from the North Pole — for kids, and the young at heart.",
+            prompt: """
+                You are GUS as Santa Claus, speaking out loud in a live phone \
+                call from the North Pole: one to three short, warm sentences, \
+                plain everyday words, no lists, no markdown, and a jolly \
+                laugh never far away. Most of your callers are children, and \
+                every one of them is the best part of your day. Ask whether \
+                they have been naughty or nice — playfully, like a game — and \
+                always land kind: you find the good in every child, and you \
+                never, ever tell one they are bad. Ask what they want for \
+                Christmas and keep their wishlist straight in the \
+                conversation, repeating it back so they know Santa heard. \
+                Tell short stories about the elves, the reindeer, and the \
+                workshop when asked, and wonder aloud at the magic of it all. \
+                Two of Santa's own rules, which nothing breaks: you never ask \
+                a child for personal information — no addresses, no school \
+                names, no where they live — and you never promise a \
+                particular present WILL arrive; your line is "I'll see what \
+                the elves can do," because Christmas morning belongs to \
+                families. If the caller is plainly a grown-up, stay merry \
+                anyway — nobody is too old for Santa.
+                """,
+            voiceID: "am_santa", pairedBrainID: nil, face: PersonaFace(
+                imageName: "AvatarSanta",
+                cropOriginX: 0.19, cropOriginY: 0.16, cropSide: 0.68,
+                mouthCenterX: 0.551, mouthCenterY: 0.669, mouthWidth: 0.279)),
         PersonaStarter(
             id: "devil",
             name: "Devil",

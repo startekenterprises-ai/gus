@@ -4,12 +4,15 @@
  * What is pinned here:
  *  - The roster sync: the Mac shelf (hosts/mac-app
  *    Persona.swift) and the iPhone shelf (LocalBrain
- *    .personaStarters) carry the same seven starters in
+ *    .personaStarters) carry the same nine starters in
  *    the same order — ids, names, blurbs, default
  *    voices, preview lines, and the prompt texts
  *    themselves (compared whitespace-normalized, since
  *    the two files indent their literals differently;
- *    the words must be the same words).
+ *    the words must be the same words). (Seven through
+ *    v0.64.1; Nicole and Santa Claus joined both shelves
+ *    in v0.65.0, with the Therapist/Doctor swap and
+ *    Debbie's re-voice applied to both.)
  *  - The shared texts: styleBlock and generalPrompt are
  *    the same words in both apps, so the core hears one
  *    house style from either surface.
@@ -18,9 +21,10 @@
  *    characters), and the same block framing header as
  *    the iPhone's PersonaMemoryStore.
  *  - Voice assignments: the same per-persona key shape
- *    (gus.voice.persona.<id>) and the same nine-voice
+ *    (gus.voice.persona.<id>) and the same ten-voice
  *    catalog in both apps (v0.46.0: am_onyx joined for
- *    the restored Agent Shield persona).
+ *    the restored Agent Shield persona; v0.65.0: am_santa
+ *    joined for Santa Claus).
  *  - The transport: the Mac submits its composed
  *    persona context through the v0.40.0 field — on
  *    /api/chat bodies, on voice-session start, and as
@@ -82,7 +86,7 @@ function promptsOf(block: string): string[] {
 const iosBlock = rosterBlock(iosBrain);
 const macBlock = rosterBlock(macPersona);
 
-test("roster sync: same seven starters, same order, ids/names/blurbs/voices", () => {
+test("roster sync: same nine starters, same order, ids/names/blurbs/voices", () => {
   const fields = (block: string, re: RegExp) =>
     [...block.matchAll(re)].map((m) => m[1]);
   const iosIds = fields(iosBlock, /id: "([^"]+)"/g);
@@ -94,6 +98,8 @@ test("roster sync: same seven starters, same order, ids/names/blurbs/voices", ()
     "ai-doctor",
     "ai-priest",
     "debbie-downer",
+    "nicole",
+    "santa",
     "devil",
   ]);
   assert.deepEqual(macIds, iosIds);
@@ -115,7 +121,7 @@ test("roster sync: same seven starters, same order, ids/names/blurbs/voices", ()
 test("roster sync: the prompt texts are the same words", () => {
   const iosPrompts = promptsOf(iosBlock);
   const macPrompts = promptsOf(macBlock);
-  assert.equal(macPrompts.length, 7);
+  assert.equal(macPrompts.length, 9);
   assert.deepEqual(macPrompts, iosPrompts);
 });
 
@@ -129,7 +135,7 @@ test("roster sync: preview lines match the iPhone's switch", () => {
   const macLines = [...macBlock.matchAll(/previewLine: "([^"]+)"/g)].map(
     (m) => m[1],
   );
-  assert.equal(iosLines.length, 7);
+  assert.equal(iosLines.length, 9);
   assert.deepEqual(macLines, iosLines);
 });
 
@@ -163,7 +169,7 @@ test("memory: same key, same caps, same framing header", () => {
   assert.ok(macPersona.includes("final class MacPersonaMemoryStore: ObservableObject"));
 });
 
-test("voices: same assignment key shape, same nine-voice catalog", () => {
+test("voices: same assignment key shape, same ten-voice catalog", () => {
   assert.ok(macPersona.includes('"gus.voice.persona.\\(id)"'));
   assert.ok(iosTTS.includes('"gus.voice.persona.\\(id)"'));
   const iosCatalog = new Set(
@@ -172,7 +178,7 @@ test("voices: same assignment key shape, same nine-voice catalog", () => {
   const macCatalog = new Set(
     [...macPersona.matchAll(/MacKokoroVoice\(id: "([^"]+)"/g)].map((m) => m[1]),
   );
-  assert.equal(macCatalog.size, 9);
+  assert.equal(macCatalog.size, 10);
   assert.deepEqual(macCatalog, iosCatalog);
 });
 
@@ -208,7 +214,7 @@ test("surfaces: strip in Chat, block in Identity, name in the call strip", () =>
 });
 
 test("portraits: Mac masters are byte-identical to the iPhone's, and ship", () => {
-  for (const name of ["Priest", "Therapist", "Doctor", "Debbie", "Devil", "Shield"]) {
+  for (const name of ["Priest", "Therapist", "Doctor", "Debbie", "Devil", "Shield", "Nicole", "Santa"]) {
     const mac = readFileSync(
       join(root, `hosts/mac-app/Resources/Persona${name}.png.b64`),
     );

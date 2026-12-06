@@ -179,7 +179,7 @@ fi
 # who wears the stock boy above); five persona portraits remain.
 # v0.46.0: a NEW Shield face joins them — the restored Agent
 # Shield persona's own portrait (not the retired v0.31.0 art).
-for PERSONA_FACE in Priest Devil Therapist Debbie Doctor Shield; do
+for PERSONA_FACE in Priest Devil Therapist Debbie Doctor Shield Nicole Santa; do
   PERSONA_B64="$PROJECT_DIR/App/Assets.xcassets/Avatar$PERSONA_FACE.imageset/Avatar$PERSONA_FACE.png.b64"
   if [ -f "$PERSONA_B64" ]; then
     base64 -d < "$PERSONA_B64" > "$PROJECT_DIR/App/Assets.xcassets/Avatar$PERSONA_FACE.imageset/Avatar$PERSONA_FACE.png" \

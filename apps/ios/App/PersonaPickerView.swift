@@ -973,11 +973,11 @@ struct ActivePersonaAvatarView: View {
 
 /// One brain's row in the persona brain card (v0.57.0) —
 /// VoiceChoiceRow's sibling: the plain name, the one line
-/// about its character, and a check when this brain is the
-/// persona's current pick. Tapping the row CHOOSES the
-/// brain for that persona only — no global switch, and no
-/// download: the card's rows are the brains already on
-/// the phone.
+/// about its character, the model small print, and a check
+/// when this brain is the persona's current pick. Tapping
+/// the row CHOOSES the brain for that persona only — no
+/// global switch, and no download: the card's rows are the
+/// brains already on the phone.
 struct BrainChoiceRow: View {
     let entry: ModelDownloadEntry
     let selected: Bool
@@ -992,6 +992,20 @@ struct BrainChoiceRow: View {
                     Text(entry.plainDescription)
                         .font(.caption)
                         .foregroundColor(.secondary)
+                    if !entry.modelLabel.isEmpty {
+                        // The small print (v0.65.0): the
+                        // actual model the plain name stands
+                        // for — the same line the Settings
+                        // Brains list shows (v0.58.0), read
+                        // off the entry itself, so this row
+                        // and the manifest record can never
+                        // disagree. An entry with no label
+                        // (a brain found through search)
+                        // simply shows no line.
+                        Text(entry.modelLabel)
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
                 }
                 Spacer()
                 if selected {

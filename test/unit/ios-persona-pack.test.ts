@@ -3,21 +3,30 @@
  * v0.33.0: the voice pack + conversation-quality pins.
  *
  * What is pinned here:
- *  - LocalBrain.personaStarters carries exactly the seven
+ *  - LocalBrain.personaStarters carries exactly the nine
  *    starters of the consolidated roster (v0.32.0: the
  *    email helper, injection shield, and everyday assistant
- *    folded into the one Gus persona; the therapist is male
- *    now) plus the restored Agent Shield (v0.46.0: the
- *    dedicated security persona back as a first-class
- *    starter, second on the shelf, with the catalog widened
- *    by am_onyx so he has a male voice of his own), each with a Kokoro voice that EXISTS in the
+ *    folded into the one Gus persona) plus the restored
+ *    Agent Shield (v0.46.0: the dedicated security persona
+ *    back as a first-class starter, second on the shelf,
+ *    with the catalog widened by am_onyx so he has a male
+ *    voice of his own) and the v0.65.0 arrivals — Nicole
+ *    and Santa Claus, with the catalog widened by am_santa
+ *    for him — each with a Kokoro voice that EXISTS in the
  *    app's catalog (Shared/KokoroTTS.swift) — a persona
  *    pointing at a voice the engine doesn't have would
  *    fail silently in the picker and loudly nowhere.
+ *    v0.65.0 also swaps the Therapist's and Doctor's
+ *    presentations (voices and faces trade places; she
+ *    listens, he explains) and hands Debbie's af_nicole
+ *    to Nicole, Debbie moving to bf_emma.
  *  - The persona mouth centers are the v0.32.0 MEASURED
  *    ones (vision-grounded in full art, converted into
  *    crop space) — the v0.31.0 eyeballed values let the
- *    doctor's flap sit visibly off her mouth.
+ *    doctor's flap sit visibly off her mouth. (The
+ *    therapist's and doctor's centers trade places with
+ *    their faces in v0.65.0; Nicole's and Santa's are
+ *    estimated from their portraits in the same build.)
  *  - The pick is observable: LocalBrain.customPrompt's
  *    setter reports to PersonaSelection, one display-name
  *    derivation (activeDisplayName) serves every surface,
@@ -28,11 +37,13 @@
  *  - The tab bar is pinned visible: every RootView tab
  *    root asserts it, and the TabView refuses the iOS 26
  *    contextual minimize — the 0.30.0+ vanishing bar.
- *  - Brain pairing: exactly ONE starter pairs with a brain
- *    (the Devil → the Most open Smarter brain, v0.58.0; it
- *    was the standard-size Most open brain before), and the id it names
- *    is a real entry in the Swift model manifest — a typo'd
- *    pairing would never offer the download or the switch.
+ *  - Brain pairing: six starters pair with a brain
+ *    (v0.65.0: the Secret Agent, Therapist, Doctor, and
+ *    Priest → the Smarter brain; Nicole and the Devil →
+ *    the Most open Smarter brain — his since v0.58.0), and
+ *    every id named is a real entry in the Swift model
+ *    manifest — a typo'd pairing would never offer the
+ *    download or the switch.
  *  - Every persona portrait rides the repo as a base64
  *    master that decodes to a 1024×1024 PNG, its imageset
  *    Contents.json names that PNG, and build-ipa.sh decodes
@@ -124,7 +135,7 @@ test("personas: the Secret Agent — stable id, new name, suave security prompt 
   );
 });
 
-test("personas: exactly seven starters — the consolidated roster plus Agent Shield", () => {
+test("personas: exactly nine starters — the consolidated roster, Agent Shield, Nicole, Santa", () => {
   const block = startersBlock();
   const ids = [...block.matchAll(/PersonaStarter\(\s*id: "([^"]+)"/g)].map(
     (m) => m[1],
@@ -136,6 +147,8 @@ test("personas: exactly seven starters — the consolidated roster plus Agent Sh
     "ai-doctor",
     "ai-priest",
     "debbie-downer",
+    "nicole",
+    "santa",
     "devil",
   ]);
   // The retired three are gone from the shelf (a saved
@@ -146,8 +159,8 @@ test("personas: exactly seven starters — the consolidated roster plus Agent Sh
   }
   // And their portraits left the build with them.
   assert.ok(
-    buildIpa.includes("for PERSONA_FACE in Priest Devil Therapist Debbie Doctor Shield"),
-    "build-ipa.sh decodes exactly the six surviving portraits",
+    buildIpa.includes("for PERSONA_FACE in Priest Devil Therapist Debbie Doctor Shield Nicole Santa"),
+    "build-ipa.sh decodes exactly the eight surviving portraits",
   );
 });
 
@@ -155,10 +168,10 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   const catalog = new Set(
     [...kokoroTTS.matchAll(/KokoroVoice\(id: "([^"]+)"/g)].map((m) => m[1]),
   );
-  assert.ok(catalog.size >= 9, "the catalog should carry the full voice list");
+  assert.ok(catalog.size >= 10, "the catalog should carry the full voice list");
   const block = startersBlock();
   const voices = [...block.matchAll(/voiceID: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(voices.length, 7, "every starter declares a voice");
+  assert.equal(voices.length, 9, "every starter declares a voice");
   for (const voice of voices) {
     assert.ok(catalog.has(voice), `persona voice ${voice} is not in the catalog`);
   }
@@ -175,6 +188,13 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   // v0.46.0: Agent Shield takes am_onyx, the deep male
   // voice the catalog was widened by one to give him —
   // the four male voices it carried were all assigned.
+  // v0.65.0 (Glenn's calls): the Therapist and the Doctor
+  // trade voices with their faces — she takes af_bella,
+  // he takes am_puck. Debbie hands af_nicole to the new
+  // Nicole and takes bf_emma, the dry British voice; and
+  // Santa Claus speaks with am_santa, the voice the
+  // catalog was widened by one to give him. Still no two
+  // personas share a voice.
   const byId = new Map(
     [...block.matchAll(/id: "([^"]+)"[\s\S]*?voiceID: "([^"]+)"/g)].map((m) => [
       m[1],
@@ -183,35 +203,45 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   );
   assert.equal(byId.get("gus"), "am_michael");
   assert.equal(byId.get("agent-shield"), "am_onyx");
-  assert.equal(byId.get("therapist"), "am_puck");
+  assert.equal(byId.get("therapist"), "af_bella");
   assert.equal(byId.get("devil"), "bm_george");
   assert.equal(byId.get("ai-priest"), "am_fenrir");
-  assert.equal(byId.get("debbie-downer"), "af_nicole");
-  assert.equal(byId.get("ai-doctor"), "af_bella");
-  assert.equal(new Set(voices).size, 7, "no two personas share a voice");
+  assert.equal(byId.get("debbie-downer"), "bf_emma");
+  assert.equal(byId.get("ai-doctor"), "am_puck");
+  assert.equal(byId.get("nicole"), "af_nicole");
+  assert.equal(byId.get("santa"), "am_santa");
+  assert.equal(new Set(voices).size, 9, "no two personas share a voice");
   assert.notEqual(byId.get("devil"), byId.get("ai-priest"));
 });
 
-test("personas: only the Devil pairs with a brain, and it is a real manifest entry", () => {
+test("personas: six starters pair with a brain, and every pairing is a real manifest entry", () => {
   const block = startersBlock();
   const paired = [...block.matchAll(/pairedBrainID: "([^"]+)"/g)].map(
     (m) => m[1],
   );
-  assert.equal(paired.length, 1, "exactly one starter pairs with a brain");
-  assert.equal(
-    paired[0],
+  // v0.65.0, in shelf order: the Secret Agent, Therapist,
+  // Doctor, and Priest pair with the Smarter brain;
+  // Nicole and the Devil (his since v0.58.0) pair with
+  // the Most open Smarter brain.
+  assert.deepEqual(paired, [
+    "brain-llama-31-8b-instruct-q4ks",
+    "brain-llama-31-8b-instruct-q4ks",
+    "brain-llama-31-8b-instruct-q4ks",
+    "brain-llama-31-8b-instruct-q4ks",
     "brain-llama-31-8b-instruct-abliterated-q4ks",
-    "the Devil's pairing is the Most open Smarter brain (v0.58.0)",
-  );
-  assert.ok(
-    modelManifest.includes(`id: "${paired[0]}"`),
-    "the Devil's paired brain must exist in ModelManifest.swift",
-  );
+    "brain-llama-31-8b-instruct-abliterated-q4ks",
+  ]);
+  for (const id of new Set(paired)) {
+    assert.ok(
+      modelManifest.includes(`id: "${id}"`),
+      `the paired brain ${id} must exist in ModelManifest.swift`,
+    );
+  }
   const unpaired = [...block.matchAll(/pairedBrainID: nil/g)].length;
-  assert.equal(unpaired, 6, "the other six starters ride the active brain");
+  assert.equal(unpaired, 3, "Gus, Debbie, and Santa ride the active brain");
 });
 
-const PERSONA_FACES = ["Priest", "Devil", "Therapist", "Debbie", "Doctor", "Shield"];
+const PERSONA_FACES = ["Priest", "Devil", "Therapist", "Debbie", "Doctor", "Shield", "Nicole", "Santa"];
 
 for (const face of PERSONA_FACES) {
   test(`portraits: Avatar${face} master decodes to a 1024×1024 PNG and is built`, () => {
@@ -306,8 +336,60 @@ test("mouths: the v0.32.0 measured centers, converted into crop space", () => {
   assert.deepEqual(mouths.get("ai-priest"), [0.5, 0.785]);
   assert.deepEqual(mouths.get("devil"), [0.5, 0.8]);
   assert.deepEqual(mouths.get("debbie-downer"), [0.505, 0.784]);
-  assert.deepEqual(mouths.get("ai-doctor"), [0.52, 0.778]);
-  assert.deepEqual(mouths.get("therapist"), [0.516, 0.795]);
+  // v0.65.0: the Therapist and the Doctor traded faces,
+  // so their mouth centers trade too — hers is the old
+  // doctor conversion, his the old therapist one.
+  assert.deepEqual(mouths.get("ai-doctor"), [0.516, 0.795]);
+  assert.deepEqual(mouths.get("therapist"), [0.52, 0.778]);
+  // v0.65.0: the new faces' centers, estimated from
+  // their portraits in the same conversion — Nicole's
+  // smile measured on her master, Santa's on his (his
+  // mouth sits at the top of the beard).
+  assert.deepEqual(mouths.get("nicole"), [0.504, 0.769]);
+  assert.deepEqual(mouths.get("santa"), [0.551, 0.669]);
+});
+
+test("personas: the v0.65.0 swap — voices AND faces trade places, jobs stay put", () => {
+  const block = startersBlock();
+  const chunkOf = (id: string) => {
+    const chunk = block
+      .split("PersonaStarter(")
+      .slice(1)
+      .find((c) => c.includes(`id: "${id}"`));
+    assert.ok(chunk, `${id} is on the shelf`);
+    return chunk;
+  };
+  // The faces trade whole: image name and geometry.
+  assert.ok(chunkOf("therapist").includes('imageName: "AvatarDoctor"'));
+  assert.ok(chunkOf("ai-doctor").includes('imageName: "AvatarTherapist"'));
+  // The jobs do not move with the faces.
+  assert.ok(chunkOf("therapist").includes("supportive listener"));
+  assert.ok(chunkOf("ai-doctor").includes("health explainer"));
+  // Nicole: her voice, her brain, her preview line.
+  const nicole = chunkOf("nicole");
+  assert.ok(nicole.includes('name: "Nicole"'));
+  assert.ok(nicole.includes('pairedBrainID: "brain-llama-31-8b-instruct-abliterated-q4ks"'));
+  assert.ok(nicole.includes('imageName: "AvatarNicole"'));
+  assert.ok(
+    localBrain.includes('return "Hi, I\'m Nicole. Stay up a little late with me."'),
+    "Nicole has her own preview line",
+  );
+  // Santa: on the shelf, on the standard path, with his
+  // own preview line — and am_santa is in the catalog.
+  const santa = chunkOf("santa");
+  assert.ok(santa.includes('name: "Santa Claus"'));
+  assert.ok(santa.includes("pairedBrainID: nil"));
+  assert.ok(santa.includes('imageName: "AvatarSanta"'));
+  assert.ok(santa.includes("never ask"), "Santa's prompt carries the no-personal-information line");
+  assert.ok(santa.includes("I'll see what"), "Santa's prompt carries the no-promised-gift line");
+  assert.ok(
+    kokoroTTS.includes('KokoroVoice(id: "am_santa", displayName: "Santa — male")'),
+    "am_santa is in the iOS Kokoro catalog",
+  );
+  assert.ok(
+    localBrain.includes('return "Ho ho ho! Santa Claus here — have you been good this year?"'),
+    "Santa has his own preview line",
+  );
 });
 
 test("pick: observable, one display-name derivation, named call screen", () => {

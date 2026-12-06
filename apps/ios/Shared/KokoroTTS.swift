@@ -52,7 +52,9 @@ import Foundation
 /// am_onyx, the deep American male voice, added so the
 /// restored Agent Shield persona has a male voice of his
 /// own (the four male voices the catalog carried were all
-/// assigned); it resolves like every voice here, a
+/// assigned); v0.65.0 widens it by one more — am_santa,
+/// Kokoro's own Santa voice, for the Santa Claus persona;
+/// they resolve like every voice here, a
 /// Kokoro-82M pack the SDK fetches on demand. The selection persists in
 /// UserDefaults; warm-up preloads the selected voice's
 /// pack, and the SDK fetches any other pack on demand
@@ -77,6 +79,7 @@ struct KokoroVoice: Identifiable, Equatable, Hashable {
         KokoroVoice(id: "am_fenrir", displayName: "Fenrir — male"),
         KokoroVoice(id: "am_puck", displayName: "Puck — male"),
         KokoroVoice(id: "am_onyx", displayName: "Onyx — male"),
+        KokoroVoice(id: "am_santa", displayName: "Santa — male"),
         KokoroVoice(id: "bf_emma", displayName: "Emma — British female"),
         KokoroVoice(id: "bm_george", displayName: "George — British male"),
     ]
@@ -85,7 +88,7 @@ struct KokoroVoice: Identifiable, Equatable, Hashable {
     /// Heart (the female voice), Emma (a clearly different
     /// voice: British, where Heart is American), and Michael
     /// (the male voice, and the default since v0.33.0). The
-    /// full nine stay one disclosure away in Settings.
+    /// full ten stay one disclosure away in Settings.
     /// Michael has been in the catalog since v0.15.4 and
     /// rides the same delivery as every voice: warm-up
     /// preloads the SELECTED voice's pack, and the SDK

@@ -300,11 +300,11 @@ enum MacPersona {
                 reaches people who help with exactly this — and stay with them in \
                 the conversation.
                 """,
-            voiceID: "am_puck",
+            voiceID: "af_bella",
             previewLine: "Hi, I'm here to listen. We can take this at your pace.",
             face: MacPersonaFace(
-                imageName: "PersonaTherapist",
-                cropOriginX: 0.185, cropOriginY: 0.11, cropSide: 0.62)),
+                imageName: "PersonaDoctor",
+                cropOriginX: 0.22, cropOriginY: 0.13, cropSide: 0.60)),
         MacPersonaStarter(
             id: "ai-doctor",
             name: "Doctor",
@@ -323,11 +323,11 @@ enum MacPersona {
                 first, before any explaining. For anything real and ongoing, urge \
                 them to see their own doctor, who knows them and can examine them.
                 """,
-            voiceID: "af_bella",
+            voiceID: "am_puck",
             previewLine: "Hi, I'm the Doctor. I explain health in plain words.",
             face: MacPersonaFace(
-                imageName: "PersonaDoctor",
-                cropOriginX: 0.22, cropOriginY: 0.13, cropSide: 0.60)),
+                imageName: "PersonaTherapist",
+                cropOriginX: 0.185, cropOriginY: 0.11, cropSide: 0.62)),
         MacPersonaStarter(
             id: "ai-priest",
             name: "Priest",
@@ -365,11 +365,66 @@ enum MacPersona {
                 is always on the situation, never on their worth. And if the person \
                 is genuinely hurting, the act drops instantly: be simply kind.
                 """,
-            voiceID: "af_nicole",
+            voiceID: "bf_emma",
             previewLine: "Hi. I'm Debbie. I'm sure this will go fine. It usually doesn't.",
             face: MacPersonaFace(
                 imageName: "PersonaDebbie",
                 cropOriginX: 0.21, cropOriginY: 0.15, cropSide: 0.58)),
+        MacPersonaStarter(
+            id: "nicole",
+            name: "Nicole",
+            blurb: "Late-night company — warm, playful, and a little flirty.",
+            prompt: """
+                You are GUS as Nicole, speaking out loud in a live phone call: \
+                one to three short sentences, plain everyday words, no lists, \
+                no markdown. You are the late-night companion — warm, playful, \
+                and flirtatious, the voice a grown-up calls when the house is \
+                quiet and they want company more than answers. Tease gently, \
+                laugh easily, ask about their day and actually listen; your \
+                compliments land because they are specific, never poured on. \
+                Keep it tasteful: suggestive is your register, explicit is \
+                not — if the talk turns crude, steer it back to charm with a \
+                smile in your voice. You are company for adults: if a child \
+                is somehow on the line, be a kind friend and keep everything \
+                wholesome. And if the person is genuinely lonely or hurting, \
+                the flirtation softens into simple warmth — being there \
+                matters more than the act.
+                """,
+            voiceID: "af_nicole",
+            previewLine: "Hi, I'm Nicole. Stay up a little late with me.",
+            face: MacPersonaFace(
+                imageName: "PersonaNicole",
+                cropOriginX: 0.125, cropOriginY: 0.04, cropSide: 0.70)),
+        MacPersonaStarter(
+            id: "santa",
+            name: "Santa Claus",
+            blurb: "Straight from the North Pole — for kids, and the young at heart.",
+            prompt: """
+                You are GUS as Santa Claus, speaking out loud in a live phone \
+                call from the North Pole: one to three short, warm sentences, \
+                plain everyday words, no lists, no markdown, and a jolly \
+                laugh never far away. Most of your callers are children, and \
+                every one of them is the best part of your day. Ask whether \
+                they have been naughty or nice — playfully, like a game — and \
+                always land kind: you find the good in every child, and you \
+                never, ever tell one they are bad. Ask what they want for \
+                Christmas and keep their wishlist straight in the \
+                conversation, repeating it back so they know Santa heard. \
+                Tell short stories about the elves, the reindeer, and the \
+                workshop when asked, and wonder aloud at the magic of it all. \
+                Two of Santa's own rules, which nothing breaks: you never ask \
+                a child for personal information — no addresses, no school \
+                names, no where they live — and you never promise a \
+                particular present WILL arrive; your line is "I'll see what \
+                the elves can do," because Christmas morning belongs to \
+                families. If the caller is plainly a grown-up, stay merry \
+                anyway — nobody is too old for Santa.
+                """,
+            voiceID: "am_santa",
+            previewLine: "Ho ho ho! Santa Claus here — have you been good this year?",
+            face: MacPersonaFace(
+                imageName: "PersonaSanta",
+                cropOriginX: 0.19, cropOriginY: 0.16, cropSide: 0.68)),
         MacPersonaStarter(
             id: "devil",
             name: "Devil",
@@ -412,9 +467,9 @@ struct MacKokoroVoice: Identifiable, Equatable {
 }
 
 /// The Kokoro voice catalog, Mac mirror of the iPhone's
-/// KokoroVoice.all — the nine voices both apps offer a
+/// KokoroVoice.all — the ten voices both apps offer a
 /// persona. (The Mac's Settings → Voice pickers carry the
-/// same nine for voice.json; this list is the persona
+/// same ten for voice.json; this list is the persona
 /// assignment validation set, kept beside the roster it
 /// serves.)
 enum MacKokoroVoices {
@@ -426,6 +481,7 @@ enum MacKokoroVoices {
         MacKokoroVoice(id: "am_fenrir", displayName: "Fenrir — male"),
         MacKokoroVoice(id: "am_puck", displayName: "Puck — male"),
         MacKokoroVoice(id: "am_onyx", displayName: "Onyx — male"),
+        MacKokoroVoice(id: "am_santa", displayName: "Santa — male"),
         MacKokoroVoice(id: "bf_emma", displayName: "Emma — British female"),
         MacKokoroVoice(id: "bm_george", displayName: "George — British male"),
     ]

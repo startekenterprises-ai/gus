@@ -26,6 +26,16 @@
  * only the shipped default moved. The new entry's own pins
  * (bytes, sha256, fit, model labels) live in
  * ios-most-open-smarter.test.ts.
+ *
+ * v0.65.0 addendum: the shipped pairings widen — the
+ * Secret Agent, Therapist, Doctor, and Priest ship paired
+ * with the Smarter entry, and the new Nicole starter joins
+ * the Devil on Most open Smarter. Gus, Debbie, and Santa
+ * stay unpaired (the Standard fallback). The resolution
+ * machinery does not move: assignment → shipped pairing →
+ * active brain, presence-gated, never downloading. The
+ * persona picker's brain rows also gain the model small
+ * print the Settings Brains list has carried since v0.58.0.
  *  - The readers resolve FOR the persona: chat dispatch,
  *    both call load sites, vision routing, debate passes —
  *    and LocalBrain.isCurrent(), without which a persona
@@ -230,8 +240,9 @@ test("resolution never downloads: a missing assignment falls back, silently and 
   assert.ok(!card.includes("useBrain"), "the brain card never touches the global pick");
 });
 
-test("defaults: the Devil's shipped brain is Most open Smarter; everyone else's is Standard", () => {
+test("defaults: the shipped pairings — Smarter for the thinkers, Most open Smarter for Nicole and the Devil", () => {
   const mostOpenSmarterID = byVar.get("brainMostOpenSmarter")!.id;
+  const smarterID = byVar.get("brainSmarter")!.id;
   const devil = localBrain.slice(localBrain.indexOf('id: "devil"'));
   const devilPair = devil.match(/pairedBrainID: "([^"]+)"/);
   assert.ok(devilPair, "the Devil declares his pairing");
@@ -244,8 +255,32 @@ test("defaults: the Devil's shipped brain is Most open Smarter; everyone else's 
     localBrain.indexOf("static let personaStarters"),
     localBrain.indexOf("static var allPersonas"),
   );
+  // Per-starter pairings, read starter by starter (v0.65.0:
+  // the thinking personas ship with Smarter; Nicole joins
+  // the Devil on Most open Smarter; Gus, Debbie, and Santa
+  // declare no pairing and ride the fallback).
+  const pairById = new Map<string, string | null>();
+  for (const chunk of shelf.split("PersonaStarter(").slice(1)) {
+    const id = /id: "([^"]+)"/.exec(chunk)?.[1];
+    if (!id) continue;
+    const pair = /pairedBrainID: "([^"]+)"/.exec(chunk)?.[1];
+    pairById.set(id, pair ?? null);
+  }
+  assert.equal(pairById.get("agent-shield"), smarterID, "the Secret Agent ships with Smarter");
+  assert.equal(pairById.get("therapist"), smarterID, "the Therapist ships with Smarter");
+  assert.equal(pairById.get("ai-doctor"), smarterID, "the Doctor ships with Smarter");
+  assert.equal(pairById.get("ai-priest"), smarterID, "the Priest ships with Smarter");
+  assert.equal(pairById.get("nicole"), mostOpenSmarterID, "Nicole ships with Most open Smarter");
+  assert.equal(pairById.get("devil"), mostOpenSmarterID, "the Devil keeps Most open Smarter");
+  assert.equal(pairById.get("gus"), null, "Gus declares no pairing");
+  assert.equal(pairById.get("debbie-downer"), null, "Debbie declares no pairing");
+  assert.equal(pairById.get("santa"), null, "Santa declares no pairing");
   const pairs = [...shelf.matchAll(/pairedBrainID: "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(pairs, [mostOpenSmarterID], "exactly one shipped pairing stands — the Devil's");
+  assert.deepEqual(
+    pairs,
+    [smarterID, smarterID, smarterID, smarterID, mostOpenSmarterID, mostOpenSmarterID],
+    "six shipped pairings stand, in shelf order",
+  );
   // And the fallback under every unpaired starter is the
   // standard brain's id, by the assignedBrainID chain.
   assert.equal(byVar.get("brain")!.id, "brain-qwen3-4b-instruct-2507-q4km");
@@ -345,6 +380,16 @@ test("the picker: a brain card beside the voice card, rows from the downloaded l
     "an applied pick assigns the brain to this persona",
   );
   assert.ok(picker.includes("struct BrainChoiceRow: View"), "the row view exists");
+  // v0.65.0: the row carries the model small print, the
+  // same line the Settings Brains list shows — read off
+  // the entry itself, and only when the entry has one.
+  const row = picker.slice(picker.indexOf("struct BrainChoiceRow: View"));
+  assert.ok(row.includes("if !entry.modelLabel.isEmpty"), "the row gates the small print on a label existing");
+  assert.ok(row.includes("Text(entry.modelLabel)"), "the row renders the entry's model label");
+  assert.ok(
+    row.indexOf("entry.plainDescription") < row.indexOf("entry.modelLabel"),
+    "the small print follows the description, as on the Settings card",
+  );
 });
 
 test("the picker: the reset row shows only while an assignment stands", () => {
