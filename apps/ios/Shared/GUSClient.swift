@@ -105,6 +105,27 @@ struct VoiceSessionState: Decodable {
         /// the comment GUS spoke about the camera's view.
         /// Same default treatment as photos.
         let watch: Bool? = nil
+        /// v0.63.2: explicit initializer — the compiler's
+        /// synthesized memberwise init for this struct does
+        /// not offer the two defaulted parameters above
+        /// (the v0.63.0/.1 archives failed with "extra
+        /// argument 'watch' in call" / "extra arguments at
+        /// positions #7, #8"), so the full signature is
+        /// spelled out here. Decodable synthesis is
+        /// unaffected: init(from:) is still the compiler's.
+        init(index: Int, kind: String, detail: String,
+             transcript: String?, replyText: String?,
+             interrupted: Bool, photos: Int? = nil,
+             watch: Bool? = nil) {
+            self.index = index
+            self.kind = kind
+            self.detail = detail
+            self.transcript = transcript
+            self.replyText = replyText
+            self.interrupted = interrupted
+            self.photos = photos
+            self.watch = watch
+        }
         var id: Int { index }
     }
     let ok: Bool
