@@ -96,23 +96,23 @@ struct VoiceSessionState: Decodable {
         let interrupted: Bool
         /// v0.36.0: photo count on a camera turn — the count
         /// crosses, never the image data (the call screen's
-        /// own photo entry carries the thumbnail). Declared
-        /// last with a default: the local turn constructors
-        /// in CallSession predate it and omit it.
-        let photos: Int? = nil
+        /// own photo entry carries the thumbnail).
+        let photos: Int?
         /// v0.37.0: this turn is an ambient Watch observation
         /// — nobody spoke; its replyText, when present, is
         /// the comment GUS spoke about the camera's view.
-        /// Same default treatment as photos.
-        let watch: Bool? = nil
-        /// v0.63.2: explicit initializer — the compiler's
-        /// synthesized memberwise init for this struct does
-        /// not offer the two defaulted parameters above
-        /// (the v0.63.0/.1 archives failed with "extra
-        /// argument 'watch' in call" / "extra arguments at
-        /// positions #7, #8"), so the full signature is
-        /// spelled out here. Decodable synthesis is
-        /// unaffected: init(from:) is still the compiler's.
+        let watch: Bool?
+        /// v0.63.2/.3: explicit initializer — a `let` with a
+        /// default value counts as already initialized, so
+        /// the compiler leaves it out of the memberwise init
+        /// AND refuses assignment in a custom init (the
+        /// v0.63.0–.2 archives failed three ways on this).
+        /// The properties therefore carry no defaults; the
+        /// nil defaults live here, on the parameters, where
+        /// the older 6-argument constructors in CallSession
+        /// still find them. Decodable synthesis is
+        /// unaffected: init(from:) is still the compiler's,
+        /// and missing keys decode as nil for optionals.
         init(index: Int, kind: String, detail: String,
              transcript: String?, replyText: String?,
              interrupted: Bool, photos: Int? = nil,
