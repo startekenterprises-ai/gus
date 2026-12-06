@@ -161,6 +161,44 @@
  *    (the app's downscaledJPEG re-encode vs the lab's
  *    prepared files) — noted, not pinned: the CPU run
  *    on the phone is the test that speaks to it.
+ *
+ * v0.61.0 — vision works (field-confirmed on v0.60.3);
+ * now the shut doors open from the chat. Glenn's pain:
+ * a photo refused because the Vision brain isn't the
+ * brain in use meant a trip to Settings to switch, a
+ * look, and a trip back to switch back — by hand, both
+ * ways. What is pinned now:
+ *  - The notActiveBrain refusal becomes a one-tap
+ *    OFFER under the photo (the held controls' shape):
+ *    a plain question and ONE affirmative action. The
+ *    two v0.60.0 note copies that led to dead ends are
+ *    reworded for the doors they now open (the
+ *    pairNotReady note names the one-time download;
+ *    the notActiveBrain note says the Vision brain
+ *    CAN look) — the refusals test's two copy pins
+ *    were updated in place for exactly this.
+ *  - The tap borrows the Vision brain through the
+ *    APP-WIDE pick (ActiveBrain — the same door the
+ *    Settings library's "Use this brain" writes): the
+ *    pick is remembered exactly as it stands BEFORE
+ *    the switch, the vision turn carries the debt, and
+ *    EVERY exit of the turn — answered, engine-failed,
+ *    pair vanished mid-send — restores the pick and
+ *    leaves the plain-words switch-back note naming
+ *    the brain the phone is back on.
+ *  - The pairNotReady refusal gains the download
+ *    offer: one tap opens the Settings sheet, whose
+ *    Brains section carries the Vision card's
+ *    Download button — the existing navigation, no
+ *    new surface.
+ *  - The kill switch still ends at its note — no
+ *    offer argues with a deliberate off. Incognito's
+ *    own line and flow are untouched (its bargain is
+ *    that nothing about it changes shape).
+ *  - The trail gains the offer chapter: offered-switch
+ *    / offered-download at the offer, switched at the
+ *    tap, switched-back at the restore — the refusal
+ *    stages themselves still crumb first, in order.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -360,10 +398,16 @@ test("refusals: named, not generic — and incognito's line survives (v0.60.0)",
   );
   assert.ok(reasons.includes("on-device vision is turned off in Settings"),
     "the off refusal names the switch");
-  assert.ok(reasons.includes("the Vision brain isn't ready on this iPhone"),
-    "the pair refusal names the missing brain");
-  assert.ok(reasons.includes("the Vision brain isn't the active brain"),
-    "the inactive refusal names the pick");
+  // v0.61.0: the pair refusal's note names the one-time
+  // download it now offers (was: "the Vision brain isn't
+  // ready on this iPhone" — a dead end; updated in place).
+  assert.ok(reasons.includes("the Vision brain needs a one-time download"),
+    "the pair refusal names the one-time download");
+  // v0.61.0: the inactive refusal's note is the offer's
+  // lead-in (was: "the Vision brain isn't the active
+  // brain" — a dead end; updated in place).
+  assert.ok(reasons.includes("The Vision brain can look at this photo"),
+    "the inactive refusal says the Vision brain can look");
   for (const stage of ["refused-off", "refused-pair", "refused-inactive"]) {
     assert.ok(reasons.includes(`return "${stage}"`), `the refusal leaves its stage: ${stage}`);
   }
@@ -677,4 +721,144 @@ test("shim imports: Foundation for the @catch door (v0.48.2)", () => {
     !shimHeader.includes("Foundation"),
     "the header keeps its pure-C surface — no Foundation import",
   );
+});
+
+test("switch offer: the inactive refusal becomes a one-tap offer (v0.61.0)", () => {
+  // The dispatch: the reason still crumbs and the note
+  // still lands FIRST (the v0.60.0 shape stands), then
+  // the two actionable reasons stand their offers — and
+  // the kill switch stands none.
+  const dispatch = chatView.slice(
+    chatView.indexOf("private func dispatch(exchangeID: UUID, text: String, photo: Data?)"),
+    chatView.indexOf("private func setPhotoNote"),
+  );
+  assert.ok(dispatch.includes("case .notActiveBrain:"), "the inactive case is handled");
+  assert.ok(dispatch.includes('VisionTrail.note("offered-switch")'),
+    "the switch offer crumbs its stage");
+  assert.ok(dispatch.includes("offerVisionSwitch(exchangeID: exchangeID)"),
+    "the switch offer stands under the photo");
+  assert.ok(dispatch.includes("case .pairNotReady:"), "the pair case is handled");
+  assert.ok(dispatch.includes('VisionTrail.note("offered-download")'),
+    "the download offer crumbs its stage");
+  assert.ok(dispatch.includes("offerVisionDownload(exchangeID: exchangeID)"),
+    "the download offer stands under the photo");
+  assert.ok(dispatch.includes("case .switchedOff:"), "the off case is handled");
+  assert.ok(
+    dispatch.indexOf("case .switchedOff:") < dispatch.indexOf("return", dispatch.indexOf("case .switchedOff:")) &&
+      !dispatch.slice(dispatch.indexOf("case .switchedOff:")).includes("offerVision"),
+    "the kill switch makes NO offer — a deliberate off is the end of it");
+  // Order: the refusal crumbs before its offer, so the
+  // trail reads refused-* then offered-*, never reversed.
+  assert.ok(
+    dispatch.indexOf("VisionTrail.note(reason.trailStage)") <
+      dispatch.indexOf('VisionTrail.note("offered-switch")'),
+    "the refusal crumbs before the offer");
+  // The offers are flags on the message, view-side like
+  // held, and the row renders controls for each.
+  assert.ok(chatView.includes("var visionSwitchOffer = false"), "the switch offer flag");
+  assert.ok(chatView.includes("var visionDownloadOffer = false"), "the download offer flag");
+  assert.ok(chatView.includes("if message.visionSwitchOffer {"), "the row renders the switch offer");
+  assert.ok(chatView.includes("visionSwitchControls(message)"), "with its controls");
+  assert.ok(chatView.includes("if message.visionDownloadOffer {"), "the row renders the download offer");
+  assert.ok(chatView.includes("visionDownloadControls(message)"), "with its controls");
+  // The switch controls: the plain question and ONE
+  // affirmative action — no second button to weigh.
+  const controls = chatView.slice(
+    chatView.indexOf("private func visionSwitchControls"),
+    chatView.indexOf("private func visionDownloadControls"),
+  );
+  assert.ok(controls.includes("Look at this photo with the Vision brain?"),
+    "the offer asks its question in plain words");
+  assert.ok(controls.includes("then switches back on its own"),
+    "the question promises the switch-back up front");
+  assert.ok(controls.includes('Button("Look with Vision") { model.acceptVisionSwitch(message) }'),
+    "the one tap runs the switch");
+  assert.equal(controls.split("Button(").length - 1, 1,
+    "exactly ONE action on the switch offer");
+  // Every refusal note still ends with the privacy fact.
+  const reasons = visionEngine.slice(
+    visionEngine.indexOf("enum VisionUnavailable"),
+    visionEngine.indexOf("enum VisionRouting"),
+  );
+  assert.equal(
+    reasons.split("The photo never left this iPhone.").length - 1, 3,
+    "all three notes end with the never-left fact");
+});
+
+test("switch accept: borrows the app-wide pick and hands it back (v0.61.0)", () => {
+  const accept = chatView.slice(
+    chatView.indexOf("func acceptVisionSwitch"),
+    chatView.indexOf("private func finishVisionSwitch"),
+  );
+  // The pick is remembered BEFORE it moves — the whole
+  // feature is the restore, so the order is the pin.
+  assert.ok(accept.includes("pickID: ActiveBrain.selectedID"),
+    "the standing pick is remembered");
+  assert.ok(accept.includes("ActiveBrain.select(GUSModelManifest.brainVision)"),
+    "the switch goes through the app-wide door — ActiveBrain, the Settings pick");
+  assert.ok(
+    accept.indexOf("pickID: ActiveBrain.selectedID") <
+      accept.indexOf("ActiveBrain.select(GUSModelManifest.brainVision)"),
+    "remembered before it moves");
+  assert.ok(accept.includes("brainName: ActiveBrain.resolved()?.plainName"),
+    "the brain it returns to is named from the standing resolution");
+  assert.ok(accept.includes("$0.visionSwitchOffer = false"), "the offer stands down");
+  assert.ok(accept.includes("$0.photoNote = nil"),
+    "the refusal note clears — the photo is being looked at now");
+  assert.ok(accept.includes('VisionTrail.note("switched")'), "the switch crumbs its stage");
+  assert.ok(accept.includes("switchBack: back"), "the turn carries the debt");
+  // The restore: the pick goes back EXACTLY (the saved
+  // id, nil included), the stage crumbs, and the note
+  // names the brain — on both wordings.
+  const finish = chatView.slice(
+    chatView.indexOf("private func finishVisionSwitch"),
+    chatView.indexOf("private func dispatchVision"),
+  );
+  assert.ok(finish.includes("ActiveBrain.selectedID = switchBack.pickID"),
+    "the restore writes the remembered pick back, exactly");
+  assert.ok(finish.includes('VisionTrail.note("switched-back")'), "the restore crumbs its stage");
+  assert.ok(finish.includes("switched back to the \\(switchBack.brainName) brain"),
+    "the note names the brain the phone is back on");
+  assert.ok(finish.includes("looked at that photo with the Vision brain"),
+    "the success wording says the look happened");
+  assert.ok(finish.includes("couldn't look at that photo after all"),
+    "the failure wording doesn't pretend it did");
+  // The debt is threaded through the turn, and BOTH of
+  // the turn's exits pay it: the pair guard's early
+  // return and the finalize after the answer lands.
+  assert.ok(chatView.includes("switchBack: VisionSwitchBack? = nil"),
+    "the turn takes the debt as a parameter");
+  const turn = chatView.slice(
+    chatView.indexOf("private func runVisionAnswer"),
+    chatView.indexOf("/// Shield on the way out"),
+  );
+  assert.equal(turn.split("finishVisionSwitch(exchangeID: exchangeID, switchBack: switchBack").length - 1, 2,
+    "the restore runs at both exits — guard failure and finalize");
+  assert.ok(
+    turn.indexOf("finishVisionSwitch") < turn.indexOf('VisionTrail.note("engine-start")'),
+    "the guard's restore stands before the engine ever starts");
+  // The ordinary routed path owes nothing: the debt
+  // defaults to nil and the finish is a no-op without it.
+  assert.ok(finish.includes("guard let switchBack else { return }"),
+    "no switch, no restore, no note");
+});
+
+test("download offer: the pair refusal opens the brain surface (v0.61.0)", () => {
+  const controls = chatView.slice(
+    chatView.indexOf("private func visionDownloadControls"),
+    chatView.indexOf("private func heldControls"),
+  );
+  assert.ok(controls.includes("downloads once and stays on this iPhone"),
+    "the offer says the download is one-time");
+  // The one tap opens the Settings sheet — the existing
+  // navigation — whose Brains section carries the Vision
+  // card with its Download button.
+  assert.ok(controls.includes('Button("Get the Vision brain") { showSettings = true }'),
+    "the tap opens Settings");
+  assert.equal(controls.split("Button(").length - 1, 1,
+    "exactly ONE action on the download offer");
+  assert.ok(settingsView.includes("ForEach(GUSModelManifest.pickerEntries, id: \\.id)"),
+    "the Settings Brains section carries the picker cards");
+  assert.ok(brainViews.includes('Button("Download") { library.download(entry) }'),
+    "a card for a brain not on the phone offers Download — the Vision card is one");
 });

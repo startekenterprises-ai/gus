@@ -677,6 +677,12 @@ struct ChatView: View {
                 if message.held {
                     heldControls(message)
                 }
+                if message.visionSwitchOffer {
+                    visionSwitchControls(message)
+                }
+                if message.visionDownloadOffer {
+                    visionDownloadControls(message)
+                }
                 if message.dropped {
                     Text("Dropped — never sent to the brain.")
                         .font(.caption)
@@ -784,6 +790,41 @@ struct ChatView: View {
         .padding(10)
         .background(mine ? Color.accentColor : Color.secondary.opacity(0.15))
         .cornerRadius(14)
+    }
+
+    /// The one-tap vision switch offer (v0.61.0), in the
+    /// held controls' shape: a plain question and ONE
+    /// affirmative action. The tap borrows the Vision
+    /// brain for this photo only — the model switches,
+    /// looks, and switches back on its own, so nobody has
+    /// to go change brains in Settings and then change
+    /// them back by hand.
+    private func visionSwitchControls(_ message: ChatMessage) -> some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            Text("Look at this photo with the Vision brain? GUS switches to it for this photo, then switches back on its own.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
+            Button("Look with Vision") { model.acceptVisionSwitch(message) }
+                .font(.callout)
+        }
+    }
+
+    /// The one-tap vision download offer (v0.61.0): the
+    /// Vision brain isn't on this iPhone yet, so the offer
+    /// is the door to where it downloads — the Settings
+    /// sheet, whose Brains section carries the Vision
+    /// card with its Download button (the same surface
+    /// the refusal note has always named).
+    private func visionDownloadControls(_ message: ChatMessage) -> some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            Text("The Vision brain downloads once and stays on this iPhone — about 2.8 GB.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
+            Button("Get the Vision brain") { showSettings = true }
+                .font(.callout)
+        }
     }
 
     /// A quarantined message waits here — the call screen's
@@ -997,6 +1038,18 @@ struct ChatMessage: Identifiable {
     var held = false
     var dropped = false
     var blocked = false
+    /// The one-tap vision switch offer (v0.61.0): this
+    /// photo's turn was refused because the Vision brain
+    /// isn't the brain in use, and the offer to borrow it
+    /// for this one photo is standing under the message.
+    /// View-side only, like held — a rebuilt history shows
+    /// the photo and its note, never a stale offer.
+    var visionSwitchOffer = false
+    /// The one-tap vision download offer (v0.61.0): this
+    /// photo's turn was refused because the Vision brain
+    /// isn't on this iPhone yet, and the door to its
+    /// one-time download is standing under the message.
+    var visionDownloadOffer = false
     /// Debate attribution (v0.31.0): the persona starter id
     /// that authored an assistant message in Debate mode.
     /// View-side only — debate turns are session-only and
@@ -1007,6 +1060,7 @@ struct ChatMessage: Identifiable {
     init(id: UUID = UUID(), exchangeID: UUID, role: Role, text: String,
          photoData: Data? = nil, photoNote: String? = nil,
          held: Bool = false, dropped: Bool = false, blocked: Bool = false,
+         visionSwitchOffer: Bool = false, visionDownloadOffer: Bool = false,
          personaID: String? = nil) {
         self.id = id
         self.exchangeID = exchangeID
@@ -1017,6 +1071,8 @@ struct ChatMessage: Identifiable {
         self.held = held
         self.dropped = dropped
         self.blocked = blocked
+        self.visionSwitchOffer = visionSwitchOffer
+        self.visionDownloadOffer = visionDownloadOffer
         self.personaID = personaID
     }
 
@@ -1493,11 +1549,28 @@ final class ChatModel: ObservableObject {
             // photo says which door is shut (the switch, the
             // pair, the pick), and the VisionTrail keeps the
             // stage, so a refusal is a diagnosis, not a shrug.
+            // v0.61.0: two of the three shut doors open from
+            // right here — the note stays, and under it a
+            // one-tap offer stands (borrow the Vision brain
+            // for this photo, or go get its one-time
+            // download), so the refusal is a door, not a
+            // dead end. Only the kill switch still ends at
+            // the note: vision was turned off on purpose.
             if mode == .onDevice {
                 VisionTrail.note("attempt")
                 if let reason = VisionRouting.unavailableReason() {
                     VisionTrail.note(reason.trailStage)
                     setPhotoNote(exchangeID: exchangeID, note: reason.note)
+                    switch reason {
+                    case .notActiveBrain:
+                        VisionTrail.note("offered-switch")
+                        offerVisionSwitch(exchangeID: exchangeID)
+                    case .pairNotReady:
+                        VisionTrail.note("offered-download")
+                        offerVisionDownload(exchangeID: exchangeID)
+                    case .switchedOff:
+                        break
+                    }
                     return
                 }
                 VisionTrail.note("routed")
@@ -1519,6 +1592,26 @@ final class ChatModel: ObservableObject {
     private func setPhotoNote(exchangeID: UUID, note: String) {
         if let i = messages.firstIndex(where: { $0.exchangeID == exchangeID && $0.role == .user }) {
             messages[i].photoNote = note
+        }
+    }
+
+    /// Stand the one-tap vision switch offer under a photo
+    /// (v0.61.0): the turn was refused because the Vision
+    /// brain isn't the brain in use, and the offer — not
+    /// another trip to Settings — is how that door opens.
+    private func offerVisionSwitch(exchangeID: UUID) {
+        if let i = messages.firstIndex(where: { $0.exchangeID == exchangeID && $0.role == .user }) {
+            messages[i].visionSwitchOffer = true
+        }
+    }
+
+    /// Stand the one-tap vision download offer under a
+    /// photo (v0.61.0): the Vision brain isn't on this
+    /// iPhone yet, and the offer is the door to its
+    /// one-time download.
+    private func offerVisionDownload(exchangeID: UUID) {
+        if let i = messages.firstIndex(where: { $0.exchangeID == exchangeID && $0.role == .user }) {
+            messages[i].visionDownloadOffer = true
         }
     }
 
@@ -1596,22 +1689,86 @@ final class ChatModel: ObservableObject {
 
     // MARK: On-device vision answers (v0.48.0)
 
+    /// What a one-tap vision switch owes the phone when
+    /// the look is over (v0.61.0): the app-wide pick
+    /// exactly as it stood before the switch (nil = no
+    /// explicit pick had ever been made — restoring nil
+    /// removes the key, so the phone returns to resolving
+    /// exactly as it did) and the plain name of the brain
+    /// that pick resolved to, for the note that says the
+    /// switch-back happened.
+    private struct VisionSwitchBack {
+        let pickID: String?
+        let brainName: String
+    }
+
+    /// The one-tap answer to the switch offer (v0.61.0):
+    /// borrow the Vision brain through the APP-WIDE door —
+    /// the same pick the Settings library's "Use this
+    /// brain" writes (ActiveBrain) — look at the photo,
+    /// and hand the pick back when the look is done. The
+    /// pick is remembered BEFORE it moves, exactly as it
+    /// stands, and the vision turn carries the debt
+    /// (switchBack) to its own end, whichever way the look
+    /// finishes. The persona's own brain is never touched:
+    /// the vision engine is a side door that loads the
+    /// pair directly, and a persona whose own brain is on
+    /// the phone keeps resolving to it throughout — only
+    /// the app-wide pick flips, and only for this photo.
+    func acceptVisionSwitch(_ message: ChatMessage) {
+        guard let photo = message.photoData else { return }
+        update(message.id) {
+            $0.visionSwitchOffer = false
+            $0.photoNote = nil
+        }
+        let back = VisionSwitchBack(
+            pickID: ActiveBrain.selectedID,
+            brainName: ActiveBrain.resolved()?.plainName ?? GUSModelManifest.brain.plainName)
+        ActiveBrain.select(GUSModelManifest.brainVision)
+        VisionTrail.note("switched")
+        VisionTrail.note("routed")
+        dispatchVision(exchangeID: message.exchangeID, text: message.text,
+                       photo: photo, switchBack: back)
+    }
+
+    /// Hand the borrowed pick back (v0.61.0) — called at
+    /// the vision turn's every exit once a switch is owed,
+    /// success and failure alike: the restore is the
+    /// point of the feature, so no path out of the turn
+    /// may skip it. The note in the chat says it happened
+    /// and names the brain the phone is back on.
+    private func finishVisionSwitch(exchangeID: UUID, switchBack: VisionSwitchBack?, looked: Bool) {
+        guard let switchBack else { return }
+        ActiveBrain.selectedID = switchBack.pickID
+        VisionTrail.note("switched-back")
+        if looked {
+            appendNotice(exchangeID: exchangeID,
+                text: "I looked at that photo with the Vision brain, then switched back to the \(switchBack.brainName) brain.")
+        } else {
+            appendNotice(exchangeID: exchangeID,
+                text: "I switched back to the \(switchBack.brainName) brain — the Vision brain couldn't look at that photo after all.")
+        }
+    }
+
     /// A photo turn for the vision engine, chained onto the
     /// same localChain as text answers: the phone thinks one
     /// thought at a time whichever engine is thinking, so a
     /// vision look and a text generation never overlap (and
     /// never hold two models' working memory at once beyond
     /// what the chain's serialization already implies).
-    private func dispatchVision(exchangeID: UUID, text: String, photo: Data) {
+    private func dispatchVision(exchangeID: UUID, text: String, photo: Data,
+                                switchBack: VisionSwitchBack? = nil) {
         replyingCount += 1
         let previous = localChain
         localChain = Task { [weak self] in
             await previous?.value
-            await self?.runVisionAnswer(exchangeID: exchangeID, text: text, photo: photo)
+            await self?.runVisionAnswer(exchangeID: exchangeID, text: text, photo: photo,
+                                        switchBack: switchBack)
         }
     }
 
-    private func runVisionAnswer(exchangeID: UUID, text: String, photo: Data) async {
+    private func runVisionAnswer(exchangeID: UUID, text: String, photo: Data,
+                                 switchBack: VisionSwitchBack? = nil) async {
         // The pair itself is the subject (v0.60.0): routing
         // may have said yes through the app-wide pick while
         // this persona runs a different text brain — the
@@ -1630,6 +1787,10 @@ final class ChatModel: ObservableObject {
             VisionTrail.note("failed-pair")
             setPhotoNote(exchangeID: exchangeID,
                 note: VisionUnavailable.pairNotReady.note)
+            // Even a look that never happened hands the
+            // borrowed pick back (v0.61.0) — the restore
+            // is owed on every exit, not just the happy one.
+            finishVisionSwitch(exchangeID: exchangeID, switchBack: switchBack, looked: false)
             replyingCount -= 1
             return
         }
@@ -1645,11 +1806,14 @@ final class ChatModel: ObservableObject {
             modelURL: ModelStore.fileURL(for: entry),
             projectorURL: projectorURL)
         let reply: String
+        let looked: Bool
         switch result {
         case .success(let answer):
             VisionTrail.note("engine-answered")
+            looked = true
             reply = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         case .failure(let error):
+            looked = false
             // v0.60.1: the trail takes the error's whole
             // line — stage plus the engine's own reason —
             // not the bare stage. The note under the photo
@@ -1697,6 +1861,10 @@ final class ChatModel: ObservableObject {
                     }
                 }
             }
+            // The borrowed pick goes back AFTER the answer
+            // has landed (v0.61.0) — the switch-back note
+            // is the last word of a switched look.
+            self.finishVisionSwitch(exchangeID: exchangeID, switchBack: switchBack, looked: looked)
             self.replyingCount -= 1
             self.syncWithCore()
         }

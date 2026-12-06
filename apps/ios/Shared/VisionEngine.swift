@@ -121,6 +121,14 @@ enum VisionSettings {
 /// plain words. A photo turn is never refused silently
 /// and never refused generically — the person is told
 /// which door is shut and where the key is.
+/// v0.61.0: two of the three shut doors now open from
+/// the chat itself — the note is the lead-in to a
+/// one-tap offer under the photo (the switch offer for
+/// notActiveBrain, the download offer for pairNotReady;
+/// ChatView's dispatch makes the offers). Only the
+/// kill switch still ends the turn at the note: vision
+/// was turned off on purpose, and a popup must not
+/// argue with that.
 enum VisionUnavailable {
     /// The Settings kill switch is off.
     case switchedOff
@@ -144,9 +152,9 @@ enum VisionUnavailable {
         case .switchedOff:
             return "I can't look at photos right now — on-device vision is turned off in Settings. The photo never left this iPhone."
         case .pairNotReady:
-            return "I can't look at photos right now — the Vision brain isn't ready on this iPhone. You can get it in Settings, under On-device models. The photo never left this iPhone."
+            return "I can't look at photos right now — the Vision brain needs a one-time download before it can look. The photo never left this iPhone."
         case .notActiveBrain:
-            return "I can't look at photos right now — the Vision brain isn't the active brain. Tap \"Use this brain\" on the Vision brain in Settings, or give the Vision brain to this persona in the Personas tab. The photo never left this iPhone."
+            return "The Vision brain can look at this photo — it just isn't the brain in use right now. The photo never left this iPhone."
         }
     }
 }
@@ -211,7 +219,12 @@ enum VisionRouting {
 /// refusal/failure stage where it stopped (refused-off,
 /// refused-pair, refused-inactive, failed-pair,
 /// failed-timeout, failed-engine) — appended to a capped
-/// text file beside the brains, the DownloadTrail
+/// text file beside the brains, the DownloadTrail.
+/// v0.61.0 adds the offer chapter: a refused-pair or
+/// refused-inactive turn that leaves a one-tap offer
+/// crumbs offered-download / offered-switch, an accepted
+/// switch crumbs switched, and the automatic switch-back
+/// after the look crumbs switched-back.
 /// pattern (ModelDownloader.swift) carried to vision.
 /// Vision's field failure through v0.59.0 left no trace
 /// at all — the app said one generic line and the trail
