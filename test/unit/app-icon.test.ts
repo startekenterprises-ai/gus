@@ -1,14 +1,35 @@
 /**
  * v0.67.0: the app icon — the Didone G.
+ * v0.68.0: per-platform geometry.
  *
  * The "Pure Spark" brush G is retired on both surfaces.
  * The shipped artwork is an elegant high-contrast
- * Didone serif G, gold on deep navy, and both masters
- * (the iOS appiconset's and the Mac app's Resources)
- * carry the SAME 1024×1024 PNG, riding as base64 text
- * the two build scripts decode. The checksum pin is the
- * artwork's identity: any future icon change updates it
- * deliberately, in the open, in one place.
+ * Didone serif G, gold on deep navy, riding as base64
+ * text the two build scripts decode.
+ *
+ * The v0.67.0 masters were byte-identical — and wrong:
+ * the source was a photograph of a rounded icon, white
+ * in its corners, filling its tile edge to edge. On the
+ * Mac Dock it rendered as an oversized white-cornered
+ * square among properly inset icons. So the surfaces
+ * now carry DIFFERENT masters, each recovered from the
+ * same clean navy artwork cropped out of that photo:
+ *
+ * - iOS: the navy artwork full-bleed over the whole
+ *   1024×1024 canvas, fully opaque (color type 2, no
+ *   alpha) — iOS applies its own corner mask and must
+ *   receive a square with no white and no transparency.
+ * - Mac: the same artwork inside Apple's standard
+ *   geometry — an 824×824 rounded rect (radius ≈185)
+ *   centered on a transparent 1024×1024 canvas (color
+ *   type 6), ≈100px of clear margin on every side, so
+ *   it sits the same size as every other Dock icon.
+ *
+ * The checksum pins are each artwork's identity: any
+ * future icon change updates them deliberately, in the
+ * open, in one place. The hashes pin every byte, so the
+ * verified geometry (navy iOS corners; transparent Mac
+ * corners and margins) is pinned with them.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,32 +43,50 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const IOS_ICON = "apps/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png.b64";
 const MAC_ICON = "hosts/mac-app/Resources/AppIcon-1024.png.b64";
 
-/** The Didone G master, as shipped in v0.67.0. */
-const DIDONE_G_SHA256 =
-  "4ba0b7a2b5dcf52f95b95aeef761c26e093fa020631ffb082057adc76e43679d";
+/** The Didone G masters, as rebuilt in v0.68.0. */
+const IOS_ICON_SHA256 =
+  "06313c5a54e3222681756300a35815fa73b43ebd4f1c163c35494f6eff9fb99e";
+const MAC_ICON_SHA256 =
+  "9f04e6ac12227a634ecc48d4ca6bbd2a87b315196ee7ae1f921021b0a33fdf72";
 
 function decode(p: string): Buffer {
   return Buffer.from(read(p).trim(), "base64");
 }
 
-test("app icon: both surfaces carry the same Didone G master", () => {
-  const ios = decode(IOS_ICON);
-  const mac = decode(MAC_ICON);
-  assert.ok(ios.equals(mac), "the Mac and iOS icon masters are byte-identical");
-  // PNG signature + IHDR width/height (big-endian at 16/20).
+function assertPng(buf: Buffer, width: number, height: number, colorType: number) {
+  // PNG signature + IHDR width/height (big-endian at 16/20), color type at 25.
   assert.deepEqual(
-    [...ios.subarray(0, 8)],
+    [...buf.subarray(0, 8)],
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
     "the master decodes to a PNG",
   );
-  assert.equal(ios.readUInt32BE(16), 1024, "icon width");
-  assert.equal(ios.readUInt32BE(20), 1024, "icon height");
-  // The artwork itself is pinned: this is the Didone G,
-  // not whatever bytes happen to be in the file.
+  assert.equal(buf.readUInt32BE(16), width, "icon width");
+  assert.equal(buf.readUInt32BE(20), height, "icon height");
+  assert.equal(buf[25], colorType, "icon color type");
+}
+
+test("app icon: each surface carries its own Didone G master, built for its platform", () => {
+  const ios = decode(IOS_ICON);
+  const mac = decode(MAC_ICON);
+  assert.ok(
+    !ios.equals(mac),
+    "the masters differ on purpose since v0.68.0 — one geometry does not fit both platforms",
+  );
+  // iOS: full-bleed opaque square — color type 2 (RGB, no alpha channel),
+  // so there is no transparency and no white corner to show.
+  assertPng(ios, 1024, 1024, 2);
   assert.equal(
     createHash("sha256").update(ios).digest("hex"),
-    DIDONE_G_SHA256,
-    "the shipped icon is the Didone G artwork",
+    IOS_ICON_SHA256,
+    "the shipped iOS icon is the full-bleed Didone G artwork",
+  );
+  // Mac: color type 6 (RGBA) — the alpha channel is what carries the
+  // transparent margin and corners of the standard Dock geometry.
+  assertPng(mac, 1024, 1024, 6);
+  assert.equal(
+    createHash("sha256").update(mac).digest("hex"),
+    MAC_ICON_SHA256,
+    "the shipped Mac icon is the inset rounded-rect Didone G artwork",
   );
 });
 
