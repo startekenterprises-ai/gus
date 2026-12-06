@@ -266,7 +266,7 @@ enum FaceLandmarkDeriver {
             geometry.leftEyeCenterY = left.y
             geometry.rightEyeCenterX = right.x
             geometry.rightEyeCenterY = right.y
-            geometry.eyeWidth = (leftWidth + rightWidth) / 2
+            geometry.eyeWidth = (Double(leftWidth) + Double(rightWidth)) / 2
         }
         return geometry
     }
