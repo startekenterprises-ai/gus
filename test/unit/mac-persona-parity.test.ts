@@ -12,7 +12,11 @@
  *    the words must be the same words). (Seven through
  *    v0.64.1; Nicole and Santa Claus joined both shelves
  *    in v0.65.0, with the Therapist/Doctor swap and
- *    Debbie's re-voice applied to both.)
+ *    Debbie's re-voice applied to both. v0.69.0: Santa
+ *    takes the second seat on both shelves. The pins
+ *    here cover the SHIPPED order only — the iPhone's
+ *    operator arrangement (PersonaShelf) is runtime
+ *    state the Mac never sees.)
  *  - The shared texts: styleBlock and generalPrompt are
  *    the same words in both apps, so the core hears one
  *    house style from either surface.
@@ -93,13 +97,13 @@ test("roster sync: same nine starters, same order, ids/names/blurbs/voices", () 
   const macIds = fields(macBlock, /id: "([^"]+)"/g);
   assert.deepEqual(macIds, [
     "gus",
+    "santa",
     "agent-shield",
     "therapist",
     "ai-doctor",
     "ai-priest",
     "debbie-downer",
     "nicole",
-    "santa",
     "devil",
   ]);
   assert.deepEqual(macIds, iosIds);

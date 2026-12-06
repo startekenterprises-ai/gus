@@ -145,7 +145,17 @@ test("faces: the catalog is the portraits already on the phone", () => {
 
 test("picker: created personas ride the strip after the shipped shelf", () => {
   assert.ok(picker.includes("@ObservedObject private var customStore = CustomPersonaStore.shared"));
-  assert.ok(picker.includes("ForEach(customStore.starters) { starter in"));
+  // v0.69.0: the strip iterates ONE arranged sequence —
+  // PersonaShelf's visibleShelf, whose base order is the
+  // shipped starters followed by the created personas
+  // (the operator's own order layers over that base).
+  assert.ok(picker.includes("ForEach(personaShelf.visibleShelf) { starter in"));
+  assert.ok(
+    read("apps/ios/Shared/CustomPersonas.swift").includes(
+      "LocalBrain.personaStarters + CustomPersonaStore.shared.starters",
+    ),
+    "the arranged shelf's base is starters first, then created personas",
+  );
   assert.ok(
     picker.includes("LocalBrain.customPrompt = starter?.effectivePrompt"),
     "a pick writes the persona's effective words",

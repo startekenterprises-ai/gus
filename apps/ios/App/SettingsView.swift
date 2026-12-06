@@ -8,6 +8,12 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var model: SessionModel
     @ObservedObject private var library = ModelLibrary.shared
+    /// v0.69.0: the shelf's arrangement (PersonaShelf) and
+    /// the created personas it arranges — observed so the
+    /// Persona order list below moves the same beat a
+    /// drag, a hide, or a create lands.
+    @ObservedObject private var personaShelf = PersonaShelf.shared
+    @ObservedObject private var customPersonas = CustomPersonaStore.shared
     @ObservedObject private var kokoro = KokoroRuntime.shared
     /// The voice audition's state (v0.33.0) — observed so
     /// a failed preview's words land under the voice list.
@@ -55,14 +61,22 @@ struct SettingsView: View {
     /// that says it landed.
     @State private var confirmRestoreAll = false
     @State private var settingsRestored = false
+    /// v0.69.0: the restore-the-shelf confirm, and the
+    /// line that says it landed. A separate state from
+    /// Restore all settings above: that one governs the
+    /// per-persona voice/brain/answer-style keys, this
+    /// one the shelf's order and hidden list only.
+    @State private var confirmRestoreShelf = false
+    @State private var shelfRestored = false
 
     var body: some View {
         NavigationStack {
             // v0.50.0 (Glenn: Settings felt like one long
             // muddy scroll): the same settings, regrouped
-            // into five named sections — Connection & Mode,
-            // Persona starters, Voice, Brains,
-            // Shield & Privacy — plus About and sign-out.
+            // into named sections — Connection & Mode,
+            // Persona starters, Persona order (v0.69.0),
+            // Voice, Brains, Shield & Privacy — plus About
+            // and sign-out.
             // Where two old sections merged, the absorbed
             // section's footer rides as a caption row
             // inside, so no words were lost.
@@ -196,6 +210,78 @@ struct SettingsView: View {
                     Text("Persona starters")
                 } footer: {
                     Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
+                }
+
+                // v0.69.0: the shelf, arranged — the
+                // operator's own order for the picker, and
+                // the soft delete (PersonaShelf): a swipe
+                // hides a persona, nothing is destroyed,
+                // and the Hidden group at the section's
+                // foot brings anyone back. Gus can't be
+                // hidden — he is the fallback the pick
+                // settles on. The restore here governs
+                // order and hiding ONLY; the per-persona
+                // voice/brain/answer-style restore is the
+                // separate "Restore all settings" below.
+                Section {
+                    ForEach(personaShelf.visibleShelf) { starter in
+                        Text(starter.name)
+                    }
+                    .onMove { source, destination in
+                        personaShelf.moveVisible(
+                            fromOffsets: source, toOffset: destination)
+                    }
+                    .onDelete { offsets in
+                        let targets = offsets.map {
+                            personaShelf.visibleShelf[$0]
+                        }
+                        for starter in targets {
+                            personaShelf.hide(id: starter.id)
+                        }
+                    }
+                    if !personaShelf.hiddenShelf.isEmpty {
+                        Text("Hidden")
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.secondary)
+                        ForEach(personaShelf.hiddenShelf) { starter in
+                            HStack {
+                                Text(starter.name)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                Button("Bring back") {
+                                    personaShelf.unhide(id: starter.id)
+                                }
+                                .font(.callout)
+                            }
+                        }
+                    }
+                    Button(role: .destructive) {
+                        confirmRestoreShelf = true
+                    } label: {
+                        Text("Restore default personas")
+                    }
+                    if shelfRestored {
+                        Text("Restored — the shelf is back to its shipped order, with everyone on it.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                } header: {
+                    Text("Persona order")
+                } footer: {
+                    Text("Tap Edit, then drag to arrange the shelf the picker shows. Swipe a persona away to hide it — hiding keeps its words and memories, and anyone hidden can be brought back above. Gus always stays: he is the fallback. Restore default personas undoes the order and the hiding, and nothing else.")
+                }
+                .confirmationDialog(
+                    "Restore default personas?",
+                    isPresented: $confirmRestoreShelf
+                ) {
+                    Button("Restore the shipped shelf", role: .destructive) {
+                        personaShelf.restoreDefaults()
+                        shelfRestored = true
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("The shelf goes back to its shipped order and every hidden persona returns. Your own personas, their words, and every other setting are not touched.")
                 }
 
                 Section {
@@ -482,6 +568,16 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            // v0.69.0: the Edit button is the Persona order
+            // list's door — edit mode is what shows its
+            // drag handles and hide buttons. No other
+            // section carries move/delete rows, so the
+            // rest of the form is untouched by it.
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    EditButton()
+                }
+            }
             .onAppear {
                 // v0.30.0: the persona picker (the avatar
                 // tap, the Personas tab) writes the same key

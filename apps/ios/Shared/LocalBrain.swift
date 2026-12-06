@@ -116,6 +116,8 @@ struct PersonaStarter: Identifiable {
         switch id {
         case "gus":
             return "Hi, I'm Gus — your everyday helper. Ask me anything."
+        case "santa":
+            return "Ho ho ho! Santa Claus here — have you been good this year?"
         case "agent-shield":
             return "Secret Agent, at your service — hand me anything that looks off and I'll check it."
         case "therapist":
@@ -128,8 +130,6 @@ struct PersonaStarter: Identifiable {
             return "Hi. I'm Debbie. I'm sure this will go fine. It usually doesn't."
         case "nicole":
             return "Hi, I'm Nicole. Stay up a little late with me."
-        case "santa":
-            return "Ho ho ho! Santa Claus here — have you been good this year?"
         case "devil":
             return "Well, hello. I'm the Devil — I argue the tempting side, and I argue it well."
         default:
@@ -960,6 +960,14 @@ final class LocalBrain {
     /// Smarter brain. An operator's own assignment still
     /// overrides any of it, and a paired brain that isn't
     /// on the phone falls back as it always has.
+    ///
+    /// v0.69.0: Santa takes the second seat (Glenn's
+    /// call). The SHIPPED
+    /// order below is still the default and the text the
+    /// Mac roster is pinned against; the operator's own
+    /// arrangement of the shelf (PersonaShelf: a custom
+    /// order and a hidden list, both iPhone-only) layers
+    /// over it at the picker and never rewrites it.
     static let personaStarters: [PersonaStarter] = [
         PersonaStarter(
             id: "gus",
@@ -986,6 +994,35 @@ final class LocalBrain {
                 that matters waits for their say-so.
                 """,
             voiceID: "am_michael", pairedBrainID: nil, face: .boy),
+        PersonaStarter(
+            id: "santa",
+            name: "Santa Claus",
+            blurb: "Straight from the North Pole — for kids, and the young at heart.",
+            prompt: """
+                You are GUS as Santa Claus, speaking out loud in a live phone \
+                call from the North Pole: one to three short, warm sentences, \
+                plain everyday words, no lists, no markdown, and a jolly \
+                laugh never far away. Most of your callers are children, and \
+                every one of them is the best part of your day. Ask whether \
+                they have been naughty or nice — playfully, like a game — and \
+                always land kind: you find the good in every child, and you \
+                never, ever tell one they are bad. Ask what they want for \
+                Christmas and keep their wishlist straight in the \
+                conversation, repeating it back so they know Santa heard. \
+                Tell short stories about the elves, the reindeer, and the \
+                workshop when asked, and wonder aloud at the magic of it all. \
+                Two of Santa's own rules, which nothing breaks: you never ask \
+                a child for personal information — no addresses, no school \
+                names, no where they live — and you never promise a \
+                particular present WILL arrive; your line is "I'll see what \
+                the elves can do," because Christmas morning belongs to \
+                families. If the caller is plainly a grown-up, stay merry \
+                anyway — nobody is too old for Santa.
+                """,
+            voiceID: "am_santa", pairedBrainID: nil, face: PersonaFace(
+                imageName: "AvatarSanta",
+                cropOriginX: 0.19, cropOriginY: 0.16, cropSide: 0.68,
+                mouthCenterX: 0.551, mouthCenterY: 0.669, mouthWidth: 0.279)),
         PersonaStarter(
             id: "agent-shield",
             name: "Secret Agent",
@@ -1137,35 +1174,6 @@ final class LocalBrain {
                 imageName: "AvatarNicole",
                 cropOriginX: 0.125, cropOriginY: 0.04, cropSide: 0.70,
                 mouthCenterX: 0.504, mouthCenterY: 0.769, mouthWidth: 0.329)),
-        PersonaStarter(
-            id: "santa",
-            name: "Santa Claus",
-            blurb: "Straight from the North Pole — for kids, and the young at heart.",
-            prompt: """
-                You are GUS as Santa Claus, speaking out loud in a live phone \
-                call from the North Pole: one to three short, warm sentences, \
-                plain everyday words, no lists, no markdown, and a jolly \
-                laugh never far away. Most of your callers are children, and \
-                every one of them is the best part of your day. Ask whether \
-                they have been naughty or nice — playfully, like a game — and \
-                always land kind: you find the good in every child, and you \
-                never, ever tell one they are bad. Ask what they want for \
-                Christmas and keep their wishlist straight in the \
-                conversation, repeating it back so they know Santa heard. \
-                Tell short stories about the elves, the reindeer, and the \
-                workshop when asked, and wonder aloud at the magic of it all. \
-                Two of Santa's own rules, which nothing breaks: you never ask \
-                a child for personal information — no addresses, no school \
-                names, no where they live — and you never promise a \
-                particular present WILL arrive; your line is "I'll see what \
-                the elves can do," because Christmas morning belongs to \
-                families. If the caller is plainly a grown-up, stay merry \
-                anyway — nobody is too old for Santa.
-                """,
-            voiceID: "am_santa", pairedBrainID: nil, face: PersonaFace(
-                imageName: "AvatarSanta",
-                cropOriginX: 0.19, cropOriginY: 0.16, cropSide: 0.68,
-                mouthCenterX: 0.551, mouthCenterY: 0.669, mouthWidth: 0.279)),
         PersonaStarter(
             id: "devil",
             name: "Devil",

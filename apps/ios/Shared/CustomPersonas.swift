@@ -254,3 +254,167 @@ final class CustomPersonaStore: ObservableObject {
         PersonaVoiceAssignment.setVoiceID(nil, forPersona: id)
     }
 }
+
+/// The operator's own arrangement of the shelf
+/// (v0.69.0) — two iPhone-only preferences layered over
+/// the shipped shelf, never a rewrite of it:
+///
+/// A CUSTOM ORDER (gus.persona.order): persona ids in
+/// the sequence the operator dragged them into in
+/// Settings. Applied over any shelf list the same way
+/// everywhere: ids the list names come first, in the
+/// list's sequence; everyone else follows in the order
+/// the shelf itself carries (shipped order for the
+/// starters, creation order for their own). An id the
+/// shelf no longer carries — a created persona since
+/// deleted — is simply absent, never an error.
+///
+/// A HIDDEN LIST (gus.persona.hidden): personas the
+/// operator swiped away in Settings. Hiding is the soft
+/// path — nothing is destroyed: the persona's words,
+/// memory bucket, and assignments all stand, and
+/// "Bring back" (or Restore default personas) returns
+/// it to the shelf exactly as it was. It is the shelf
+/// surfaces that honor the list — the picker's strip
+/// and the Settings order list — while identity
+/// resolution (LocalBrain.allPersonas: attribution,
+/// debate slots) keeps seeing everyone, so a hidden
+/// persona's past messages still know their author.
+///
+/// One id can never be hidden: Gus. He is the fallback
+/// every settle lands on, so the shelf can never be
+/// arranged out from under the app — hide() refuses
+/// him, and the read side ignores him in the list even
+/// if a hand-edited defaults ever put him there.
+///
+/// A UI-side store: written from Settings, read by the
+/// picker and Settings, all on the main thread like
+/// PersonaSelection. The Mac keeps the shipped order
+/// and gains none of this — the arrangement is the
+/// phone's own, the way the pick itself is.
+final class PersonaShelf: ObservableObject {
+    static let shared = PersonaShelf()
+
+    static let orderKey = "gus.persona.order"
+    static let hiddenKey = "gus.persona.hidden"
+
+    /// The fallback persona's id — the one seat the
+    /// hidden list can never take.
+    static let unhideableID = "gus"
+
+    @Published private(set) var customOrder: [String]
+    @Published private(set) var hiddenIDs: [String]
+
+    init() {
+        customOrder = UserDefaults.standard.stringArray(forKey: Self.orderKey) ?? []
+        hiddenIDs = UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? []
+    }
+
+    // MARK: - Reading
+
+    /// The shelf with the operator's arrangement
+    /// applied: hidden personas gone, the stored order
+    /// first, the shelf's own order for the rest.
+    func ordered(_ shelf: [PersonaStarter]) -> [PersonaStarter] {
+        let hidden = Set(hiddenIDs).subtracting([Self.unhideableID])
+        let visible = shelf.filter { !hidden.contains($0.id) }
+        guard !customOrder.isEmpty else { return visible }
+        let rank = Dictionary(
+            customOrder.enumerated().map { ($0.element, $0.offset) },
+            uniquingKeysWith: { first, _ in first })
+        let listed = visible
+            .filter { rank[$0.id] != nil }
+            .sorted { rank[$0.id]! < rank[$1.id]! }
+        let unlisted = visible.filter { rank[$0.id] == nil }
+        return listed + unlisted
+    }
+
+    /// The whole shelf as the picker and the Settings
+    /// order list show it: shipped starters, then the
+    /// operator's own, arranged.
+    var visibleShelf: [PersonaStarter] {
+        ordered(LocalBrain.personaStarters + CustomPersonaStore.shared.starters)
+    }
+
+    /// The hidden personas, in shelf order — the
+    /// Settings list's Hidden group, each one a
+    /// "Bring back" away from the shelf.
+    var hiddenShelf: [PersonaStarter] {
+        let hidden = Set(hiddenIDs).subtracting([Self.unhideableID])
+        guard !hidden.isEmpty else { return [] }
+        let shelf = LocalBrain.personaStarters + CustomPersonaStore.shared.starters
+        return shelf.filter { hidden.contains($0.id) }
+    }
+
+    // MARK: - Writing
+
+    /// Hide a persona (Settings' swipe). Soft: the
+    /// record, the words, the memory all stand — only
+    /// the shelf stops showing it. Gus refuses. If the
+    /// hidden persona is the one picked, the pick
+    /// settles on Gus — the same landing the launch
+    /// settle makes (LocalBrain.fallBackToGus is the
+    /// write settleDefaultPersona performs).
+    func hide(id: String) {
+        guard id != Self.unhideableID, !hiddenIDs.contains(id) else { return }
+        hiddenIDs.append(id)
+        persistHidden()
+        if LocalBrain.activeStarter?.id == id {
+            LocalBrain.fallBackToGus()
+        }
+    }
+
+    /// Bring a hidden persona back to the shelf.
+    func unhide(id: String) {
+        guard hiddenIDs.contains(id) else { return }
+        hiddenIDs.removeAll { $0 == id }
+        persistHidden()
+    }
+
+    /// A drag in the Settings order list: the visible
+    /// shelf's ids, moved as the drag moved them,
+    /// become the stored order whole — so what the
+    /// operator sees after the drag is exactly what the
+    /// picker shows from then on. Personas made later
+    /// aren't in the list; they follow in shelf order,
+    /// as the application rule promises.
+    func moveVisible(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var ids = visibleShelf.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        customOrder = ids
+        persistOrder()
+    }
+
+    /// "Restore default personas" (Settings): the
+    /// shipped shelf, whole — the custom order and the
+    /// hidden list both clear. Nothing else moves: not
+    /// the pick, not an assignment, not a created
+    /// persona. Distinct from PersonaAssignmentRestore,
+    /// which governs voice/brain/answer-style keys only.
+    func restoreDefaults() {
+        customOrder = []
+        hiddenIDs = []
+        UserDefaults.standard.removeObject(forKey: Self.orderKey)
+        UserDefaults.standard.removeObject(forKey: Self.hiddenKey)
+    }
+
+    // MARK: - Persistence
+
+    /// The stores hold only overrides: an empty list
+    /// removes its key, the house pattern.
+    private func persistOrder() {
+        if customOrder.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.orderKey)
+        } else {
+            UserDefaults.standard.set(customOrder, forKey: Self.orderKey)
+        }
+    }
+
+    private func persistHidden() {
+        if hiddenIDs.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.hiddenKey)
+        } else {
+            UserDefaults.standard.set(hiddenIDs, forKey: Self.hiddenKey)
+        }
+    }
+}

@@ -142,13 +142,13 @@ test("personas: exactly nine starters — the consolidated roster, Agent Shield,
   );
   assert.deepEqual(ids, [
     "gus",
+    "santa",
     "agent-shield",
     "therapist",
     "ai-doctor",
     "ai-priest",
     "debbie-downer",
     "nicole",
-    "santa",
     "devil",
   ]);
   // The retired three are gone from the shelf (a saved

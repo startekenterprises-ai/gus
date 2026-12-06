@@ -53,6 +53,14 @@ import SwiftUI
 /// LocalBrain.activePrompt's and is untouched here: the
 /// Gmail demo pitch (Settings → Call mode) wins over any
 /// persona while it's on.
+///
+/// v0.69.0: the strip reads PersonaShelf.visibleShelf —
+/// the operator's own arrangement (a custom order and a
+/// hidden list, both set in Settings) layered over the
+/// shipped shelf. The make-it-yours card below still
+/// indexes EVERY persona, hidden ones included: it is an
+/// editor's index, not the shelf, and a hidden persona's
+/// words stay editable while it is away.
 struct PersonaPickerView: View {
     /// Sheet hosts set this so a pick closes the sheet; the
     /// tab host leaves it off and the pick just lands.
@@ -80,6 +88,11 @@ struct PersonaPickerView: View {
     /// moves the strip and the management rows in the
     /// same beat.
     @ObservedObject private var customStore = CustomPersonaStore.shared
+    /// The shelf's arrangement (v0.69.0) — the operator's
+    /// own order and hidden list (PersonaShelf, arranged
+    /// in Settings). Observed so a reorder or a hide
+    /// there moves this strip in the same beat.
+    @ObservedObject private var personaShelf = PersonaShelf.shared
     /// The editor's current target (v0.44.0): a starter
     /// to edit, a created persona to edit, or a new one
     /// to make. Presented as a sheet over the picker.
@@ -265,17 +278,16 @@ struct PersonaPickerView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
                 wildcardCell
-                ForEach(LocalBrain.personaStarters) { starter in
-                    cell(name: starter.name, face: starter.face,
-                         selected: currentPrompt == starter.effectivePrompt) {
-                        choose(starter)
-                    }
-                }
-                // The operator's own (v0.44.0): created
-                // personas ride the same strip, right
-                // after the shipped shelf — same cells,
-                // same pick, same package.
-                ForEach(customStore.starters) { starter in
+                // The shelf as arranged (v0.69.0): the
+                // shipped starters and the operator's own
+                // (v0.44.0) in ONE sequence — PersonaShelf
+                // applies the operator's custom order over
+                // the shipped order and leaves hidden
+                // personas off the strip. The Wildcard cell
+                // above is pinned at the front regardless:
+                // it is not a persona and no arrangement
+                // moves it.
+                ForEach(personaShelf.visibleShelf) { starter in
                     cell(name: starter.name, face: starter.face,
                          selected: currentPrompt == starter.effectivePrompt) {
                         choose(starter)

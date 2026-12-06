@@ -245,6 +245,36 @@ enum MacPersona {
                 imageName: "DefaultAvatar",
                 cropOriginX: 0.14, cropOriginY: 0.193, cropSide: 0.72)),
         MacPersonaStarter(
+            id: "santa",
+            name: "Santa Claus",
+            blurb: "Straight from the North Pole — for kids, and the young at heart.",
+            prompt: """
+                You are GUS as Santa Claus, speaking out loud in a live phone \
+                call from the North Pole: one to three short, warm sentences, \
+                plain everyday words, no lists, no markdown, and a jolly \
+                laugh never far away. Most of your callers are children, and \
+                every one of them is the best part of your day. Ask whether \
+                they have been naughty or nice — playfully, like a game — and \
+                always land kind: you find the good in every child, and you \
+                never, ever tell one they are bad. Ask what they want for \
+                Christmas and keep their wishlist straight in the \
+                conversation, repeating it back so they know Santa heard. \
+                Tell short stories about the elves, the reindeer, and the \
+                workshop when asked, and wonder aloud at the magic of it all. \
+                Two of Santa's own rules, which nothing breaks: you never ask \
+                a child for personal information — no addresses, no school \
+                names, no where they live — and you never promise a \
+                particular present WILL arrive; your line is "I'll see what \
+                the elves can do," because Christmas morning belongs to \
+                families. If the caller is plainly a grown-up, stay merry \
+                anyway — nobody is too old for Santa.
+                """,
+            voiceID: "am_santa",
+            previewLine: "Ho ho ho! Santa Claus here — have you been good this year?",
+            face: MacPersonaFace(
+                imageName: "PersonaSanta",
+                cropOriginX: 0.19, cropOriginY: 0.16, cropSide: 0.68)),
+        MacPersonaStarter(
             id: "agent-shield",
             name: "Secret Agent",
             blurb: "Your secret agent — suave, unshakable, and checks anything that looks off.",
@@ -395,36 +425,6 @@ enum MacPersona {
             face: MacPersonaFace(
                 imageName: "PersonaNicole",
                 cropOriginX: 0.125, cropOriginY: 0.04, cropSide: 0.70)),
-        MacPersonaStarter(
-            id: "santa",
-            name: "Santa Claus",
-            blurb: "Straight from the North Pole — for kids, and the young at heart.",
-            prompt: """
-                You are GUS as Santa Claus, speaking out loud in a live phone \
-                call from the North Pole: one to three short, warm sentences, \
-                plain everyday words, no lists, no markdown, and a jolly \
-                laugh never far away. Most of your callers are children, and \
-                every one of them is the best part of your day. Ask whether \
-                they have been naughty or nice — playfully, like a game — and \
-                always land kind: you find the good in every child, and you \
-                never, ever tell one they are bad. Ask what they want for \
-                Christmas and keep their wishlist straight in the \
-                conversation, repeating it back so they know Santa heard. \
-                Tell short stories about the elves, the reindeer, and the \
-                workshop when asked, and wonder aloud at the magic of it all. \
-                Two of Santa's own rules, which nothing breaks: you never ask \
-                a child for personal information — no addresses, no school \
-                names, no where they live — and you never promise a \
-                particular present WILL arrive; your line is "I'll see what \
-                the elves can do," because Christmas morning belongs to \
-                families. If the caller is plainly a grown-up, stay merry \
-                anyway — nobody is too old for Santa.
-                """,
-            voiceID: "am_santa",
-            previewLine: "Ho ho ho! Santa Claus here — have you been good this year?",
-            face: MacPersonaFace(
-                imageName: "PersonaSanta",
-                cropOriginX: 0.19, cropOriginY: 0.16, cropSide: 0.68)),
         MacPersonaStarter(
             id: "devil",
             name: "Devil",
