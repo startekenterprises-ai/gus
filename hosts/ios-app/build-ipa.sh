@@ -203,6 +203,17 @@ for MOUTH_PORTRAIT in Avatar AvatarGirl AvatarPriest AvatarDevil AvatarTherapist
   done
 done
 
+# The VRM stage's model (v0.76.0): one sample character
+# (pixiv's VRM1 sample, VRM Public License 1.0), riding
+# the repo as text like every binary asset and decoded
+# here into the stage folder the app bundles — the web
+# stage loads it by relative path beside its page.
+VRM_MODEL_B64="$PROJECT_DIR/VRMStageAssets/model.vrm.b64"
+if [ -f "$VRM_MODEL_B64" ]; then
+  base64 -d < "$VRM_MODEL_B64" > "$PROJECT_DIR/App/VRMStage/model.vrm" \
+    || fail "decoding the VRM stage model from $VRM_MODEL_B64 failed."
+fi
+
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
 # -skipMacroValidation: LLM.swift ships a swift-syntax macro target

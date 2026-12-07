@@ -94,6 +94,13 @@ struct CallView: View {
     /// once the call's own state happened to redraw things,
     /// and no name was shown here at all (Glenn, 2026-11-27).
     @ObservedObject private var personaSelection = PersonaSelection.shared
+    /// The 3D-avatar spike's switch (v0.76.0): Settings →
+    /// Voice writes it (gus.avatar.vrm3d); the face button
+    /// reads it, and the stock pick (gus.avatar.stock)
+    /// decides whether the face on screen is Gus's at all
+    /// — the one VRM model stands in for the boy only.
+    @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
+    @AppStorage("gus.avatar.stock") private var stockAvatarPick = "boy"
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
     /// v0.36.0: the system camera sheet for the in-call
@@ -818,12 +825,28 @@ struct CallView: View {
         Button {
             showPersonaPicker = true
         } label: {
-            AvatarFaceView(level: call.voiceLevel,
-                           speaking: call.gusSpeaking,
-                           listening: inCall && call.corePhase == "listening",
-                           visemes: call.utteranceVisemes,
-                           utteranceStart: call.utteranceStartedAt,
-                           side: side)
+            // The VRM spike (v0.76.0): with the switch on
+            // and Gus's own face up (the boy — the stock
+            // default, or the Gus persona who shares him),
+            // the 3D stage takes the face's place; every
+            // other face, and Gus with the switch off,
+            // keeps the photo face. Same speech inputs
+            // either way.
+            if vrmAvatar,
+               PersonaFace.current(stockGirl: stockAvatarPick == "girl").imageName == "Avatar" {
+                VRMFaceView(level: call.voiceLevel,
+                            speaking: call.gusSpeaking,
+                            visemes: call.utteranceVisemes,
+                            utteranceStart: call.utteranceStartedAt,
+                            side: side)
+            } else {
+                AvatarFaceView(level: call.voiceLevel,
+                               speaking: call.gusSpeaking,
+                               listening: inCall && call.corePhase == "listening",
+                               visemes: call.utteranceVisemes,
+                               utteranceStart: call.utteranceStartedAt,
+                               side: side)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Choose persona")

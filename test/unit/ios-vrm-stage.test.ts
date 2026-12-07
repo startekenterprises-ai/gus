@@ -1,0 +1,117 @@
+/**
+ * v0.76.0: the VRM stage spike pins.
+ *
+ * The record: the mouth-patch design (the avatar panel's
+ * option B) failed its field checks twice — v0.73.0's
+ * player and v0.74.0's pure-function rebuild both left
+ * Gus's lips still on Glenn's phone, confirmed on the
+ * 0.75.0 build by his About screenshot (Version 0.75.0,
+ * Build 69). Glenn's call: try ONE VRM model as a
+ * headshot; if it works, grow it toward full body later
+ * (the Muse framing — face close in some views, the
+ * whole moving body in others).
+ *
+ * What is pinned here:
+ *  - The stage assets ride the app: a bundled page, the
+ *    bundled three.js/three-vrm stage script (no CDN —
+ *    the stage works offline, on-device, like everything
+ *    else in GUS), and ONE model, carried as .b64 text
+ *    and decoded by build-ipa.sh like every binary asset.
+ *  - The model is a real VRM 1.0 rig carrying the full
+ *    preset set the drive needs — the five visemes
+ *    (aa/ih/ou/ee/oh) and blink — verified by decoding
+ *    the shipped .b64 and reading its own manifest.
+ *  - The Swift face swaps in only under the Settings
+ *    switch and only for Gus's face (the boy); the drive
+ *    maps the speech timeline's visemes onto the VRM
+ *    presets, falls back to the level for Core speech,
+ *    and rests when GUS is not speaking.
+ *  - The stage page smooths and blinks on its own clock;
+ *    Swift only sends changes, ~12 times a second.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const face = read("apps/ios/App/VRMFaceView.swift");
+const callView = read("apps/ios/App/CallView.swift");
+const settingsView = read("apps/ios/App/SettingsView.swift");
+const buildIpa = read("hosts/ios-app/build-ipa.sh");
+const stageHtml = read("apps/ios/App/VRMStage/index.html");
+const stageJs = read("apps/ios/App/VRMStage/vrm-stage.js");
+
+test("the stage page and script are bundled, self-contained, and load the model relatively", () => {
+  assert.ok(stageHtml.includes('<script src="vrm-stage.js"></script>'), "the page loads the bundled stage script");
+  assert.ok(stageHtml.includes('window.gusVrmLoad("model.vrm")'), "the page loads the model beside it");
+  assert.ok(!/https?:\/\//.test(stageHtml), "the page reaches nothing on the network");
+  assert.ok(stageJs.includes("VRMLoaderPlugin"), "the stage script carries the VRM loader");
+  assert.ok(stageJs.includes("gusVrm"), "the stage script exposes the drive bridge");
+  assert.ok(!stageJs.includes("cdn.") && !stageJs.includes("unpkg"), "no CDN references ride the bundle");
+});
+
+test("the shipped model is a real VRM rig with the visemes and blink the drive needs", () => {
+  const b64Path = join(root, "apps/ios/VRMStageAssets/model.vrm.b64");
+  assert.ok(existsSync(b64Path), "the model rides the repo as .b64 text");
+  const glb = Buffer.from(readFileSync(b64Path, "utf8"), "base64");
+  assert.equal(glb.subarray(0, 4).toString("ascii"), "glTF", "the model decodes to a GLB");
+  const jsonLen = glb.readUInt32LE(12);
+  const gltf = JSON.parse(glb.subarray(20, 20 + jsonLen).toString("utf8"));
+  const vrm = gltf.extensions?.VRMC_vrm;
+  assert.ok(vrm, "the model carries the VRMC_vrm extension");
+  const presets = Object.keys(vrm.expressions?.preset ?? {});
+  for (const name of ["aa", "ih", "ou", "ee", "oh", "blink"]) {
+    assert.ok(presets.includes(name), `the model carries the '${name}' preset`);
+  }
+  assert.ok(
+    Object.keys(vrm.humanoid?.humanBones ?? {}).length >= 15,
+    "the model is a full humanoid rig — the body is there when the camera widens",
+  );
+});
+
+test("build-ipa.sh decodes the model into the stage folder", () => {
+  assert.ok(buildIpa.includes('VRM_MODEL_B64="$PROJECT_DIR/VRMStageAssets/model.vrm.b64"'));
+  assert.ok(
+    buildIpa.includes('> "$PROJECT_DIR/App/VRMStage/model.vrm"'),
+    "the decoded model lands beside the stage page",
+  );
+});
+
+test("the face view drives the stage from the speech timeline, with honest fallbacks", () => {
+  assert.ok(face.includes("struct VRMFaceView: View"), "the VRM face is its own view");
+  assert.ok(face.includes("WKWebView"), "the stage hosts in a web view");
+  assert.ok(face.includes("webView.isOpaque = false"), "the web view is transparent — the call screen shows through");
+  assert.ok(face.includes('case .open: return ("aa", weight)'), "open maps to aa");
+  assert.ok(face.includes('case .wide: return ("ee", weight)'), "wide maps to ee");
+  assert.ok(face.includes('case .round: return ("ou", weight)'), "round maps to ou");
+  assert.ok(face.includes('case .teeth: return ("ih", weight)'), "teeth maps to ih");
+  assert.ok(face.includes('case .small: return ("oh", weight)'), "small maps to oh");
+  assert.ok(face.includes('guard speaking else { return (nil, 0) }'), "not speaking is rest");
+  assert.ok(
+    face.includes('return ("aa", Double(min(1, max(0, level))))'),
+    "Core speech (no timeline) falls back to the level as an aa weight",
+  );
+  assert.ok(face.includes("gusVrmReady"), "the bridge waits for the page's ready word");
+});
+
+test("the swap is gated: the switch, and Gus's face only", () => {
+  assert.ok(
+    callView.includes('@AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false'),
+    "the call screen reads the spike switch",
+  );
+  const swap = callView.slice(callView.indexOf("if vrmAvatar,"), callView.indexOf("if vrmAvatar,") + 700);
+  assert.ok(swap.includes('imageName == "Avatar"'), "the stage stands in for the boy face only");
+  assert.ok(swap.includes("VRMFaceView("), "the switch swaps in the stage");
+  assert.ok(swap.includes("AvatarFaceView("), "the photo face remains the else");
+  assert.ok(
+    settingsView.includes('Toggle("3D avatar (experimental)", isOn: $vrmAvatar)'),
+    "Settings → Voice carries the switch",
+  );
+  assert.ok(
+    settingsView.includes('UserDefaults.standard.set(newValue, forKey: "gus.avatar.vrm3d")'),
+    "the switch persists under its own key",
+  );
+});

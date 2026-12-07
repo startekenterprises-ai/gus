@@ -50,6 +50,7 @@ struct SettingsView: View {
     @State private var watchQuality: WatchQuality = WatchQuality.current
     @State private var personaText: String = LocalBrain.customPrompt ?? ""
     @State private var stockAvatar: String = UserDefaults.standard.string(forKey: "gus.avatar.stock") ?? "boy"
+    @State private var vrmAvatar: Bool = UserDefaults.standard.bool(forKey: "gus.avatar.vrm3d")
     @State private var shieldEnabled: Bool = ShieldSettings.enabled
     @State private var shieldPosture: ShieldPosture = ShieldSettings.posture
     @State private var savedNote = false
@@ -365,6 +366,20 @@ struct SettingsView: View {
                         UserDefaults.standard.set(newValue, forKey: "gus.avatar.stock")
                     }
                     Text("The face on the call screen — the bundled pair. The Mac keeps the same choice over the same key.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    // v0.76.0: the VRM spike's switch — one
+                    // sample 3D character stands in for Gus
+                    // (the boy face) on the call screen, so
+                    // the 3D look can be judged against the
+                    // photo face in the same build. The pick
+                    // rides the same UserDefaults discipline
+                    // as the stock pair.
+                    Toggle("3D avatar (experimental)", isOn: $vrmAvatar)
+                        .onChange(of: vrmAvatar) { newValue in
+                            UserDefaults.standard.set(newValue, forKey: "gus.avatar.vrm3d")
+                        }
+                    Text("One sample 3D character stands in for Gus — real lip shapes from the speech itself, blinking, a living head. Everyone else keeps their photo face, and turning this off goes straight back.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {

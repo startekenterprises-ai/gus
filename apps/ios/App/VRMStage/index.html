@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<script src="vrm-stage.js"></script>
+<script>
+  // The stage script defines window.gusVrmLoad; the model
+  // rides beside this page in the app bundle (decoded from
+  // its .b64 by build-ipa.sh, like every binary asset).
+  window.gusVrmLoad("model.vrm");
+</script>
+</body>
+</html>
