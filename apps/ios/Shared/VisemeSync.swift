@@ -143,6 +143,78 @@ enum VisemeSync {
         return .rest
     }
 
+    /// The flicker guard (v0.73.0, the avatar panel's
+    /// binding condition for the mouth-patch player): a
+    /// timeline in which no shape holds for less than
+    /// `minHold` seconds. A segment shorter than the hold
+    /// is merged into its longer neighbor — the neighbor's
+    /// shape absorbs the short segment's span — repeating
+    /// until every remaining segment clears the hold or
+    /// one segment is all that is left. Adjacent segments
+    /// left sharing a shape coalesce. The first segment's
+    /// start and the last segment's end are preserved, so
+    /// the held timeline covers exactly the span the raw
+    /// one did. The ellipse path keeps reading the raw
+    /// timeline; only the patch player reads this one —
+    /// a swapped still tolerates no strobing, where the
+    /// ellipse's smoother ironed it out on its own.
+    static func heldSegments(_ segments: [Segment], minHold: Double) -> [Segment] {
+        guard segments.count > 1, minHold > 0 else { return segments }
+        var held = segments
+        while held.count > 1 {
+            var shortest: Int?
+            for (index, segment) in held.enumerated()
+            where segment.end - segment.start < minHold {
+                if let current = shortest,
+                   held[current].end - held[current].start
+                    <= segment.end - segment.start {
+                    continue
+                }
+                shortest = index
+            }
+            guard let index = shortest else { break }
+            // The longer neighbor absorbs the short
+            // segment's span; an edge segment has only
+            // the one neighbor.
+            if index == 0 {
+                held[1] = Segment(
+                    viseme: held[1].viseme,
+                    start: held[0].start, end: held[1].end)
+                held.remove(at: 0)
+            } else if index == held.count - 1 {
+                held[index - 1] = Segment(
+                    viseme: held[index - 1].viseme,
+                    start: held[index - 1].start, end: held[index].end)
+                held.remove(at: index)
+            } else {
+                let left = held[index - 1]
+                let right = held[index + 1]
+                if left.end - left.start >= right.end - right.start {
+                    held[index - 1] = Segment(
+                        viseme: left.viseme,
+                        start: left.start, end: held[index].end)
+                } else {
+                    held[index + 1] = Segment(
+                        viseme: right.viseme,
+                        start: held[index].start, end: right.end)
+                }
+                held.remove(at: index)
+            }
+            // Coalesce any equal neighbors the merge made.
+            var merged: [Segment] = []
+            for segment in held {
+                if let last = merged.last, last.viseme == segment.viseme {
+                    merged[merged.count - 1] = Segment(
+                        viseme: last.viseme, start: last.start, end: segment.end)
+                } else {
+                    merged.append(segment)
+                }
+            }
+            held = merged
+        }
+        return held
+    }
+
     /// The grapheme-to-viseme scan. Letters are read as the
     /// sounds they most often make in plain English speech;
     /// the digraphs that change the mouth (sh, ch, th, ph)

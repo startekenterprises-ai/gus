@@ -1446,6 +1446,21 @@ private struct CallControlButton: View {
 /// sway — both off under Reduce Motion, both gone when
 /// the call ends and this view leaves the screen.
 ///
+/// v0.73.0 (the panel's option B, 8 of 9 seats): for the
+/// ten shipped portraits the ellipse is retired in favor
+/// of mouth PATCHES — stills of the portrait's own mouth
+/// in each viseme shape, swapped over the locked base
+/// (MouthPatches.swift). The timeline is the same one,
+/// read through the flicker guard (heldSegments: no
+/// shape shows for under 60 ms) and blended over 40 ms
+/// at the swap; Core mode's amplitude path buckets the
+/// flap's smoothed openness into rest / small / open
+/// patches under the same hold. The gate is unchanged —
+/// no placed face, no mouth, patch or ellipse — and a
+/// portrait with no patch set (a custom photo) keeps
+/// the ellipse exactly as it was. The blink is
+/// untouched: it was never the problem.
+///
 /// Each face's crop and mouth calibration lives in
 /// PersonaFace (LocalBrain.swift, beside the persona it
 /// belongs to); every constant is eyeballed until Glenn
@@ -1490,6 +1505,11 @@ private struct AvatarFaceView: View {
     /// the time since, read off the mouth's own tick.
     @State private var faceShownAt = Date()
     @StateObject private var flap = MouthFlap()
+    /// The mouth-patch player's state (v0.73.0): which
+    /// patch is up, which it is fading from, and when the
+    /// switch landed — advanced on the patch layer's own
+    /// 30 fps tick, below.
+    @StateObject private var patchPlayer = MouthPatchPlayer()
     /// The pick, observed (v0.32.0) — the face re-derives
     /// the moment a persona is picked, like every other
     /// surface (see CallView's note).
@@ -1523,6 +1543,21 @@ private struct AvatarFaceView: View {
     private var resolved: ResolvedFaceGeometry {
         FaceGeometryResolver.resolve(
             face: face, derived: faceGeometry.geometry(for: face.imageName))
+    }
+
+    /// The current sentence's timeline through the
+    /// flicker guard (v0.73.0): the patch player reads
+    /// this held timeline; the ellipse keeps the raw one.
+    private var heldVisemes: [VisemeSync.Segment] {
+        VisemeSync.heldSegments(visemes, minHold: MouthPatchPlayer.minHold)
+    }
+
+    /// This portrait's mouth-patch rect (v0.73.0), when
+    /// the patches draw at all: the portrait has a set
+    /// AND the gate allows a mouth. Nil — a custom photo,
+    /// a gated portrait — and the ellipse rig stands.
+    private var patchRect: MouthPatchSet.PatchRect? {
+        resolved.mouthAllowed ? MouthPatchSet.rect(for: face.imageName) : nil
     }
 
     /// v0.31.0: properly large (see the type comment) —
@@ -1605,6 +1640,38 @@ private struct AvatarFaceView: View {
                     .resizable()
                     .frame(width: rendered, height: rendered)
                     .offset(x: -face.cropOriginX * rendered, y: -face.cropOriginY * rendered)
+                // The mouth patches (v0.73.0): the current
+                // viseme's still, drawn at its extraction
+                // rect over the locked base — the rect is
+                // in full-portrait space, so it rides the
+                // same crop transform the base image does.
+                // Its own 30 fps tick: the 40 ms crossfade
+                // needs finer steps than the 12 fps tick
+                // the ellipse and blink share, and the two
+                // extra image draws are all it costs. When
+                // this layer is up the ellipse below stands
+                // down; the blink is unaffected.
+                if let patchRect {
+                    TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { context in
+                        let frame = patchPlayer.advance(
+                            desired: desiredPatchViseme(at: context.date),
+                            at: context.date)
+                        ZStack(alignment: .topLeading) {
+                            if frame.blend < 1,
+                               let name = MouthPatchSet.assetName(
+                                   portrait: face.imageName, viseme: frame.previous) {
+                                patchImage(name, rect: patchRect, rendered: rendered)
+                                    .opacity(1 - frame.blend)
+                            }
+                            if let name = MouthPatchSet.assetName(
+                                portrait: face.imageName, viseme: frame.current) {
+                                patchImage(name, rect: patchRect, rendered: rendered)
+                                    .opacity(frame.blend)
+                            }
+                        }
+                        .frame(width: s, height: s)
+                    }
+                }
                 TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { context in
                     // One smoother step per tick (v0.32.0):
                     // the ellipse follows the flap's memory,
@@ -1627,7 +1694,12 @@ private struct AvatarFaceView: View {
                         // gated portrait draws no mouth at
                         // all, ever: the portrait and the
                         // speaking disc/ring carry the call.
-                        if resolved.mouthAllowed {
+                        // v0.73.0: and only when the portrait
+                        // has no patch set — where a set
+                        // exists, the patch layer above is
+                        // the mouth, and the ellipse is the
+                        // fallback for the faces without one.
+                        if resolved.mouthAllowed && patchRect == nil {
                             Ellipse()
                                 .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.78))
                                 .frame(width: s * resolved.mouthWidth * target.width,
@@ -1686,6 +1758,45 @@ private struct AvatarFaceView: View {
                     CGFloat(viseme.shape.widthFactor))
         }
         return (CGFloat(level), 1.0)
+    }
+
+    /// The patch the player should be showing at this
+    /// instant (v0.73.0). Timeline mode: the held
+    /// timeline's viseme at the playback clock — with the
+    /// ellipse path's own honesty rule, that a named
+    /// sentence at ~no volume is not sounding, read as
+    /// lips closed for the pause. Amplitude mode (Core):
+    /// the flap's smoothed openness bucketed — quiet is
+    /// rest (the base portrait), a murmur is the small
+    /// patch, real volume is the open patch. Not speaking
+    /// at all is rest, whatever either path says.
+    private func desiredPatchViseme(at date: Date) -> Viseme {
+        guard speaking else { return .rest }
+        if let utteranceStart, !visemes.isEmpty {
+            let elapsed = date.timeIntervalSince(utteranceStart)
+            let viseme = VisemeSync.viseme(at: elapsed, in: heldVisemes)
+            return level > 0.01 ? viseme : .closed
+        }
+        let openness = flap.smoothed
+        if openness < 0.05 { return .rest }
+        if openness < 0.4 { return .small }
+        return .open
+    }
+
+    /// One patch, drawn at its extraction rect over the
+    /// locked base: the rect is full-portrait space, so
+    /// the crop transform that places the base image
+    /// places the patch — same rendered size, offset by
+    /// the rect's origin less the crop's origin.
+    private func patchImage(
+        _ name: String, rect: MouthPatchSet.PatchRect, rendered: CGFloat
+    ) -> some View {
+        Image(name)
+            .resizable()
+            .frame(width: rect.width * rendered,
+                   height: rect.height * rendered)
+            .offset(x: (rect.x - face.cropOriginX) * rendered,
+                    y: (rect.y - face.cropOriginY) * rendered)
     }
 
     /// Mouth height for a tick, from the SMOOTHED level:

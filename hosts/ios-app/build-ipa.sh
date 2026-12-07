@@ -186,6 +186,22 @@ for PERSONA_FACE in Priest Devil Therapist Debbie Doctor Shield Nicole Santa; do
       || fail "decoding the $PERSONA_FACE persona avatar from $PERSONA_B64 failed."
   fi
 done
+# v0.73.0: the mouth patches (the avatar panel's option B) ride
+# the same way — six viseme patches per portrait, each in its
+# own imageset named <Portrait>Mouth<Viseme>, decoded by the
+# same step. MouthPatchSet (MouthPatches.swift) names them;
+# the player composites the current viseme's patch over the
+# locked base portrait.
+for MOUTH_PORTRAIT in Avatar AvatarGirl AvatarPriest AvatarDevil AvatarTherapist AvatarDebbie AvatarDoctor AvatarShield AvatarNicole AvatarSanta; do
+  for MOUTH_VISEME in Closed Open Wide Round Teeth Small; do
+    MOUTH_NAME="${MOUTH_PORTRAIT}Mouth${MOUTH_VISEME}"
+    MOUTH_B64="$PROJECT_DIR/App/Assets.xcassets/$MOUTH_NAME.imageset/$MOUTH_NAME.png.b64"
+    if [ -f "$MOUTH_B64" ]; then
+      base64 -d < "$MOUTH_B64" > "$PROJECT_DIR/App/Assets.xcassets/$MOUTH_NAME.imageset/$MOUTH_NAME.png" \
+        || fail "decoding the $MOUTH_NAME mouth patch from $MOUTH_B64 failed."
+    fi
+  done
+done
 
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
