@@ -188,15 +188,18 @@ final class WatchCaptureController: NSObject {
     }
 
     /// Portrait rotation per camera (v0.71.3, corrected
-    /// v0.71.4): the two sensors deliver their buffers
-    /// turned differently, so one angle cannot serve
-    /// both. Pinned by field evidence, not by the
-    /// textbook: at a uniform 90° the back camera stood
-    /// upright but the front ran sideways, head pointing
-    /// left; at 270° the front flipped to head-right —
-    /// upright sits exactly between the two, at 180°.
+    /// v0.71.4, corrected again v0.71.5): the two sensors
+    /// deliver their buffers turned differently, so one
+    /// angle cannot serve both. Pinned by field evidence,
+    /// not by the textbook — all four values were tried
+    /// on the front camera: 90° ran it sideways, head
+    /// pointing left; 270° sideways the other way, head
+    /// right; 180° stood it upside down. The only value
+    /// left is 0°: the front buffer arrives already
+    /// upright in this pipeline and needs no rotation.
+    /// The back camera stands upright at 90°.
     private static func portraitRotationAngle(for slot: WatchCameraSlot) -> CGFloat {
-        slot == .front ? 180 : 90
+        slot == .front ? 0 : 90
     }
 
     private func teardown() {
