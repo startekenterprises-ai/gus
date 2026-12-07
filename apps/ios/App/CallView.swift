@@ -101,6 +101,11 @@ struct CallView: View {
     /// — the one VRM model stands in for the boy only.
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     @AppStorage("gus.avatar.stock") private var stockAvatarPick = "boy"
+    /// The VRM stage's framing (v0.77.0): false = the
+    /// headshot, true = the full body. A tap on the stage
+    /// flips it; the state lives here because the tap and
+    /// the face are both this screen's.
+    @State private var vrmFullBody = false
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
     /// v0.36.0: the system camera sheet for the in-call
@@ -821,35 +826,50 @@ struct CallView: View {
     /// door, factored out in v0.37.0): one face, two sizes —
     /// the screen's dominant visual normally, a participant
     /// tile while watching.
+    /// Whether the face on screen right now is the VRM
+    /// stage: the switch on, and Gus's own face up (the
+    /// boy — the stock default, or the Gus persona who
+    /// shares him).
+    private var vrmStageActive: Bool {
+        vrmAvatar
+            && PersonaFace.current(stockGirl: stockAvatarPick == "girl").imageName == "Avatar"
+    }
+
     private func personaFaceButton(side: CGFloat) -> some View {
-        Button {
-            showPersonaPicker = true
-        } label: {
-            // The VRM spike (v0.76.0): with the switch on
-            // and Gus's own face up (the boy — the stock
-            // default, or the Gus persona who shares him),
-            // the 3D stage takes the face's place; every
-            // other face, and Gus with the switch off,
-            // keeps the photo face. Same speech inputs
-            // either way.
-            if vrmAvatar,
-               PersonaFace.current(stockGirl: stockAvatarPick == "girl").imageName == "Avatar" {
+        Group {
+            if vrmStageActive {
+                // The VRM stage (v0.76.0; framing v0.77.0):
+                // with the stage up, a tap belongs to the
+                // stage — headshot ⇄ full body — and the
+                // persona picker moves to a long press.
+                // Same speech inputs as the photo face,
+                // plus the framing and the operator's
+                // action asks.
                 VRMFaceView(level: call.voiceLevel,
                             speaking: call.gusSpeaking,
                             listening: inCall && call.corePhase == "listening",
                             visemes: call.utteranceVisemes,
                             utteranceStart: call.utteranceStartedAt,
+                            framing: vrmFullBody ? "full" : "head",
+                            actionName: call.avatarActionName,
+                            actionSeq: call.avatarActionSeq,
                             side: side)
+                    .onTapGesture { vrmFullBody.toggle() }
+                    .onLongPressGesture { showPersonaPicker = true }
             } else {
-                AvatarFaceView(level: call.voiceLevel,
-                               speaking: call.gusSpeaking,
-                               listening: inCall && call.corePhase == "listening",
-                               visemes: call.utteranceVisemes,
-                               utteranceStart: call.utteranceStartedAt,
-                               side: side)
+                Button {
+                    showPersonaPicker = true
+                } label: {
+                    AvatarFaceView(level: call.voiceLevel,
+                                   speaking: call.gusSpeaking,
+                                   listening: inCall && call.corePhase == "listening",
+                                   visemes: call.utteranceVisemes,
+                                   utteranceStart: call.utteranceStartedAt,
+                                   side: side)
+                }
+                .buttonStyle(.plain)
             }
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Choose persona")
     }
 

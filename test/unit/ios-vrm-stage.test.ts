@@ -39,6 +39,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 const face = read("apps/ios/App/VRMFaceView.swift");
 const callView = read("apps/ios/App/CallView.swift");
+const callSession = read("apps/ios/Shared/CallSession.swift");
 const settingsView = read("apps/ios/App/SettingsView.swift");
 const buildIpa = read("hosts/ios-app/build-ipa.sh");
 const stageHtml = read("apps/ios/App/VRMStage/index.html");
@@ -129,12 +130,49 @@ test("v0.76.1: the stage is served over its own scheme, and can never fail silen
   );
 });
 
+test("v0.77.0: tap flips the framing, and the operator's words can ask for actions", () => {
+  // The stage side: two framings measured off the model,
+  // a gliding camera, procedural actions, and a resize
+  // answer (the Swift frame changes shape with framing).
+  assert.ok(stageJs.includes("setFraming"), "the stage takes framing orders");
+  assert.ok(stageJs.includes("playAction"), "the stage takes action orders");
+  for (const name of ["spin", "wave", "nod", "bow"]) {
+    assert.ok(stageJs.includes(name), `the stage knows the '${name}' action`);
+  }
+  assert.ok(stageJs.includes("rightUpperArm"), "the wave is a real arm, procedurally raised");
+  assert.ok(stageJs.includes("resize"), "the stage answers size changes");
+  // The Swift side: framing + action ride the bridge,
+  // the view grows and changes shape in full framing.
+  assert.ok(face.includes("let framing: String"), "the face view takes a framing");
+  assert.ok(face.includes("gusVrm.setFraming"), "the coordinator forwards framing");
+  assert.ok(face.includes("gusVrm.playAction"), "the coordinator forwards actions");
+  assert.ok(face.includes("RoundedRectangle(cornerRadius: 28)"), "full framing trades the circle for a rounded frame");
+  // The ask path: the operator's OWN turns are scanned
+  // (spoken finals and typed sends — the two doors),
+  // and the face's tap/long-press split lives in
+  // CallView.
+  assert.ok(callSession.includes("func noteAvatarAction(in text: String)"), "the action scan exists");
+  assert.ok(callSession.includes("avatarActionSeq += 1"), "each ask rises the sequence");
+  const spoken = callSession.slice(
+    callSession.indexOf("private func dispatchSpokenFinal"),
+    callSession.indexOf("private func dispatchSpokenFinal") + 200,
+  );
+  assert.ok(spoken.includes("noteAvatarAction(in: text)"), "spoken finals are scanned");
+  const typed = callSession.slice(
+    callSession.indexOf("func sendTypedMessage"),
+    callSession.indexOf("func sendTypedMessage") + 400,
+  );
+  assert.ok(typed.includes("noteAvatarAction(in: text)"), "typed sends are scanned");
+  assert.ok(callView.includes(".onTapGesture { vrmFullBody.toggle() }"), "a tap on the stage flips the framing");
+  assert.ok(callView.includes(".onLongPressGesture { showPersonaPicker = true }"), "the picker moves to a long press while the stage is up");
+});
+
 test("the swap is gated: the switch, and Gus's face only", () => {
   assert.ok(
     callView.includes('@AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false'),
     "the call screen reads the spike switch",
   );
-  const swap = callView.slice(callView.indexOf("if vrmAvatar,"), callView.indexOf("if vrmAvatar,") + 700);
+  const swap = callView.slice(callView.indexOf("vrmStageActive: Bool"), callView.indexOf("vrmStageActive: Bool") + 2400);
   assert.ok(swap.includes('imageName == "Avatar"'), "the stage stands in for the boy face only");
   assert.ok(swap.includes("VRMFaceView("), "the switch swaps in the stage");
   assert.ok(swap.includes("AvatarFaceView("), "the photo face remains the else");

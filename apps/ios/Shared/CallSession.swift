@@ -307,6 +307,42 @@ final class CallSession: NSObject, ObservableObject {
     /// speaker) or earpiece, toggled from the call screen.
     @Published private(set) var isSpeakerOn: Bool = true
     @Published private(set) var gusSpeaking: Bool = false
+    /// The 3D stage's action channel (v0.77.0): when the
+    /// operator's own words ask the avatar to DO something
+    /// ("spin around", "wave", "take a bow", "nod"), the
+    /// ask is published here — a name and a rising
+    /// sequence number — and the VRM face, when it is the
+    /// face on screen, performs it. A parlour trick with
+    /// a serious shape: the words are the operator's, the
+    /// scan is a fixed word list, and nothing the BRAIN
+    /// says can trigger it (only user turns are scanned).
+    @Published private(set) var avatarActionName: String?
+    @Published private(set) var avatarActionSeq: Int = 0
+
+    /// Scan one of the operator's own turns for an avatar
+    /// action ask. The word list is deliberately small
+    /// and the matching blunt (whole words, padded) — a
+    /// miss costs nothing and a false positive costs a
+    /// wave.
+    func noteAvatarAction(in text: String) {
+        let padded = " " + text.lowercased() + " "
+        let action: String?
+        if padded.contains(" spin ") || padded.contains("turn around") {
+            action = "spin"
+        } else if padded.contains(" wave ") || padded.contains("wave at") {
+            action = "wave"
+        } else if padded.contains("take a bow") || padded.contains(" bow ") {
+            action = "bow"
+        } else if padded.contains(" nod ") || padded.contains("nod your head") {
+            action = "nod"
+        } else {
+            action = nil
+        }
+        if let action {
+            avatarActionName = action
+            avatarActionSeq += 1
+        }
+    }
     /// Kokoro's playback amplitude, 0...1 — the call
     /// screen's avatar moves its mouth with this (v0.15.5).
     /// Fed once per utterance by the speech engine, from
@@ -1357,6 +1393,7 @@ final class CallSession: NSObject, ObservableObject {
     func sendTypedMessage(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard phase == .live, !text.isEmpty else { return }
+        noteAvatarAction(in: text)
         liveReplyText = ""
         if gusSpeaking {
             cutSpeech()
@@ -2172,6 +2209,7 @@ final class CallSession: NSObject, ObservableObject {
     /// the Watch frame refreshed before the transcript
     /// goes up, and the core Shield-scans server-side.
     private func dispatchSpokenFinal(_ text: String) {
+        noteAvatarAction(in: text)
         if transport == .local {
             answerLocally(text)
         } else if sttMode == "local", let id = sessionId {

@@ -50,9 +50,25 @@ struct VRMFaceView: View {
     let listening: Bool
     let visemes: [VisemeSync.Segment]
     let utteranceStart: Date?
+    /// "head" (the headshot) or "full" (the whole body) —
+    /// v0.77.0: a tap on the face flips it, the stage's
+    /// camera glides, and this view grows taller and
+    /// trades the circle for a rounded frame.
+    let framing: String
+    /// The operator's latest action ask (CallSession's
+    /// noteAvatarAction) and its sequence number.
+    let actionName: String?
+    let actionSeq: Int
     var side: CGFloat = 232
 
     @StateObject private var bridge = VRMStageBridge()
+
+    private var stageHeight: CGFloat {
+        framing == "full" ? min(side * 1.78, 360) : side
+    }
+    private var stageWidth: CGFloat {
+        framing == "full" ? stageHeight * 0.56 : side
+    }
 
     var body: some View {
         Group {
@@ -66,11 +82,16 @@ struct VRMFaceView: View {
                         at: context.date, speaking: speaking, level: level,
                         visemes: visemes, utteranceStart: utteranceStart)
                     VRMStageWebView(bridge: bridge, viseme: drive.viseme,
-                                    weight: drive.weight, speaking: speaking)
-                        .frame(width: side, height: side)
+                                    weight: drive.weight, speaking: speaking,
+                                    framing: framing, actionName: actionName,
+                                    actionSeq: actionSeq)
+                        .frame(width: stageWidth, height: stageHeight)
                 }
-                .frame(width: side, height: side)
-                .clipShape(Circle())
+                .frame(width: stageWidth, height: stageHeight)
+                .clipShape(AnyShape(framing == "full"
+                    ? AnyShape(RoundedRectangle(cornerRadius: 28))
+                    : AnyShape(Circle())))
+                .animation(.easeInOut(duration: 0.45), value: framing)
             }
         }
         .accessibilityHidden(true)
@@ -177,6 +198,9 @@ private struct VRMStageWebView: UIViewRepresentable {
     let viseme: String?
     let weight: Double
     let speaking: Bool
+    let framing: String
+    let actionName: String?
+    let actionSeq: Int
 
     func makeCoordinator() -> Coordinator { Coordinator(bridge: bridge) }
 
@@ -198,7 +222,9 @@ private struct VRMStageWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.send(viseme: viseme, weight: weight, speaking: speaking)
+        context.coordinator.send(viseme: viseme, weight: weight, speaking: speaking,
+                                 framing: framing, actionName: actionName,
+                                 actionSeq: actionSeq)
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
@@ -208,6 +234,8 @@ private struct VRMStageWebView: UIViewRepresentable {
         private var lastViseme: String?
         private var lastWeight = -1.0
         private var lastSpeaking: Bool?
+        private var lastFraming: String?
+        private var lastActionSeq = 0
 
         init(bridge: VRMStageBridge) { self.bridge = bridge }
 
@@ -235,13 +263,28 @@ private struct VRMStageWebView: UIViewRepresentable {
                 lastViseme = nil
                 lastWeight = -1
                 lastSpeaking = nil
+                lastFraming = nil
+                lastActionSeq = 0
             } else if body.hasPrefix("error") {
                 bridge.failed = true
             }
         }
 
-        func send(viseme: String?, weight: Double, speaking: Bool) {
+        func send(viseme: String?, weight: Double, speaking: Bool,
+                  framing: String, actionName: String?, actionSeq: Int) {
             guard ready, let webView else { return }
+            if framing != lastFraming {
+                lastFraming = framing
+                webView.evaluateJavaScript(
+                    "window.gusVrm && window.gusVrm.setFraming('\(framing)')")
+            }
+            if actionSeq != lastActionSeq {
+                lastActionSeq = actionSeq
+                if let actionName {
+                    webView.evaluateJavaScript(
+                        "window.gusVrm && window.gusVrm.playAction('\(actionName)')")
+                }
+            }
             if speaking != lastSpeaking {
                 lastSpeaking = speaking
                 webView.evaluateJavaScript(
