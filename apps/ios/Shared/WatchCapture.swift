@@ -187,6 +187,17 @@ final class WatchCaptureController: NSObject {
             position: slot == .front ? .front : .back)
     }
 
+    /// Portrait rotation per camera (v0.71.3): the two
+    /// sensors face opposite ways, so one angle cannot
+    /// serve both — the back camera stands upright at
+    /// 90°, the front needs 270°. A uniform 90° left the
+    /// front camera sideways in portrait calls (field
+    /// report 2026-12-06: rear upright, front horizontal
+    /// with the phone held vertical).
+    private static func portraitRotationAngle(for slot: WatchCameraSlot) -> CGFloat {
+        slot == .front ? 270 : 90
+    }
+
     private func teardown() {
         if let session, session.isRunning { session.stopRunning() }
         session = nil
@@ -232,9 +243,10 @@ final class WatchCaptureController: NSObject {
             outputs[slot] = output
             // Portrait calls: the frames the core receives
             // are upright stills, not sensor-landscape.
+            let rotation = Self.portraitRotationAngle(for: slot)
             if let connection = output.connection(with: .video),
-               connection.isVideoRotationAngleSupported(90) {
-                connection.videoRotationAngle = 90
+               connection.isVideoRotationAngleSupported(rotation) {
+                connection.videoRotationAngle = rotation
             }
 
             let layer: AVCaptureVideoPreviewLayer
@@ -252,15 +264,17 @@ final class WatchCaptureController: NSObject {
                     if newSession.canAddConnection(connection) {
                         newSession.addConnection(connection)
                     }
-                    if connection.isVideoRotationAngleSupported(90) {
-                        connection.videoRotationAngle = 90
+                    let rotation = Self.portraitRotationAngle(for: slot)
+                    if connection.isVideoRotationAngleSupported(rotation) {
+                        connection.videoRotationAngle = rotation
                     }
                 }
             } else {
                 layer = AVCaptureVideoPreviewLayer(session: newSession)
+                let rotation = Self.portraitRotationAngle(for: slot)
                 if let connection = layer.connection,
-                   connection.isVideoRotationAngleSupported(90) {
-                    connection.videoRotationAngle = 90
+                   connection.isVideoRotationAngleSupported(rotation) {
+                    connection.videoRotationAngle = rotation
                 }
             }
             layer.videoGravity = .resizeAspectFill
