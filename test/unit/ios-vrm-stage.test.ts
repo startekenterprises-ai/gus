@@ -97,6 +97,31 @@ test("the face view drives the stage from the speech timeline, with honest fallb
   assert.ok(face.includes("gusVrmReady"), "the bridge waits for the page's ready word");
 });
 
+test("v0.76.1: the stage is served over its own scheme, and can never fail silently", () => {
+  // The first field check: no face at all — the page,
+  // loaded from file://, could not fetch its model.
+  // The stage now rides a private scheme with a real
+  // origin, served from the bundle by a handler that
+  // only serves the stage's own files.
+  assert.ok(face.includes("VRMStageSchemeHandler"), "the scheme handler exists");
+  assert.ok(face.includes('forURLScheme: "gus-stage"'), "the web view registers the scheme");
+  assert.ok(
+    face.includes('URL(string: "gus-stage://stage/index.html")'),
+    "the page loads over the scheme, not file://",
+  );
+  assert.ok(face.includes('"model.vrm": "application/octet-stream"'), "the handler serves the model");
+  assert.ok(face.includes('"vrm-stage.js": "text/javascript"'), "the handler serves the script");
+  // Failure is a face, never a hole: the page reports
+  // its errors, silence past the deadline counts as
+  // failure, and either way the photo face takes over.
+  assert.ok(stageHtml.includes('postMessage("error: "'), "the page reports its own script errors");
+  assert.ok(face.includes("armReadyDeadline"), "a ready deadline is armed");
+  assert.ok(face.includes("bridge.failed = true"), "errors and silence both mark the stage failed");
+  const body = face.slice(face.indexOf("var body: some View"), face.indexOf("/// The stage's word"));
+  assert.ok(body.includes("if bridge.failed"), "the face view branches on failure");
+  assert.ok(body.includes("AvatarFaceView("), "the failure branch is the photo face");
+});
+
 test("the swap is gated: the switch, and Gus's face only", () => {
   assert.ok(
     callView.includes('@AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false'),

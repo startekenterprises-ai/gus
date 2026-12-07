@@ -836,6 +836,7 @@ struct CallView: View {
                PersonaFace.current(stockGirl: stockAvatarPick == "girl").imageName == "Avatar" {
                 VRMFaceView(level: call.voiceLevel,
                             speaking: call.gusSpeaking,
+                            listening: inCall && call.corePhase == "listening",
                             visemes: call.utteranceVisemes,
                             utteranceStart: call.utteranceStartedAt,
                             side: side)

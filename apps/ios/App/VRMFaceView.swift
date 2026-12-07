@@ -27,24 +27,52 @@ import WebKit
 /// itself. The photo face — patches, ellipse, gate and
 /// all — remains the face for every other persona and
 /// for Gus with the switch off.
+///
+/// v0.76.1 — the first field check came back with NO
+/// face at all: the stage page loads its model with a
+/// web fetch, and a page loaded from file:// is not
+/// allowed to fetch its neighbours, so the model never
+/// arrived and the transparent web view showed nothing.
+/// Two fixes, one of them structural:
+///  - the stage is now served through a private URL
+///    scheme (gus-stage://) by a scheme handler reading
+///    the bundled files — a real origin the page may
+///    fetch from, no file:// restrictions, no network;
+///  - the stage can no longer fail silently: the page
+///    reports its own errors (script errors ride the
+///    same handler), and if the stage has not said
+///    "ready" within a few seconds the face falls back
+///    to the photo face. A guest renderer never leaves
+///    a hole in the call screen.
 struct VRMFaceView: View {
     let level: Float
     let speaking: Bool
+    let listening: Bool
     let visemes: [VisemeSync.Segment]
     let utteranceStart: Date?
     var side: CGFloat = 232
 
+    @StateObject private var bridge = VRMStageBridge()
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { context in
-            let drive = Self.drive(
-                at: context.date, speaking: speaking, level: level,
-                visemes: visemes, utteranceStart: utteranceStart)
-            VRMStageWebView(viseme: drive.viseme, weight: drive.weight,
-                            speaking: speaking)
+        Group {
+            if bridge.failed {
+                AvatarFaceView(level: level, speaking: speaking,
+                               listening: listening, visemes: visemes,
+                               utteranceStart: utteranceStart, side: side)
+            } else {
+                TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { context in
+                    let drive = Self.drive(
+                        at: context.date, speaking: speaking, level: level,
+                        visemes: visemes, utteranceStart: utteranceStart)
+                    VRMStageWebView(bridge: bridge, viseme: drive.viseme,
+                                    weight: drive.weight, speaking: speaking)
+                        .frame(width: side, height: side)
+                }
                 .frame(width: side, height: side)
+                .clipShape(Circle())
+            }
         }
-        .frame(width: side, height: side)
-        .clipShape(Circle())
         .accessibilityHidden(true)
     }
 
@@ -78,24 +106,84 @@ struct VRMFaceView: View {
     }
 }
 
+/// The stage's shared state: whether it failed (the face
+/// view falls back to the photo), and the scheme handler
+/// that serves it (kept alive here — the web view's
+/// configuration does not retain its handlers).
+final class VRMStageBridge: ObservableObject {
+    @Published var failed = false
+    let schemeHandler = VRMStageSchemeHandler()
+}
+
+/// Serves the bundled stage files under gus-stage:// —
+/// the page, its script, and the model, looked up in the
+/// VRMStage folder first and the bundle root second (the
+/// same two places the loader has always checked). Only
+/// the stage's own three files ride this scheme; any
+/// other name is refused.
+final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
+    private let allowed: [String: String] = [
+        "index.html": "text/html",
+        "vrm-stage.js": "text/javascript",
+        "model.vrm": "application/octet-stream",
+    ]
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url,
+              let mime = allowed[url.lastPathComponent],
+              let file = Self.bundledFile(url.lastPathComponent),
+              let data = try? Data(contentsOf: file) else {
+            urlSchemeTask.didFailWithError(
+                NSError(domain: "gus-stage", code: 404, userInfo: nil))
+            return
+        }
+        let response = HTTPURLResponse(
+            url: url, statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": mime,
+                "Content-Length": "\(data.count)",
+                "Access-Control-Allow-Origin": "*",
+            ])!
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
+    static func bundledFile(_ name: String) -> URL? {
+        let ns = name as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        return Bundle.main.url(forResource: base, withExtension: ext, subdirectory: "VRMStage")
+            ?? Bundle.main.url(forResource: base, withExtension: ext)
+    }
+}
+
 /// The web view that hosts the stage page, and the
 /// bridge that feeds it: each SwiftUI update hands the
 /// coordinator the tick's viseme/weight/speaking, and
 /// the coordinator forwards only CHANGES to the page
 /// (the stage interpolates between updates itself, so
 /// re-sending the same word 12 times a second is waste).
-/// The page answers once, through the gusVrmReady
-/// handler, when the model has loaded (or failed to).
+/// The page answers through the gusVrmReady handler:
+/// "ready" when the model has loaded, "error: …" when
+/// anything in the page failed — either way the face
+/// view hears about it, and silence past the deadline
+/// counts as failure too.
 private struct VRMStageWebView: UIViewRepresentable {
+    let bridge: VRMStageBridge
     let viseme: String?
     let weight: Double
     let speaking: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(bridge: bridge) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.setURLSchemeHandler(bridge.schemeHandler, forURLScheme: "gus-stage")
         let content = WKUserContentController()
         content.add(context.coordinator, name: "gusVrmReady")
         config.userContentController = content
@@ -104,10 +192,8 @@ private struct VRMStageWebView: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
         context.coordinator.webView = webView
-        if let html = Self.stagePageURL() {
-            webView.loadFileURL(
-                html, allowingReadAccessTo: html.deletingLastPathComponent())
-        }
+        webView.load(URLRequest(url: URL(string: "gus-stage://stage/index.html")!))
+        context.coordinator.armReadyDeadline()
         return webView
     }
 
@@ -115,32 +201,43 @@ private struct VRMStageWebView: UIViewRepresentable {
         context.coordinator.send(viseme: viseme, weight: weight, speaking: speaking)
     }
 
-    /// The bundled stage page: beside its script and its
-    /// model in the VRMStage folder when the bundle kept
-    /// the folder, at the bundle root when it flattened.
-    static func stagePageURL() -> URL? {
-        Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "VRMStage")
-            ?? Bundle.main.url(forResource: "index", withExtension: "html")
-    }
-
     final class Coordinator: NSObject, WKScriptMessageHandler {
+        private let bridge: VRMStageBridge
         weak var webView: WKWebView?
         private var ready = false
         private var lastViseme: String?
         private var lastWeight = -1.0
         private var lastSpeaking: Bool?
 
+        init(bridge: VRMStageBridge) { self.bridge = bridge }
+
+        /// The stage gets a few seconds to load its model
+        /// and say so; silence past the deadline falls
+        /// back to the photo face rather than leaving the
+        /// call screen faceless.
+        func armReadyDeadline() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self, !self.ready else { return }
+                self.bridge.failed = true
+            }
+        }
+
         func userContentController(
             _ userContentController: WKUserContentController,
             didReceive message: WKScriptMessage
         ) {
             guard message.name == "gusVrmReady" else { return }
-            ready = true
-            // A fresh page starts from rest: forget the
-            // last-sent state so the next update re-sends.
-            lastViseme = nil
-            lastWeight = -1
-            lastSpeaking = nil
+            let body = message.body as? String ?? ""
+            if body == "ready" {
+                ready = true
+                // A fresh page starts from rest: forget the
+                // last-sent state so the next update re-sends.
+                lastViseme = nil
+                lastWeight = -1
+                lastSpeaking = nil
+            } else if body.hasPrefix("error") {
+                bridge.failed = true
+            }
         }
 
         func send(viseme: String?, weight: Double, speaking: Bool) {

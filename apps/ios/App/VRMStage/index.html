@@ -9,6 +9,17 @@
 </style>
 </head>
 <body>
+<script>
+  // Any script failure in the stage is reported to the
+  // app through the same handler the ready word rides —
+  // a broken stage falls back to the photo face instead
+  // of failing silently (v0.76.1).
+  window.addEventListener("error", function (e) {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gusVrmReady) {
+      window.webkit.messageHandlers.gusVrmReady.postMessage("error: " + (e.message || "script error"));
+    }
+  });
+</script>
 <script src="vrm-stage.js"></script>
 <script>
   // The stage script defines window.gusVrmLoad; the model
