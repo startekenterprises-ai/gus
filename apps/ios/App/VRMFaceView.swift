@@ -86,6 +86,14 @@ struct VRMFaceView: View {
                                     framing: framing, actionName: actionName,
                                     actionSeq: actionSeq)
                         .frame(width: stageWidth, height: stageHeight)
+                        // Display surface only (v0.77.2): the
+                        // stage takes no touches at the SwiftUI
+                        // level either — the face's gestures
+                        // live on an overlay in CallView, and
+                        // two field builds (0.77.0, 0.77.1)
+                        // proved gestures around this web view
+                        // cannot be trusted to fire.
+                        .allowsHitTesting(false)
                 }
                 .frame(width: stageWidth, height: stageHeight)
                 .clipShape(AnyShape(framing == "full"

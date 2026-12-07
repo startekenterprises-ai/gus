@@ -165,6 +165,12 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   assert.ok(typed.includes("noteAvatarAction(in: text)"), "typed sends are scanned");
   assert.ok(callView.includes(".onTapGesture { vrmFullBody.toggle() }"), "a tap on the stage flips the framing");
   assert.ok(callView.includes(".onLongPressGesture { showPersonaPicker = true }"), "the picker moves to a long press while the stage is up");
+  // Two field builds (0.77.0, 0.77.1) proved gestures
+  // attached around the web view can starve — the tap
+  // must ride a clear overlay ABOVE the stage, and the
+  // stage itself must refuse hit testing outright.
+  assert.ok(callView.includes(".overlay {"), "the face's gestures ride an overlay above the stage");
+  assert.ok(face.includes(".allowsHitTesting(false)"), "the stage web view refuses hit testing");
   // The 0.77.0 field check: the tap did nothing at all.
   // A WKWebView takes touches itself — left interactive,
   // it swallows the gestures attached around it. The

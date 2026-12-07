@@ -854,8 +854,20 @@ struct CallView: View {
                             actionName: call.avatarActionName,
                             actionSeq: call.avatarActionSeq,
                             side: side)
-                    .onTapGesture { vrmFullBody.toggle() }
-                    .onLongPressGesture { showPersonaPicker = true }
+                    // The gestures ride their own clear
+                    // layer ABOVE the stage (v0.77.2): on
+                    // the face itself they never fired in
+                    // the field (0.77.0, then 0.77.1 with
+                    // the web view's interaction off) —
+                    // the web-view stack starves gestures
+                    // attached around it, so the tap gets
+                    // a surface nothing can swallow.
+                    .overlay {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { vrmFullBody.toggle() }
+                            .onLongPressGesture { showPersonaPicker = true }
+                    }
             } else {
                 Button {
                     showPersonaPicker = true
