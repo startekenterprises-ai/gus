@@ -143,16 +143,17 @@ test("transcript: ambient observations are labelled as GUS looking, never as spe
   assert.match(callSession, /note: "Watching off\."/);
 });
 
-test("Watch portrait rotation: front camera turns 270, back 90 (v0.71.3)", () => {
-  // Field report 2026-12-06: with the phone held
-  // vertical, the rear camera stood upright but the
-  // front camera's preview ran sideways — the two
-  // sensors face opposite ways, so the portrait angle
+test("Watch portrait rotation: front camera turns 180, back 90 (v0.71.4)", () => {
+  // Field reports 2026-12-06/07: with the phone held
+  // vertical, the rear camera stood upright at 90 but
+  // the front camera ran sideways — head-left at 90,
+  // head-right at 270 (v0.71.3) — so the front's
+  // upright angle is the 180 between them. The angle
   // is per-camera, never one hardcoded 90.
   assert.match(
     watchCapture,
     /portraitRotationAngle\(for slot: WatchCameraSlot\) -> CGFloat/);
-  assert.match(watchCapture, /slot == \.front \? 270 : 90/);
+  assert.match(watchCapture, /slot == \.front \? 180 : 90/);
   // Every rotation assignment goes through the helper:
   // the data-output connection (the frames the brain
   // sees), the multi-cam preview connection, and the
