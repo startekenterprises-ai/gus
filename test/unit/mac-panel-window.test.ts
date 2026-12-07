@@ -17,13 +17,16 @@
  * What is pinned here:
  *  - The menu door (AppDelegate's "Open Setup Panel") and
  *    every Settings door (openPanelPage, behind the "Open
- *    web panel" and help-page buttons) present the in-app
- *    panel window — no Mac-app code path opens the panel
- *    in an external browser anymore.
+ *    control panel" and help-page buttons) present the
+ *    in-app panel window — no Mac-app code path opens the
+ *    panel in an external browser anymore.
  *  - The window is one reusable NSWindow titled "GUS
- *    Panel" hosting a WKWebView on the default persistent
- *    website data store, so the auth cookie the first load
- *    plants persists across opens.
+ *    Control Panel" hosting a WKWebView on the default
+ *    persistent website data store, so the auth cookie
+ *    the first load plants persists across opens. Since
+ *    v0.72.0 it presents as a sheet of the main GUS
+ *    window — inside that window's bounds — and stands
+ *    alone only when no main window can hold it.
  *  - The first load carries the panel token in its ?t=
  *    query, built from the same ~/.gus/state/panel-token
  *    read PanelClient makes for its API calls; the token
@@ -32,8 +35,12 @@
  *    the bare URL — the page shows its own error; no
  *    token is ever invented.
  *  - The icon-only controls of the main window and the
- *    settings surfaces carry plain-words hover labels
- *    (.help), so no icon explains itself by shape alone.
+ *    settings surfaces carry plain-words hover labels, so
+ *    no icon explains itself by shape alone. Since
+ *    v0.72.0 the main window's rail shows its blurbs in
+ *    the app's own hover bubble (the system .help tooltip
+ *    was too slow and too small to read), and the rail
+ *    carries a Shield entry to Settings → Protection.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -91,7 +98,7 @@ test("the panel window is one reusable NSWindow holding a WKWebView on the defau
     panelWindow.includes("config.websiteDataStore = .default()"),
     "the default persistent website data store — the planted auth cookie persists across opens",
   );
-  assert.ok(panelWindow.includes('window.title = "GUS Panel"'));
+  assert.ok(panelWindow.includes('window.title = "GUS Control Panel"'));
   assert.ok(panelWindow.includes("width: 1100, height: 800"), "the ~1100×800 default size");
   assert.ok(panelWindow.includes("window.center()"));
   assert.ok(
@@ -99,6 +106,28 @@ test("the panel window is one reusable NSWindow holding a WKWebView on the defau
     "closing keeps the window (and its webview) alive for the next open",
   );
   assert.ok(panelWindow.includes("window.makeKeyAndOrderFront(nil)"));
+});
+
+test("the panel presents as a sheet of the main window, sized to fit inside it (v0.72.0)", () => {
+  assert.ok(panelWindow.includes("NSWindowDelegate"), "the presenter hears the sheet's close");
+  assert.ok(
+    panelWindow.includes("parent.beginSheet(window)"),
+    "the panel sheets to the main window — inside its bounds, not a free-floating window",
+  );
+  assert.ok(
+    panelWindow.includes("width: min(1100, parent.frame.width - 40)"),
+    "the sheet is clamped to the main window's width",
+  );
+  assert.ok(
+    panelWindow.includes("height: min(800, parent.frame.height - 40)"),
+    "the sheet is clamped to the main window's height",
+  );
+  const close = section(panelWindow, "func windowShouldClose(_ sender: NSWindow) -> Bool {", "\n}\n");
+  assert.ok(
+    close.includes("parent.endSheet(sender)"),
+    "the sheet's close button ends the sheet instead of closing the window",
+  );
+  assert.ok(close.includes("return false"), "the window itself survives the sheet's close");
 });
 
 test("the first load carries the token; later opens navigate by plain path; the token is never printed", () => {
@@ -142,8 +171,12 @@ test("the Settings doors present the in-app window at the requested path", () =>
     "openPanelPage presents the in-app window at the requested path",
   );
   assert.ok(!door.includes("NSWorkspace"), "openPanelPage no longer opens the browser");
-  assert.ok(settingsSections.includes('Button("Open web panel") { model.openPanelPage("/") }'));
-  assert.ok(settingsSections.includes('Button("Open the web panel") { model.openPanelPage("/") }'));
+  assert.ok(settingsSections.includes('Button("Open control panel") { model.openPanelPage("/") }'));
+  assert.ok(settingsSections.includes('Button("Open the control panel") { model.openPanelPage("/") }'));
+  assert.ok(
+    !settingsSections.includes("Open web panel") && !settingsSections.includes("Open the web panel"),
+    "the old 'web panel' button name is gone — it is the control panel now",
+  );
   assert.ok(
     settingsSections.includes('Button("Open the full help page") { model.openPanelPage("/help") }'),
     "the help-page button still routes to /help — through the window now",
@@ -166,15 +199,38 @@ test("no Mac-app code path opens the panel in an external browser", () => {
   }
 });
 
+test("the rail carries a Shield entry to the protection home (v0.72.0)", () => {
+  assert.ok(
+    rootView.includes('railButton(symbol: "shield.fill", label: "Shield"'),
+    "the rail's Shield button wears the shield symbol",
+  );
+  assert.ok(
+    rootView.includes('"Shield — the protection home: Governor enforcement, the Shield gate, budget'),
+    "the Shield blurb says what the protection home holds",
+  );
+  const shield = section(rootView, 'railButton(symbol: "shield.fill"', 'label: "New chat"');
+  assert.ok(
+    shield.includes("model.settingsSection = .protection"),
+    "the Shield button preselects the Protection pane",
+  );
+  assert.ok(shield.includes("model.section = .settings"), "the Shield button opens Settings");
+});
+
 test("the icon-only controls carry plain-words hover labels", () => {
-  // The main window's rail: every rail button's help rides
-  // the shared .help(help), and the standalone icons carry
-  // their own.
+  // The main window's rail (v0.72.0): every rail button's
+  // blurb rides the app's own hover bubble — the name in
+  // bold over the blurb, beside the button — and the
+  // standalone icons carry their own labels.
   const rail = section(rootView, "private func railButton(", "\n}\n");
-  assert.ok(rail.includes(".help(help)"), "rail buttons show their help string on hover");
+  assert.ok(rail.includes(".onHover"), "rail buttons watch the hover");
+  assert.ok(
+    rail.includes("hoverBubble(label: label, blurb: help)"),
+    "rail buttons show their blurb in the hover bubble",
+  );
+  assert.ok(rootView.includes("deadline: .now() + 0.4"), "the bubble waits a beat, so a sweep shows nothing");
   assert.ok(rootView.includes('.help("Search — find a past message or job.'), "the Search icon names itself");
   assert.ok(rootView.includes('.help("Chats — slide out the conversation list.'), "the Chats icon names itself");
-  assert.ok(rootView.includes('.help("Menu — New chat, the setup guide, Check for updates, and Settings.")'));
+  assert.ok(rootView.includes('blurb: "Menu — New chat, the setup guide, Check for updates, and Settings."'));
   assert.ok(rootView.includes('.help("Close the chat list")'));
   assert.ok(rootView.includes('.help("New chat — a fresh turn in the same durable conversation'));
   // The sidebar tabs and persona cells wear their help too.

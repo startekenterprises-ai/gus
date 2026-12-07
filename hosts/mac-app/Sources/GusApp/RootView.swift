@@ -83,7 +83,11 @@ struct RootView: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 0) {
+                    // zIndex 1 (v0.72.0): the rail's hover
+                    // bubbles overflow into the content
+                    // column and must draw above it.
                     RailView(model: model)
+                        .zIndex(1)
                     Divider()
                     VStack(spacing: 0) {
                         TopBarView(model: model)
@@ -310,8 +314,19 @@ struct ChatsSlideOver: View {
 /// real blurb — what it is and what it does — not the bare
 /// name the icon already implies (the operator's field
 /// report: the side panel's buttons explained nothing).
+/// v0.72.0 (the operator's direction): the blurbs move
+/// from the system tooltip into a bubble of the app's own
+/// that pops up beside the button on hover — quicker to
+/// arrive, big enough to read — and the rail gains the
+/// Shield entry it was missing.
 struct RailView: View {
     @ObservedObject var model: DesktopModel
+    /// The rail entry currently wearing the hover bubble
+    /// (its label), and the delayed-show work behind it —
+    /// the bubble waits a beat so a pointer sweeping the
+    /// rail doesn't strobe every blurb it crosses.
+    @State private var bubbleLabel: String?
+    @State private var bubbleWork: DispatchWorkItem?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -352,6 +367,17 @@ struct RailView: View {
                        selected: model.section == .gateways) {
                 model.section = .gateways
             }
+            // v0.72.0: the Shield's own rail entry (the
+            // operator's direction) — protection is the
+            // headline, and the rail was the one surface
+            // that didn't carry it. The same destination as
+            // the top bar's Protection button.
+            railButton(symbol: "shield.fill", label: "Shield",
+                       help: "Shield — the protection home: Governor enforcement, the Shield gate, budget, and the rest of the posture on one screen (Settings → Protection).",
+                       selected: model.section == .settings && model.settingsSection == .protection) {
+                model.settingsSection = .protection
+                model.section = .settings
+            }
             Divider()
                 .frame(width: 26)
             railButton(symbol: "square.and.pencil", label: "New chat",
@@ -391,7 +417,14 @@ struct RailView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .frame(width: 34, height: 34)
-            .help("Menu — New chat, the setup guide, Check for updates, and Settings.")
+            .onHover { hoverChanged($0, label: "Menu") }
+            .overlay(alignment: .center) {
+                if bubbleLabel == "Menu" {
+                    hoverBubble(label: "Menu",
+                                blurb: "Menu — New chat, the setup guide, Check for updates, and Settings.")
+                }
+            }
+            .accessibilityLabel("Menu")
             // v0.8: Settings lives in the app now. v0.14.0: the
             // gear selects the Settings section of this window
             // (the app delegate forwards the request to the model).
@@ -404,6 +437,7 @@ struct RailView: View {
         .padding(.vertical, 10)
         .frame(width: 58)
         .background(Color(nsColor: .controlBackgroundColor))
+        .animation(.easeInOut(duration: 0.12), value: bubbleLabel)
     }
 
     private func railButton(symbol: String, label: String, help: String, selected: Bool, badge: Int = 0, action: @escaping () -> Void) -> some View {
@@ -429,7 +463,64 @@ struct RailView: View {
                 }
         }
         .buttonStyle(.plain)
-        .help(help)
+        .onHover { hoverChanged($0, label: label) }
+        .overlay(alignment: .center) {
+            if bubbleLabel == label {
+                hoverBubble(label: label, blurb: help)
+            }
+        }
         .accessibilityLabel(label)
+    }
+
+    /// The hover bookkeeping behind the bubbles (v0.72.0):
+    /// entering an entry schedules its bubble a beat out
+    /// (a pointer sweeping the rail shows nothing);
+    /// leaving cancels the schedule and drops the bubble.
+    private func hoverChanged(_ inside: Bool, label: String) {
+        bubbleWork?.cancel()
+        if inside {
+            let work = DispatchWorkItem { bubbleLabel = label }
+            bubbleWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+        } else if bubbleLabel == label {
+            bubbleLabel = nil
+        }
+    }
+
+    /// The hover bubble itself: the entry's name in bold
+    /// over its blurb — the same words the system tooltip
+    /// carried through v0.71.x, in a bubble that arrives
+    /// in 0.4 s and is big enough to read. It floats to
+    /// the right of the 34 pt button (hence the offset:
+    /// half the button, a gap, half the bubble), never
+    /// takes the pointer, and is gone when the hover ends.
+    private func hoverBubble(label: String, blurb: String) -> some View {
+        let body = blurb.hasPrefix("\(label) — ")
+            ? String(blurb.dropFirst(label.count + 3))
+            : blurb
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.callout)
+                .fontWeight(.semibold)
+            Text(body)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(width: 230, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(Color.secondary.opacity(0.25))
+        )
+        .shadow(radius: 6)
+        .offset(x: 17 + 8 + 115)
+        .allowsHitTesting(false)
+        .transition(.opacity)
     }
 }

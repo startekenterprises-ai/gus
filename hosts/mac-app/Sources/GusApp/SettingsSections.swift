@@ -53,7 +53,7 @@ struct SettingsGeneralView: View {
                 Button("Run first-run setup…") {
                     NotificationCenter.default.post(name: .gusRunSetup, object: nil)
                 }
-                Button("Open web panel") { model.openPanelPage("/") }
+                Button("Open control panel") { model.openPanelPage("/") }
                 Spacer()
                 Button("Reload") { model.load() }
             }
@@ -908,7 +908,7 @@ struct SettingsHelpView: View {
             Divider()
             HStack {
                 Button("Open the full help page") { model.openPanelPage("/help") }
-                Button("Open the web panel") { model.openPanelPage("/") }
+                Button("Open the control panel") { model.openPanelPage("/") }
             }
         }
     }

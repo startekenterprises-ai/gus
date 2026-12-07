@@ -913,7 +913,9 @@ final class SettingsModel: ObservableObject {
     /// v0.52.0: the panel opens in the app's own panel
     /// window, not the browser — the window loads the
     /// token-carrying URL, so the operator lands on the
-    /// page, not on its raw refusal.
+    /// page, not on its raw refusal. v0.72.0: the buttons
+    /// call it the control panel (its current name), and
+    /// the presenter sheets it to the main window.
     func openPanelPage(_ path: String) {
         PanelWindowPresenter.shared.present(path: path)
     }
