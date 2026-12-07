@@ -98,7 +98,7 @@ final class WatchCaptureController: NSObject {
     // the connections those angles land on. The build
     // stores them; teardown drops them.
     private var rotationCoordinators:
-        [WatchCameraSlot: AVCaptureDeviceRotationCoordinator] = [:]
+        [WatchCameraSlot: AVCaptureDevice.RotationCoordinator] = [:]
     private var rotationObservations: [NSKeyValueObservation] = []
     private var captureConnections:
         [WatchCameraSlot: AVCaptureConnection] = [:]
@@ -341,11 +341,11 @@ final class WatchCaptureController: NSObject {
             // Before this, the angles were set once for
             // portrait at build time, so turning the phone
             // sideways turned the picture with it.
-            let coordinator = AVCaptureDeviceRotationCoordinator(
+            let coordinator = AVCaptureDevice.RotationCoordinator(
                 device: device, previewLayer: layer)
             rotationCoordinators[slot] = coordinator
-            for keyPath in [\AVCaptureDeviceRotationCoordinator.previewRotationAngle,
-                            \AVCaptureDeviceRotationCoordinator.captureRotationAngle] {
+            for keyPath in [\AVCaptureDevice.RotationCoordinator.previewRotationAngle,
+                            \AVCaptureDevice.RotationCoordinator.captureRotationAngle] {
                 rotationObservations.append(coordinator.observe(
                     keyPath, options: [.new]
                 ) { [weak self] coordinator, _ in

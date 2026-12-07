@@ -172,13 +172,13 @@ test("Watch rotation follows the phone: coordinator per camera (v0.71.6)", () =>
   // are observed and applied.
   assert.match(
     watchCapture,
-    /AVCaptureDeviceRotationCoordinator\(\s*device: device, previewLayer: layer\)/);
+    /AVCaptureDevice\.RotationCoordinator\(\s*device: device, previewLayer: layer\)/);
   assert.match(
     watchCapture,
-    /\\AVCaptureDeviceRotationCoordinator\.previewRotationAngle/);
+    /\\AVCaptureDevice\.RotationCoordinator\.previewRotationAngle/);
   assert.match(
     watchCapture,
-    /\\AVCaptureDeviceRotationCoordinator\.captureRotationAngle/);
+    /\\AVCaptureDevice\.RotationCoordinator\.captureRotationAngle/);
   // The capture angle lands on the data-output
   // connection (the frames the brain sees); the
   // preview angle lands on the preview connection.
