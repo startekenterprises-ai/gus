@@ -7,6 +7,9 @@
  *    "Version" row is gone; the centered bundle-sourced
  *    line at the section's foot (pinned in
  *    ios-about-settings.test.ts) is the only display.
+ *    (v0.71.1 reverses the row half of this — see the
+ *    version-row test below; the centered foot line is
+ *    untouched.)
  *  - The brain line: Chat's header names the brain in
  *    use and its actual model under the persona's name,
  *    from the SAME per-persona resolution dispatch
@@ -65,14 +68,22 @@ function section(src: string, from: string, to: string): string {
   return src.slice(a, b);
 }
 
-test("settings: one version line — the About Version row is gone", () => {
+test("settings: the Version row stands at the About head again (v0.71.1)", () => {
+  // v0.62.0 removed the head row as a duplicate of the
+  // centered foot line. v0.71.1 (Glenn, in the field)
+  // brings it back: checking the installed build meant
+  // scrolling past every log to the very bottom. The
+  // row reads the same bundleVersion property the foot
+  // line uses, and the foot line itself is unchanged.
   const about = settingsView.slice(settingsView.indexOf("struct AboutSection: View"));
-  assert.ok(!about.includes('Text("Version")'),
-    "the duplicate Version row no longer stands at the About section's head");
-  assert.ok(about.includes('Text("Build")'),
-    "the Build row (a different number) stays");
+  const versionAt = about.indexOf('Text("Version")');
+  const buildAt = about.indexOf('Text("Build")');
+  assert.ok(versionAt >= 0 && buildAt > versionAt,
+    "the Version row is the About section's first row, above Build");
+  assert.ok(about.includes("Text(bundleVersion)"),
+    "the row reads the same bundle-sourced property the footer uses");
   assert.ok(about.includes('Text("GUS v\\(bundleVersion)")'),
-    "the centered bottom line is the one version display left");
+    "the centered bottom line stays, unchanged");
 });
 
 test("brain line: the store holds only an explicit off, default on", () => {

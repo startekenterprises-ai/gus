@@ -672,13 +672,17 @@ struct AboutSection: View {
     @State private var downloadLogLines: [String] = []
     @State private var visionLogLines: [String] = []
 
-    /// The bundle's short version, for the centered line
-    /// at the section's foot — read from the bundle, never
-    /// a literal, so the line can't drift from the build
-    /// it names. v0.62.0: that centered line is the ONLY
-    /// version display — the "Version" row that used to
-    /// stand at this section's head said the same thing
-    /// twice, and it is gone (the Build row below is a
+    /// The bundle's short version — read from the bundle,
+    /// never a literal, so no display of it can drift from
+    /// the build it names. v0.62.0 made the centered line
+    /// at the section's foot the ONLY version display (the
+    /// "Version" row at the head said the same thing
+    /// twice, and went). v0.71.1 (Glenn, in the field):
+    /// checking which build is installed meant scrolling
+    /// past every log to the very bottom, so the Version
+    /// row stands at the section's head again — the same
+    /// value from this same property, the centered line
+    /// kept where it was (the Build row below is a
     /// different number and stays).
     private var bundleVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -686,6 +690,12 @@ struct AboutSection: View {
 
     var body: some View {
         Section {
+            HStack {
+                Text("Version")
+                Spacer()
+                Text(bundleVersion)
+                    .foregroundColor(.secondary)
+            }
             HStack {
                 Text("Build")
                 Spacer()

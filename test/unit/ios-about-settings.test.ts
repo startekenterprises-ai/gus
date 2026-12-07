@@ -45,6 +45,14 @@
  * others. Vision's field failure through v0.59.0 left
  * no trace anywhere; now a refused or failed photo turn
  * names its stage here.
+ *
+ * v0.71.1: the Version row returns to the section's
+ * head, above Build — the same bundleVersion value the
+ * centered foot line shows. v0.62.0 had cut the row as
+ * a duplicate; in the field, checking the installed
+ * build meant scrolling past all three logs to the
+ * very bottom, so the row is back and the foot line
+ * stays as it was.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -85,6 +93,15 @@ test("about: centered version line at the very bottom, bundle-sourced", () => {
     "the version comes from the bundle, never a literal");
   assert.ok(about.includes('Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")'),
     "the Build row still reads the bundle too");
+});
+
+test("about: the Version row stands first, above Build, bundle-sourced (v0.71.1)", () => {
+  const versionAt = about.indexOf('Text("Version")');
+  const buildAt = about.indexOf('Text("Build")');
+  assert.ok(versionAt >= 0 && buildAt > versionAt,
+    "Version is the section's first row, Build below it — no scroll to check the build");
+  assert.ok(about.includes("Text(bundleVersion)"),
+    "the row shows the same bundleVersion the centered footer line uses");
 });
 
 test("about: Chat carries no About path anymore — one door only", () => {
