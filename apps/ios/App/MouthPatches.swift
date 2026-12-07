@@ -58,6 +58,12 @@ enum MouthPatchSet {
         "AvatarSanta": PatchRect(x: 0.3465, y: 0.5389, width: 0.3340, height: 0.2436),
     ]
 
+    /// The flicker guard: a shape's minimum time on the
+    /// face (VisemeSync.heldSegments enforces it).
+    static let minHold: Double = 0.06
+    /// The blend window after a switch.
+    static let crossfade: Double = 0.04
+
     /// The patch rect for a portrait, or nil when the
     /// portrait has no set (the ellipse fallback).
     static func rect(for portrait: String) -> PatchRect? {
@@ -83,53 +89,17 @@ enum MouthPatchSet {
     }
 }
 
-/// The patch player's state (v0.73.0): which patch is up,
-/// which one it is crossfading from, and when the switch
-/// landed. Advanced once per patch-layer tick, the same
-/// no-publishing pattern as MouthFlap — the TimelineView's
-/// clock is the redraw, nothing here invalidates a view.
-///
-/// Two panel conditions live here. THE CROSSFADE: a
-/// switch blends over 40 ms — the outgoing patch fades as
-/// the incoming one lands — so a swap reads as motion,
-/// not a cut. THE HOLD: a shape, once up, stays at least
-/// 60 ms before the next switch may land. Timeline mode
-/// arrives pre-held (VisemeSync.heldSegments merges the
-/// short segments away), so the hold here is the guard
-/// for the segment-less amplitude path, where buckets
-/// could otherwise strobe at syllable edges.
-final class MouthPatchPlayer: ObservableObject {
-    /// The flicker guard: a shape's minimum time on the
-    /// face before the next switch may land.
-    static let minHold: Double = 0.06
-    /// The blend window after a switch.
-    static let crossfade: Double = 0.04
-
-    private(set) var current: Viseme = .rest
-    private(set) var previous: Viseme = .rest
-    private var switchedAt: Date?
-
-    /// Advance toward `desired` at `date` and report the
-    /// frame to draw: the current shape, the shape it is
-    /// fading from, and the blend (0 at the switch, 1 when
-    /// the crossfade completes). A switch the hold has not
-    /// released yet simply does not happen this tick; the
-    /// next tick re-asks with the then-current desire.
-    func advance(desired: Viseme, at date: Date)
-        -> (current: Viseme, previous: Viseme, blend: Double) {
-        if desired != current {
-            let held = switchedAt.map {
-                date.timeIntervalSince($0) < Self.minHold
-            } ?? false
-            if !held {
-                previous = current
-                current = desired
-                switchedAt = date
-            }
-        }
-        guard let switchedAt else { return (current, current, 1) }
-        let elapsed = date.timeIntervalSince(switchedAt)
-        let blend = min(max(elapsed / Self.crossfade, 0), 1)
-        return (current, previous, blend)
-    }
-}
+/// The timing constants live on the set itself (above):
+/// THE HOLD — a shape shows for at least 60 ms,
+/// enforced in the timeline, which arrives pre-held
+/// (VisemeSync.heldSegments merges the short segments
+/// away), so no stateful guard is needed at draw time;
+/// THE CROSSFADE — a switch blends over 40 ms, the
+/// outgoing patch fading as the incoming one lands, so
+/// a swap reads as motion, not a cut. v0.73.0 carried a
+/// stateful MouthPatchPlayer for these on its own 30 fps
+/// clock; the field build's mouths never moved, so
+/// v0.74.0 computes each frame purely from the timeline
+/// in the face's existing 12 fps tick
+/// (CallView.patchFrame) — one clock for the whole
+/// face, no player state to go stale.

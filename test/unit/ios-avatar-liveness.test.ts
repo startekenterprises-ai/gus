@@ -80,7 +80,8 @@ test("gate: the call screen draws the mouth only when allowed", () => {
   // v0.73.0: the ellipse's condition carries the patch
   // stand-down too — the gate itself is unchanged, and
   // the patch rect is gated by the same mouthAllowed.
-  assert.ok(callView.includes("if resolved.mouthAllowed && patchRect == nil {"));
+  assert.ok(callView.includes("if resolved.mouthAllowed {"));
+  assert.ok(callView.includes("if let patchRect {"));
   assert.ok(callView.includes("resolved.mouthAllowed ? MouthPatchSet.rect(for: face.imageName) : nil"));
   assert.ok(callView.includes("faceGeometry.ensureDerived(for: face)"));
   assert.ok(callView.includes("FaceGeometryResolver.resolve("));

@@ -59,11 +59,17 @@ const panel = section(
 );
 
 test("transcript floor: the panel's frame declares a minHeight", () => {
+  // 170 through v0.73.0; v0.74.0 steps it to 120 — the
+  // old floor plus every fixed element exceeded even a
+  // large phone's height and pushed the Share screen
+  // row off the bottom edge (Glenn's 2026-12-07 field
+  // screenshot). The floor's job is a guarantee against
+  // invisibility, not a size.
   assert.ok(
     panel.includes(
-      ".frame(maxWidth: .infinity, minHeight: 170, maxHeight: .infinity, alignment: .topLeading)",
+      ".frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity, alignment: .topLeading)",
     ),
-    "transcriptPanel must keep a 170pt floor under its flexible height",
+    "transcriptPanel must keep a 120pt floor under its flexible height",
   );
 });
 

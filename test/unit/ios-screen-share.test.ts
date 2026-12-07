@@ -202,7 +202,7 @@ test("call screen: picker with explainer first, tile + pill while sharing, hones
   assert.match(callView, /private struct BroadcastPickerHost: UIViewRepresentable/);
   assert.match(callView, /RPSystemBroadcastPickerView/);
   assert.match(callView, /showsMicrophoneButton = false/);
-  assert.match(callView, /GUS sees your screen only while sharing is on\. iOS shows a red indicator the whole time you share/);
+  assert.match(callView, /GUS sees your screen only while sharing is on, and iOS shows a red indicator the whole time\./);
   assert.match(callView, /Text\("Sharing your screen"\)/);
   assert.match(callView, /call\.screenPreview/);
   assert.match(callView, /Your screen — waiting for the first frame…/);

@@ -174,7 +174,7 @@ test("the control lives where the user is: the call screen's Watch rows and a Se
   assert.match(row, /get: \{ WatchQuality\.current \}/);
   assert.match(row, /set: \{ WatchQuality\.current = \$0 \}/);
   assert.match(row, /\.pickerStyle\(\.segmented\)/);
-  assert.match(row, /Text\("How carefully GUS looks: Quick is faster with less detail, Detailed is slower and takes in more of the scene\."\)/);
+  assert.match(row, /Text\("How carefully GUS looks: Quick is faster, less detail; Detailed is slower, takes in more\."\)/);
   // Settings: the same pick beside the vision switch,
   // in plain words.
   assert.match(settings, /@State private var watchQuality: WatchQuality = WatchQuality\.current/);

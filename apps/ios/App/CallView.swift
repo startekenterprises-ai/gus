@@ -361,6 +361,24 @@ struct CallView: View {
     }
 
     @ViewBuilder
+    /// The mode line under the persona's name — and, since
+    /// v0.74.0, the NAME of the brain doing the talking.
+    /// Glenn's field call: the model was visible before a
+    /// call (Chat's header) and invisible during one,
+    /// which made comparing brains mid-test guesswork.
+    /// On-device names the resolved brain the call loaded
+    /// (the persona's own assignment, the same resolution
+    /// Chat shows); Core names the core's brain.
+    private var modeLineText: String {
+        switch call.callMode {
+        case .onDevice:
+            let brain = ActiveBrain.resolved()?.plainName ?? GUSModelManifest.brain.plainName
+            return "On-device — \(brain) · brain and voice on this iPhone."
+        case .core:
+            return "Core — Muse Spark on your Mac · this iPhone is the face and voice."
+        }
+    }
+
     private var statusBlock: some View {
         // Who you're talking to (v0.32.0): the
         // active persona's name under the face,
@@ -422,9 +440,7 @@ struct CallView: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Text(call.callMode == .onDevice
-                     ? "On-device — the brain and voice live on this iPhone."
-                     : "Core — this call's brain is your GUS core.")
+                Text(modeLineText)
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -816,17 +832,22 @@ struct CallView: View {
     /// The on-air indicator: while Watch is on, this pill is
     /// on screen — a red dot, the word, and the promise.
     /// There is no state in which the camera runs without it.
+    /// v0.74.0: the words are ONE wrapping text — as two
+    /// side-by-side texts in the narrow vision column the
+    /// promise truncated mid-sentence in the field ("frames
+    /// aren't…"), which is the one sentence that must never
+    /// be cut.
     private var onAirPill: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             Circle()
                 .fill(Color.red)
                 .frame(width: 8, height: 8)
-            Text("Watching")
+                .padding(.top, 3)
+            (Text("Watching").fontWeight(.semibold)
+             + Text(" — frames aren't saved").foregroundColor(.secondary))
                 .font(.caption)
-                .fontWeight(.semibold)
-            Text("— frames aren't saved")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -896,9 +917,10 @@ struct CallView: View {
                 }
             }
             .pickerStyle(.segmented)
-            Text("How carefully GUS looks: Quick is faster with less detail, Detailed is slower and takes in more of the scene.")
+            Text("How carefully GUS looks: Quick is faster, less detail; Detailed is slower, takes in more.")
                 .font(.caption2)
                 .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -931,16 +953,16 @@ struct CallView: View {
     /// is no state in which the screen is shared without
     /// both.
     private var screenSharingPill: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .top, spacing: 6) {
             Circle()
                 .fill(Color.red)
                 .frame(width: 8, height: 8)
-            Text("Sharing your screen")
+                .padding(.top, 3)
+            (Text("Sharing your screen").fontWeight(.semibold)
+             + Text(" — frames aren't saved").foregroundColor(.secondary))
                 .font(.caption)
-                .fontWeight(.semibold)
-            Text("— frames aren't saved")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -999,7 +1021,7 @@ struct CallView: View {
             } else {
                 screenShareRow
             }
-            Text("GUS sees your screen only while sharing is on. iOS shows a red indicator the whole time you share, and sharing stops the moment you stop the broadcast.")
+            Text("GUS sees your screen only while sharing is on, and iOS shows a red indicator the whole time.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1069,6 +1091,15 @@ struct CallView: View {
     /// guarantee that can't happen again; the room comes
     /// from the in-call face stepping down (headerSection)
     /// and the notices' live-call line cap (statusBlock).
+    /// v0.74.0: the floor steps down 170 → 120 — the field
+    /// showed the sum of every fixed element plus the old
+    /// floor exceeding even a large phone's height, so
+    /// the Share screen row (the stack's last element)
+    /// hung off the bottom edge, half-cut. The floor's
+    /// job is a guarantee against invisibility, not a
+    /// size; 120 keeps a real, readable panel, and the
+    /// panel still flexes up to whatever room the screen
+    /// actually leaves it.
     /// The stack inside is a plain VStack, not a
     /// LazyVStack: call turn counts are modest, and a lazy
     /// stack's not-yet-realized bottom anchor made
@@ -1129,7 +1160,7 @@ struct CallView: View {
                 .onChange(of: call.liveReplyText) { _ in scrollTranscript(proxy) }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 170, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
         .background(Color.secondary.opacity(0.08))
         .cornerRadius(12)
@@ -1509,7 +1540,6 @@ private struct AvatarFaceView: View {
     /// patch is up, which it is fading from, and when the
     /// switch landed — advanced on the patch layer's own
     /// 30 fps tick, below.
-    @StateObject private var patchPlayer = MouthPatchPlayer()
     /// The pick, observed (v0.32.0) — the face re-derives
     /// the moment a persona is picked, like every other
     /// surface (see CallView's note).
@@ -1549,7 +1579,7 @@ private struct AvatarFaceView: View {
     /// flicker guard (v0.73.0): the patch player reads
     /// this held timeline; the ellipse keeps the raw one.
     private var heldVisemes: [VisemeSync.Segment] {
-        VisemeSync.heldSegments(visemes, minHold: MouthPatchPlayer.minHold)
+        VisemeSync.heldSegments(visemes, minHold: MouthPatchSet.minHold)
     }
 
     /// This portrait's mouth-patch rect (v0.73.0), when
@@ -1640,38 +1670,6 @@ private struct AvatarFaceView: View {
                     .resizable()
                     .frame(width: rendered, height: rendered)
                     .offset(x: -face.cropOriginX * rendered, y: -face.cropOriginY * rendered)
-                // The mouth patches (v0.73.0): the current
-                // viseme's still, drawn at its extraction
-                // rect over the locked base — the rect is
-                // in full-portrait space, so it rides the
-                // same crop transform the base image does.
-                // Its own 30 fps tick: the 40 ms crossfade
-                // needs finer steps than the 12 fps tick
-                // the ellipse and blink share, and the two
-                // extra image draws are all it costs. When
-                // this layer is up the ellipse below stands
-                // down; the blink is unaffected.
-                if let patchRect {
-                    TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { context in
-                        let frame = patchPlayer.advance(
-                            desired: desiredPatchViseme(at: context.date),
-                            at: context.date)
-                        ZStack(alignment: .topLeading) {
-                            if frame.blend < 1,
-                               let name = MouthPatchSet.assetName(
-                                   portrait: face.imageName, viseme: frame.previous) {
-                                patchImage(name, rect: patchRect, rendered: rendered)
-                                    .opacity(1 - frame.blend)
-                            }
-                            if let name = MouthPatchSet.assetName(
-                                portrait: face.imageName, viseme: frame.current) {
-                                patchImage(name, rect: patchRect, rendered: rendered)
-                                    .opacity(frame.blend)
-                            }
-                        }
-                        .frame(width: s, height: s)
-                    }
-                }
                 TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { context in
                     // One smoother step per tick (v0.32.0):
                     // the ellipse follows the flap's memory,
@@ -1687,25 +1685,59 @@ private struct AvatarFaceView: View {
                     let target = mouthTarget(at: context.date)
                     let tickOpen = flap.advance(toward: speaking ? target.open : 0)
                     ZStack {
-                        // THE GATE (v0.70.0): the mouth patch
-                        // exists only when the geometry is
-                        // allowed one — a placed Vision
-                        // verdict or the measured record. A
-                        // gated portrait draws no mouth at
-                        // all, ever: the portrait and the
-                        // speaking disc/ring carry the call.
-                        // v0.73.0: and only when the portrait
-                        // has no patch set — where a set
-                        // exists, the patch layer above is
-                        // the mouth, and the ellipse is the
-                        // fallback for the faces without one.
-                        if resolved.mouthAllowed && patchRect == nil {
-                            Ellipse()
-                                .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.78))
-                                .frame(width: s * resolved.mouthWidth * target.width,
-                                       height: mouthHeight(at: context.date, level: tickOpen))
-                                .blur(radius: max(1, s * 0.008))
-                                .position(x: s * resolved.mouthCenter.x, y: s * resolved.mouthCenter.y)
+                        // THE GATE (v0.70.0): a mouth exists
+                        // only when the geometry is allowed
+                        // one — a placed Vision verdict or the
+                        // measured record. A gated portrait
+                        // draws no mouth at all, ever: the
+                        // portrait and the speaking disc/ring
+                        // carry the call.
+                        // The mouth patches (v0.73.0, rebuilt
+                        // v0.74.0): where the portrait has a
+                        // patch set, the current viseme's
+                        // still is the mouth, drawn at its
+                        // extraction rect over the locked base
+                        // (the rect is in full-portrait space,
+                        // so it rides the same crop transform
+                        // the base image does). v0.73.0 ran
+                        // this layer on its own 30 fps clock
+                        // with a stateful player — and in the
+                        // field the mouths never moved. The
+                        // artwork, the rects, and the assets
+                        // in the shipped IPA all verified, so
+                        // v0.74.0 moves the patches into THIS
+                        // tick — the one that already draws
+                        // the blink — as a pure function of
+                        // the timeline and the clock (see
+                        // patchFrame): one moving part, the
+                        // same one the rest of the face uses.
+                        // The ellipse below remains the mouth
+                        // for faces without a patch set.
+                        if resolved.mouthAllowed {
+                            if let patchRect {
+                                let frame = patchFrame(at: context.date, tickOpen: tickOpen)
+                                ZStack(alignment: .topLeading) {
+                                    if frame.blend < 1,
+                                       let name = MouthPatchSet.assetName(
+                                           portrait: face.imageName, viseme: frame.previous) {
+                                        patchImage(name, rect: patchRect, rendered: rendered)
+                                            .opacity(1 - frame.blend)
+                                    }
+                                    if let name = MouthPatchSet.assetName(
+                                        portrait: face.imageName, viseme: frame.current) {
+                                        patchImage(name, rect: patchRect, rendered: rendered)
+                                            .opacity(frame.blend)
+                                    }
+                                }
+                                .frame(width: s, height: s)
+                            } else {
+                                Ellipse()
+                                    .fill(Color(red: 0.25, green: 0.13, blue: 0.04).opacity(0.78))
+                                    .frame(width: s * resolved.mouthWidth * target.width,
+                                           height: mouthHeight(at: context.date, level: tickOpen))
+                                    .blur(radius: max(1, s * 0.008))
+                                    .position(x: s * resolved.mouthCenter.x, y: s * resolved.mouthCenter.y)
+                            }
                         }
                         // The blink (v0.70.0): a soft lid
                         // shadow over each MEASURED eye,
@@ -1760,27 +1792,50 @@ private struct AvatarFaceView: View {
         return (CGFloat(level), 1.0)
     }
 
-    /// The patch the player should be showing at this
-    /// instant (v0.73.0). Timeline mode: the held
-    /// timeline's viseme at the playback clock — with the
-    /// ellipse path's own honesty rule, that a named
-    /// sentence at ~no volume is not sounding, read as
-    /// lips closed for the pause. Amplitude mode (Core):
-    /// the flap's smoothed openness bucketed — quiet is
-    /// rest (the base portrait), a murmur is the small
-    /// patch, real volume is the open patch. Not speaking
-    /// at all is rest, whatever either path says.
-    private func desiredPatchViseme(at date: Date) -> Viseme {
-        guard speaking else { return .rest }
+    /// The patch frame for a tick (v0.74.0): a PURE
+    /// function of the viseme timeline and the clock —
+    /// the current segment's viseme, the one before it,
+    /// and how far into the boundary crossfade the tick
+    /// lands. No player state, no second clock: the same
+    /// tick that draws the blink draws this. Past the
+    /// last segment the mouth fades back to rest off the
+    /// final shape; a pause the level meter can hear
+    /// (a named sentence at ~no volume) reads as lips
+    /// closed. Amplitude mode (Core speech): the flap's
+    /// smoothed openness for THIS tick, bucketed — quiet
+    /// is rest (the base portrait), a murmur is the small
+    /// patch, real volume is the open patch; the flap's
+    /// own smoothing is the motion, so no crossfade rides
+    /// on top. Not speaking at all is rest, whatever
+    /// either path says.
+    private func patchFrame(
+        at date: Date, tickOpen: CGFloat
+    ) -> (current: Viseme, previous: Viseme, blend: Double) {
+        guard speaking else { return (.rest, .rest, 1) }
         if let utteranceStart, !visemes.isEmpty {
             let elapsed = date.timeIntervalSince(utteranceStart)
-            let viseme = VisemeSync.viseme(at: elapsed, in: heldVisemes)
-            return level > 0.01 ? viseme : .closed
+            let held = heldVisemes
+            var current: Viseme = .rest
+            var previous: Viseme = .rest
+            var boundary = 0.0
+            if let last = held.last, elapsed >= last.end {
+                previous = last.viseme
+                boundary = last.end
+            } else {
+                for (index, segment) in held.enumerated()
+                where elapsed < segment.end {
+                    current = segment.viseme
+                    boundary = segment.start
+                    if index > 0 { previous = held[index - 1].viseme }
+                    break
+                }
+                if level <= 0.01 { current = .closed }
+            }
+            let blend = min(1, max(0, (elapsed - boundary) / MouthPatchSet.crossfade))
+            return (current, previous, blend)
         }
-        let openness = flap.smoothed
-        if openness < 0.05 { return .rest }
-        if openness < 0.4 { return .small }
-        return .open
+        let bucket: Viseme = tickOpen < 0.05 ? .rest : (tickOpen < 0.4 ? .small : .open)
+        return (bucket, bucket, 1)
     }
 
     /// One patch, drawn at its extraction rect over the

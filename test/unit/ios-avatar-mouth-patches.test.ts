@@ -13,9 +13,13 @@
  *    drawable visemes and refuses rest (the base portrait
  *    is the resting mouth) and unknown portraits (the
  *    ellipse fallback).
- *  - The player's panel conditions: a 60 ms minimum hold
- *    and a 40 ms crossfade, as constants and as the
- *    advance logic that enforces the hold.
+ *  - The panel's timing conditions: a 60 ms minimum
+ *    hold and a 40 ms crossfade, as constants on the
+ *    set. (v0.73.0 enforced the hold in a stateful
+ *    player on its own 30 fps clock; the field build's
+ *    mouths never moved, so v0.74.0 computes each frame
+ *    purely in the face's existing tick — the pins below
+ *    follow the rebuild.)
  *  - The flicker guard on the timeline itself:
  *    VisemeSync.heldSegments merges sub-hold segments
  *    into their longer neighbor — exercised through a
@@ -23,13 +27,13 @@
  *    algorithm (coverage preserved, no segment under the
  *    hold survives while a neighbor exists, no adjacent
  *    segments share a shape).
- *  - The wiring in CallView: the patch layer draws at
- *    30 fps over the locked base at the extraction rect,
- *    the ellipse stands down where a patch set exists,
- *    the gate (no placed face, no mouth) still governs
- *    both, timeline mode reads the held timeline, and
- *    amplitude mode buckets the flap's smoothed openness
- *    into rest / small / open.
+ *  - The wiring in CallView: the patches draw in the
+ *    face's own 12 fps tick over the locked base at the
+ *    extraction rect, the ellipse stands down where a
+ *    patch set exists, the gate (no placed face, no
+ *    mouth) still governs both, timeline mode reads the
+ *    held timeline, and amplitude mode buckets the
+ *    tick's smoothed openness into rest / small / open.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -102,16 +106,18 @@ test("the asset naming maps the six drawable visemes and refuses rest and strang
   );
 });
 
-test("the player holds the panel's constants: 60 ms hold, 40 ms crossfade", () => {
+test("the set holds the panel's constants: 60 ms hold, 40 ms crossfade", () => {
   assert.ok(mouthPatches.includes("static let minHold: Double = 0.06"));
   assert.ok(mouthPatches.includes("static let crossfade: Double = 0.04"));
+  // v0.74.0: the stateful player is gone — the field
+  // build's mouths never moved on its own 30 fps clock.
+  // The frame is now a pure function in the face's
+  // existing tick (CallView.patchFrame); the constants
+  // are all that remains of the player.
+  assert.ok(!mouthPatches.includes("final class MouthPatchPlayer"), "no stateful patch player remains");
   assert.ok(
-    mouthPatches.includes("date.timeIntervalSince($0) < Self.minHold"),
-    "a switch the hold has not released does not land",
-  );
-  assert.ok(
-    mouthPatches.includes("elapsed / Self.crossfade"),
-    "the blend is the switch's age over the crossfade window",
+    callView.includes("(elapsed - boundary) / MouthPatchSet.crossfade"),
+    "the blend is the tick's distance past the segment boundary over the crossfade window",
   );
 });
 
@@ -188,18 +194,23 @@ test("heldSegments: coverage preserved, no sub-hold shape survives, no equal nei
   assert.ok(!held.some((s) => s.viseme === "small"), "the shortest shape was absorbed");
 });
 
-test("CallView wires the patch layer over the locked base, gated, with the ellipse as fallback", () => {
-  assert.ok(callView.includes("TimelineView(.periodic(from: .now, by: 1.0 / 30.0))"),
-    "the patch layer ticks at 30 fps — fine enough for the 40 ms crossfade");
-  assert.ok(callView.includes("patchPlayer.advance("), "the patch layer advances the player");
-  assert.ok(callView.includes("desired: desiredPatchViseme(at: context.date)"));
+test("CallView draws the patches in the face's own tick, gated, with the ellipse as fallback", () => {
+  // v0.74.0: no second clock, no player — the patches
+  // draw inside the same 12 fps TimelineView that draws
+  // the blink, as a pure function of the timeline.
+  assert.ok(!callView.includes("1.0 / 30.0"), "the patch layer's separate 30 fps clock is gone");
+  assert.ok(!callView.includes("patchPlayer"), "no patch player state in the view");
+  assert.ok(
+    callView.includes("let frame = patchFrame(at: context.date, tickOpen: tickOpen)"),
+    "each face tick computes its patch frame from the clock and the flap",
+  );
   assert.ok(
     callView.includes("resolved.mouthAllowed ? MouthPatchSet.rect(for: face.imageName) : nil"),
     "the gate governs the patches: no placed face, no patch rect",
   );
   assert.ok(
-    callView.includes("if resolved.mouthAllowed && patchRect == nil {"),
-    "the ellipse draws only where no patch set stands",
+    callView.includes("if resolved.mouthAllowed {"),
+    "the gate wraps both mouths",
   );
   assert.ok(
     callView.includes("(rect.x - face.cropOriginX) * rendered"),
@@ -207,13 +218,15 @@ test("CallView wires the patch layer over the locked base, gated, with the ellip
   );
 });
 
-test("the patch desire: held timeline when a sentence is known, amplitude buckets in Core mode", () => {
-  assert.ok(callView.includes("VisemeSync.heldSegments(visemes, minHold: MouthPatchPlayer.minHold)"),
+test("the patch frame: held timeline when a sentence is known, amplitude buckets in Core mode", () => {
+  assert.ok(callView.includes("VisemeSync.heldSegments(visemes, minHold: MouthPatchSet.minHold)"),
     "timeline mode reads the held timeline");
-  assert.ok(callView.includes("return level > 0.01 ? viseme : .closed"),
+  assert.ok(callView.includes("if level <= 0.01 { current = .closed }"),
     "a named sentence at no volume reads as lips closed, as the ellipse path always read it");
-  assert.ok(callView.includes("if openness < 0.05 { return .rest }"), "quiet is rest — the base portrait");
-  assert.ok(callView.includes("if openness < 0.4 { return .small }"), "a murmur is the small patch");
-  assert.ok(callView.includes("return .open"), "real volume is the open patch");
-  assert.ok(callView.includes("guard speaking else { return .rest }"), "not speaking is rest on every path");
+  assert.ok(callView.includes("tickOpen < 0.05 ? .rest : (tickOpen < 0.4 ? .small : .open)"),
+    "Core mode buckets the tick's smoothed openness: quiet rest, murmur small, volume open");
+  assert.ok(callView.includes("guard speaking else { return (.rest, .rest, 1) }"),
+    "not speaking is rest on every path");
+  assert.ok(callView.includes("previous = last.viseme"),
+    "past the last segment the mouth fades back to rest off the final shape");
 });
