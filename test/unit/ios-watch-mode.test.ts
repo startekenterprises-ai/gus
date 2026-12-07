@@ -151,20 +151,50 @@ test("Watch portrait rotation: front camera turns 0, back 90 (v0.71.5)", () => {
   // upside down at 180 (v0.71.4) — so the front's
   // upright angle is 0: its buffer arrives already
   // upright. The angle is per-camera, never one
-  // hardcoded 90.
+  // hardcoded 90. Since v0.71.6 this table is the
+  // fallback for a camera with no rotation
+  // coordinator; the coordinator owns the angles.
   assert.match(
     watchCapture,
     /portraitRotationAngle\(for slot: WatchCameraSlot\) -> CGFloat/);
   assert.match(watchCapture, /slot == \.front \? 0 : 90/);
-  // Every rotation assignment goes through the helper:
-  // the data-output connection (the frames the brain
-  // sees), the multi-cam preview connection, and the
-  // single-cam preview connection.
-  assert.equal(
-    watchCapture.match(/videoRotationAngle = rotation/g)?.length, 3);
-  assert.equal(
-    watchCapture.match(/Self\.portraitRotationAngle\(for: slot\)/g)?.length,
-    3);
   assert.doesNotMatch(watchCapture, /videoRotationAngle = 90/);
   assert.doesNotMatch(watchCapture, /isVideoRotationAngleSupported\(90\)/);
+});
+
+test("Watch rotation follows the phone: coordinator per camera (v0.71.6)", () => {
+  // Field report 2026-12-07: portrait stood upright on
+  // both cameras, but turning the phone horizontal
+  // turned the picture with it — the angles were set
+  // once, for portrait, at build time. Now each camera
+  // gets a rotation coordinator that recomputes the
+  // angles as the phone turns, and both angle changes
+  // are observed and applied.
+  assert.match(
+    watchCapture,
+    /AVCaptureDeviceRotationCoordinator\(\s*device: device, previewLayer: layer\)/);
+  assert.match(
+    watchCapture,
+    /\\AVCaptureDeviceRotationCoordinator\.previewRotationAngle/);
+  assert.match(
+    watchCapture,
+    /\\AVCaptureDeviceRotationCoordinator\.captureRotationAngle/);
+  // The capture angle lands on the data-output
+  // connection (the frames the brain sees); the
+  // preview angle lands on the preview connection.
+  assert.match(
+    watchCapture,
+    /captureConnections\[slot\] \{\s*setAngle\(coordinator\.captureRotationAngle/);
+  assert.match(
+    watchCapture,
+    /previewConnections\[slot\] \{\s*setAngle\(coordinator\.previewRotationAngle/);
+  // Every assignment goes through the one guarded
+  // setter, and teardown stops the observations.
+  assert.equal(
+    watchCapture.match(/connection\.videoRotationAngle = angle/g)?.length,
+    1);
+  assert.match(
+    watchCapture, /connection\.isVideoRotationAngleSupported\(angle\)/);
+  assert.match(
+    watchCapture, /rotationObservations\.forEach \{ \$0\.invalidate\(\) \}/);
 });

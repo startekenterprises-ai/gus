@@ -92,6 +92,19 @@ final class WatchCaptureController: NSObject {
     private var built = false
     private var running = false
 
+    // Orientation tracking (v0.71.6): one rotation
+    // coordinator per live camera, recomputing the
+    // preview and capture angles as the phone turns, and
+    // the connections those angles land on. The build
+    // stores them; teardown drops them.
+    private var rotationCoordinators:
+        [WatchCameraSlot: AVCaptureDeviceRotationCoordinator] = [:]
+    private var rotationObservations: [NSKeyValueObservation] = []
+    private var captureConnections:
+        [WatchCameraSlot: AVCaptureConnection] = [:]
+    private var previewConnections:
+        [WatchCameraSlot: AVCaptureConnection] = [:]
+
     // The latest frame per camera, converted on the session
     // queue and read from the main actor — the lock is the
     // whole synchronization story.
@@ -197,12 +210,54 @@ final class WatchCaptureController: NSObject {
     /// right; 180° stood it upside down. The only value
     /// left is 0°: the front buffer arrives already
     /// upright in this pipeline and needs no rotation.
-    /// The back camera stands upright at 90°.
+    /// The back camera stands upright at 90°. Since
+    /// v0.71.6 these are the fallback angles, used only
+    /// when a camera has no rotation coordinator; the
+    /// coordinator owns every other orientation.
     private static func portraitRotationAngle(for slot: WatchCameraSlot) -> CGFloat {
         slot == .front ? 0 : 90
     }
 
+    /// Land the current orientation's angles on one
+    /// camera's connections (session queue only): the
+    /// coordinator's capture angle on the data output —
+    /// the frames the brain sees — and its preview angle
+    /// on the preview connection. Without a coordinator,
+    /// the field-pinned portrait angles stand, as they
+    /// did before v0.71.6.
+    private func applyRotation(for slot: WatchCameraSlot) {
+        if let coordinator = rotationCoordinators[slot] {
+            if let connection = captureConnections[slot] {
+                setAngle(coordinator.captureRotationAngle, on: connection)
+            }
+            if let connection = previewConnections[slot] {
+                setAngle(coordinator.previewRotationAngle, on: connection)
+            }
+        } else {
+            let angle = Self.portraitRotationAngle(for: slot)
+            if let connection = captureConnections[slot] {
+                setAngle(angle, on: connection)
+            }
+            if let connection = previewConnections[slot] {
+                setAngle(angle, on: connection)
+            }
+        }
+    }
+
+    private func setAngle(
+        _ angle: CGFloat, on connection: AVCaptureConnection
+    ) {
+        if connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
+        }
+    }
+
     private func teardown() {
+        rotationObservations.forEach { $0.invalidate() }
+        rotationObservations = []
+        rotationCoordinators = [:]
+        captureConnections = [:]
+        previewConnections = [:]
         if let session, session.isRunning { session.stopRunning() }
         session = nil
         outputs = [:]
@@ -245,12 +300,12 @@ final class WatchCaptureController: NSObject {
             guard newSession.canAddOutput(output) else { complete = false; break }
             newSession.addOutput(output)
             outputs[slot] = output
-            // Portrait calls: the frames the core receives
-            // are upright stills, not sensor-landscape.
-            let rotation = Self.portraitRotationAngle(for: slot)
-            if let connection = output.connection(with: .video),
-               connection.isVideoRotationAngleSupported(rotation) {
-                connection.videoRotationAngle = rotation
+            // The frames the core receives are upright
+            // stills, not sensor-landscape: this connection
+            // gets the capture angle in applyRotation,
+            // once this camera's coordinator exists.
+            if let connection = output.connection(with: .video) {
+                captureConnections[slot] = connection
             }
 
             let layer: AVCaptureVideoPreviewLayer
@@ -267,22 +322,42 @@ final class WatchCaptureController: NSObject {
                         inputPort: port, videoPreviewLayer: layer)
                     if newSession.canAddConnection(connection) {
                         newSession.addConnection(connection)
-                    }
-                    let rotation = Self.portraitRotationAngle(for: slot)
-                    if connection.isVideoRotationAngleSupported(rotation) {
-                        connection.videoRotationAngle = rotation
+                        previewConnections[slot] = connection
                     }
                 }
             } else {
                 layer = AVCaptureVideoPreviewLayer(session: newSession)
-                let rotation = Self.portraitRotationAngle(for: slot)
-                if let connection = layer.connection,
-                   connection.isVideoRotationAngleSupported(rotation) {
-                    connection.videoRotationAngle = rotation
+                if let connection = layer.connection {
+                    previewConnections[slot] = connection
                 }
             }
             layer.videoGravity = .resizeAspectFill
             layers[slot] = layer
+            // Orientation tracking for this camera
+            // (v0.71.6): the coordinator follows the phone
+            // as it turns — portrait, landscape left and
+            // right, upside down — and every change lands
+            // on both connections through applyRotation.
+            // Before this, the angles were set once for
+            // portrait at build time, so turning the phone
+            // sideways turned the picture with it.
+            let coordinator = AVCaptureDeviceRotationCoordinator(
+                device: device, previewLayer: layer)
+            rotationCoordinators[slot] = coordinator
+            for keyPath in [\AVCaptureDeviceRotationCoordinator.previewRotationAngle,
+                            \AVCaptureDeviceRotationCoordinator.captureRotationAngle] {
+                rotationObservations.append(coordinator.observe(
+                    keyPath, options: [.new]
+                ) { [weak self] coordinator, _ in
+                    self?.sessionQueue.async { [weak self] in
+                        guard let self,
+                              self.rotationCoordinators[slot] === coordinator
+                        else { return }
+                        self.applyRotation(for: slot)
+                    }
+                })
+            }
+            applyRotation(for: slot)
         }
         newSession.commitConfiguration()
 
