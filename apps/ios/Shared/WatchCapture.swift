@@ -228,10 +228,10 @@ final class WatchCaptureController: NSObject {
     private func applyRotation(for slot: WatchCameraSlot) {
         if let coordinator = rotationCoordinators[slot] {
             if let connection = captureConnections[slot] {
-                setAngle(coordinator.captureRotationAngle, on: connection)
+                setAngle(coordinator.videoRotationAngleForHorizonLevelCapture, on: connection)
             }
             if let connection = previewConnections[slot] {
-                setAngle(coordinator.previewRotationAngle, on: connection)
+                setAngle(coordinator.videoRotationAngleForHorizonLevelPreview, on: connection)
             }
         } else {
             let angle = Self.portraitRotationAngle(for: slot)
@@ -344,8 +344,8 @@ final class WatchCaptureController: NSObject {
             let coordinator = AVCaptureDevice.RotationCoordinator(
                 device: device, previewLayer: layer)
             rotationCoordinators[slot] = coordinator
-            for keyPath in [\AVCaptureDevice.RotationCoordinator.previewRotationAngle,
-                            \AVCaptureDevice.RotationCoordinator.captureRotationAngle] {
+            for keyPath in [\AVCaptureDevice.RotationCoordinator.videoRotationAngleForHorizonLevelPreview,
+                            \AVCaptureDevice.RotationCoordinator.videoRotationAngleForHorizonLevelCapture] {
                 rotationObservations.append(coordinator.observe(
                     keyPath, options: [.new]
                 ) { [weak self] coordinator, _ in

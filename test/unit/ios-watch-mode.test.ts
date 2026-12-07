@@ -175,19 +175,19 @@ test("Watch rotation follows the phone: coordinator per camera (v0.71.6)", () =>
     /AVCaptureDevice\.RotationCoordinator\(\s*device: device, previewLayer: layer\)/);
   assert.match(
     watchCapture,
-    /\\AVCaptureDevice\.RotationCoordinator\.previewRotationAngle/);
+    /\\AVCaptureDevice\.RotationCoordinator\.videoRotationAngleForHorizonLevelPreview/);
   assert.match(
     watchCapture,
-    /\\AVCaptureDevice\.RotationCoordinator\.captureRotationAngle/);
+    /\\AVCaptureDevice\.RotationCoordinator\.videoRotationAngleForHorizonLevelCapture/);
   // The capture angle lands on the data-output
   // connection (the frames the brain sees); the
   // preview angle lands on the preview connection.
   assert.match(
     watchCapture,
-    /captureConnections\[slot\] \{\s*setAngle\(coordinator\.captureRotationAngle/);
+    /captureConnections\[slot\] \{\s*setAngle\(coordinator\.videoRotationAngleForHorizonLevelCapture/);
   assert.match(
     watchCapture,
-    /previewConnections\[slot\] \{\s*setAngle\(coordinator\.previewRotationAngle/);
+    /previewConnections\[slot\] \{\s*setAngle\(coordinator\.videoRotationAngleForHorizonLevelPreview/);
   // Every assignment goes through the one guarded
   // setter, and teardown stops the observations.
   assert.equal(
