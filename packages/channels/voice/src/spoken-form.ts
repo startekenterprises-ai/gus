@@ -9,6 +9,13 @@
  * spoken surface gets spoken sentences instead.
  *
  * The transform, in order:
+ *   0. Template-markup strip (v0.71.2): a model that runs past
+ *      the end of its turn spells out its chat template's
+ *      turn markers as literal text — the lookalikes without
+ *      underscores (<|imend|>, <|imstart|>) never trip the
+ *      token-id stop, so generation continues into a fabricated
+ *      next turn. Everything from the first marker on is cut
+ *      before any other rule sees the text (stripTemplateMarkup).
  *   1. Whole-notice rewrites: the host's known system notices
  *      (cap reached, action denied, reply withheld) become one
  *      short, plain, actionable spoken line each. The precise
@@ -66,6 +73,32 @@ const ID_SCRUB: [RegExp, string][] = [
   [/\b(?:gus_)?rcpt_[0-9a-z]+\b/gi, "a receipt"],
 ];
 
+/** Chat-template turn markers (ChatML), in both spellings: the
+ *  real special tokens (<|im_end|>, <|im_start|>) and the
+ *  un-underscored lookalikes (<|imend|>, <|imstart|>) a model
+ *  emits as ordinary text when it overshoots its turn — field
+ *  case 2026-12-06, an on-device reply that continued
+ *  "<|imend|> > <|imstart|>assistant The great mystery…" into
+ *  a fabricated next turn, markup and all, in the transcript
+ *  and the speech queue. */
+const TEMPLATE_MARKUP = ["<|im_end|>", "<|im_start|>", "<|imend|>", "<|imstart|>"];
+
+/** Cut a reply at the first chat-template marker, whichever
+ *  spelling comes first: everything from the marker on is the
+ *  model talking to itself, never conversation. The cut is
+ *  cleaned of the trailing whitespace and any stray dangling
+ *  separator the cut leaves behind (a lone ">"). Text with no
+ *  marker passes through byte-identical. Pure. */
+export function stripTemplateMarkup(text: string): string {
+  let cut = -1;
+  for (const marker of TEMPLATE_MARKUP) {
+    const i = text.indexOf(marker);
+    if (i !== -1 && (cut === -1 || i < cut)) cut = i;
+  }
+  if (cut === -1) return text;
+  return text.slice(0, cut).replace(/[\s>]+$/, "");
+}
+
 function speechCleanup(text: string): string {
   return text
     .replace(/\p{Extended_Pictographic}/gu, "")
@@ -80,7 +113,10 @@ function speechCleanup(text: string): string {
  *  host's (already egress-screened) delivery, the output is what
  *  the call actually says. */
 export function toSpokenForm(text: string): string {
-  const raw = text.trim();
+  // Rule 0: the template-markup strip runs first, so a reply
+  // that overshot its turn is cut before the notice rewrites
+  // or the sentence pass can carry the fabrication downstream.
+  const raw = stripTemplateMarkup(text).trim();
   if (!raw) return raw;
 
   // The approval read-back exemption (see the header): park

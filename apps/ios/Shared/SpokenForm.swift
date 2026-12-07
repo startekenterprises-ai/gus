@@ -11,6 +11,14 @@ import Foundation
 // header there explains the why (a Governor cap refusal was
 // once read aloud verbatim, numbers and all).
 //
+// v0.71.2 adds rule 0, mirrored the same way: the template-
+// markup strip (stripTemplateMarkup below) cuts a reply at
+// the first chat-template turn marker — the real tokens and
+// the un-underscored lookalikes a model spells out as text
+// when it overshoots its turn (field case 2026-12-06: a reply
+// continued "<|imend|> > <|imstart|>assistant …" into a
+// fabricated next turn, in the transcript and the speech).
+//
 // THE EXEMPTION, same as the original: approval read-backs
 // (park notices, approve/deny resolutions) pass verbatim —
 // the words heard are the words on the record. On-device mode
@@ -57,10 +65,41 @@ enum SpokenForm {
         try! NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : [])
     }
 
+    /// Chat-template turn markers (ChatML), in both spellings:
+    /// the real special tokens and the un-underscored lookalikes
+    /// a model emits as ordinary text past the end of its turn.
+    static let templateMarkup = ["<|im_end|>", "<|im_start|>", "<|imend|>", "<|imstart|>"]
+
+    /// Cut a reply at the first chat-template marker, whichever
+    /// spelling comes first: everything from the marker on is
+    /// the model talking to itself, never conversation. The cut
+    /// is cleaned of the trailing whitespace and any stray
+    /// dangling separator the cut leaves behind (a lone ">").
+    /// Text with no marker passes through byte-identical. Pure;
+    /// mirrors stripTemplateMarkup in the TS original.
+    static func stripTemplateMarkup(_ text: String) -> String {
+        var cut: String.Index?
+        for marker in templateMarkup {
+            if let range = text.range(of: marker), cut == nil || range.lowerBound < cut! {
+                cut = range.lowerBound
+            }
+        }
+        guard let cut else { return text }
+        var out = String(text[..<cut])
+        while let last = out.last, last == ">" || last.isWhitespace {
+            out.removeLast()
+        }
+        return out
+    }
+
     /// The spoken form of a reply text. Pure; the input is the
     /// model's reply, the output is what the call actually says.
     static func apply(_ text: String) -> String {
-        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Rule 0: the template-markup strip runs first, so a
+        // reply that overshot its turn is cut before the notice
+        // rewrites or the sentence pass can carry the
+        // fabrication downstream.
+        let raw = stripTemplateMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.isEmpty { return raw }
 
         // The approval read-back exemption.

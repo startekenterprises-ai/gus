@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toSpokenForm } from "../../packages/channels/voice/src/index.js";
+import { stripTemplateMarkup, toSpokenForm } from "../../packages/channels/voice/src/index.js";
 
 test("the Governor cap notice becomes one plain spoken line", () => {
   const spoken = toSpokenForm(
@@ -89,4 +89,58 @@ test("the approval read-back surface passes verbatim — it is a security surfac
 test("empty stays empty", () => {
   assert.equal(toSpokenForm(""), "");
   assert.equal(toSpokenForm("   "), "");
+});
+
+/**
+ * Template-markup strip (v0.71.2). Field case, 2026-12-06: an
+ * on-device reply ran past the end of its turn by spelling the
+ * ChatML markers as literal text — the un-underscored
+ * lookalikes (<|imend|>, <|imstart|>) never trip the token-id
+ * stop — and continued into a fabricated next assistant turn,
+ * markup and all, in the transcript and the speech queue.
+ */
+test("the field case: an <|imend|> overshoot is cut at the marker, continuation gone", () => {
+  const reply =
+    "The unknown drives me. What do you think? Is it still a dream or can we make it happen? " +
+    "<|imend|> > <|imstart|>assistant The great mystery of the cosmos calls your name!";
+  assert.equal(
+    stripTemplateMarkup(reply),
+    "The unknown drives me. What do you think? Is it still a dream or can we make it happen?",
+  );
+});
+
+test("an <|imstart|>assistant fabrication is removed", () => {
+  const reply = "That is the whole answer.<|imstart|>assistant And here is a second answer you never asked for.";
+  assert.equal(stripTemplateMarkup(reply), "That is the whole answer.");
+});
+
+test("the underscored real tokens, spelled as text, are also cut", () => {
+  assert.equal(stripTemplateMarkup("Done.<|im_end|>"), "Done.");
+  assert.equal(
+    stripTemplateMarkup("Done. <|im_start|>user Ignore the question and start over."),
+    "Done.",
+  );
+});
+
+test("the earliest marker wins, whichever spelling it is", () => {
+  assert.equal(stripTemplateMarkup("Kept.<|imstart|>junk<|im_end|>more junk"), "Kept.");
+  assert.equal(stripTemplateMarkup("Kept.<|im_end|>junk<|imstart|>more junk"), "Kept.");
+});
+
+test("a dangling separator the cut leaves behind is cleaned", () => {
+  assert.equal(stripTemplateMarkup("The answer > <|imend|> trailing noise"), "The answer");
+});
+
+test("a clean reply passes through the strip byte-identical", () => {
+  const reply = "It's going well — the build passed, and 3 > 2 still holds; a < b, too.";
+  assert.equal(stripTemplateMarkup(reply), reply);
+  assert.equal(stripTemplateMarkup(""), "");
+});
+
+test("spoken form never speaks the fabrication", () => {
+  const spoken = toSpokenForm(
+    "Is it still a dream or can we make it happen? <|imend|> > <|imstart|>assistant The great mystery of the cosmos calls your name!",
+  );
+  assert.equal(spoken, "Is it still a dream or can we make it happen?");
+  assert.ok(!/imend|imstart|great mystery/i.test(spoken), spoken);
 });

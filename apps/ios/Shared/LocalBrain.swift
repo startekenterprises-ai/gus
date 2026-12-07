@@ -1356,10 +1356,11 @@ final class LocalBrain {
         let splitter = SentenceSplitter()
         let box = ReplyBox()
         await bot.respond(to: input) { stream in
+            var template = TemplateGuard()
             var think = ThinkGuard()
             for await delta in stream {
                 box.raw += delta
-                for sentence in think.feed(delta, into: splitter) {
+                for sentence in think.feed(template.feed(delta), into: splitter) {
                     box.spoken += (box.spoken.isEmpty ? "" : " ") + sentence
                     onSentence(sentence)
                 }
@@ -1443,6 +1444,60 @@ private struct ThinkGuard {
             out += splitter.feed(safe)
             return out
         }
+    }
+}
+
+/// Cuts the reply stream at the first chat-template turn
+/// marker (v0.71.2 — the stream-level half of
+/// SpokenForm.stripTemplateMarkup, which cuts finished text).
+/// A model that overshoots its turn spells the markers out as
+/// ordinary text — the un-underscored lookalikes never trip
+/// the token-id stop — and everything after the first marker
+/// is a fabricated next turn: it must reach neither the
+/// transcript nor the speech queue, however many sentences it
+/// runs to, so the cut is permanent once it lands. A trailing
+/// partial marker straddling deltas is held back until it
+/// resolves, exactly as ThinkGuard holds partial think tags.
+private struct TemplateGuard {
+    private var holding = ""
+    private var cut = false
+
+    mutating func feed(_ delta: String) -> String {
+        if cut { return "" }
+        holding += delta
+        if let range = earliestMarkerRange(in: holding) {
+            let before = String(holding[..<range.lowerBound])
+            holding = ""
+            cut = true
+            // The cut point gets the sanitizer's cleanup (a
+            // dangling ">" separator dies with the marker).
+            return SpokenForm.stripTemplateMarkup(before)
+        }
+        // Hold back a trailing partial marker prefix.
+        var holdCount = 0
+        let maxHold = min(10, holding.count)
+        if maxHold > 0 {
+            for n in stride(from: maxHold, through: 1, by: -1) {
+                let suffix = String(holding.suffix(n))
+                if SpokenForm.templateMarkup.contains(where: { $0.hasPrefix(suffix) }) {
+                    holdCount = n
+                    break
+                }
+            }
+        }
+        let safe = String(holding.dropLast(holdCount))
+        holding = String(holding.suffix(holdCount))
+        return safe
+    }
+
+    private func earliestMarkerRange(in text: String) -> Range<String.Index>? {
+        var best: Range<String.Index>?
+        for marker in SpokenForm.templateMarkup {
+            if let range = text.range(of: marker), best == nil || range.lowerBound < best!.lowerBound {
+                best = range
+            }
+        }
+        return best
     }
 }
 
