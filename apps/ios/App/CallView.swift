@@ -1540,7 +1540,7 @@ private final class MouthFlap: ObservableObject {
     }
 }
 
-private struct AvatarFaceView: View {
+struct AvatarFaceView: View {
     let level: Float
     let speaking: Bool
     let listening: Bool

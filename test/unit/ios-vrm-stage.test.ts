@@ -120,6 +120,13 @@ test("v0.76.1: the stage is served over its own scheme, and can never fail silen
   const body = face.slice(face.indexOf("var body: some View"), face.indexOf("/// The stage's word"));
   assert.ok(body.includes("if bridge.failed"), "the face view branches on failure");
   assert.ok(body.includes("AvatarFaceView("), "the failure branch is the photo face");
+  // The 0.76.1 archive died on exactly this: the photo
+  // face was file-private to CallView.swift, so the
+  // fallback in VRMFaceView.swift could not see it.
+  assert.ok(
+    !callView.includes("private struct AvatarFaceView"),
+    "the photo face is internal — the VRM fallback in its own file must be able to name it",
+  );
 });
 
 test("the swap is gated: the switch, and Gus's face only", () => {
