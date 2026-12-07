@@ -165,6 +165,15 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   assert.ok(typed.includes("noteAvatarAction(in: text)"), "typed sends are scanned");
   assert.ok(callView.includes(".onTapGesture { vrmFullBody.toggle() }"), "a tap on the stage flips the framing");
   assert.ok(callView.includes(".onLongPressGesture { showPersonaPicker = true }"), "the picker moves to a long press while the stage is up");
+  // The 0.77.0 field check: the tap did nothing at all.
+  // A WKWebView takes touches itself — left interactive,
+  // it swallows the gestures attached around it. The
+  // stage is a display surface (all input rides the
+  // bridge), so the web view must refuse touches.
+  assert.ok(
+    face.includes("webView.isUserInteractionEnabled = false"),
+    "the stage's web view refuses touches, so the face's gestures can fire",
+  );
 });
 
 test("the swap is gated: the switch, and Gus's face only", () => {

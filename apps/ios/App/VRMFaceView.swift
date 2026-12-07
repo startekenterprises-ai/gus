@@ -215,6 +215,14 @@ private struct VRMStageWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
+        // The stage is a display surface — every input it
+        // takes arrives from Swift over the bridge, so the
+        // web view itself takes NO touches. Left
+        // interactive (the default), it swallows the
+        // face's tap and long press whole: v0.77.0's field
+        // check tapped for the full body and got nothing,
+        // because the tap never reached the gestures.
+        webView.isUserInteractionEnabled = false
         context.coordinator.webView = webView
         webView.load(URLRequest(url: URL(string: "gus-stage://stage/index.html")!))
         context.coordinator.armReadyDeadline()
