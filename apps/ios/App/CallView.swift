@@ -360,7 +360,6 @@ struct CallView: View {
         }
     }
 
-    @ViewBuilder
     /// The mode line under the persona's name — and, since
     /// v0.74.0, the NAME of the brain doing the talking.
     /// Glenn's field call: the model was visible before a
@@ -379,6 +378,7 @@ struct CallView: View {
         }
     }
 
+    @ViewBuilder
     private var statusBlock: some View {
         // Who you're talking to (v0.32.0): the
         // active persona's name under the face,

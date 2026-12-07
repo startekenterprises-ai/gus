@@ -24,7 +24,7 @@ import SwiftUI
 /// no capability changed home with it, only the window did.
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case protection, general, provider, shield, caps, governor, telegram, voice, devices, macBridge, delegates, dataControls, help
+    case protection, general, provider, shield, caps, governor, telegram, voice, devices, macBridge, delegates, dataControls, advanced, help
 
     var id: String { rawValue }
 
@@ -42,6 +42,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .macBridge: return "Mac bridge"
         case .delegates: return "Delegates"
         case .dataControls: return "Data controls"
+        case .advanced: return "Advanced"
         case .help: return "Help & support"
         }
     }
@@ -60,6 +61,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .macBridge: return "desktopcomputer"
         case .delegates: return "person.2"
         case .dataControls: return "folder"
+        case .advanced: return "wrench.and.screwdriver"
         case .help: return "questionmark.circle"
         }
     }
@@ -910,14 +912,25 @@ final class SettingsModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
-    /// v0.52.0: the panel opens in the app's own panel
-    /// window, not the browser — the window loads the
-    /// token-carrying URL, so the operator lands on the
-    /// page, not on its raw refusal. v0.72.0: the buttons
-    /// call it the control panel (its current name), and
-    /// the presenter sheets it to the main window.
+    /// The panel page the Advanced section is showing
+    /// (v0.75.0): "/" for the panel home, "/help" for the
+    /// help page. Doors set it through openPanelPage.
+    @Published var panelPath = "/"
+
+    /// v0.52.0: the panel opened in the app's own panel
+    /// window, not the browser. v0.72.0: that window
+    /// became a sheet of the main window. v0.75.0 (the
+    /// operator's direction): the sheet had no way out,
+    /// so the panel lives in Settings now — opening a
+    /// panel page sets the Advanced section's path and
+    /// selects the section, through the same notification
+    /// every Settings door uses. Leaving is selecting
+    /// anything else.
     func openPanelPage(_ path: String) {
-        PanelWindowPresenter.shared.present(path: path)
+        panelPath = path
+        NotificationCenter.default.post(
+            name: .gusOpenSettings, object: nil,
+            userInfo: ["section": SettingsSection.advanced.rawValue])
     }
 }
 
@@ -988,26 +1001,37 @@ struct SettingsRootView: View {
             Divider()
 
             VStack(spacing: 0) {
-                ScrollView {
-                    Group {
-                        switch section ?? .protection {
-                        case .protection: ProtectionSettingsView(model: model)
-                        case .general: SettingsGeneralView(model: model)
-                        case .provider: SettingsProviderView(model: model)
-                        case .shield: SettingsShieldView(model: model)
-                        case .caps: SettingsCapsView(model: model)
-                        case .governor: SettingsGovernorView(model: model)
-                        case .telegram: SettingsTelegramView(model: model)
-                        case .voice: SettingsVoiceView(model: model)
-                        case .devices: SettingsDevicesView(model: model)
-                        case .macBridge: SettingsMacBridgeView(model: model)
-                        case .delegates: SettingsDelegatesView(model: model)
-                        case .dataControls: SettingsDataView(model: model)
-                        case .help: SettingsHelpView(model: model)
+                // The Advanced section (v0.75.0) is the one
+                // pane that is not a scrolling form: it hosts
+                // the control panel's web page full-bleed, and
+                // the page does its own scrolling. Every other
+                // pane rides the ScrollView below.
+                if (section ?? .protection) == .advanced {
+                    SettingsAdvancedView(model: model)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        Group {
+                            switch section ?? .protection {
+                            case .protection: ProtectionSettingsView(model: model)
+                            case .general: SettingsGeneralView(model: model)
+                            case .provider: SettingsProviderView(model: model)
+                            case .shield: SettingsShieldView(model: model)
+                            case .caps: SettingsCapsView(model: model)
+                            case .governor: SettingsGovernorView(model: model)
+                            case .telegram: SettingsTelegramView(model: model)
+                            case .voice: SettingsVoiceView(model: model)
+                            case .devices: SettingsDevicesView(model: model)
+                            case .macBridge: SettingsMacBridgeView(model: model)
+                            case .delegates: SettingsDelegatesView(model: model)
+                            case .dataControls: SettingsDataView(model: model)
+                            case .advanced: EmptyView()
+                            case .help: SettingsHelpView(model: model)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(20)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
                 }
                 if let notice = model.notice {
                     Divider()

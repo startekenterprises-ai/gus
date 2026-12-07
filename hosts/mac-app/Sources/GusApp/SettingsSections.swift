@@ -53,7 +53,6 @@ struct SettingsGeneralView: View {
                 Button("Run first-run setup…") {
                     NotificationCenter.default.post(name: .gusRunSetup, object: nil)
                 }
-                Button("Open control panel") { model.openPanelPage("/") }
                 Spacer()
                 Button("Reload") { model.load() }
             }
@@ -908,7 +907,6 @@ struct SettingsHelpView: View {
             Divider()
             HStack {
                 Button("Open the full help page") { model.openPanelPage("/help") }
-                Button("Open the control panel") { model.openPanelPage("/") }
             }
         }
     }
@@ -1090,6 +1088,14 @@ struct ProtectionSettingsView: View {
             Text("The whole posture on one screen. Everything else lives in the sections on the left.")
                 .font(.callout)
                 .foregroundColor(.secondary)
+            // The DEFCON readout (v0.75.0, the operator's
+            // direction): the level rides this pane's head
+            // too — the same badge the top bar and (now)
+            // the rail's Shield icon carry, computed from
+            // this same status.
+            if let s = model.status {
+                ProtectionStatusBadge(status: s)
+            }
             if let s = model.status {
                 protectionToggle(
                     title: "Governor enforcement",

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The Desktop 1 layout, mapped from the operator's design target:
@@ -123,6 +124,23 @@ struct RootView: View {
                 if model.chatsPanelPresented {
                     ChatsSlideOver(model: model)
                 }
+                // ⌘J / ⌘K (v0.75.0, the operator's
+                // direction): the rail's keyboard
+                // shortcuts — ⌘J jumps to Chat, ⌘K opens
+                // the conversation list (today's
+                // find-a-message surface; full search is
+                // Desktop 2). Invisible catcher buttons:
+                // the shortcuts join the window's responder
+                // chain without a visible control.
+                Group {
+                    Button("") { model.section = .chat }
+                        .keyboardShortcut("j", modifiers: .command)
+                    Button("") { model.chatsPanelPresented = true }
+                        .keyboardShortcut("k", modifiers: .command)
+                }
+                .opacity(0)
+                .allowsHitTesting(false)
+                .frame(width: 0, height: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(.easeInOut(duration: 0.18), value: model.chatsPanelPresented)
@@ -301,9 +319,11 @@ struct ChatsSlideOver: View {
 }
 
 /// The slim icon rail: Chat · Search (Desktop 2, disabled) ·
-/// Jobs · Approvals · Gateways · New chat, and at the bottom
-/// Check for updates · Menu · Settings. Icon-only, always
-/// visible. GUI polish (2026-11-16) brought it to parity with
+/// Jobs · Approvals · Gateways · Shield · New chat, and at
+/// the bottom the Menu alone (Check for updates and Settings
+/// live inside it — v0.75.0 removed the duplicate rail
+/// buttons for both, the operator's direction). Icon-only,
+/// always visible. GUI polish (2026-11-16) brought it to parity with
 /// the layout target's rail — under the house rule that every
 /// entry is either a real destination/action or an honest
 /// disabled placeholder: Approvals opens the queue + history
@@ -331,21 +351,37 @@ struct RailView: View {
     var body: some View {
         VStack(spacing: 8) {
             railButton(symbol: "bubble.left.and.bubble.right", label: "Chat",
-                       help: "Chat — the home screen: talk to GUS here. Every message goes through the same scan, caps, and receipts as any channel.",
+                       help: "Chat — the home screen: talk to GUS here. Every message goes through the same scan, caps, and receipts as any channel. Clicking pops out the conversation list; ⌘J jumps here from anywhere in the window.",
                        selected: model.section == .chat) {
                 model.section = .chat
+                model.chatsPanelPresented = true
             }
             // Search is a Desktop 2 feature — present in the layout,
             // disabled with the reason rather than fake-working.
-            Button {
-            } label: {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16))
-                    .frame(width: 34, height: 34)
+            // v0.75.0: it wears the same hover bubble as every
+            // other entry (the operator's field report: it was
+            // the one icon with no words at all). The button
+            // itself stays disabled; the wrapper carries the
+            // hover, so the bubble arrives anyway.
+            ZStack {
+                Button {
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 18))
+                        .frame(width: 38, height: 38)
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(true)
             }
-            .buttonStyle(.plain)
-            .disabled(true)
-            .help("Search — find a past message or job. Arrives in Desktop 2; today the Chat transcript and the Jobs list are the record.")
+            .onHover { hoverChanged($0, label: "Search") }
+            .overlay(alignment: .center) {
+                if bubbleLabel == "Search" {
+                    hoverBubble(label: "Search",
+                                blurb: "Search — find a past message or job. ⌘K opens the conversation list today; full search arrives in Desktop 2.")
+                }
+            }
+            .accessibilityLabel("Search")
             railButton(symbol: "checklist", label: "Jobs",
                        help: "Jobs — everything GUS has run, newest first: state, cost in dollars, outcome, and the settlement receipt for each job.",
                        selected: model.section == .jobs) {
@@ -373,35 +409,33 @@ struct RailView: View {
             // that didn't carry it. The same destination as
             // the top bar's Protection button.
             railButton(symbol: "shield.fill", label: "Shield",
-                       help: "Shield — the protection home: Governor enforcement, the Shield gate, budget, and the rest of the posture on one screen (Settings → Protection).",
-                       selected: model.section == .settings && model.settingsSection == .protection) {
+                       help: "Shield — the protection home: Governor enforcement, the Shield gate, budget, and the rest of the posture on one screen (Settings → Protection). The D-number badge on the icon is this Mac's DEFCON level right now, the same readout the top bar carries.",
+                       selected: model.section == .settings && model.settingsSection == .protection,
+                       defcon: model.status.map { ProtectionStatus.current(status: $0) }) {
                 model.settingsSection = .protection
                 model.section = .settings
             }
             Divider()
-                .frame(width: 26)
+                .frame(width: 30)
             railButton(symbol: "square.and.pencil", label: "New chat",
                        help: "New chat — jump to Chat with the composer focused, ready for a fresh message.",
                        selected: false) {
                 model.newChat()
             }
             Spacer()
-            // The layout target's download icon: the app's real
-            // Check for Updates — the same notification the
-            // Settings → General button posts; the app delegate
-            // owns the check (and the install prompt after it).
-            railButton(symbol: "arrow.down.circle", label: "Check for updates",
-                       help: "Check for updates — ask whether a newer GUS release is out. Nothing installs without your approval.",
-                       selected: false) {
-                NotificationCenter.default.post(name: .gusCheckForUpdates, object: nil)
-            }
-            // The bottom hamburger: a menu, and every item in
-            // it is a real action the app already has.
+            // The bottom hamburger (v0.75.0, the operator's
+            // direction): the rail's ONE bottom door. Through
+            // v0.74.0 the bottom also carried a Check for
+            // updates button and a Settings gear, duplicating
+            // this menu's own items — both are gone, and the
+            // menu itself is down to the two things that
+            // belong here: Check for updates (the app
+            // delegate owns the check, and the install
+            // prompt after it) and Settings (the gear's old
+            // notification). New chat keeps its own rail
+            // button above; the setup guide lives in
+            // Settings → General, where it always also was.
             Menu {
-                Button("New chat") { model.newChat() }
-                Button("Setup guide") {
-                    NotificationCenter.default.post(name: .gusRunSetup, object: nil)
-                }
                 Button("Check for updates") {
                     NotificationCenter.default.post(name: .gusCheckForUpdates, object: nil)
                 }
@@ -410,41 +444,33 @@ struct RailView: View {
                 }
             } label: {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 16))
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: 18))
+                    .frame(width: 38, height: 38)
                     .foregroundColor(.secondary)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .frame(width: 34, height: 34)
+            .frame(width: 38, height: 38)
             .onHover { hoverChanged($0, label: "Menu") }
             .overlay(alignment: .center) {
                 if bubbleLabel == "Menu" {
                     hoverBubble(label: "Menu",
-                                blurb: "Menu — New chat, the setup guide, Check for updates, and Settings.")
+                                blurb: "Menu — Check for updates and Settings.")
                 }
             }
             .accessibilityLabel("Menu")
-            // v0.8: Settings lives in the app now. v0.14.0: the
-            // gear selects the Settings section of this window
-            // (the app delegate forwards the request to the model).
-            railButton(symbol: "gearshape", label: "Settings",
-                       help: "Settings — provider and model, the Shield gate, spend caps, Governor and delegation, Telegram, Voice, the Mac bridge, delegates, and data controls.",
-                       selected: false) {
-                NotificationCenter.default.post(name: .gusOpenSettings, object: nil)
-            }
         }
         .padding(.vertical, 10)
-        .frame(width: 58)
+        .frame(width: 62)
         .background(Color(nsColor: .controlBackgroundColor))
         .animation(.easeInOut(duration: 0.12), value: bubbleLabel)
     }
 
-    private func railButton(symbol: String, label: String, help: String, selected: Bool, badge: Int = 0, action: @escaping () -> Void) -> some View {
+    private func railButton(symbol: String, label: String, help: String, selected: Bool, badge: Int = 0, defcon: ProtectionStatus? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16))
-                .frame(width: 34, height: 34)
+                .font(.system(size: 18))
+                .frame(width: 38, height: 38)
                 .background(
                     RoundedRectangle(cornerRadius: 8)
                         .fill(selected ? Color.accentColor.opacity(0.22) : Color.clear)
@@ -459,6 +485,22 @@ struct RailView: View {
                             .padding(.vertical, 1)
                             .background(Capsule().fill(Color.orange))
                             .foregroundColor(.white)
+                    }
+                }
+                // The DEFCON badge (v0.75.0, the operator's
+                // direction): the Shield entry carries this
+                // Mac's level on the icon itself — D4 and
+                // its kin, in the level's own color, the way
+                // the iPhone's Shield shows it.
+                .overlay(alignment: .bottomTrailing) {
+                    if let defcon {
+                        Text("D\(defcon.level)")
+                            .font(.system(size: 8, weight: .bold))
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 0.5)
+                            .background(Capsule().fill(defcon.color))
+                            .foregroundColor(.white)
+                            .offset(x: 5, y: 5)
                     }
                 }
         }
@@ -476,14 +518,22 @@ struct RailView: View {
     /// entering an entry schedules its bubble a beat out
     /// (a pointer sweeping the rail shows nothing);
     /// leaving cancels the schedule and drops the bubble.
+    /// v0.75.0: entering also pushes the pointing-hand
+    /// cursor (the operator's direction — see
+    /// PointingHandCursor) and leaving pops it, so the
+    /// hand rides exactly the entries the bubbles do.
     private func hoverChanged(_ inside: Bool, label: String) {
         bubbleWork?.cancel()
         if inside {
+            PointingHandCursor.push()
             let work = DispatchWorkItem { bubbleLabel = label }
             bubbleWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
-        } else if bubbleLabel == label {
-            bubbleLabel = nil
+        } else {
+            PointingHandCursor.pop()
+            if bubbleLabel == label {
+                bubbleLabel = nil
+            }
         }
     }
 
@@ -491,7 +541,7 @@ struct RailView: View {
     /// over its blurb — the same words the system tooltip
     /// carried through v0.71.x, in a bubble that arrives
     /// in 0.4 s and is big enough to read. It floats to
-    /// the right of the 34 pt button (hence the offset:
+    /// the right of the 38 pt button (hence the offset:
     /// half the button, a gap, half the bubble), never
     /// takes the pointer, and is gone when the hover ends.
     private func hoverBubble(label: String, blurb: String) -> some View {
@@ -519,8 +569,71 @@ struct RailView: View {
                 .stroke(Color.secondary.opacity(0.25))
         )
         .shadow(radius: 6)
-        .offset(x: 17 + 8 + 115)
+        .offset(x: 19 + 8 + 115)
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+}
+
+/// The rail's hover cursor (v0.75.0, the operator's
+/// direction): while the pointer rides the rail, the
+/// arrow becomes a pointing hand — the big finger hand
+/// people film themselves tapping a physical screen
+/// with — drawn from the system's own hand symbol,
+/// white-outlined so it reads on any background, with
+/// the fingertip as the hot spot. Falls back to the
+/// standard pointing hand wherever the symbol can't be
+/// had. Built once; push/pop ride RailView's hover
+/// bookkeeping, so the hand appears and leaves with the
+/// hover bubbles.
+enum PointingHandCursor {
+    private static let cursor: NSCursor = make()
+
+    static func push() { cursor.push() }
+    static func pop() { NSCursor.pop() }
+
+    private static func make() -> NSCursor {
+        guard let symbol = NSImage(systemSymbolName: "hand.point.up.fill",
+                                   accessibilityDescription: "Pointing hand")
+        else { return .pointingHand }
+        let configured = symbol.withSymbolConfiguration(
+            NSImage.SymbolConfiguration(pointSize: 30, weight: .semibold)) ?? symbol
+        let drawn = configured.size
+        let canvas = NSSize(width: 38, height: 38)
+        let origin = NSPoint(x: (canvas.width - drawn.width) / 2,
+                             y: (canvas.height - drawn.height) / 2)
+        let image = NSImage(size: canvas)
+        image.lockFocus()
+        // The outline pass: the silhouette in white,
+        // nudged to the four sides, then the hand itself
+        // in near-black on top.
+        for (dx, dy) in [(1.2, 0.0), (-1.2, 0.0), (0.0, 1.2), (0.0, -1.2)] {
+            tinted(configured, color: .white)
+                .draw(at: NSPoint(x: origin.x + dx, y: origin.y + dy),
+                      from: .zero, operation: .sourceOver, fraction: 1)
+        }
+        tinted(configured, color: NSColor(white: 0.08, alpha: 1))
+            .draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1)
+        image.unlockFocus()
+        // The fingertip is the business end: just under
+        // the glyph's top edge, a little left of center
+        // (hot spots read from the image's top-left).
+        let hotSpot = NSPoint(
+            x: origin.x + drawn.width * 0.44,
+            y: (canvas.height - (origin.y + drawn.height)) + drawn.height * 0.05)
+        return NSCursor(image: image, hotSpot: hotSpot)
+    }
+
+    /// A copy of a template symbol, tinted: draw the
+    /// silhouette, then flood it with the color —
+    /// sourceAtop keeps the flood inside the shape.
+    private static func tinted(_ symbol: NSImage, color: NSColor) -> NSImage {
+        let copy = NSImage(size: symbol.size)
+        copy.lockFocus()
+        symbol.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
+        color.set()
+        NSRect(origin: .zero, size: symbol.size).fill(using: .sourceAtop)
+        copy.unlockFocus()
+        return copy
     }
 }

@@ -153,7 +153,7 @@ final class GusAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: "First-Run Setup…", action: #selector(runFirstRunSetup), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Setup & Permissions…", action: #selector(showSetup), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Open Setup Panel", action: #selector(openPanel), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Open Control Panel", action: #selector(openPanel), keyEquivalent: ""))
         menu.addItem(.separator())
         installStagedItem = NSMenuItem(title: "Install Staged Update…", action: #selector(installStagedUpdate), keyEquivalent: "")
         menu.addItem(installStagedItem)
@@ -779,15 +779,21 @@ final class GusAppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.post(name: .gusRunSetup, object: nil)
     }
 
-    /// The setup panel, in the app (v0.52.0): through v0.51.0
-    /// this opened the bare panel address in the browser —
-    /// no token on it, so the operator landed on the panel's
-    /// raw {"ok":false} refusal instead of the page. The
-    /// in-app panel window loads the token-carrying URL
-    /// itself; the browser address remains only as an
+    /// The control panel, in Settings (v0.75.0): through
+    /// v0.51.0 this opened the bare panel address in the
+    /// browser — no token on it, so the operator landed on
+    /// the panel's raw {"ok":false} refusal; v0.52.0 moved
+    /// it into an in-app window, and v0.72.0 sheeted that
+    /// window to the main window. The sheet had no way
+    /// out, so the panel now lives in the main window's
+    /// Settings → Advanced section (PanelWindow.swift),
+    /// and this door lands there: show the window, select
+    /// the section. The browser address remains only as an
     /// emergency fallback, typed by hand.
     @objc private func openPanel() {
-        PanelWindowPresenter.shared.present(path: "/")
+        NotificationCenter.default.post(
+            name: .gusOpenSettings, object: nil,
+            userInfo: ["section": SettingsSection.advanced.rawValue])
     }
 
     @objc private func quit() {

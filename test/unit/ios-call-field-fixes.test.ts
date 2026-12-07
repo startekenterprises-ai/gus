@@ -31,6 +31,24 @@ const root = process.cwd();
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 const callView = read("apps/ios/App/CallView.swift");
 
+test("the mode line's declaration carries no stray attribute (the 0.74.0 archive failure)", () => {
+  // The first 0.74.0 archive failed on exactly this: the
+  // modeLineText insertion landed between statusBlock's
+  // @ViewBuilder and statusBlock itself, so the attribute
+  // attached to a String property and the file stopped
+  // compiling ("function declares an opaque return type,
+  // but has no return statements"). The attribute belongs
+  // to statusBlock, directly above it.
+  assert.ok(
+    callView.includes("@ViewBuilder\n    private var statusBlock: some View {"),
+    "@ViewBuilder sits directly on statusBlock",
+  );
+  assert.ok(
+    !callView.includes("@ViewBuilder\n    /// The mode line"),
+    "no attribute floats above the mode line's declaration",
+  );
+});
+
 test("the mode line names the running brain, both modes", () => {
   assert.ok(callView.includes("private var modeLineText: String"), "the mode line is one computed text");
   assert.ok(
