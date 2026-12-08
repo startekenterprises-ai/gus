@@ -87,5 +87,22 @@ test("v0.79.2: a Mac stage failure says why, and the deadline fits the hardware"
   assert.ok(stage.includes("@Published var failureNote: String?"), "the bridge keeps the failure's words");
   assert.ok(stage.includes('bridge.failureNote = "The 3D stage reported: \\(body)"'), "a stage error is kept verbatim");
   assert.ok(stage.includes("deadline: .now() + 25"), "the Mac deadline is 25 seconds");
-  assert.ok(stage.includes("The 3D stage stayed silent past 25 seconds"), "silence past the deadline says so");
+});
+
+test("v0.79.3: the silent stage leaves a trail — checkpoints and navigation failures", () => {
+  // The 0.79.2 field check still fell back: silent
+  // past 25 seconds, no error reported. Silence from
+  // BOTH channels means the page never loaded, its
+  // scripts never ran, or the renderer hung being
+  // born — so the stage now reports checkpoints
+  // (boot/page/loading/renderer), the host keeps the
+  // last one, and navigation failures speak too.
+  const page = read("apps/ios/App/VRMStage/index.html");
+  const stageJs = read("apps/ios/App/VRMStage/vrm-stage.js");
+  assert.ok(page.includes('postMessage("page")'), "the page reports its own scripts running");
+  assert.ok(stageJs.includes('postMessage("loading")'), "the load reports its start");
+  assert.ok(stageJs.includes('postMessage("renderer")'), "the renderer reports its birth");
+  assert.ok(stage.includes('postMessage(\'boot\')'), "the host plants a document-start boot ping");
+  assert.ok(stage.includes("didFailProvisionalNavigation"), "a page that never loads says so");
+  assert.ok(stage.includes("went silent after \\(self.bridge.lastCheckpoint)"), "the silence note names the last checkpoint");
 });

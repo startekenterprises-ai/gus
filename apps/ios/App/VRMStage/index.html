@@ -25,6 +25,12 @@
   // The stage script defines window.gusVrmLoad; the model
   // rides beside this page in the app bundle (decoded from
   // its .b64 by build-ipa.sh, like every binary asset).
+  // The "page" word is a checkpoint: it proves this page
+  // loaded and its scripts ran, for hosts that track how
+  // far the stage got before going silent (v0.79.3).
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gusVrmReady) {
+    window.webkit.messageHandlers.gusVrmReady.postMessage("page");
+  }
   window.gusVrmLoad("model.vrm");
 </script>
 </body>

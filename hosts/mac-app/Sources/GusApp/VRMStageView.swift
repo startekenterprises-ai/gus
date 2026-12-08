@@ -123,6 +123,14 @@ final class MacVRMStageBridge: ObservableObject {
     /// instead of the failure staying invisible (the
     /// v0.79.0 Mac check showed a portrait and no clue).
     @Published var failureNote: String?
+    /// The last checkpoint the stage reported — "boot"
+    /// (the page's JS bridge is alive), "page" (the
+    /// page's own scripts ran), "loading" (the load
+    /// began), "renderer" (the 3D renderer exists) —
+    /// so a silent stage's note can say how far it got
+    /// (v0.79.3: the 0.79.2 check went silent somewhere,
+    /// and this is how the next one names the spot).
+    @Published var lastCheckpoint = "nothing yet"
     let schemeHandler = MacVRMStageSchemeHandler()
 }
 
@@ -220,9 +228,18 @@ private struct MacVRMStageWebView: NSViewRepresentable {
         config.setURLSchemeHandler(bridge.schemeHandler, forURLScheme: "gus-stage")
         let content = WKUserContentController()
         content.add(context.coordinator, name: "gusVrmReady")
+        // The boot ping: a document-start script whose
+        // only job is to say the page loaded and the
+        // message bridge works, before any page script
+        // runs — the first checkpoint (v0.79.3).
+        content.addUserScript(WKUserScript(
+            source: "try { window.webkit.messageHandlers.gusVrmReady.postMessage('boot'); } catch (e) {}",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true))
         config.userContentController = content
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.setValue(false, forKey: "drawsBackground")
+        webView.navigationDelegate = context.coordinator
         context.coordinator.webView = webView
         bridge.schemeHandler.modelFile = modelFile
         context.coordinator.loadedModelFile = modelFile
@@ -247,7 +264,7 @@ private struct MacVRMStageWebView: NSViewRepresentable {
                                  speaking: speaking, framing: framing)
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         private let bridge: MacVRMStageBridge
         weak var webView: WKWebView?
         private var ready = false
@@ -271,9 +288,27 @@ private struct MacVRMStageWebView: NSViewRepresentable {
         func armReadyDeadline() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
                 guard let self, !self.ready else { return }
-                self.bridge.failureNote = "The 3D stage stayed silent past 25 seconds — the portrait stands in."
+                self.bridge.failureNote = "The 3D stage went silent after \(self.bridge.lastCheckpoint) — the portrait stands in."
                 self.bridge.failed = true
             }
+        }
+
+        /// A page that never loads is silent in a way
+        /// no checkpoint can describe — the navigation
+        /// failures speak for it here (v0.79.3).
+        func webView(_ webView: WKWebView,
+                     didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            bridge.failureNote = "The 3D stage page failed to load: \(error.localizedDescription)"
+            bridge.failed = true
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFail navigation: WKNavigation!,
+                     withError error: Error) {
+            guard !ready else { return }
+            bridge.failureNote = "The 3D stage page failed to load: \(error.localizedDescription)"
+            bridge.failed = true
         }
 
         func reloadStage(_ webView: WKWebView) {
@@ -288,7 +323,9 @@ private struct MacVRMStageWebView: NSViewRepresentable {
         ) {
             guard message.name == "gusVrmReady" else { return }
             let body = message.body as? String ?? ""
-            if body == "ready" {
+            if body == "boot" || body == "page" || body == "loading" || body == "renderer" {
+                bridge.lastCheckpoint = body
+            } else if body == "ready" {
                 ready = true
                 lastViseme = nil
                 lastWeight = -1
