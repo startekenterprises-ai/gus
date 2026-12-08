@@ -260,3 +260,24 @@ test("v0.78.0: Seed-san rides along and the stage serves every persona, model by
   const settings = read("apps/ios/App/SettingsView.swift");
   assert.ok(settings.includes("Seed-san © VirtualCast, Inc."), "Settings carries the license credit");
 });
+
+test("v0.79.1: Seed-san's backpack robot arm is hidden, and full framing fits width too", () => {
+  // Glenn's 0.79.0 field check: Seed-san live as Gus —
+  // and wearing the model's built-in backpack robot arm
+  // over his shoulder ("extra robot arms like Doc Ock").
+  // The arm is the model's own design (a camera rig);
+  // the stage hides it by the model's own node names.
+  // The same check showed him clipped at the frame's
+  // edge: full framing fit height only, and his reach
+  // is wide. It now fits width against the frame aspect.
+  assert.ok(stageJs.includes('m==="bagpack"||m==="robo_arm"'), "the stage hides the backpack and robot-arm mesh");
+  assert.ok(stageJs.includes("sz.x/2/(tn*n.aspect)"), "full framing fits the model's width against the aspect");
+  // The hide rule has something to bite: Seed-san's own
+  // manifest carries the nodes it names.
+  const seedPath = join(root, "apps/ios/VRMStageAssets/seed.vrm.b64");
+  const glb = Buffer.from(readFileSync(seedPath, "utf8"), "base64");
+  const jsonLen = glb.readUInt32LE(12);
+  const gltf = JSON.parse(glb.subarray(20, 20 + jsonLen).toString("utf8"));
+  const names = (gltf.nodes ?? []).map((n: { name?: string }) => n.name ?? "");
+  assert.ok(names.includes("robo_arm") && names.includes("bagpack"), "Seed-san carries the arm nodes the stage hides");
+});
