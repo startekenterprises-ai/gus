@@ -295,6 +295,19 @@ test("v0.79.5: renderer creation retries — the legacy Mac hands out broken Web
   // dropping antialias after the first attempt, and
   // only then falls through to the old error path.
   assert.ok(stageJs.includes("getShaderPrecisionFormat(x.VERTEX_SHADER,x.HIGH_FLOAT)"), "each candidate context is probed where the failure showed");
-  assert.ok(stageJs.includes("antialias:0===k"), "the first attempt keeps antialias, later attempts drop it");
+  assert.ok(stageJs.includes("0===k?{antialias:!0,alpha:!0}"), "the first attempt keeps antialias, later attempts drop it");
   assert.ok(stageJs.includes("c.dispose()"), "a stillborn context is disposed before retrying");
+});
+
+test("v0.79.6: the retry ladder's last rung asks for the other GPU", () => {
+  // The 0.79.5 field check threw the identical error
+  // after "loading" — every context was stillborn the
+  // same way, so the retry proved it is not flake.
+  // One mechanism remains untried: three asks WebKit
+  // for the high-performance GPU by default, and on
+  // the legacy iMac that is the patched discrete
+  // card. The ladder's last rung requests low-power,
+  // which lands the context on the other adapter.
+  assert.ok(stageJs.includes('powerPreference:"low-power"'), "the last resort asks for the low-power GPU");
+  assert.ok(stageJs.includes("1===k?{antialias:!1,alpha:!0}"), "the middle rung keeps the default GPU without antialias");
 });
