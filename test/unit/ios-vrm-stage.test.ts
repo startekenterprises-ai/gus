@@ -281,3 +281,20 @@ test("v0.79.1: Seed-san's backpack robot arm is hidden, and full framing fits wi
   const names = (gltf.nodes ?? []).map((n: { name?: string }) => n.name ?? "");
   assert.ok(names.includes("robo_arm") && names.includes("bagpack"), "Seed-san carries the arm nodes the stage hides");
 });
+
+test("v0.79.5: renderer creation retries — the legacy Mac hands out broken WebGL contexts", () => {
+  // Glenn's iMac field evidence (0.79.4, two calls):
+  // once silent after "loading", once "TypeError:
+  // null is not an object (evaluating
+  // 'i.getShaderPrecisionFormat(i.VERTEX_SHADER,
+  // i.HIGH_FLOAT).precision')" — the patched legacy
+  // GPU stack gives WKWebView WebGL2 contexts that
+  // are stillborn or stall being born, flakily. The
+  // stage now tries up to three times, probing each
+  // context for the exact call that returned null,
+  // dropping antialias after the first attempt, and
+  // only then falls through to the old error path.
+  assert.ok(stageJs.includes("getShaderPrecisionFormat(x.VERTEX_SHADER,x.HIGH_FLOAT)"), "each candidate context is probed where the failure showed");
+  assert.ok(stageJs.includes("antialias:0===k"), "the first attempt keeps antialias, later attempts drop it");
+  assert.ok(stageJs.includes("c.dispose()"), "a stillborn context is disposed before retrying");
+});
