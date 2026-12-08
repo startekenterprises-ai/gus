@@ -75,3 +75,17 @@ test("bring your own: a VRM for Gus, a photo for a new persona", () => {
   assert.ok(sidebar.includes('Button("New persona from a photo…")'), "the sheet offers the photo door");
   assert.ok(sidebar.includes("MacKokoroVoices.all"), "the photo persona picks from the standard voices");
 });
+
+test("v0.79.2: a Mac stage failure says why, and the deadline fits the hardware", () => {
+  // Glenn's 0.79.0 Mac check: switch on, in a call,
+  // and the slot showed the photo portrait — the stage
+  // had fallen back with no clue why (the bundle was
+  // verified whole on the iMac: all four files, right
+  // sizes). Two changes: the fallback carries the
+  // reason in words, and the ready deadline stretches
+  // to the legacy hardware's pace.
+  assert.ok(stage.includes("@Published var failureNote: String?"), "the bridge keeps the failure's words");
+  assert.ok(stage.includes('bridge.failureNote = "The 3D stage reported: \\(body)"'), "a stage error is kept verbatim");
+  assert.ok(stage.includes("deadline: .now() + 25"), "the Mac deadline is 25 seconds");
+  assert.ok(stage.includes("The 3D stage stayed silent past 25 seconds"), "silence past the deadline says so");
+});

@@ -87,14 +87,23 @@ struct MacVRMStageView: View {
     /// general seat. A guest renderer never leaves a
     /// hole in the call surface.
     private var fallbackFace: some View {
-        Group {
-            if let persona = model.activePersona {
-                PersonaAvatarView(starter: persona, side: 150)
-            } else {
-                Image(nsImage: model.displayAvatarImage)
-                    .resizable()
-                    .frame(width: 150, height: 150)
-                    .clipShape(Circle())
+        VStack(spacing: 6) {
+            Group {
+                if let persona = model.activePersona {
+                    PersonaAvatarView(starter: persona, side: 150)
+                } else {
+                    Image(nsImage: model.displayAvatarImage)
+                        .resizable()
+                        .frame(width: 150, height: 150)
+                        .clipShape(Circle())
+                }
+            }
+            if let note = bridge.failureNote {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 300)
             }
         }
         .frame(width: 190, height: 190)
@@ -107,6 +116,13 @@ struct MacVRMStageView: View {
 /// view's configuration does not retain its handlers).
 final class MacVRMStageBridge: ObservableObject {
     @Published var failed = false
+    /// Why the stage fell back, in the stage's own
+    /// words when it reported an error, or the silence
+    /// note when the deadline passed — shown under the
+    /// fallback portrait so a field check can read it
+    /// instead of the failure staying invisible (the
+    /// v0.79.0 Mac check showed a portrait and no clue).
+    @Published var failureNote: String?
     let schemeHandler = MacVRMStageSchemeHandler()
 }
 
@@ -224,7 +240,7 @@ private struct MacVRMStageWebView: NSViewRepresentable {
         if context.coordinator.loadedModelFile != modelFile {
             context.coordinator.loadedModelFile = modelFile
             bridge.schemeHandler.modelFile = modelFile
-            if bridge.failed { bridge.failed = false }
+            if bridge.failed { bridge.failed = false; bridge.failureNote = nil }
             context.coordinator.reloadStage(webView)
         }
         context.coordinator.send(viseme: viseme, weight: weight,
@@ -243,13 +259,19 @@ private struct MacVRMStageWebView: NSViewRepresentable {
 
         init(bridge: MacVRMStageBridge) { self.bridge = bridge }
 
-        /// The stage gets a few seconds to load its
-        /// model and say so; silence past the deadline
-        /// falls back to the photo face rather than
-        /// leaving the call surfaceless.
+        /// The stage gets time to load its model and
+        /// say so; silence past the deadline falls back
+        /// to the photo face rather than leaving the
+        /// call surfaceless. The Mac's deadline is
+        /// generous — 25 seconds, not the phone's 8:
+        /// the resident iMac is legacy Intel hardware,
+        /// and the v0.79.0 field check fell back with
+        /// the bundle verified whole, pointing at a
+        /// slow first load rather than a missing file.
         func armReadyDeadline() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
                 guard let self, !self.ready else { return }
+                self.bridge.failureNote = "The 3D stage stayed silent past 25 seconds — the portrait stands in."
                 self.bridge.failed = true
             }
         }
@@ -273,6 +295,7 @@ private struct MacVRMStageWebView: NSViewRepresentable {
                 lastSpeaking = nil
                 lastFraming = nil
             } else if body.hasPrefix("error") {
+                bridge.failureNote = "The 3D stage reported: \(body)"
                 bridge.failed = true
             }
         }
