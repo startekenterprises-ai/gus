@@ -187,7 +187,7 @@ test("the swap is gated: the switch alone (every persona since v0.78.0)", () => 
     callView.includes('@AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false'),
     "the call screen reads the spike switch",
   );
-  const swap = callView.slice(callView.indexOf("vrmStageActive: Bool"), callView.indexOf("vrmStageActive: Bool") + 2400);
+  const swap = callView.slice(callView.indexOf("private var vrmStageActive"), callView.indexOf("private var vrmStageActive") + 2400);
   assert.ok(swap.includes("private var vrmStageActive: Bool { vrmAvatar }"), "the stage stands in for any persona under the switch");
   assert.ok(swap.includes("VRMFaceView("), "the switch swaps in the stage");
   assert.ok(swap.includes("AvatarFaceView("), "the photo face remains the else");
