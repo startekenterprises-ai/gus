@@ -168,7 +168,11 @@ enum MacPersona {
         vary how you open and close your replies, never start two replies \
         the same way, and do not repeat stock phrases from one reply to \
         the next — if a sentence could come out of any assistant, say it \
-        again in this persona's own words and character.
+        again in this persona's own words and character. One more thing: \
+        on a call you have a visible animated avatar, and when the person \
+        asks you to wave, spin around, take a bow, or nod, your avatar \
+        does it the moment they ask — go along warmly and briefly, and \
+        never say you can't do it or that you don't know what they mean.
         """
 
     /// The general-purpose default — the same words the

@@ -200,3 +200,23 @@ test("the swap is gated: the switch, and Gus's face only", () => {
     "the switch persists under its own key",
   );
 });
+
+test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain knows the avatar moves", () => {
+  // The 0.77.2 field check: full body works, but her arms
+  // sat in the bind T-pose (both screenshots) and the wave
+  // swung the right arm up behind her head — the raise ran
+  // 2.05 rad from bind. The idle now lowers both upper
+  // arms from bind every frame, and the wave raises from
+  // that rest by 2.15, landing the arm up beside the head.
+  assert.ok(stageJs.includes("us&&(us.rotation.z=rb+1.12)"), "the idle lowers the right arm to her side");
+  assert.ok(stageJs.includes("ls&&(ls.rotation.z=lb-1.12)"), "the idle lowers the left arm to her side");
+  assert.ok(stageJs.includes("getNormalizedBoneNode(\"leftUpperArm\")"), "the stage drives the left arm too");
+  assert.ok(stageJs.includes("this.baseU-2.15*t"), "the wave raises from the lowered rest, not from bind");
+  // And the brain must know: the same field check caught
+  // GUS saying "I'm not sure what you mean by 'take a
+  // bow'" while the avatar was bowing. The shared style
+  // block — appended to every composed prompt — now
+  // tells it the avatar performs those asks.
+  const brain = read("apps/ios/Shared/LocalBrain.swift");
+  assert.ok(brain.includes("your avatar \\\n        does it the moment they ask"), "the style block tells the brain its avatar performs the asks");
+});
