@@ -182,13 +182,13 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   );
 });
 
-test("the swap is gated: the switch, and Gus's face only", () => {
+test("the swap is gated: the switch alone (every persona since v0.78.0)", () => {
   assert.ok(
     callView.includes('@AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false'),
     "the call screen reads the spike switch",
   );
   const swap = callView.slice(callView.indexOf("vrmStageActive: Bool"), callView.indexOf("vrmStageActive: Bool") + 2400);
-  assert.ok(swap.includes('imageName == "Avatar"'), "the stage stands in for the boy face only");
+  assert.ok(swap.includes("private var vrmStageActive: Bool { vrmAvatar }"), "the stage stands in for any persona under the switch");
   assert.ok(swap.includes("VRMFaceView("), "the switch swaps in the stage");
   assert.ok(swap.includes("AvatarFaceView("), "the photo face remains the else");
   assert.ok(
@@ -219,4 +219,36 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   // tells it the avatar performs those asks.
   const brain = read("apps/ios/Shared/LocalBrain.swift");
   assert.ok(brain.includes("your avatar \\\n        does it the moment they ask"), "the style block tells the brain its avatar performs the asks");
+});
+
+test("v0.78.0: Seed-san rides along and the stage serves every persona, model by gender", () => {
+  // The male half of the shared pair: a real VRM 1.0 rig
+  // with the same preset coverage as the sample model,
+  // so the whole drive (lips, blink, actions, arm rest)
+  // carries over unchanged.
+  const seedPath = join(root, "apps/ios/VRMStageAssets/seed.vrm.b64");
+  assert.ok(existsSync(seedPath), "Seed-san rides the repo as .b64 text");
+  const glb = Buffer.from(readFileSync(seedPath, "utf8"), "base64");
+  assert.equal(glb.subarray(0, 4).toString("ascii"), "glTF");
+  const jsonLen = glb.readUInt32LE(12);
+  const gltf = JSON.parse(glb.subarray(20, 20 + jsonLen).toString("utf8"));
+  const vrm = gltf.extensions?.VRMC_vrm;
+  assert.ok(vrm, "Seed-san carries the VRMC_vrm extension");
+  assert.equal(vrm.meta?.name, "Seed-san");
+  assert.ok((vrm.meta?.authors ?? []).join(" ").includes("VirtualCast"), "Seed-san's author is on the file — the credit Settings shows");
+  const presets = Object.keys(vrm.expressions?.preset ?? {});
+  for (const name of ["aa", "ih", "ou", "ee", "oh", "blink"]) {
+    assert.ok(presets.includes(name), `Seed-san carries the '${name}' preset`);
+  }
+  assert.ok(buildIpa.includes('VRM_SEED_B64="$PROJECT_DIR/VRMStageAssets/seed.vrm.b64"'), "build-ipa decodes Seed-san");
+  assert.ok(buildIpa.includes('> "$PROJECT_DIR/App/VRMStage/seed.vrm"'), "Seed-san lands beside the stage page");
+  // The handler serves both models and writes the picked
+  // one into the page; the gate no longer limits the
+  // stage to Gus's face; CallView picks by voice gender.
+  assert.ok(face.includes('"seed.vrm": "application/octet-stream"'), "the handler serves seed.vrm");
+  assert.ok(face.includes('of: "gusVrmLoad(\\"model.vrm\\")"'), "the handler rewrites the page's model name");
+  assert.ok(!callView.includes('imageName == "Avatar"\n    }'), "the stage gate is the switch alone now");
+  assert.ok(callView.includes('? "seed.vrm" : "model.vrm"'), "male voices get Seed-san, female the sample");
+  const settings = read("apps/ios/App/SettingsView.swift");
+  assert.ok(settings.includes("Seed-san © VirtualCast, Inc."), "Settings carries the license credit");
 });

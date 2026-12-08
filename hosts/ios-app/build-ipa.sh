@@ -214,6 +214,16 @@ if [ -f "$VRM_MODEL_B64" ]; then
     || fail "decoding the VRM stage model from $VRM_MODEL_B64 failed."
 fi
 
+# v0.78.0: the second stage model — Seed-san (VirtualCast,
+# VRM Public License 1.0, credit in Settings), the male
+# half of the shared pair: male personas stand in as
+# Seed-san, female personas as the pixiv sample above.
+VRM_SEED_B64="$PROJECT_DIR/VRMStageAssets/seed.vrm.b64"
+if [ -f "$VRM_SEED_B64" ]; then
+  base64 -d < "$VRM_SEED_B64" > "$PROJECT_DIR/App/VRMStage/seed.vrm" \
+    || fail "decoding the VRM stage Seed-san model from $VRM_SEED_B64 failed."
+fi
+
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
 # -skipMacroValidation: LLM.swift ships a swift-syntax macro target

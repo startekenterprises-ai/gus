@@ -25,8 +25,12 @@ import WebKit
 /// ~12 updates a second; the stage smooths them at its
 /// own frame rate, and runs its blink and idle motion
 /// itself. The photo face — patches, ellipse, gate and
-/// all — remains the face for every other persona and
-/// for Gus with the switch off.
+/// all — remains the face whenever the switch is off,
+/// and the fallback when the stage fails. Since
+/// v0.78.0 the stage stands in for EVERY persona under
+/// the switch: one shared pair of models, Seed-san
+/// for the male personas and the pixiv sample for the
+/// female (see CallView.vrmModelFile).
 ///
 /// v0.76.1 — the first field check came back with NO
 /// face at all: the stage page loads its model with a
@@ -59,6 +63,15 @@ struct VRMFaceView: View {
     /// noteAvatarAction) and its sequence number.
     let actionName: String?
     let actionSeq: Int
+    /// Which bundled model stands on the stage (v0.78.0):
+    /// "seed.vrm" (Seed-san) for the male personas,
+    /// "model.vrm" (the pixiv sample) for the female —
+    /// one shared pair for the whole shelf, picked by
+    /// CallView from the persona's voice. The scheme
+    /// handler writes this name into the stage page as
+    /// it serves it, and a mid-call persona change
+    /// reloads the stage with the other model.
+    let modelFile: String
     var side: CGFloat = 232
 
     @StateObject private var bridge = VRMStageBridge()
@@ -84,7 +97,7 @@ struct VRMFaceView: View {
                     VRMStageWebView(bridge: bridge, viseme: drive.viseme,
                                     weight: drive.weight, speaking: speaking,
                                     framing: framing, actionName: actionName,
-                                    actionSeq: actionSeq)
+                                    actionSeq: actionSeq, modelFile: modelFile)
                         .frame(width: stageWidth, height: stageHeight)
                         // Display surface only (v0.77.2): the
                         // stage takes no touches at the SwiftUI
@@ -155,16 +168,31 @@ final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
         "index.html": "text/html",
         "vrm-stage.js": "text/javascript",
         "model.vrm": "application/octet-stream",
+        "seed.vrm": "application/octet-stream",
     ]
+
+    /// The model the stage page loads (v0.78.0): the page
+    /// asks for "model.vrm" by name, and the handler
+    /// rewrites that one word in the served page to the
+    /// model the current persona calls for. Set before
+    /// each page load; the web view reloads the page when
+    /// it changes.
+    var modelFile = "model.vrm"
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url,
               let mime = allowed[url.lastPathComponent],
               let file = Self.bundledFile(url.lastPathComponent),
-              let data = try? Data(contentsOf: file) else {
+              var data = try? Data(contentsOf: file) else {
             urlSchemeTask.didFailWithError(
                 NSError(domain: "gus-stage", code: 404, userInfo: nil))
             return
+        }
+        if url.lastPathComponent == "index.html", modelFile != "model.vrm",
+           let html = String(data: data, encoding: .utf8) {
+            data = Data(html.replacingOccurrences(
+                of: "gusVrmLoad(\"model.vrm\")",
+                with: "gusVrmLoad(\"\(modelFile)\")").utf8)
         }
         let response = HTTPURLResponse(
             url: url, statusCode: 200,
@@ -209,6 +237,9 @@ private struct VRMStageWebView: UIViewRepresentable {
     let framing: String
     let actionName: String?
     let actionSeq: Int
+    /// The stage's model for this face (v0.78.0) — see
+    /// VRMFaceView.modelFile.
+    let modelFile: String
 
     func makeCoordinator() -> Coordinator { Coordinator(bridge: bridge) }
 
@@ -232,12 +263,25 @@ private struct VRMStageWebView: UIViewRepresentable {
         // because the tap never reached the gestures.
         webView.isUserInteractionEnabled = false
         context.coordinator.webView = webView
+        bridge.schemeHandler.modelFile = modelFile
+        context.coordinator.loadedModelFile = modelFile
         webView.load(URLRequest(url: URL(string: "gus-stage://stage/index.html")!))
         context.coordinator.armReadyDeadline()
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        // A persona change mid-call can swap the model
+        // (v0.78.0): point the handler at the new file and
+        // reload the page — the fresh stage starts from
+        // rest and says ready again, and a stage that had
+        // fallen back gets its second chance.
+        if context.coordinator.loadedModelFile != modelFile {
+            context.coordinator.loadedModelFile = modelFile
+            bridge.schemeHandler.modelFile = modelFile
+            if bridge.failed { bridge.failed = false }
+            context.coordinator.reloadStage(webView)
+        }
         context.coordinator.send(viseme: viseme, weight: weight, speaking: speaking,
                                  framing: framing, actionName: actionName,
                                  actionSeq: actionSeq)
@@ -252,8 +296,20 @@ private struct VRMStageWebView: UIViewRepresentable {
         private var lastSpeaking: Bool?
         private var lastFraming: String?
         private var lastActionSeq = 0
+        /// The model the loaded page is running (v0.78.0);
+        /// a change reloads the stage.
+        var loadedModelFile = "model.vrm"
 
         init(bridge: VRMStageBridge) { self.bridge = bridge }
+
+        /// Reload the stage page for a model swap: the
+        /// ready flag drops, the deadline re-arms, and the
+        /// fresh page's "ready" resets the sent state.
+        func reloadStage(_ webView: WKWebView) {
+            ready = false
+            webView.load(URLRequest(url: URL(string: "gus-stage://stage/index.html")!))
+            armReadyDeadline()
+        }
 
         /// The stage gets a few seconds to load its model
         /// and say so; silence past the deadline falls

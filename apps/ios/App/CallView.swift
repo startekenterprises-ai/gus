@@ -94,11 +94,12 @@ struct CallView: View {
     /// once the call's own state happened to redraw things,
     /// and no name was shown here at all (Glenn, 2026-11-27).
     @ObservedObject private var personaSelection = PersonaSelection.shared
-    /// The 3D-avatar spike's switch (v0.76.0): Settings →
-    /// Voice writes it (gus.avatar.vrm3d); the face button
-    /// reads it, and the stock pick (gus.avatar.stock)
-    /// decides whether the face on screen is Gus's at all
-    /// — the one VRM model stands in for the boy only.
+    /// The 3D-avatar switch (v0.76.0): Settings → Voice
+    /// writes it (gus.avatar.vrm3d); the face button reads
+    /// it, and the stock pick (gus.avatar.stock) settles
+    /// the no-persona face — since v0.78.0 the stage
+    /// stands in for every persona, with the model picked
+    /// by the persona's gender (see vrmModelFile).
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     @AppStorage("gus.avatar.stock") private var stockAvatarPick = "boy"
     /// The VRM stage's framing (v0.77.0): false = the
@@ -827,12 +828,25 @@ struct CallView: View {
     /// the screen's dominant visual normally, a participant
     /// tile while watching.
     /// Whether the face on screen right now is the VRM
-    /// stage: the switch on, and Gus's own face up (the
-    /// boy — the stock default, or the Gus persona who
-    /// shares him).
-    private var vrmStageActive: Bool {
-        vrmAvatar
-            && PersonaFace.current(stockGirl: stockAvatarPick == "girl").imageName == "Avatar"
+    /// stage: the switch on — any persona's face (v0.78.0;
+    /// through 0.77.x the stage stood in for Gus only).
+    private var vrmStageActive: Bool { vrmAvatar }
+
+    /// The stage model for the face on screen (v0.78.0):
+    /// ONE shared pair for the whole shelf — Seed-san for
+    /// the male personas, the pixiv sample for the female.
+    /// The gender rides the persona's voice (am_/bm_ are
+    /// the male Kokoro voices, af_/bf_ the female); a face
+    /// no starter claims (the stock state, a custom
+    /// persona) follows the stock pick instead.
+    private var vrmModelFile: String {
+        let face = PersonaFace.current(stockGirl: stockAvatarPick == "girl")
+        if let starter = LocalBrain.allPersonas.first(
+            where: { $0.face.imageName == face.imageName }) {
+            return starter.voiceID.hasPrefix("am_")
+                || starter.voiceID.hasPrefix("bm_") ? "seed.vrm" : "model.vrm"
+        }
+        return stockAvatarPick == "girl" ? "model.vrm" : "seed.vrm"
     }
 
     private func personaFaceButton(side: CGFloat) -> some View {
@@ -853,6 +867,7 @@ struct CallView: View {
                             framing: vrmFullBody ? "full" : "head",
                             actionName: call.avatarActionName,
                             actionSeq: call.avatarActionSeq,
+                            modelFile: vrmModelFile,
                             side: side)
                     // The gestures ride their own clear
                     // layer ABOVE the stage (v0.77.2): on

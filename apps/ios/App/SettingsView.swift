@@ -379,7 +379,7 @@ struct SettingsView: View {
                         .onChange(of: vrmAvatar) { newValue in
                             UserDefaults.standard.set(newValue, forKey: "gus.avatar.vrm3d")
                         }
-                    Text("One sample 3D character stands in for Gus — real lip shapes from the speech itself, blinking, a living head. Everyone else keeps their photo face, and turning this off goes straight back.")
+                    Text("Two shared 3D characters stand in for everyone on a call — Seed-san for the male personas, a sample character for the female — with real lip shapes from the speech itself, blinking, and a wave, spin, bow, or nod when asked. Portraits stay the personas' pictures everywhere else, and turning this off goes straight back to them. Models: Seed-san © VirtualCast, Inc.; sample model © pixiv Inc. — both under the VRM Public License 1.0.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
