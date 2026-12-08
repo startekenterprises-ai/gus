@@ -187,7 +187,7 @@ test("the swap is gated: the switch alone (every persona since v0.78.0)", () => 
     callView.includes('@AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false'),
     "the call screen reads the spike switch",
   );
-  const swap = callView.slice(callView.indexOf("private var vrmStageActive"), callView.indexOf("private var vrmStageActive") + 2400);
+  const swap = callView.slice(callView.indexOf("private var vrmStageActive"), callView.indexOf("private var vrmStageActive") + 3600);
   assert.ok(swap.includes("private var vrmStageActive: Bool { vrmAvatar }"), "the stage stands in for any persona under the switch");
   assert.ok(swap.includes("VRMFaceView("), "the switch swaps in the stage");
   assert.ok(swap.includes("AvatarFaceView("), "the photo face remains the else");
@@ -208,8 +208,16 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   // 2.05 rad from bind. The idle now lowers both upper
   // arms from bind every frame, and the wave raises from
   // that rest by 2.15, landing the arm up beside the head.
-  assert.ok(stageJs.includes("us&&(us.rotation.z=rb+1.12)"), "the idle lowers the right arm to her side");
-  assert.ok(stageJs.includes("ls&&(ls.rotation.z=lb-1.12)"), "the idle lowers the left arm to her side");
+  assert.ok(stageJs.includes("us&&(us.rotation.z=rbA+1.12)"), "the idle lowers the right arm to her side");
+  assert.ok(stageJs.includes("lfA&&(lfA.rotation.z=lbA-1.12)"), "the idle lowers the left arm to her side");
+  // v0.78.1: the driver's globals share the bundle's
+  // top-level scope with the library — the first arm
+  // build named its left-arm node `ls`, which is the
+  // spring-bone system's scratch Vector3, and the stage
+  // died on its first physics frame (0.77.3's field
+  // check: no avatar at all). Driver names stay unique.
+  assert.ok(!stageJs.includes("hs=null,ls="), "the driver never touches the spring-bone scratch name");
+  assert.ok(stageJs.includes("lfA=null,rbA=0,lbA=0"), "the driver's arm state rides collision-free names");
   assert.ok(stageJs.includes("getNormalizedBoneNode(\"leftUpperArm\")"), "the stage drives the left arm too");
   assert.ok(stageJs.includes("this.baseU-2.15*t"), "the wave raises from the lowered rest, not from bind");
   // And the brain must know: the same field check caught
