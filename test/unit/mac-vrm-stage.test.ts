@@ -85,7 +85,7 @@ test("v0.79.2: a Mac stage failure says why, and the deadline fits the hardware"
   // reason in words, and the ready deadline stretches
   // to the legacy hardware's pace.
   assert.ok(stage.includes("@Published var failureNote: String?"), "the bridge keeps the failure's words");
-  assert.ok(stage.includes('bridge.failureNote = "The 3D stage reported: \\(body)"'), "a stage error is kept verbatim");
+  assert.ok(stage.includes('bridge.failureNote = "The 3D stage reported (after \\(bridge.lastCheckpoint)): \\(body)"'), "a stage error is kept verbatim, with its checkpoint");
   assert.ok(stage.includes("deadline: .now() + 25"), "the Mac deadline is 25 seconds");
 });
 
@@ -105,4 +105,19 @@ test("v0.79.3: the silent stage leaves a trail — checkpoints and navigation fa
   assert.ok(stage.includes('postMessage(\'boot\')'), "the host plants a document-start boot ping");
   assert.ok(stage.includes("didFailProvisionalNavigation"), "a page that never loads says so");
   assert.ok(stage.includes("went silent after \\(self.bridge.lastCheckpoint)"), "the silence note names the last checkpoint");
+});
+
+test("v0.79.4: the stage's error arrives whole — stack, checkpoint, and room to read", () => {
+  // The 0.79.3 field check DID report: "TypeError:
+  // null is not an object (eval…" — the loader's own
+  // error word, cut off mid-sentence by the fallback's
+  // narrow frame, with the evaluating expression (the
+  // one fact that names the culprit) in the cut part.
+  // The loader now sends its stack, the note names
+  // the checkpoint it died after, and the fallback
+  // gives the note room instead of clipping it.
+  const stageJs = read("apps/ios/App/VRMStage/vrm-stage.js");
+  assert.ok(stageJs.includes("String(l&&l.stack||l)"), "the loader's error carries its stack");
+  assert.ok(stage.includes("reported (after \\(bridge.lastCheckpoint))"), "the error note names the checkpoint");
+  assert.ok(stage.includes(".frame(minWidth: 190, minHeight: 190)"), "the fallback no longer clips the note to the portrait's box");
 });

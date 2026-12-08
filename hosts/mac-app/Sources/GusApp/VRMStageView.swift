@@ -103,10 +103,10 @@ struct MacVRMStageView: View {
                     .font(.caption2)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
+                    .frame(maxWidth: 340)
             }
         }
-        .frame(width: 190, height: 190)
+        .frame(minWidth: 190, minHeight: 190)
     }
 }
 
@@ -332,7 +332,7 @@ private struct MacVRMStageWebView: NSViewRepresentable {
                 lastSpeaking = nil
                 lastFraming = nil
             } else if body.hasPrefix("error") {
-                bridge.failureNote = "The 3D stage reported: \(body)"
+                bridge.failureNote = "The 3D stage reported (after \(bridge.lastCheckpoint)): \(body)"
                 bridge.failed = true
             }
         }
