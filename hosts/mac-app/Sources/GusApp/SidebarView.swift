@@ -333,6 +333,9 @@ struct IdentityTabView: View {
     @State private var nameDraft = ""
     /// v0.14.0: the "Make me an avatar" sheet's visibility.
     @State private var makeAvatarPresented = false
+    /// v0.79.0: the 3D-avatar switch (see ChatView's read
+    /// of the same key).
+    @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -384,6 +387,19 @@ struct IdentityTabView: View {
             .controlSize(.small)
             .sheet(isPresented: $makeAvatarPresented) {
                 MakeAvatarView(model: model)
+            }
+            // v0.79.0: the 3D avatars' switch — in a call,
+            // the persona stands on the 3D stage in Chat
+            // (Seed-san for the men, the sample model for
+            // the women, or your own brought model for
+            // Gus). Off, calls keep the portraits.
+            Toggle("3D avatars in calls", isOn: $vrmAvatar)
+                .controlSize(.small)
+                .help("Show the persona as a living 3D character during voice calls in Chat — lips, blinking, a full body on a click. Bring your own model or a photo persona from \"Make me an avatar…\".")
+            if model.hasCustomModel {
+                Text("Your own 3D model is on file — Gus wears it in calls.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             // v0.20.0: the stock pair's picker — the boy
             // (default) or the girl, the same choice the
@@ -735,6 +751,7 @@ struct MakeAvatarView: View {
     @ObservedObject var model: DesktopModel
     @Environment(\.dismiss) private var dismiss
     @State private var description = ""
+    @State private var photoPersonaPresented = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -747,6 +764,38 @@ struct MakeAvatarView: View {
             TextField("e.g. a calm brass robot owl, face-forward, deep navy background", text: $description)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { askGus() }
+            Divider()
+            // v0.79.0: bring your own — a 3D model for
+            // Gus himself, or a plain photo that becomes
+            // a whole new persona, for anyone who has a
+            // picture but no model.
+            Text("Bring your own")
+                .font(.headline)
+            Text("Your own 3D model (a .vrm from Avaturn, VRoid Studio, anywhere) becomes Gus's face in calls while 3D avatars are on. No model? A photo becomes a new persona on the shelf, with a voice you pick.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+            HStack {
+                Button("Use your own 3D model (.vrm)…") {
+                    model.chooseCustomModel()
+                    dismiss()
+                }
+                .help("Pick a .vrm file — a copy is kept in the app's state folder, and Gus wears it in calls.")
+                if model.hasCustomModel {
+                    Button("Remove custom model") {
+                        model.removeCustomModel()
+                        dismiss()
+                    }
+                    .help("Delete the kept copy — Gus goes back to the shared 3D model.")
+                }
+                Spacer()
+                Button("New persona from a photo…") {
+                    photoPersonaPresented = true
+                }
+                .help("Create a persona from any picture — name it, pick its voice, and it joins the persona strip.")
+            }
+            .sheet(isPresented: $photoPersonaPresented) {
+                PhotoPersonaView(model: model)
+            }
             HStack {
                 Button("Use a photo instead…") {
                     model.chooseAvatarImage()
@@ -767,6 +816,72 @@ struct MakeAvatarView: View {
 
     private func askGus() {
         model.requestAvatar(description: description)
+        dismiss()
+    }
+}
+
+/// A new persona from a photo (v0.79.0): the no-model
+/// door from the "Make me an avatar" sheet — a name, a
+/// voice from the standard set, and a picture. The
+/// photo is kept as a copy in the faces folder and the
+/// persona joins the shelf through the custom store;
+/// its words start as a friendly default in its name
+/// and can be edited later like any created persona's.
+struct PhotoPersonaView: View {
+    @ObservedObject var model: DesktopModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var voiceID = "af_heart"
+    @State private var photoURL: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("New persona from a photo")
+                .font(.title3)
+                .fontWeight(.semibold)
+            Text("Anyone with a picture can have a persona — no 3D model needed. The photo becomes their face everywhere the portraits show; in calls with 3D avatars on, they borrow the shared model for their voice's gender.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+            TextField("Name — e.g. Grandma Rose", text: $name)
+                .textFieldStyle(.roundedBorder)
+            Picker("Voice", selection: $voiceID) {
+                ForEach(MacKokoroVoices.all, id: \.id) { voice in
+                    Text(voice.displayName).tag(voice.id)
+                }
+            }
+            .pickerStyle(.menu)
+            HStack {
+                Button("Choose photo…") { choosePhoto() }
+                if let photoURL {
+                    Text(photoURL.lastPathComponent)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button("Create persona") { create() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photoURL == nil)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
+    private func choosePhoto() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose the persona's photo"
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        photoURL = url
+    }
+
+    private func create() {
+        guard let photoURL else { return }
+        model.createPhotoPersona(name: name, voiceID: voiceID, imageURL: photoURL)
         dismiss()
     }
 }

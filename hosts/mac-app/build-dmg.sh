@@ -153,6 +153,17 @@ for persona in Priest Therapist Doctor Debbie Devil Shield Nicole Santa; do
   base64 -d < "$SCRIPT_DIR/Resources/Persona$persona.png.b64" > "$APP/Contents/Resources/Persona$persona.png" || fail "decoding the bundled persona portrait ($persona) failed"
 done
 
+# The VRM stage (v0.79.0): the iPhone call stage's page
+# and script, copied from the iOS app, and its two
+# models — which ride the repo as base64 text under the
+# iOS app's VRMStageAssets — decoded into a VRMStage
+# folder in Resources, where the Mac stage's scheme
+# handler looks for them.
+mkdir -p "$APP/Contents/Resources/VRMStage"
+cp "$REPO_DIR/apps/ios/App/VRMStage/index.html" "$REPO_DIR/apps/ios/App/VRMStage/vrm-stage.js" "$APP/Contents/Resources/VRMStage/" || fail "copying the VRM stage page and script failed"
+base64 -d < "$REPO_DIR/apps/ios/VRMStageAssets/model.vrm.b64" > "$APP/Contents/Resources/VRMStage/model.vrm" || fail "decoding the VRM stage model failed"
+base64 -d < "$REPO_DIR/apps/ios/VRMStageAssets/seed.vrm.b64" > "$APP/Contents/Resources/VRMStage/seed.vrm" || fail "decoding the VRM stage Seed-san model failed"
+
 PAYLOAD="$APP/Contents/Resources/gus"
 cp "$REPO_DIR/package.json" "$PAYLOAD/package.json"
 for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local; do

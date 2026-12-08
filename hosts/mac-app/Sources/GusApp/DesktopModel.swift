@@ -2417,6 +2417,102 @@ final class DesktopModel: ObservableObject {
         notice = "Avatar reset — back to the default GUS avatar."
     }
 
+    // MARK: Bring your own (v0.79.0)
+
+    /// Where a brought 3D model lives: a copy under the
+    /// app's state dir, the avatar slot's discipline —
+    /// presence of the file IS the customization, and
+    /// resetting is deleting it. The stage's scheme
+    /// handler serves it as "custom.vrm"; it stands in
+    /// for Gus himself in calls while 3D avatars are on.
+    private var customModelFilePath: String {
+        NSHomeDirectory() + "/.gus/state/desktop/model.vrm"
+    }
+
+    var hasCustomModel: Bool {
+        FileManager.default.fileExists(atPath: customModelFilePath)
+    }
+
+    /// Bring your own 3D model: pick any .vrm file (an
+    /// Avaturn or VRoid Studio export, anyone's) and keep
+    /// a copy in the state folder, so the choice survives
+    /// the original file moving or being deleted.
+    func chooseCustomModel() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a VRM model"
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard url.pathExtension.lowercased() == "vrm" else {
+            notice = "That file isn't a .vrm — the 3D stage needs a VRM model (Avaturn and VRoid Studio both export them)."
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(
+                atPath: (customModelFilePath as NSString).deletingLastPathComponent,
+                withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: customModelFilePath) {
+                try FileManager.default.removeItem(atPath: customModelFilePath)
+            }
+            try FileManager.default.copyItem(atPath: url.path, toPath: customModelFilePath)
+            notice = "Your 3D model is saved — Gus wears it in calls while 3D avatars are on (Identity tab)."
+        } catch {
+            notice = "The model couldn't be saved: \(error.localizedDescription)"
+        }
+    }
+
+    /// Back to the shared pair for Gus too.
+    func removeCustomModel() {
+        try? FileManager.default.removeItem(atPath: customModelFilePath)
+        notice = "Custom 3D model removed — Gus is back to the shared model."
+    }
+
+    /// Where brought persona photos live, one PNG per
+    /// persona, named by the face name the record
+    /// carries. MacPersonaAvatars looks here when the
+    /// bundle has no portrait by that name.
+    static var personaFacesDir: String {
+        NSHomeDirectory() + "/.gus/state/desktop/faces"
+    }
+
+    /// A custom persona from a photo (v0.79.0): for
+    /// anyone who has a picture but no 3D model. The
+    /// photo is kept as a PNG copy in the faces folder,
+    /// and the persona joins the shelf through the
+    /// ordinary custom store — name, the operator's
+    /// picked voice, and starter words in the persona's
+    /// name that the operator can edit later.
+    func createPhotoPersona(name: String, voiceID: String, imageURL: URL) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard let image = NSImage(contentsOf: imageURL),
+              let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else {
+            notice = "That photo couldn't be read as an image GUS can keep — try a PNG or JPEG."
+            return
+        }
+        let faceName = "photo-" + String(UUID().uuidString.lowercased().prefix(8))
+        do {
+            try FileManager.default.createDirectory(
+                atPath: Self.personaFacesDir, withIntermediateDirectories: true)
+            try png.write(to: URL(fileURLWithPath: Self.personaFacesDir + "/" + faceName + ".png"))
+        } catch {
+            notice = "The photo couldn't be saved: \(error.localizedDescription)"
+            return
+        }
+        let prompt = """
+            You are \(trimmed), a companion the operator brought to this Mac \
+            with their own photo. Be warm, direct, and helpful: answer what \
+            was asked in \(trimmed)'s own friendly character, keep replies \
+            conversational, and say plainly when you don't know something \
+            instead of inventing it.
+            """
+        MacCustomPersonaStore.shared.create(
+            name: trimmed, prompt: prompt, voiceID: voiceID, faceImageName: faceName)
+        notice = "\(trimmed) joined the shelf — pick the new face in the persona strip to talk with them."
+    }
+
     /// The standard Kokoro voice set (the endpoint mouth's
     /// voices) — the same names Settings → Voice's free-text
     /// field accepts; af_heart is the shipped default.

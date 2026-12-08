@@ -76,6 +76,11 @@ struct ChatView: View {
     /// General. Hiding never stops the recording; it only
     /// closes the window onto it.
     @AppStorage("gus.secureLogVisible") private var secureLogVisible = true
+    /// v0.79.0: the 3D-avatar switch — the same key the
+    /// iPhone's Settings → Voice writes (each app keeps
+    /// its own defaults; the words and the key match).
+    /// The Identity tab's avatar block carries the toggle.
+    @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     /// v0.14.5: the strip expands in place into the bounded
     /// log panel (the operator's call: the log visible from
     /// chat again, but never the whole page). Session state,
@@ -116,6 +121,17 @@ struct ChatView: View {
             if model.voiceInCall {
                 Divider()
                 callStatusStrip
+                // v0.79.0: the 3D stage joins the call —
+                // the persona on stage under the status
+                // strip while the call is live, when the
+                // Identity tab's 3D switch is on. Click
+                // flips head ⇄ full body, as on the phone.
+                if vrmAvatar {
+                    Divider()
+                    MacVRMStageView(model: model)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
             }
             if secureLogVisible {
                 Divider()

@@ -693,10 +693,16 @@ enum MacPersonaAvatars {
     /// One bundled portrait by its resource name — the
     /// lookup the Wildcard preview's carousel deals in,
     /// where faces exist before any starter does.
+    /// v0.79.0: a name the bundle doesn't carry is tried
+    /// against the brought-photos folder (the desktop
+    /// state dir's faces/) — that is where a photo
+    /// persona's face lives.
     static func image(named name: String) -> NSImage? {
         if let cached = cache[name] { return cached }
-        let image = Bundle.main.url(forResource: name, withExtension: "png")
+        let bundled = Bundle.main.url(forResource: name, withExtension: "png")
             .flatMap { NSImage(contentsOf: $0) }
+        let image = bundled ?? NSImage(contentsOfFile:
+            DesktopModel.personaFacesDir + "/" + name + ".png")
         cache[name] = image
         return image
     }
