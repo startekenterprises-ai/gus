@@ -102,7 +102,12 @@ enum FirstLaunch {
     static func bootstrap() {
         prepareDefaults()
         if !ModelStore.isPresent(GUSModelManifest.brainVision) {
-            ModelLibrary.shared.download(GUSModelManifest.brainVision)
+            // ModelLibrary is main-actor isolated and
+            // bootstrap() runs in a plain synchronous
+            // context (the shell's onAppear) — hop.
+            Task { @MainActor in
+                ModelLibrary.shared.download(GUSModelManifest.brainVision)
+            }
         }
     }
 }
