@@ -3,6 +3,11 @@
 **A secure open-source AI agent.** Secure by architecture, boring by
 process, capped by default.
 
+**Private. Your choice. Receipts.** Your chats live on your devices,
+not on our server. You pick the brain — on-device, your own API keys,
+or a hosted model. And every action GUS takes is scanned and logged
+with a signed receipt you can check.
+
 GUS is built backwards from how the current generation of open-source
 agents actually fails: updates that break the install, runaway token
 bills with no ceiling, credentials sitting inside the model's context,
@@ -15,6 +20,60 @@ honest — the spend Governor, the credential Vault, the Approval
 Engine, the Updater — runs in a **separate control plane the agent
 cannot reach**. Nothing the model says, remembers, or forgets can
 change how those components behave. That one decision is the product.
+
+## One agent, every surface
+
+The secure core is the foundation; the apps are where you meet Gus.
+
+- **iPhone.** A native app built around live voice calls. No login
+  wall: on first launch Gus wakes up, asks for the camera and mic,
+  looks at you, and says hello — a specific hello, about you. The
+  default brain, voice, and vision all run **on the phone**
+  (Qwen3-4B for chat, Qwen2.5-VL-3B for vision, Kokoro for speech),
+  so a call works with no account and no cloud. Vision is one clean
+  feature — ask about a photo, or let Gus watch live and describe
+  what he sees.
+- **A face.** Gus has a real-time 3D avatar (VRM), lip-synced from
+  the speech engine's phoneme timeline — not a mouth flap guessed
+  from volume. Tap to go from head to full body. Male and female
+  personas wear a matched avatar pair; on the Mac you can also bring
+  your own `.vrm` file and Gus will wear it.
+- **Personas.** Ten shipped personas with their own voices and
+  temperaments — Gus himself, a Secret Agent who runs the security
+  side, a Therapist, a Doctor, a Priest, Santa (with kid guardrails:
+  he never asks a child for personal information and never promises
+  a specific gift), and more, up to a Wildcard who surprises you.
+  Custom personas can be made from a photo, a name, and a voice.
+- **Mac.** A native Mac app with panel mode as the flagship surface —
+  the same agent, the same receipts, a bigger screen. The Mac can
+  also act as **Core**: your phone becomes the front end while the
+  Mac does the heavy work, and the brain there can be a frontier
+  model under the Governor's spend caps.
+- **Watch.** A companion app: status at a glance while the phone
+  does the thinking.
+- **Telegram and the web panel.** The original channel adapter and
+  the localhost operator panel remain the approval and kill-switch
+  surfaces — the safety path never depends on a corporate tenant's
+  availability.
+
+## Your choice of brain
+
+Models are swappable parts; the architecture is the product.
+
+- **On-device by default.** The free tier is genuinely good, not a
+  demo: chat, voice, and vision on the phone, unlimited and private.
+- **A smarter download when you want one.** One tap adds a bigger
+  on-device brain (Llama 3.1 8B); personas that need it use it
+  automatically.
+- **Bring your own keys.** Any OpenAI-compatible API, local or cloud
+  Ollama, or a hosted frontier model — under per-task, per-day, and
+  per-month spend caps the model cannot argue with.
+- **Don't switch. Plug in.** The **Front Door** is a Shield-gated MCP
+  gateway: register your other MCP servers behind GUS and every call
+  and result is scanned and receipted on the way through, with
+  per-delegate allowances. Keep your AIs; run them through GUS
+  first. (Shipped: stdio MCP proxies with the gate both ways. Next:
+  the model gateway and cost ledger.)
 
 ## The seven promises
 
@@ -76,8 +135,8 @@ time, uptime, and support.
 
 ## Quickstart
 
-You need Docker. (Node ≥ 22 is only needed to build from source and
-run the test suite, which the Docker build does for you.)
+The core needs Docker. (Node ≥ 22 is only needed to build from source
+and run the test suite, which the Docker build does for you.)
 
 ```sh
 git clone <this repo> gus && cd gus
@@ -96,23 +155,36 @@ there: no config files to edit, and every secret you enter goes
 straight into the encrypted vault — never into the chat (see
 *Limitations* on why).
 
-Plain-English walkthrough: [docs/install.md](docs/install.md).
+Plain-English walkthrough: [docs/install.md](docs/install.md). The
+Mac app builds from `hosts/mac-app/` (see
+[docs/mac-app.md](docs/mac-app.md)); the iPhone app from `apps/ios/`.
 
 ## Honest limitations
 
 We publish what GUS does *not* do, in the same place as what it does:
 
+- **This is an alpha.** GUS is in daily use by its makers and
+  improving weekly, but it is not yet on the App Store — iOS ships
+  via TestFlight first. Expect rough edges; the promises above are
+  the part that doesn't bend.
 - **Skills are installed, not executed.** In v1, third-party skills
   are scanner-gated and stored, but GUS does not yet run third-party
-  skill code. The four built-in job types (daily digest, fetch &
-  summarize, workspace files, reminders/heartbeat) are the working
-  surface.
+  skill code. The built-in job types (daily digest, fetch &
+  summarize, workspace files, reminders/heartbeat, the Gmail pack)
+  are the working surface.
 - **A receipt means "no known-bad patterns detected."** A signed
   receipt proves a scan happened, what it covered, and what it found
   — it is not a guarantee that content is safe. Agent-Shield's own
   published benchmarks are candid about detection limits; GUS markets
   the gate as *architecture* — every call is checked and receipted —
   never as "the scanner catches everything."
+- **Vision describes; it never navigates.** On-device vision will
+  tell you what's in front of the camera. It will not guide you
+  through the world, and the Doctor persona will not second-guess a
+  rash. Those are hard lines, not missing features.
+- **3D needs a modern Mac.** The avatar stage is WebGL; older Macs
+  fall back to portraits with the reason stated in plain words. On
+  iPhone the full 3D stage runs today.
 - **The drill evidence has two vehicle caveats, until it doesn't.**
   The gate drills were authored in a VM whose containers have no
   network egress, so (a) container drills ran the same OCI images
@@ -142,38 +214,45 @@ counter URL): it sends exactly `{ version, mode: "self-host" }` — no
 install id, no usage data, no content — so the project's adoption
 kill-criterion (spec §5) can be measured without measuring *you*. You
 can also point it at your own counter, or leave it off forever;
-nothing else changes.
+nothing else changes. On-device brains mean your conversations can
+stay entirely on your hardware; when you choose a cloud model, the
+Shield gate and the receipts still apply to every message.
 
 ## Layout
 
 ```
+apps/
+  ios/               iPhone + Watch app: live calls, on-device brains, vision, 3D avatar
+hosts/
+  mac-app/           native Mac app (panel mode, Core, bring-your-own avatar)
+  mac-resident/      persistent local agent on macOS (launchd host artifacts)
 packages/
-  shared/            types, comm protocol, job model, S1 secret patterns, secret-guard
+  shared/            types, comm protocol, job model, secret patterns, secret-guard
   gate/              receipts, the Agent-Shield client/gate, the skill scanner
   control-plane/     Governor · Job Runner · Approval Engine · Updater · onboarding — OUTSIDE the sandbox
   runtime/           the agent loop — INSIDE the sandbox, owns no secrets
+  front-door/        Shield-gated MCP gateway ("Don't switch. Plug in.")
   channels/telegram/ first channel adapter (Bot API + offline fake-file transport)
   vault/             Vault Broker — encrypted secrets, no read API
   egress/            egress proxy — allowlist, DNS pinning, injection at the edge, screening
   panel/             operator web panel: status, ledger, jobs, approvals, vault, skills, onboarding
   sandbox/           Dockerfiles + compose (control plane + agent sandbox, A/B slot launcher)
 test/
-  unit/              unit suite (90 tests)
+  unit/              unit suite (1,090 tests)
   promise/           the gate drills — the Promise Suite
   fixtures/          planted malicious skills, drill worlds, recorded Shield responses tooling
 skills/              first-party skill shelf (scanner-gated installs)
-docs/                install guide, threat model, local-drill notes, launch drafts
+docs/                install guide, threat model, Mac app, local-drill notes
 ```
 
 Channels are thin adapters over one interface; Telegram is the first
-and remains the approval/kill-switch surface even as more land (a
-Teams adapter is planned second), so the safety path never depends on
-a corporate tenant's availability.
+and remains the approval/kill-switch surface even as more land, so
+the safety path never depends on a corporate tenant's availability.
 
 ## Run the Promise Suite
 
 ```sh
-npm install && npm test                       # 90 unit tests
+npm install && npm test                       # 1,090 unit tests
 npm run build && npm run pack                 # assemble dist-bundle/ for the images
 docker build -f packages/sandbox/Dockerfile.control -t gus-control:dev .
 docker build -f packages/sandbox/Dockerfile.agent   -t gus-agent:dev .
@@ -193,23 +272,27 @@ test/promise/phase0-drill.sh`); see `docs/LOCAL-DRILL.md`.
 
 ## Status
 
-The v1 foundation is **built and gate-drilled end to end**: skeleton
-and sandbox (Phase 0), vault and egress (Phase 1), Governor and
-approvals (Phase 2), boring updates (Phase 3), the Shield gate,
-provider classes, panel and onboarding (Phase 4), and launch prep —
-docs, CI, boot sweep, DNS pinning (Phase 5). What remains before a
-public launch is a short checklist of decisions and verifications
-that belong to the maintainer, not more foundation code. Per-phase
-build detail and drill evidence live in `docs/LOCAL-DRILL.md` and the
-`drill/` evidence logs.
+**Alpha, in daily use.** The v1 foundation — sandbox, vault, egress,
+Governor, approvals, boring updates, the Shield gate, panel,
+onboarding — is built and gate-drilled end to end. On top of it now
+sit the iPhone and Mac apps, on-device brains, voice and vision, the
+3D avatar, the persona roster, the Gmail pack (mail under the same
+classify/approve/verify model, with the Yue rule in code), the
+Mac-control pack (a resident Mac GUS can observe and drive, with
+approved work-directory and shell-allowlist jails; see
+`docs/mac-resident.md`), and the Front Door gateway.
 
-Two capability packs have landed on the foundation since: the Gmail
-pack (Phase 6 — mail under the same classify/approve/verify model,
-with the Yue rule in code), and the Mac-control pack (Phase 7 — a
-resident Mac GUS can observe and drive, with approved work-directory
-and shell-allowlist jails, shipped Nova policy defaults, and launchd
-host artifacts; see `docs/mac-resident.md`). The native Mac host
-bridge and its acceptance drill land with the first resident install.
+Distribution is **open-core**: the source and the Mac app are free;
+iOS goes to TestFlight first, then the App Store, where a premium
+subscription covers hosted bigger brains, premium personas, and
+cross-device sync — one entitlement for iPhone and Mac. The free
+on-device tier stays genuinely good; it's the funnel, not a teaser.
+Self-builders from this repo are welcome — they were never going to
+pay, and the promises hold for them exactly the same.
+
+Avatar credits: the male avatar is Seed-san by VirtualCast (VRM
+Public License 1.0); the female avatar is the pixiv sample model.
+Both are credited in the app's Settings.
 
 ## License
 
