@@ -1,4 +1,4 @@
-# Launch post — DRAFT (do not publish; launch timing is Glenn's call)
+# Launch post — DRAFT (do not publish; launch timing is the founder's call)
 
 > Working draft for the GUS announcement (blog + social). Built on
 > the two launch hooks from the foundation spec (A4): the corpus

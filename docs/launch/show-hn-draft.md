@@ -1,8 +1,8 @@
 # ⚠️ DRAFT — DO NOT POST ⚠️
 
-> **Standing rule (Glenn): no Hacker News post until after the first
+> **Standing rule (founder): no Hacker News post until after the first
 > paying Agent-Shield customer.** This draft exists so the copy is
-> ready when that day comes. Posting is Glenn's call. Nothing here
+> ready when that day comes. Posting is the founder's call. Nothing here
 > has been submitted anywhere.
 
 **Title:** Show HN: GUS – an agent whose safety rules live outside the model

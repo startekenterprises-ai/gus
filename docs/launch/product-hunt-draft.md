@@ -1,7 +1,7 @@
 # ⚠️ DRAFT — DO NOT POST ⚠️
 
-> Product Hunt launch copy, prepared in advance. Posting is Glenn's
-> call, on Glenn's timing. Nothing here has been submitted anywhere.
+> Product Hunt launch copy, prepared in advance. Posting is the founder's
+> call, on the founder's timing. Nothing here has been submitted anywhere.
 
 **Name:** GUS (working name — pending trademark clearance)
 
@@ -38,7 +38,7 @@ operation, never safety.
 
 **First comment (maker):**
 
-Hi PH — I'm Glenn, I run StarTek. We got here by auditing everyone
+Hi PH — we're StarTek. We got here by auditing everyone
 else first: we scanned 37,683 skills and MCP servers from the public
 registries and published what survived hand-validation
 (agent-shield.startekenterprises.com/corpus-audit). GUS is the agent
