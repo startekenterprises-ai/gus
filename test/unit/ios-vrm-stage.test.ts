@@ -188,7 +188,7 @@ test("the swap is gated: the switch alone (every persona since v0.78.0)", () => 
     "the call screen reads the spike switch",
   );
   const swap = callView.slice(callView.indexOf("private var vrmStageActive"), callView.indexOf("private var vrmStageActive") + 3600);
-  assert.ok(swap.includes("private var vrmStageActive: Bool { vrmAvatar }"), "the stage stands in for any persona under the switch");
+  assert.ok(swap.includes("private var vrmStageActive: Bool { vrmAvatar || firstLaunch }"), "the stage stands in for any persona under the switch — or under the first-launch wake-up (v0.80.0), which forces it for its one call");
   assert.ok(swap.includes("VRMFaceView("), "the switch swaps in the stage");
   assert.ok(swap.includes("AvatarFaceView("), "the photo face remains the else");
   assert.ok(

@@ -25,6 +25,18 @@ struct RootView: View {
     /// re-starts a call.
     @State private var showStartCall = false
     @State private var didStartInCall = false
+    /// The first-launch wake-up (v0.80.0): its cover flag
+    /// and once-per-process latch, the start-in-call pair's
+    /// shape. The latch is per process (RootView's @State
+    /// is born with it); the PERSISTENT once-per-install
+    /// record is FirstLaunch's completion flag, which the
+    /// call screen marks the moment the wake-up call goes
+    /// live — so the moment happens exactly once per
+    /// install, and dismissing the cover uncalled simply
+    /// owes it again next launch, the brain sheet's own
+    /// discipline.
+    @State private var showFirstLaunch = false
+    @State private var didFirstLaunch = false
     /// The Shield tab's DEFCON badge (v0.62.0): the level
     /// that used to ride in Chat's header as a pill now
     /// rides on the Shield tab itself — the same persisted
@@ -151,7 +163,24 @@ struct RootView: View {
                     // both would fire: the call screen names
                     // a missing brain itself, and two
                     // presentations must never race.
-                    if StartInCall.enabled && !didStartInCall {
+                    if FirstLaunch.isPending && !didFirstLaunch {
+                        // First launch (v0.80.0): the
+                        // wake-up wins over both doors below
+                        // on its one launch — the defaults
+                        // settle and the vision pair's
+                        // silent download starts HERE, at
+                        // shell open, so it lands while the
+                        // person reads the pre-prompt — and
+                        // the cover below presents the call
+                        // screen in its first-launch shape.
+                        // No picker, no sheet, no setup
+                        // wizard: the bootstrap is silent
+                        // and the moment is the interface.
+                        didFirstLaunch = true
+                        FirstLaunch.bootstrap()
+                        showFirstLaunch = true
+                        showBrainSetup = false
+                    } else if StartInCall.enabled && !didStartInCall {
                         didStartInCall = true
                         showStartCall = true
                         showBrainSetup = false
@@ -174,6 +203,14 @@ struct RootView: View {
                 // presents, with the same one-tap autoStart.
                 .fullScreenCover(isPresented: $showStartCall) {
                     CallView(autoStart: true)
+                }
+                // The first-launch cover (v0.80.0): the
+                // same call screen again, in its wake-up
+                // shape — the flow runs there (pre-prompt,
+                // permissions, the look), and ending or
+                // dismissing it returns here like any call.
+                .fullScreenCover(isPresented: $showFirstLaunch) {
+                    CallView(autoStart: false, firstLaunch: true)
                 }
             }
         }

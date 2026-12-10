@@ -84,6 +84,32 @@ struct CallView: View {
     /// true today; the default keeps the screen's old
     /// idle-first behavior for any future host.
     let autoStart: Bool
+    /// The first-launch wake-up's door (v0.80.0): RootView
+    /// passes true exactly once per install — while
+    /// FirstLaunch.isPending — and this screen runs the
+    /// wake-up steps instead of the bare autoStart: the
+    /// stage forced on with Seed-san up, the friendly
+    /// camera pre-prompt, the permissions, and the Vision
+    /// look at Balanced, ending on this same call screen
+    /// already in conversation (see FirstLaunch.swift).
+    let firstLaunch: Bool
+    /// The wake-up's current step (v0.80.0): drives the
+    /// overlay card at the bottom of this screen. Born at
+    /// .wakeUp; meaningless (and unread) on an ordinary
+    /// presentation.
+    @State private var firstLaunchStep: FirstLaunchStep = .wakeUp
+    /// The camera was declined or skipped at the pre-prompt
+    /// (v0.80.0): the call still starts — the hello happens
+    /// by voice — and the session records that Vision
+    /// stayed off, once the call is live to record it in.
+    @State private var firstLaunchVisionDenied = false
+    /// The bootstrap's silent download is still landing
+    /// (v0.80.0): the first call waits for a brain rather
+    /// than failing in words (see beginFirstLaunchCall).
+    @State private var firstLaunchWaitingForBrain = false
+    /// The model library, observed for that wait (v0.80.0):
+    /// the same one door RootView's bootstrap knocked on.
+    @ObservedObject private var library = ModelLibrary.shared
     @Environment(\.dismiss) private var dismiss
     @StateObject private var call = CallSession()
     /// The persona pick, observed (v0.32.0): the name under
@@ -127,8 +153,9 @@ struct CallView: View {
     /// its own sheet now that the Devices circle is gone.
     @State private var showRouteDevices = false
 
-    init(autoStart: Bool = false) {
+    init(autoStart: Bool = false, firstLaunch: Bool = false) {
         self.autoStart = autoStart
+        self.firstLaunch = firstLaunch
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -196,9 +223,44 @@ struct CallView: View {
             // persona sheet closing, say) from re-dialing a
             // call the operator already ended.
             .onAppear {
-                if autoStart && !didAutoStart {
+                if firstLaunch && !didAutoStart {
+                    didAutoStart = true
+                    runFirstLaunchWakeUp()
+                } else if autoStart && !didAutoStart {
                     didAutoStart = true
                     call.startCall()
+                }
+            }
+            // The wake-up's handover (v0.80.0): the moment
+            // the first-launch call is live, the moment has
+            // happened — the completion is marked (it never
+            // repeats), the look runs (or the vision-off
+            // note lands, on the declined path), and the
+            // overlay steps aside to the greeting, then
+            // clears to the plain call screen.
+            .onChange(of: call.phase) { _, phase in
+                guard firstLaunch, phase == .live else { return }
+                FirstLaunch.markCompleted()
+                if firstLaunchVisionDenied {
+                    call.noteFirstLaunchVisionOff()
+                } else {
+                    call.runFirstLaunchLook()
+                }
+                firstLaunchStep = .greeting
+                Task {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    if firstLaunchStep == .greeting {
+                        firstLaunchStep = .callScreen
+                    }
+                }
+            }
+            // The wake-up's card (v0.80.0): rides over the
+            // bottom of the call screen while the steps run
+            // — the face above it is already the waking
+            // Seed-san stage — and is gone at .callScreen.
+            .overlay {
+                if firstLaunch && firstLaunchStep != .callScreen {
+                    firstLaunchOverlay
                 }
             }
             .sheet(isPresented: $showPersonaPicker) {
@@ -787,9 +849,13 @@ struct CallView: View {
     /// one photo as the next turn — taken on the spot
     /// (v0.36.0's camera, renamed) or chosen from the
     /// library (v0.62.0; the button asks which first);
-    /// Live Vision is the call's camera as the persona's
-    /// eyes (v0.37.0's Watch, renamed), an explicit
-    /// per-call toggle that never starts itself.
+    /// Vision is the call's camera as the persona's
+    /// eyes (v0.37.0's Watch; renamed Live Vision in
+    /// v0.50.0 and plain Vision in v0.80.0 — one word,
+    /// the word the person would use), an explicit
+    /// per-call toggle that never starts itself — the
+    /// first-launch wake-up's one look is the single
+    /// exception, and it asks first.
     private var callDockRow: some View {
         HStack(spacing: 8) {
             CallControlButton(
@@ -800,7 +866,7 @@ struct CallView: View {
             ) { showPhotoSourceChoice = true }
 
             CallControlButton(
-                title: call.watchOn ? "Watching" : "Live Vision",
+                title: call.watchOn ? "Watching" : "Vision",
                 systemImage: "video.fill",
                 filled: call.watchOn,
                 fillColor: .accentColor
@@ -821,6 +887,140 @@ struct CallView: View {
         .controlSize(.large)
     }
 
+    // MARK: - First launch (v0.80.0)
+
+    /// The wake-up card: one card, bottom of the screen,
+    /// whose contents are the current step and nothing
+    /// else. The pre-prompt step is the only one with
+    /// buttons — two, opposite answers to one question —
+    /// and there is no step with a picker, a list, or a
+    /// settings door: the first launch's whole discipline
+    /// is that nothing here is a choice about machinery.
+    @ViewBuilder
+    private var firstLaunchOverlay: some View {
+        VStack {
+            Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                switch firstLaunchStep {
+                case .wakeUp:
+                    Text("Waking up…")
+                        .font(.headline)
+                case .cameraPrePrompt:
+                    Text(FirstLaunch.cameraPrePrompt)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        acceptFirstLaunchCamera()
+                    } label: {
+                        Text("Let Gus see you")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    Button("Not now") { declineFirstLaunchCamera() }
+                        .font(.callout)
+                case .permissions, .visionLook, .greeting:
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(firstLaunchWaitingForBrain
+                             ? "Getting my brain ready — one download, then I wake up."
+                             : "Opening my eyes…")
+                            .font(.callout)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                case .callScreen:
+                    EmptyView()
+                }
+            }
+            .padding(20)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .padding(20)
+        }
+    }
+
+    /// Step one is a beat, not a task: the stage is up
+    /// (forced on for this flow — see vrmStageActive),
+    /// Seed-san is on it, and the wake-up reads as waking
+    /// up. Then the pre-prompt — the explanation BEFORE
+    /// the system's ask, never after.
+    private func runFirstLaunchWakeUp() {
+        firstLaunchStep = .wakeUp
+        Task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            guard firstLaunchStep == .wakeUp else { return }
+            firstLaunchStep = .cameraPrePrompt
+        }
+    }
+
+    /// "Let Gus see you": the system's camera ask, in
+    /// context, over the waking face. Granted, the camera
+    /// pre-warms while the call connects (CallSession
+    /// .prewarmFirstLaunchCamera) so the look's first
+    /// frame isn't a cold start. Denied is not a stop:
+    /// the flag remembers, the call starts anyway, and
+    /// the session notes Vision stayed off once the call
+    /// is live to hold the note.
+    private func acceptFirstLaunchCamera() {
+        firstLaunchStep = .permissions
+        Task {
+            let granted: Bool
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized:
+                granted = true
+            case .notDetermined:
+                granted = await AVCaptureDevice.requestAccess(for: .video)
+            case .denied, .restricted:
+                granted = false
+            @unknown default:
+                granted = false
+            }
+            if granted {
+                call.prewarmFirstLaunchCamera()
+            } else {
+                firstLaunchVisionDenied = true
+            }
+            beginFirstLaunchCall()
+        }
+    }
+
+    /// "Not now": the same call, the same hello — by
+    /// voice alone. Vision is offered later by the call
+    /// screen's own Vision button, in the ordinary way.
+    private func declineFirstLaunchCamera() {
+        firstLaunchVisionDenied = true
+        beginFirstLaunchCall()
+    }
+
+    /// The first call starts — unless no brain is on the
+    /// phone yet, which on a true first launch means the
+    /// bootstrap's silent download is still landing. Then
+    /// the call WAITS for it (the overlay says so, in
+    /// plain words) instead of connecting into the
+    /// "brain isn't downloaded" failure: the download is
+    /// the one wait this moment is allowed, and it is
+    /// bounded — a failed download stops the wait and the
+    /// call starts into the ordinary in-words failure,
+    /// with Settings named as the way out, rather than
+    /// spinning forever.
+    private func beginFirstLaunchCall() {
+        firstLaunchStep = .visionLook
+        if ActiveBrain.anyPresent {
+            call.startCall()
+            return
+        }
+        firstLaunchWaitingForBrain = true
+        Task {
+            for _ in 0..<900 {
+                if ActiveBrain.anyPresent { break }
+                if case .failed(_) = library.state(of: GUSModelManifest.brainVision) { break }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            firstLaunchWaitingForBrain = false
+            call.startCall()
+        }
+    }
+
     // MARK: - Face + Watch (v0.37.0)
 
     /// The persona face as its picker button (v0.30.0's
@@ -830,7 +1030,11 @@ struct CallView: View {
     /// Whether the face on screen right now is the VRM
     /// stage: the switch on — any persona's face (v0.78.0;
     /// through 0.77.x the stage stood in for Gus only).
-    private var vrmStageActive: Bool { vrmAvatar }
+    /// v0.80.0: the first-launch wake-up forces the stage
+    /// on for its one call, whatever the saved switch says
+    /// — the waking face IS the 3D avatar — and the saved
+    /// switch rules again from the next launch on.
+    private var vrmStageActive: Bool { vrmAvatar || firstLaunch }
 
     /// The stage model for the face on screen (v0.78.0):
     /// ONE shared pair for the whole shelf — Seed-san for

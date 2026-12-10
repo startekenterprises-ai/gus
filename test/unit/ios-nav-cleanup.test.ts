@@ -175,8 +175,8 @@ test("call screen: the dock is exactly two targets, plainly named", () => {
   const buttons = [...dock.matchAll(/CallControlButton\(/g)].length;
   assert.equal(buttons, 2, "the dock holds exactly two controls");
   assert.ok(dock.includes('title: "Analyze Photo"'), "the photo action says what it does");
-  assert.ok(dock.includes('title: call.watchOn ? "Watching" : "Live Vision"'),
-    "the live camera mode says what it does");
+  assert.ok(dock.includes('title: call.watchOn ? "Watching" : "Vision"'),
+    "the live camera mode says what it does — plain Vision since v0.80.0");
   assert.ok(!callView.includes('title: "Camera"'), "the old Camera title is gone");
   assert.ok(!callView.includes('title: call.watchOn ? "Watching" : "Watch"'),
     "the old Watch title is gone");

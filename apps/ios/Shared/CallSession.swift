@@ -1887,6 +1887,202 @@ final class CallSession: NSObject, ObservableObject {
         speakCannedLocalTurn(transcript: nil, canned: text, watchObservation: true)
     }
 
+    // MARK: - First-launch look (v0.80.0)
+
+    /// The wake-up look's bookkeeping: the wait-for-a-
+    /// quiet-moment task, the once-per-session latch, and
+    /// the vision-off note's own latch — the note is the
+    /// record of the graceful path, and it is written once
+    /// however many doors report the same closed camera.
+    private var firstLaunchLookTask: Task<Void, Never>?
+    private var firstLaunchLookStarted = false
+    private var firstLaunchVisionOffNoted = false
+
+    /// The wake-up look's ask: a person, briefly, with the
+    /// specific detail the greeting needs — the Balanced
+    /// tier's frame, a greeter's prompt (the Watch tiers'
+    /// prompts are ambient-scene asks; this one looks at
+    /// a PERSON, on purpose).
+    private static let firstLaunchLookPrompt = "Describe the person in this photo briefly — what they look like, and anything specific that stands out, like the color of their shirt or what is around them."
+
+    /// The greeting the look feeds: a stage direction, in
+    /// the connect greeting's own shape (no transcript —
+    /// nobody spoke; the brain words the hello from what
+    /// the engine reported seeing).
+    private static func firstLaunchGreetingInstruction(observation: String) -> String {
+        "You have just woken up for the very first time, and through the camera you can see the person who just launched you: \(observation) Greet them now: a warm hello in character, mention something specific you noticed about them, and tell them you're glad to meet them — two or three short sentences."
+    }
+
+    /// The pre-warm (the spec's note): once camera
+    /// permission lands at the pre-prompt — before the
+    /// call even connects — the front camera starts, so
+    /// frames are already flowing when the look runs and
+    /// the first frame isn't a cold start's wait. The
+    /// capture is the Watch controller, borrowed: the
+    /// look stops it when it is done, and stopWatch (every
+    /// call ending runs it) stops it if the call ends
+    /// first. Nothing is recorded; frames live in memory
+    /// only, exactly as Watch's do.
+    func prewarmFirstLaunchCamera() {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
+        watchCapture.start(mode: .front)
+    }
+
+    /// The graceful path, recorded: the camera was
+    /// declined or skipped at the pre-prompt, so the first
+    /// hello happens by voice alone — the connect greeting
+    /// is already the warm hello — and the transcript
+    /// says Vision can be switched on later. Never a dead
+    /// end, and never silent about what didn't happen.
+    func noteFirstLaunchVisionOff() {
+        guard !firstLaunchVisionOffNoted else { return }
+        firstLaunchVisionOffNoted = true
+        watchCapture.stop()
+        appendPhotoEntry(
+            imageData: nil,
+            note: "Vision stayed off for the first hello — Gus can look later any time, from the Vision button on the call screen.")
+    }
+
+    /// The wake-up look's door (CallView's first-launch
+    /// flow calls it the moment the call is live). Runs
+    /// ONCE per session, on-device only — a Core first
+    /// launch simply skips it (the pre-warmed camera is
+    /// stopped, nothing noted: the moment's shape there
+    /// is the core's own). The doors are checked in the
+    /// order a person would check them, exactly as the
+    /// on-device Watch checks them: the Settings kill
+    /// switch, the pair's presence (the bootstrap's silent
+    /// download may still be landing — then the hello
+    /// stands alone and the note says why), then the
+    /// camera's own permission, asked in context if the
+    /// pre-prompt somehow didn't settle it. Every shut
+    /// door lands on the same graceful note.
+    func runFirstLaunchLook() {
+        guard !firstLaunchLookStarted else { return }
+        firstLaunchLookStarted = true
+        guard transport == .local, phase == .live else {
+            watchCapture.stop()
+            return
+        }
+        guard VisionSettings.enabled,
+              ModelStore.isPresent(GUSModelManifest.brainVision)
+        else {
+            noteFirstLaunchVisionOff()
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            startFirstLaunchLook()
+        case .notDetermined:
+            Task {
+                let granted = await AVCaptureDevice.requestAccess(for: .video)
+                guard granted, self.phase == .live else {
+                    self.noteFirstLaunchVisionOff()
+                    return
+                }
+                self.startFirstLaunchLook()
+            }
+        case .denied, .restricted:
+            noteFirstLaunchVisionOff()
+        @unknown default:
+            noteFirstLaunchVisionOff()
+        }
+    }
+
+    /// Wait for a front frame AND a quiet call, then look.
+    /// The quiet is the Watch look's discipline, unchanged:
+    /// a look only starts into a listening call — the
+    /// connect greeting owns the first seconds, and
+    /// dropping the brain mid-greeting to look would cut
+    /// the very hello this build exists for. The wait is
+    /// bounded (~20 s): no quiet moment, no look — the
+    /// hello already landed by voice, which is the spec's
+    /// own fallback ordering (greeting first, the specific
+    /// comment a beat later — or not at all, never dead
+    /// air while a look hunts for silence).
+    private func startFirstLaunchLook() {
+        watchCapture.start(mode: .front)
+        firstLaunchLookTask = Task { [weak self] in
+            var frame: CGImage?
+            var quiet = false
+            for _ in 0..<80 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self, self.phase == .live, self.transport == .local
+                else { return }
+                if frame == nil {
+                    frame = self.watchCapture.latestFrame(for: .front)
+                }
+                quiet = self.corePhase == "listening"
+                    && self.localGenerationDone && !self.gusSpeaking
+                if frame != nil && quiet { break }
+            }
+            guard let self else { return }
+            guard let frame, quiet else {
+                self.watchCapture.stop()
+                return
+            }
+            self.performFirstLaunchLook(frame: frame)
+        }
+    }
+
+    /// One look, with the Watch look's swap discipline
+    /// verbatim: the kept conversation brain is DROPPED
+    /// before the pair loads (the two models never hold
+    /// the phone's memory together), the engine slot is
+    /// marked owned (watchLookInFlight — so a turn the
+    /// person speaks mid-look is HELD and dispatched on
+    /// completion, exactly as during a Watch look), and
+    /// the greeting turn that follows reloads the brain
+    /// through beginLocalTurn's existing path. The answer
+    /// comes back as the greeting's stage direction — the
+    /// engine only reports what it saw; Gus words the
+    /// hello. A failed look is a transcript note, never a
+    /// silence: the hello already stood, and the note
+    /// names the way back in.
+    private func performFirstLaunchLook(frame: CGImage) {
+        let entry = GUSModelManifest.brainVision
+        guard let projectorURL = ModelStore.projectorURL(for: entry),
+              let encoded = WatchFrameEncoder.encode(frame)
+        else {
+            watchCapture.stop()
+            return
+        }
+        watchCapture.stop()
+        watchLookInFlight = true
+        localBrain = nil
+        VisionTrail.note("first-launch-engine-start")
+        Task { [weak self] in
+            let engine: VisionDescribing = LlamaVisionEngine()
+            let result = await engine.describe(
+                image: encoded.data,
+                prompt: Self.firstLaunchLookPrompt,
+                modelURL: ModelStore.fileURL(for: entry),
+                projectorURL: projectorURL,
+                maxLongEdge: FirstLaunch.greetingQuality.frameMaxLongEdge)
+            guard let self else { return }
+            self.watchLookInFlight = false
+            switch result {
+            case .success(let answer):
+                VisionTrail.note("first-launch-engine-answered")
+                let text = answer.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                if !text.isEmpty, self.phase == .live {
+                    self.beginLocalTurn(
+                        input: Self.firstLaunchGreetingInstruction(observation: text),
+                        transcript: nil)
+                }
+            case .failure(let error):
+                VisionTrail.note("first-launch-\(error.trailLine)")
+                if self.phase == .live {
+                    self.appendPhotoEntry(
+                        imageData: nil,
+                        note: "Gus tried to look just now and couldn't — the hello stands, and Vision is on the call screen whenever you want it.")
+                }
+            }
+            self.dispatchHeldWatchTurn()
+        }
+    }
+
     /// The held turn goes through the normal door the
     /// moment no look owns the slot — Shield gate first,
     /// exactly as if it had just been spoken. The brain
@@ -1999,6 +2195,12 @@ final class CallSession: NSObject, ObservableObject {
         // spoken into a watch that is off.
         watchLookTask?.cancel()
         watchLookTask = nil
+        // The first-launch look's wait dies with any watch
+        // stop too (v0.80.0): every call ending runs this,
+        // so a pre-warmed camera and its pending look can
+        // never outlive the call they belonged to.
+        firstLaunchLookTask?.cancel()
+        firstLaunchLookTask = nil
         watchSchedule.reset()
         watchCapture.stop()
         watchTorchOn = false

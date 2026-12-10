@@ -424,11 +424,12 @@ struct SettingsView: View {
                     Text("On: when the vision brain is the active brain, it can look at photos you attach in a chat. The photo is read right here on this iPhone and never leaves it — looking happens on the phone, not on a server. Off: attached photos get a note saying the brain can't see pictures, even with the vision brain active.")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    // v0.66.0: the Live Vision quality
-                    // pick, mirrored with the call
-                    // screen's own control — one
-                    // preference, two doors.
-                    Picker("Live Vision quality", selection: $watchQuality) {
+                    // v0.66.0: the Vision quality pick,
+                    // mirrored with the call screen's own
+                    // control — one preference, two doors.
+                    // (v0.80.0: the feature's name is Vision
+                    // now — one word, here as everywhere.)
+                    Picker("Vision quality", selection: $watchQuality) {
                         ForEach(WatchQuality.allCases) { quality in
                             Text(quality.displayName).tag(quality)
                         }
@@ -437,7 +438,7 @@ struct SettingsView: View {
                     .onChange(of: watchQuality) { newValue in
                         WatchQuality.current = newValue
                     }
-                    Text("How carefully GUS looks while Live Vision is on during an on-device call. Quick: faster looks, less detail. Balanced: the standard look. Detailed: slower looks that take in more of the scene. The same pick sits in the call screen while you're watching.")
+                    Text("How carefully GUS looks while Vision is on during an on-device call. Quick: faster looks, less detail. Balanced: the standard look. Detailed: slower looks that take in more of the scene. The same pick sits in the call screen while you're watching.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     kokoroRow

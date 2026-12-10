@@ -347,9 +347,10 @@ test("one resident model per holder: the slot is dropped before the next load", 
   );
   assert.equal(
     callSession.split("localBrain = nil").length - 1,
-    3,
+    4,
     "a stale call brain is dropped before its replacement loads (two load sites), " +
-      "plus v0.63.0's third drop: an on-device Watch look yields the slot before the vision pair loads",
+      "plus v0.63.0's third drop: an on-device Watch look yields the slot before the vision pair loads, " +
+      "plus v0.80.0's fourth: the first-launch wake-up look yields it the same way",
   );
   // The chat: one slot, kept only while current, and the
   // replacement is assigned over the dropped one.

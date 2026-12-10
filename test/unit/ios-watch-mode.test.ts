@@ -27,8 +27,9 @@ const controlMain = read("packages/control-plane/src/main.ts");
 test("Watch toggle: video icon beside Camera, filled while watching, operator-tapped only", () => {
   // v0.50.0: the toggle's resting label is the
   // plain-language rename — "Live Vision" (roadmap
-  // item 25); "Watching" remains its on-state.
-  assert.match(callView, /title: call\.watchOn \? "Watching" : "Live Vision"/);
+  // item 25); v0.80.0 shortens it to the one word
+  // "Vision". "Watching" remains its on-state.
+  assert.match(callView, /title: call\.watchOn \? "Watching" : "Vision"/);
   assert.match(callView, /systemImage: "video\.fill"/);
   assert.match(callView, /\{ call\.setWatch\(on: !call\.watchOn\) \}/);
   // The toggle is the ONLY watch starter on the call

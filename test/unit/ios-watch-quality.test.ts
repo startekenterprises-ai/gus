@@ -178,7 +178,7 @@ test("the control lives where the user is: the call screen's Watch rows and a Se
   // Settings: the same pick beside the vision switch,
   // in plain words.
   assert.match(settings, /@State private var watchQuality: WatchQuality = WatchQuality\.current/);
-  assert.match(settings, /Picker\("Live Vision quality", selection: \$watchQuality\)/);
+  assert.match(settings, /Picker\("Vision quality", selection: \$watchQuality\)/);
   assert.match(settings, /WatchQuality\.current = newValue/);
   assert.match(settings, /Quick: faster looks, less detail\. Balanced: the standard look\. Detailed: slower looks that take in more of the scene\./);
 });
