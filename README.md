@@ -21,6 +21,16 @@ Engine, the Updater — runs in a **separate control plane the agent
 cannot reach**. Nothing the model says, remembers, or forgets can
 change how those components behave. That one decision is the product.
 
+There's a second reason for the split. The fastest-growing attacker
+isn't breaking firewalls — it's a malicious AI talking *your* AI into
+opening the door: a poisoned email, a rigged support ticket, hidden
+instructions in a document, and your own assistant forwards the
+customer list using its own legitimate access. Traditional intrusion
+detection can't see that traffic; it looks exactly like work. GUS and
+Agent-Shield guard that layer — every message scanned inbound, every
+action approved and capped, every reply scanned outbound, every step
+receipted. We don't defend the perimeter. We defend the AI inside it.
+
 ## One agent, every surface
 
 The secure core is the foundation; the apps are where you meet Gus.
