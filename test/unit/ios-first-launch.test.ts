@@ -137,7 +137,7 @@ test("first launch: the stage is forced on, and the waking face is Seed-san's sh
   // the boy's — vrmModelFile resolves the male half of
   // the pair (seed.vrm) for it, as it does for every
   // male-voiced persona.
-  assert.ok(callView.includes("starter.avatarModelFile"),
+  assert.ok(callView.includes("LocalBrain.activeStarter?.avatarModelFile"),
     "the model derives from the persona — Gus wakes as Seed-san");
 });
 

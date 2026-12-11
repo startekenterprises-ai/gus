@@ -169,6 +169,10 @@ final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
         "vrm-stage.js": "text/javascript",
         "model.vrm": "application/octet-stream",
         "seed.vrm": "application/octet-stream",
+        // v0.87.0: the operator's imported model, served
+        // from the app container (CustomAvatarStore),
+        // never the bundle — GUS ships no imported model.
+        "custom.vrm": "application/octet-stream",
     ]
 
     /// The model the stage page loads (v0.78.0): the page
@@ -182,7 +186,9 @@ final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url,
               let mime = allowed[url.lastPathComponent],
-              let file = Self.bundledFile(url.lastPathComponent),
+              let file = url.lastPathComponent == CustomAvatarStore.stageFileName
+                  ? CustomAvatarStore.fileURL
+                  : Self.bundledFile(url.lastPathComponent),
               var data = try? Data(contentsOf: file) else {
             urlSchemeTask.didFailWithError(
                 NSError(domain: "gus-stage", code: 404, userInfo: nil))

@@ -129,6 +129,10 @@ struct CallView: View {
     /// by the persona's gender (see vrmModelFile).
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     @AppStorage("gus.avatar.stock") private var stockAvatarPick = "boy"
+    /// The imported-avatar override (v0.87.0): observed
+    /// so an import or remove in Settings lands on the
+    /// next stage render, no relaunch needed.
+    @ObservedObject private var customAvatar = CustomAvatarStore.shared
     /// No-avatar mode (v0.83.0, Glenn's field direction
     /// from the Grok vision screen): hide the avatar —
     /// portrait and 3D alike — and the camera takes the
@@ -1707,10 +1711,16 @@ struct CallView: View {
         // assigned voice), never by matching face
         // image names across the shelf — Santa is
         // Seed-san at every size.
-        if let starter = LocalBrain.activeStarter {
-            return starter.avatarModelFile
-        }
-        return stockAvatarPick == "girl" ? "model.vrm" : "seed.vrm"
+        let stock = LocalBrain.activeStarter?.avatarModelFile
+            ?? (stockAvatarPick == "girl" ? "model.vrm" : "seed.vrm")
+        // v0.87.0: an imported model overrides the pair
+        // for every persona (global in v1), revision-
+        // stamped so no cache serves the previous model;
+        // missing or unreadable falls back to stock.
+        return CustomAvatarStore.stageModelFile(
+            customActive: customAvatar.isActive,
+            revision: customAvatar.revision,
+            stockModelFile: stock)
     }
 
     private func personaFaceButton(side: CGFloat) -> some View {

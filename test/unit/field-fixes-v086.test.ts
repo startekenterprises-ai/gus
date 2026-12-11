@@ -105,7 +105,7 @@ test("brain reload: queued turn, retries, heard words kept", () => {
 test("Santa avatar: model from the persona, stage cache-busted", () => {
   assert.match(localBrain, /var avatarModelFile: String/);
   assert.match(localBrain, /assignedVoiceID\.hasPrefix\("am_"\)/);
-  assert.match(callView, /starter\.avatarModelFile/);
+  assert.match(callView, /activeStarter\?\.avatarModelFile/);
   assert.doesNotMatch(callView, /first\(\s*\n?\s*where: \{ \$0\.face\.imageName/);
   assert.match(vrm, /Cache-Control": "no-store"/);
   assert.match(vrm, /index\.html\?model=/);

@@ -1,5 +1,6 @@
 import ShieldKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings: the core connection (transport — the address +
 /// the Keychain-held token), the voice engine choice, and
@@ -51,6 +52,12 @@ struct SettingsView: View {
     @State private var personaText: String = LocalBrain.customPrompt ?? ""
     @State private var stockAvatar: String = UserDefaults.standard.string(forKey: "gus.avatar.stock") ?? "boy"
     @State private var vrmAvatar: Bool = UserDefaults.standard.bool(forKey: "gus.avatar.vrm3d")
+    /// v0.87.0: the imported 3D avatar — observed so the
+    /// state line, problem note, and Remove button track
+    /// the store; the picker flag and its error ride here.
+    @ObservedObject private var customAvatar = CustomAvatarStore.shared
+    @State private var customAvatarPicker = false
+    @State private var customAvatarError: String?
     /// v0.83.0: no-avatar mode — hide the avatar in
     /// calls (portrait and 3D alike) and the camera
     /// takes the stage. Same key discipline as the
@@ -393,6 +400,65 @@ struct SettingsView: View {
                         .onChange(of: vrmAvatar) { newValue in
                             UserDefaults.standard.set(newValue, forKey: "gus.avatar.vrm3d")
                         }
+                    // v0.87.0: bring your own 3D avatar —
+                    // import a .vrm (Avaturn, VRoid Studio)
+                    // from Files; it stands on the call
+                    // stage for every persona until removed.
+                    // The copy lives in the app container
+                    // and never leaves this iPhone. Same
+                    // door the Mac's Identity tab offers.
+                    Button(customAvatar.fileSize == nil
+                           ? "Use my own avatar (.vrm)…"
+                           : "Replace my avatar (.vrm)…") {
+                        customAvatarPicker = true
+                    }
+                    .fileImporter(
+                        isPresented: $customAvatarPicker,
+                        // .vrm has no system type, and Files
+                        // greys out what it cannot name — so
+                        // accept generic data too and let
+                        // the store's validation refuse
+                        // anything that is not a VRM, in
+                        // plain words.
+                        allowedContentTypes: [
+                            UTType(filenameExtension: "vrm") ?? .data,
+                            .data,
+                        ],
+                        allowsMultipleSelection: false
+                    ) { result in
+                        switch result {
+                        case .success(let urls):
+                            if let url = urls.first {
+                                customAvatarError =
+                                    customAvatar.importModel(from: url)
+                                if customAvatarError == nil {
+                                    vrmAvatar = true
+                                }
+                            }
+                        case .failure:
+                            customAvatarError =
+                                "That file couldn't be picked — try again from Files."
+                        }
+                    }
+                    if customAvatar.isActive, let size = customAvatar.fileSize {
+                        Text("Your own avatar is on stage for every persona (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))\(customAvatar.importedAt.map { ", imported \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")). It stays on this iPhone; the stock pair returns when you remove it.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Button("Remove my avatar", role: .destructive) {
+                            customAvatar.removeModel()
+                            customAvatarError = nil
+                        }
+                    } else if customAvatar.fileSize != nil {
+                        Button("Remove my avatar", role: .destructive) {
+                            customAvatar.removeModel()
+                            customAvatarError = nil
+                        }
+                    }
+                    if let problem = customAvatarError ?? customAvatar.problem {
+                        Text(problem)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
                     // v0.83.0: no-avatar mode — for when
                     // the picture matters more than the
                     // face: the camera maximizes to the

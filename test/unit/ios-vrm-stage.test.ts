@@ -259,8 +259,10 @@ test("v0.78.0: Seed-san rides along and the stage serves every persona, model by
   assert.ok(face.includes('"seed.vrm": "application/octet-stream"'), "the handler serves seed.vrm");
   assert.ok(face.includes('of: "gusVrmLoad(\\"model.vrm\\")"'), "the handler rewrites the page's model name");
   assert.ok(!callView.includes('imageName == "Avatar"\n    }'), "the stage gate is the switch alone now");
-  // v0.86.0: the persona itself derives its model.
-  assert.ok(callView.includes("starter.avatarModelFile"), "male voices get Seed-san, female the sample");
+  // v0.86.0: the persona itself derives its model;
+  // v0.87.0 keeps that as the stock pick under the
+  // imported-avatar override.
+  assert.ok(callView.includes("LocalBrain.activeStarter?.avatarModelFile"), "male voices get Seed-san, female the sample");
   const settings = read("apps/ios/App/SettingsView.swift");
   assert.ok(settings.includes("Seed-san © VirtualCast, Inc."), "Settings carries the license credit");
 });

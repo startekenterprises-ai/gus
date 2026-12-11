@@ -2666,6 +2666,25 @@ final class DesktopModel: ObservableObject {
             notice = "That file isn't a .vrm — the 3D stage needs a VRM model (Avaturn and VRoid Studio both export them)."
             return
         }
+        // v0.87.0: the iPhone import's validation, same
+        // words — binary glTF magic plus a VRM extension
+        // in the JSON chunk, checked before any copy, so
+        // a renamed file fails here instead of on stage.
+        let head = (try? FileHandle(forReadingFrom: url))
+            .flatMap { try? $0.read(upToCount: 1_048_576) } ?? nil
+        let jsonEnd = head.flatMap { data -> Int? in
+            guard data.count >= 20 else { return nil }
+            return min(data.count, 20 + Int(data.withUnsafeBytes {
+                $0.loadUnaligned(fromByteOffset: 12, as: UInt32.self)
+            }))
+        } ?? 0
+        guard let head, head.count >= 20, jsonEnd > 20,
+              head.prefix(4) == Data("glTF".utf8),
+              let json = String(data: head[20..<jsonEnd], encoding: .utf8),
+              json.contains("\"VRM\"") || json.contains("VRMC_vrm") else {
+            notice = "That file isn't a VRM avatar — export it as .vrm (Avaturn and VRoid Studio both offer that) and import the .vrm."
+            return
+        }
         do {
             try FileManager.default.createDirectory(
                 atPath: (customModelFilePath as NSString).deletingLastPathComponent,

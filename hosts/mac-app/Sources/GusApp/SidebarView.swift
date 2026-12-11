@@ -419,6 +419,25 @@ struct IdentityTabView: View {
             Toggle("Hide transcript in calls", isOn: $transcriptHidden)
                 .controlSize(.small)
                 .help("Fold the chat transcript away while a voice call is live, so the stage takes the window. What you discuss still lands in the chat either way — this only folds the copy during the call, and a slim row brings it back. Outside a call the transcript always shows.")
+            // v0.87.0: the import door, surfaced here in
+            // Identity where the 3D switch lives — it
+            // used to hide inside "Make me an avatar…".
+            // Same feature the iPhone's Settings → Voice
+            // offers: bring a .vrm, it stands on stage;
+            // remove it, the stock pair returns.
+            HStack(spacing: 8) {
+                Button(model.hasCustomModel
+                       ? "Replace my avatar (.vrm)…"
+                       : "Use my own avatar (.vrm)…") {
+                    model.chooseCustomModel()
+                }
+                .help("Import a .vrm model (Avaturn and VRoid Studio both export them). A copy is kept in the app's state folder and stands on the call stage while 3D avatars are on.")
+                if model.hasCustomModel {
+                    Button("Remove") { model.removeCustomModel() }
+                        .help("Remove your imported avatar — calls go back to the stock 3D pair.")
+                }
+            }
+            .controlSize(.small)
             if model.hasCustomModel {
                 Text("Your own 3D model is on file — Gus wears it in calls.")
                     .font(.caption)
