@@ -100,11 +100,19 @@ struct ChatView: View {
     /// v0.81.0: the call control bar under the stage
     /// starts collapsed to one thin summary line, so
     /// the stage and the transcript keep the window;
-    /// a click opens the brain/mode words (and, when
-    /// they land, the shared vision controls).
+    /// a click opens the brain/mode words and (since
+    /// v0.82.0) the shared vision controls.
     /// Session state like the stage size — never a
     /// setting, and every call starts collapsed.
     @State private var callControlsExpanded = false
+    /// v0.82.0: the pin-a-task sheet and its draft —
+    /// opened by the vision row's Pin segment, seeded
+    /// with the standing task so re-pinning it (or
+    /// amending its words) starts from what is pinned.
+    /// Session state; the pin itself persists in the
+    /// model, never here.
+    @State private var showPinSheet = false
+    @State private var pinDraft = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -196,7 +204,16 @@ struct ChatView: View {
             if !inCall {
                 callStageThumbnail = false
                 callControlsExpanded = false
+                // v0.82.0: a pin sheet left open over a
+                // call that just ended closes with it —
+                // its words belong to a live call screen.
+                showPinSheet = false
             }
+        }
+        // v0.82.0: the pin-a-task sheet, presented from
+        // the vision row's Pin segment (see pinSheet).
+        .sheet(isPresented: $showPinSheet) {
+            pinSheet
         }
         // v0.9.7: the speech-settings prompt — when built-in
         // listening is walled off by macOS, the call surface
@@ -350,6 +367,23 @@ struct ChatView: View {
                     .foregroundColor(.secondary)
             }
             if !mine { Spacer(minLength: 60) }
+        }
+        // Pin from the record (v0.82.0): right-click any
+        // transcript bubble to make its words the watch
+        // task — "help me pick an outfit" said in Listen
+        // becomes the pin, with the read-back. The voice
+        // turns' 🎙 marker is this view's own furniture,
+        // not the operator's words, so it is stripped
+        // before pinning.
+        .contextMenu {
+            Button {
+                let task = message.text.hasPrefix("🎙 ")
+                    ? String(message.text.dropFirst(2))
+                    : message.text
+                model.pinVisionTask(task)
+            } label: {
+                Label("Pin to a watch task", systemImage: "pin.fill")
+            }
         }
     }
 
@@ -767,12 +801,12 @@ struct ChatView: View {
     /// controls fold away so the avatar and the
     /// transcript keep the screen), the same
     /// tap-to-expand shape the live-status strip
-    /// already taught. The expanded bar also carries
-    /// the honest placeholder for vision: the Mac has
-    /// no camera pipeline, so Look / Listen / pinned
-    /// tasks are named as arriving with the shared
-    /// vision modes rather than faked with controls
-    /// that would point at nothing.
+    /// already taught. v0.82.0: the expanded bar now
+    /// carries the shared vision controls themselves
+    /// (visionModeRow) — the same three words the
+    /// iPhone's bar carries, steering the Core brain
+    /// from here, with the honest note that the camera
+    /// is the iPhone's.
     private var callControlBar: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -799,13 +833,14 @@ struct ChatView: View {
             .buttonStyle(.plain)
             .help(callControlsExpanded
                   ? "Hide the call controls"
-                  : "Show the call controls — which brain is answering, and where the vision controls will live")
+                  : "Show the call controls — which brain is answering, and the vision mode")
             if callControlsExpanded {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(callBrainLine)
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("Vision — Look, Listen, and pinned tasks — arrives with the shared vision modes. This Mac has no camera pipeline yet, so there are no camera controls to offer here.")
+                    visionModeRow
+                    Text("Vision modes here steer the Core brain on this Mac — a pinned task frames every turn until you unpin. This Mac has no camera pipeline; the camera itself is the iPhone's, where Look and Listen watch through it.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -815,6 +850,119 @@ struct ChatView: View {
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    /// Vision modes (v0.82.0): Look / Listen / Pin a
+    /// task — the iPhone bar's three buttons in the
+    /// same segmented shape and the same words,
+    /// because they answer the same question on both
+    /// screens (what the looking is FOR). Look
+    /// narrates what GUS sees; Listen keeps looks
+    /// silent and grounds answers; Pin opens the sheet
+    /// rather than flipping the mode on its own, so a
+    /// pin always carries its task words and its
+    /// read-back. The pinned task's words sit under
+    /// the control while they steer, with the way out
+    /// beside them.
+    private var visionModeRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Vision mode", selection: Binding(
+                get: { model.visionMode },
+                set: { mode in
+                    if mode == .pinned {
+                        pinDraft = model.pinnedTask
+                        showPinSheet = true
+                    } else {
+                        model.setVisionMode(mode)
+                    }
+                }
+            )) {
+                ForEach(VisionMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .help("What GUS's looking is for — Look narrates, Listen answers about what it sees, Pin a task steers every turn to one job until you unpin")
+            if model.visionMode == .pinned, !model.pinnedTask.isEmpty {
+                HStack(spacing: 8) {
+                    Text("Pinned: \(model.pinnedTask)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Unpin") { model.unpinVisionTask() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Unpin — back to Listen; the task stops steering the call")
+                }
+            } else {
+                Text("Look narrates what GUS sees. Listen answers about it. Pin a task and GUS stays on it.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    /// The pin-a-task sheet (v0.82.0): example tasks to
+    /// click, a field for your own, and the voice door
+    /// named — saying "pin a task: …" during the call
+    /// pins it too, and either way GUS reads the task
+    /// back so a mishear is caught at once. The
+    /// iPhone sheet's words, in a Mac sheet's shape.
+    private var pinSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Pin a task")
+                .font(.headline)
+            Text("Pin a task and GUS stays on it — watching, listening, and answering for that job until you unpin. He'll read it back so you can catch a mishear.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(VisionMode.pinExamples, id: \.self) { example in
+                Button {
+                    model.pinVisionTask(example)
+                    showPinSheet = false
+                } label: {
+                    HStack {
+                        Image(systemName: "pin.fill")
+                            .foregroundColor(.accentColor)
+                        Text(example)
+                            .foregroundColor(.primary)
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Divider()
+            TextField("Your own task…", text: $pinDraft)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { pinDraftTask() }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { showPinSheet = false }
+                    .buttonStyle(.bordered)
+                Button("Pin this task") { pinDraftTask() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            Text("Or just say it during the call: \u{201C}Gus, pin a task: help me watch Wheel of Fortune and solve it.\u{201D}")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    /// The sheet's own pin door: the draft's words,
+    /// trimmed by the model, the sheet closed behind
+    /// them. An empty draft pins nothing and leaves
+    /// the sheet open — the button is disabled then,
+    /// and Return in the field must agree with it.
+    private func pinDraftTask() {
+        guard !pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        model.pinVisionTask(pinDraft)
+        showPinSheet = false
     }
 
     private static func callClock(_ ms: Double) -> String {

@@ -75,7 +75,10 @@ test("call: the start opens with the composition; the sync keeps it current", ()
   assert.ok(callSession.includes("corePersonaContext = persona.context"));
   assert.ok(callSession.includes("private func syncCorePersonaContext() async"));
   assert.ok(
-    callSession.includes("context != corePersonaContext"),
+    // v0.82.0: the compared value is persona context +
+    // vision steering combined; the marker discipline
+    // is unchanged.
+    callSession.includes("combined != corePersonaContext"),
     "only a difference posts — the marker is the core's known state",
   );
   assert.ok(

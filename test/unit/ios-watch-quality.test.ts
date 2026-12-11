@@ -141,7 +141,10 @@ test("the look spends the tier: CallSession reads the pick fresh and hands the e
   assert.match(maybe, /startWatchLook\(frame: frame, hash: hash, quality: quality\)/);
   const look = localWatch.slice(localWatch.indexOf("private func startWatchLook("));
   assert.match(look, /private func startWatchLook\(frame: CGImage, hash: String, quality: WatchQuality\)/);
-  assert.match(look, /prompt: quality\.observationPrompt/);
+  // v0.82.0: the tier's ask rides through the vision
+  // mode's scoping (Look/Listen pass it through verbatim).
+  assert.match(look, /qualityPrompt: quality\.observationPrompt/);
+  assert.match(look, /prompt: lookPrompt/);
   assert.match(look, /maxLongEdge: quality\.frameMaxLongEdge/);
 });
 

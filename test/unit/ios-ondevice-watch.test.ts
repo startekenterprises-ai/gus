@@ -135,7 +135,10 @@ test("the swap: the conversation brain is dropped BEFORE the pair loads; the loo
   // to the one this pin used to hold here (and to
   // chat's); ios-watch-quality.test.ts pins the tiers.
   assert.match(look, /let engine: VisionDescribing = LlamaVisionEngine\(\)/);
-  assert.match(look, /prompt: quality\.observationPrompt/);
+  // v0.82.0: the tier's ask rides through the vision
+  // mode's scoping (Look/Listen pass it through verbatim).
+  assert.match(look, /qualityPrompt: quality\.observationPrompt/);
+  assert.match(look, /prompt: lookPrompt/);
   assert.match(look, /maxLongEdge: quality\.frameMaxLongEdge/);
   // Trail crumbs distinguish a Watch look from a chat one.
   assert.match(look, /VisionTrail\.note\("watch-engine-start"\)/);

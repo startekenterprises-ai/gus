@@ -159,6 +159,19 @@ final class DesktopModel: ObservableObject {
     /// moving + heard flat means conversion is eating the
     /// audio; both flat means the microphone itself.
     @Published var voiceHearingLine: String?
+    /// v0.82.0 (Vision modes): what the eyes are FOR —
+    /// Look / Listen / Pin a task (VisionModes.swift,
+    /// mirrored byte-for-byte with the iPhone; Glenn's
+    /// no-drift ruling). The Mac has no camera pipeline,
+    /// so here the mode is shared state plus steering:
+    /// a pinned task frames the Core brain's turns
+    /// (composedPersonaContext) until it is unpinned,
+    /// and the camera itself stays the iPhone's.
+    /// Persisted across calls under the same defaults
+    /// keys the iPhone writes; the call screen's
+    /// control bar carries the three buttons.
+    @Published var visionMode: VisionMode = VisionMode.current
+    @Published var pinnedTask: String = VisionMode.pinnedTask
     /// The app's latest raw microphone level (pre-conversion,
     /// from the tap handler), on the int16 scale like the
     /// server's numbers, so the two compare directly.
@@ -533,6 +546,15 @@ final class DesktopModel: ObservableObject {
         if dictating { stopComposerDictation() }
         let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        // v0.82.0 (Vision modes): typed pin/unpin words
+        // are machinery, not a message — "pin a task: …"
+        // in the composer pins locally with the read-back
+        // and never reaches the core as a turn, exactly
+        // as the spoken words behave on the iPhone.
+        if handleVisionPinRequest(in: text) {
+            composerText = ""
+            return
+        }
         composerText = ""
         var body: [String: Any] = ["text": text]
         // v0.43.0: the composed persona context rides the
@@ -590,8 +612,25 @@ final class DesktopModel: ObservableObject {
     /// frames the turn as it always has. Composed fresh
     /// at each use, so a pick or a memory write lands on
     /// the very next turn.
+    ///
+    /// v0.82.0 (Vision modes): the mode's steering rides
+    /// the same field, appended after the persona words
+    /// — the iPhone's Core-call arrangement, by this
+    /// Mac's plumbing. One derivation, so every door
+    /// that submits a context (a typed turn, a call's
+    /// start, the mid-call sync below) steers the same
+    /// way and none can drift. The Mac holds no camera
+    /// observation to ground with, so the steering is
+    /// the pinned task alone; Look and Listen add
+    /// nothing here, and an unpinned General turn still
+    /// submits no field at all.
     func composedPersonaContext() -> String? {
-        MacPersona.personaContext(for: personaPrompt)
+        let steering = visionMode.steeringInstruction(
+            task: pinnedTask, latestObservation: nil)
+        let combined = [MacPersona.personaContext(for: personaPrompt), steering]
+            .compactMap { $0 }
+            .joined(separator: "\n\n")
+        return combined.isEmpty ? nil : combined
     }
 
     /// Pick a persona — or General (nil). A pick is a
@@ -640,20 +679,108 @@ final class DesktopModel: ObservableObject {
     /// session — the mid-call half of a pick (and of a
     /// memory write made from the Identity tab while a
     /// call runs; the Memory sheet's dismissal calls this
-    /// too). Not in a call, it does nothing: the next
-    /// call's start carries the context instead. A failed
-    /// post says so in the notice rather than letting the
-    /// call run on a persona the operator left.
+    /// too, and since v0.82.0 a vision-mode change does
+    /// as well, because the steering rides the same
+    /// composed field). Not in a call, it does nothing:
+    /// the next call's start carries the context instead.
+    /// A failed post says so in the notice rather than
+    /// letting the call run on a persona — or a pinned
+    /// task — the operator left.
     func syncVoiceSessionPersonaContext() {
         guard voiceInCall, let sessionId = voiceSessionId else { return }
         client.voiceSessionContext(sessionId: sessionId, personaContext: composedPersonaContext()) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 if case .failure = result {
-                    self.notice = "The persona change couldn't reach the live call — it applies from the next call instead."
+                    self.notice = "The change couldn't reach the live call — it applies from the next call instead."
                 }
             }
         }
+    }
+
+    // MARK: Vision modes (v0.82.0)
+
+    /// Pick a vision mode from the call screen's bar.
+    /// The pick persists (VisionMode.current, the same
+    /// key the iPhone writes) and lands on the next
+    /// turn — mid-call, no restart. A live call's
+    /// session context is re-posted in the same beat,
+    /// so the Core brain's steering follows the pick
+    /// (pinning and unpinning ride this same door).
+    func setVisionMode(_ mode: VisionMode) {
+        visionMode = mode
+        VisionMode.current = mode
+        syncVoiceSessionPersonaContext()
+    }
+
+    /// Pin a task — from the pin sheet, a transcript
+    /// bubble's context menu, or the operator's own
+    /// typed or spoken words. The read-back is REQUIRED
+    /// (Glenn's mishear guard): in a live call it is
+    /// spoken through the call's own speech queue, so
+    /// it lands in order behind whatever GUS is already
+    /// saying and the echo gate treats it as GUS's
+    /// voice, never as a new turn; the notice carries
+    /// the same words either way, so the pin is on the
+    /// record even with no call open. The task words
+    /// are stored BEFORE the mode flips, so the sync
+    /// setVisionMode posts already steers by them.
+    func pinVisionTask(_ rawTask: String) {
+        let task = rawTask.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.isEmpty else { return }
+        pinnedTask = task
+        VisionMode.pinnedTask = task
+        setVisionMode(.pinned)
+        speakVisionReadBack(VisionMode.readBackLine(task: task))
+    }
+
+    /// Unpin: back to Listen, the task words kept in
+    /// storage (re-pinning the same task is one tap in
+    /// the sheet) but no longer steering anything. The
+    /// confirmation is read back the same way the pin
+    /// was, so the way out is as audible as the way in.
+    func unpinVisionTask() {
+        setVisionMode(.listen)
+        speakVisionReadBack("Unpinned — back to Listen. The pinned task no longer steers the call.")
+    }
+
+    /// The read-back's one door: the notice always, and
+    /// in a live call the call's speech queue as well —
+    /// the same queue the core's speak-text segments
+    /// ride, advanced by the chunk timer. Out of a call
+    /// nothing speaks: pinning from the transcript must
+    /// not make the Mac talk unprompted.
+    private func speakVisionReadBack(_ line: String) {
+        notice = line
+        if voiceInCall {
+            voiceSpeakQueue.append(line)
+        }
+    }
+
+    /// The operator's own words as a pin door (v0.82.0):
+    /// "pin a task: …" pins, "unpin" unpins — detected
+    /// in the composer and in the built-in ears' final
+    /// transcript, and answered locally with the
+    /// read-back, never forwarded to the core as a
+    /// normal turn: the pin is machinery, and its
+    /// confirmation must say exactly what was pinned.
+    /// Unpin words only act while a pin stands, so
+    /// ordinary talk that mentions unpinning still
+    /// reaches the brain. Returns whether the words
+    /// were consumed here. Endpoint ears transcribe in
+    /// the control plane, so spoken pins reach this
+    /// door only in a built-in-ears call; typed pins
+    /// always do.
+    private func handleVisionPinRequest(in text: String) -> Bool {
+        if VisionMode.isUnpinRequest(text), visionMode == .pinned {
+            unpinVisionTask()
+            return true
+        }
+        if let task = VisionMode.pinRequest(in: text) {
+            pinVisionTask(task)
+            return true
+        }
+        return false
     }
 
     /// Hear a persona's voice without a call (v0.43.0):
@@ -1628,7 +1755,21 @@ final class DesktopModel: ObservableObject {
                             }
                         }
                     }
-                    if !replay, let id = self.voiceSessionId {
+                    // v0.82.0 (Vision modes): the spoken
+                    // pin door — a final that pins or
+                    // unpins is answered locally with the
+                    // read-back and never posted as a
+                    // turn, the composer's discipline in
+                    // the ears. The empty-final ladder
+                    // above has already banked the partial
+                    // into textToPost, so a pin the final
+                    // dropped still lands; a replay in
+                    // flight posts nothing yet either way.
+                    if !replay, self.handleVisionPinRequest(in: textToPost) {
+                        // Consumed as machinery; the restart
+                        // below still runs for the next
+                        // sentence.
+                    } else if !replay, let id = self.voiceSessionId {
                         self.client.postVoiceSessionTranscript(sessionId: id, text: textToPost) { _ in }
                     }
                     // Restart for the next sentence: cancel drops

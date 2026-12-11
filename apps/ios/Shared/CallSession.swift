@@ -215,6 +215,18 @@ final class CallSession: NSObject, ObservableObject {
     // seeing — the look loop below — and nothing leaves the
     // phone.
     @Published private(set) var watchOn = false
+    /// Vision mode (v0.82.0): what the eyes are FOR —
+    /// Look / Listen / Pin a task (VisionModes.swift,
+    /// mirrored on the Mac). Persisted across calls;
+    /// the call screen's bar carries the three buttons.
+    @Published private(set) var visionMode: VisionMode = VisionMode.current
+    @Published private(set) var pinnedTask: String = VisionMode.pinnedTask
+    /// The newest ambient observation, kept for Listen
+    /// mode's grounding (and Pinned's): silent looks
+    /// land here instead of being spoken, and the next
+    /// conversational turn carries it as a stage
+    /// direction. Memory only, like every frame.
+    private var latestWatchObservation: String?
     @Published private(set) var watchMode: WatchCameraMode = .back
     /// A Watch problem, in plain words for the call screen:
     /// permission off, the on-device explanation, a start
@@ -1045,7 +1057,18 @@ final class CallSession: NSObject, ObservableObject {
     private func syncCorePersonaContext() async {
         guard transport == .core, let id = sessionId else { return }
         let current = PersonaContextTransport.current()
-        guard let context = current.context, context != corePersonaContext else { return }
+        // Vision steering (v0.82.0) rides the persona
+        // context into a Core call, so the Mac brain
+        // stays on the pinned task; the phone's silent
+        // observations stay on the phone (the core has
+        // its own eyes in Core mode).
+        let steering = visionMode.steeringInstruction(
+            task: pinnedTask, latestObservation: nil)
+        let combined = [current.context, steering]
+            .compactMap { $0 }
+            .joined(separator: "\n\n")
+        guard !combined.isEmpty, combined != corePersonaContext else { return }
+        let context = combined
         if let result = try? await client.voiceSessionContext(sessionId: id, personaContext: context),
            result.ok {
             corePersonaContext = context
@@ -1835,13 +1858,19 @@ final class CallSession: NSObject, ObservableObject {
         else { return }
         watchLookInFlight = true
         let started = Date()
+        // v0.82.0: the mode scopes the ask — captured
+        // here, before the engine task, so a mid-look
+        // mode change governs the NEXT look, not this one.
+        let lookPrompt = visionMode.observationPrompt(
+            qualityPrompt: quality.observationPrompt,
+            task: pinnedTask)
         localBrain = nil
         VisionTrail.note("watch-engine-start")
         Task { [weak self] in
             let engine: VisionDescribing = LlamaVisionEngine()
             let result = await engine.describe(
                 image: encoded.data,
-                prompt: quality.observationPrompt,
+                prompt: lookPrompt,
                 modelURL: ModelStore.fileURL(for: entry),
                 projectorURL: projectorURL,
                 maxLongEdge: quality.frameMaxLongEdge)
@@ -1851,8 +1880,17 @@ final class CallSession: NSObject, ObservableObject {
                 hash: hash, endedAt: Date(),
                 duration: Date().timeIntervalSince(started))
             switch result {
-            case .success:
+            case .success(let answer):
                 VisionTrail.note("watch-engine-answered")
+                // v0.82.0: stored before the held-turn
+                // check below — a question held behind
+                // this very look is exactly the turn the
+                // observation should ground.
+                let observed = answer.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                if !observed.isEmpty, observed != "NOTHING" {
+                    self.latestWatchObservation = observed
+                }
             case .failure(let error):
                 VisionTrail.note("watch-\(error.trailLine)")
                 VoiceFailureLog.shared.recordInfo(
@@ -1869,7 +1907,18 @@ final class CallSession: NSObject, ObservableObject {
                 case .success(let answer):
                     let text = answer.trimmingCharacters(
                         in: .whitespacesAndNewlines)
-                    if !text.isEmpty { self.speakWatchObservation(text) }
+                    // v0.82.0: every observation is kept
+                    // for Listen/Pinned grounding; it is
+                    // SPOKEN only where the mode speaks
+                    // (Look, Pinned) and never when the
+                    // pinned engine answered its silence
+                    // word. In Listen the look is silent
+                    // by design — conversation first.
+                    if !text.isEmpty, text != "NOTHING" {
+                        if self.visionMode.speaksObservations {
+                            self.speakWatchObservation(text)
+                        }
+                    }
                 case .failure:
                     if !self.watchLookFailureNoted {
                         self.watchLookFailureNoted = true
@@ -2133,6 +2182,59 @@ final class CallSession: NSObject, ObservableObject {
             localBrain = loaded
         }
         answerLocally(held)
+    }
+
+    // MARK: - Vision modes (v0.82.0)
+
+    /// Pick a vision mode from the call screen's bar.
+    /// The pick persists (VisionMode.current) and lands
+    /// on the next look and the next turn — mid-call,
+    /// no restart, the quality pick's own discipline.
+    /// Core calls sync the steering into the core's
+    /// persona context so the Mac brain stays on task.
+    func setVisionMode(_ mode: VisionMode) {
+        visionMode = mode
+        VisionMode.current = mode
+        if transport == .core {
+            Task { await syncCorePersonaContext() }
+        }
+    }
+
+    /// Pin a task — from the pin sheet, a long-pressed
+    /// transcript line, or the operator's own voice.
+    /// The read-back is REQUIRED (Glenn's mishear
+    /// guard): on-device it is spoken as a canned turn;
+    /// the transcript note records it either way.
+    func pinVisionTask(_ rawTask: String, transcript: String?) {
+        let task = rawTask.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.isEmpty else { return }
+        pinnedTask = task
+        VisionMode.pinnedTask = task
+        setVisionMode(.pinned)
+        watchSchedule.reset()
+        if transport == .local, phase == .live {
+            speakCannedLocalTurn(
+                transcript: transcript,
+                canned: VisionMode.readBackLine(task: task))
+        } else {
+            appendPhotoEntry(
+                imageData: nil,
+                note: VisionMode.readBackLine(task: task))
+        }
+    }
+
+    /// Unpin: back to Listen, the task words kept in
+    /// storage (re-pinning the same task is one tap in
+    /// the sheet) but no longer steering anything.
+    func unpinVisionTask(transcript: String?) {
+        setVisionMode(.listen)
+        if transport == .local, phase == .live {
+            speakCannedLocalTurn(
+                transcript: transcript,
+                canned: "Unpinned. I'm listening — ask me about what the camera sees any time.")
+        } else {
+            appendPhotoEntry(imageData: nil, note: "Pinned task cleared — Listen mode.")
+        }
     }
 
     private func beginWatch(sessionId id: String) {
@@ -2739,6 +2841,22 @@ final class CallSession: NSObject, ObservableObject {
         // must not move the stance). Noted BEFORE the
         // answer composes, so a stance change or an offer
         // suppression lands in this turn's prompt.
+        // Vision modes (v0.82.0): the operator's own
+        // words can pin or unpin the watch task from
+        // Listen — "Gus, pin a task: help me watch Wheel
+        // of Fortune and solve it." Detected AFTER the
+        // Shield gate (a blocked turn pins nothing) and
+        // answered with the spoken read-back, never by
+        // the brain: the pin is machinery, and its
+        // confirmation must say exactly what was pinned.
+        if VisionMode.isUnpinRequest(text), visionMode == .pinned {
+            unpinVisionTask(transcript: text)
+            return
+        }
+        if let task = VisionMode.pinRequest(in: text) {
+            pinVisionTask(task, transcript: text)
+            return
+        }
         PersonaSessionStyle.noteUserTurn(text)
         beginLocalAnswer(text)
     }
@@ -2822,7 +2940,20 @@ final class CallSession: NSObject, ObservableObject {
     /// is stopped and awaited before the new one starts (the
     /// brain runs one generation at a time).
     private func beginLocalAnswer(_ text: String) {
-        beginLocalTurn(input: text, transcript: text)
+        // Vision steering (v0.82.0): the pinned task and
+        // (in Listen/Pinned) the latest silent
+        // observation ride the brain's INPUT as a stage
+        // direction; the transcript keeps the operator's
+        // words exactly as spoken.
+        if let steering = visionMode.steeringInstruction(
+            task: pinnedTask,
+            latestObservation: watchOn ? latestWatchObservation : nil) {
+            beginLocalTurn(
+                input: steering + "\n\nThey said: " + text,
+                transcript: text)
+        } else {
+            beginLocalTurn(input: text, transcript: text)
+        }
     }
 
     /// The turn engine, split from its transcript (v0.31.0):

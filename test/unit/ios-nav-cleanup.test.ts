@@ -114,8 +114,12 @@ test("call screen: the top controls float in a capsule under an owned clearance,
     "CallView hides its navigation bar");
   assert.ok(!callView.includes('.navigationTitle("Call")'),
     "the inline Call title no longer exists");
-  assert.ok(!callView.includes("ToolbarItem(placement: .cancellationAction)"),
-    "the pre-call Done toolbar item is gone with the bar");
+  // v0.82.0: the pin-a-task sheet carries the file's
+  // one cancellation item — its Cancel, not a Done.
+  assert.equal(
+    callView.split("ToolbarItem(placement: .cancellationAction)").length - 1, 1,
+    "one cancellation toolbar item: the pin sheet's Cancel, never a pre-call Done");
+  assert.ok(callView.includes('Button("Cancel") { showPinSheet = false }'));
 
   // The three controls share ONE capsule, as
   // callContent's first element, its top spacing the

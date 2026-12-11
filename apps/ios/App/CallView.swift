@@ -161,6 +161,12 @@ struct CallView: View {
     /// the bar itself always carries the Watching words
     /// while the camera runs (see controlBar).
     @State private var controlBarExpanded = false
+    /// The pin-a-task sheet (v0.82.0): examples plus a
+    /// custom task field. Voice pinning needs no sheet
+    /// — saying "pin a task: …" in Listen does it, with
+    /// the spoken read-back.
+    @State private var showPinSheet = false
+    @State private var pinDraft = ""
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
     /// v0.36.0: the system camera sheet for the in-call
@@ -293,6 +299,9 @@ struct CallView: View {
             }
             .sheet(isPresented: $showPersonaPicker) {
                 PersonaPickerSheet()
+            }
+            .sheet(isPresented: $showPinSheet) {
+                pinSheet
             }
             // The Speaker menu's devices door (v0.50.0):
             // the system route picker on a sheet of its
@@ -682,6 +691,12 @@ struct CallView: View {
                          + Text(" — frames aren't saved").foregroundColor(.secondary))
                             .font(.caption)
                             .lineLimit(1)
+                    } else if call.visionMode == .pinned, !call.pinnedTask.isEmpty {
+                        (Text("Pinned: ").fontWeight(.semibold)
+                         + Text(call.pinnedTask).foregroundColor(.secondary))
+                            .font(.caption)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     } else {
                         Text(modeLineText)
                             .font(.caption)
@@ -703,6 +718,7 @@ struct CallView: View {
 
             if controlBarExpanded {
                 modeMenu
+                visionModeRow
                 if call.watchOn {
                     onAirPill
                     watchControlsRow
@@ -725,6 +741,111 @@ struct CallView: View {
         .padding(.vertical, 8)
         .background(Color.secondary.opacity(0.08))
         .cornerRadius(12)
+    }
+
+    /// Vision modes (v0.82.0): Look / Listen / Pin a
+    /// task — three buttons in the quality pick's own
+    /// segmented shape, because they answer the sibling
+    /// question (what the looking is FOR). Look narrates
+    /// what it sees; Listen keeps looks silent and
+    /// grounds answers; Pin opens the sheet (or re-pins
+    /// the standing task) and steers everything until
+    /// unpinned. The pinned task's words sit under the
+    /// control while they steer.
+    private var visionModeRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Vision mode", selection: Binding(
+                get: { call.visionMode },
+                set: { mode in
+                    if mode == .pinned {
+                        pinDraft = call.pinnedTask
+                        showPinSheet = true
+                    } else {
+                        call.setVisionMode(mode)
+                    }
+                }
+            )) {
+                ForEach(VisionMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            if call.visionMode == .pinned, !call.pinnedTask.isEmpty {
+                HStack(spacing: 8) {
+                    Text("Pinned: \(call.pinnedTask)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button("Unpin") { call.unpinVisionTask(transcript: nil) }
+                        .font(.caption2)
+                }
+            } else {
+                Text("Look narrates what GUS sees. Listen answers about it. Pin a task and GUS stays on it.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The pin-a-task sheet (v0.82.0): example tasks to
+    /// tap, a field for your own, and the voice door
+    /// named — saying "pin a task: …" during the call
+    /// pins it too, and either way GUS reads the task
+    /// back out loud so a mishear is caught at once.
+    private var pinSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Pin a task and GUS stays on it — watching, listening, and answering for that job until you unpin. He'll read it back so you can catch a mishear.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(VisionMode.pinExamples, id: \.self) { example in
+                    Button {
+                        call.pinVisionTask(example, transcript: nil)
+                        showPinSheet = false
+                    } label: {
+                        HStack {
+                            Image(systemName: "pin.fill")
+                                .foregroundColor(.accentColor)
+                            Text(example)
+                                .foregroundColor(.primary)
+                                .multilineTextAlignment(.leading)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Divider()
+                TextField("Your own task…", text: $pinDraft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                Button {
+                    call.pinVisionTask(pinDraft, transcript: nil)
+                    showPinSheet = false
+                } label: {
+                    Text("Pin this task")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Text("Or just say it during the call: \u{201C}Gus, pin a task: help me watch Wheel of Fortune and solve it.\u{201D}")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("Pin a task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showPinSheet = false }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -1652,6 +1773,17 @@ struct CallView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Pin from the record (v0.82.0): long-press any
+        // transcript line to make it the watch task —
+        // "help me pick an outfit" said in Listen becomes
+        // the pin, with the spoken read-back.
+        .contextMenu {
+            Button {
+                call.pinVisionTask(text, transcript: nil)
+            } label: {
+                Label("Pin to a watch task", systemImage: "pin.fill")
+            }
+        }
     }
 
     /// One camera entry in the transcript (v0.36.0): the
