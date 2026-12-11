@@ -202,6 +202,7 @@ import {
   chunkRms,
 } from "./vad.js";
 import { splitSentences } from "./sentences.js";
+import { stripStageDirections } from "./spoken-form.js";
 
 export interface VoiceTurnLatency {
   /** When the utterance's speech ended (the silence began). */
@@ -1990,6 +1991,17 @@ export class VoiceSessionService {
     const silenced =
       opts?.silentReply !== undefined && result.replyText?.trim() === opts.silentReply;
     if (silenced) result = { ...result, replyText: undefined };
+    // v0.85.0: stage directions ("(avatar winks)") are cut
+    // from the reply itself, before the chat record, the
+    // turn's transcript row, and the mouth all read it —
+    // the words on screen and on record are the words
+    // spoken, with no body narration in any of them. The
+    // spoken-form pass strips again at the synthesizer
+    // (defense in depth); this is the transcript's half.
+    if (result.replyText) {
+      const cleaned = stripStageDirections(result.replyText);
+      result = { ...result, replyText: cleaned.trim() ? cleaned : undefined };
+    }
     // v0.84.0: the reply joins the transcript when it lands,
     // before the mouth streams it — a call cut mid-sentence
     // still leaves what GUS said in the chat. A silenced
@@ -2231,7 +2243,9 @@ export class VoiceSessionService {
     session.segments = session.segments.filter(
       (s) => s.fetched || s.turnIndex === turn.index,
     );
-    const sentences = splitSentences(text);
+    // v0.85.0: no stage direction reaches a segment, even
+    // on a path that skipped completeTurn's strip.
+    const sentences = splitSentences(stripStageDirections(text));
     if (sentences.length === 0) return;
     const abort = new AbortController();
     session.speechAbort = abort;

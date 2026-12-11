@@ -200,6 +200,10 @@ struct CallView: View {
     /// the spoken read-back.
     @State private var showPinSheet = false
     @State private var pinDraft = ""
+    /// The pin sheet's field focus (v0.85.0): the keyboard
+    /// toolbar's Done resigns it, so the examples and the
+    /// hint below are readable without the keyboard.
+    @FocusState private var pinFocused: Bool
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
     /// v0.36.0: the system camera sheet for the in-call
@@ -1065,55 +1069,82 @@ struct CallView: View {
         }
     }
 
-    /// The pin-a-task sheet (v0.82.0): example tasks to
-    /// tap, a field for your own, and the voice door
-    /// named — saying "pin a task: …" during the call
-    /// pins it too, and either way GUS reads the task
-    /// back out loud so a mishear is caught at once.
+    /// The pin-a-task sheet (v0.82.0; redesigned v0.85.0
+    /// after Glenn's field shot: the intro overlapped the
+    /// header, the examples truncated, and the custom-task
+    /// field was squeezed to an invisible line under the
+    /// keyboard). Now: a large detent and a ScrollView so
+    /// everything is reachable, the custom task field
+    /// FIRST and full height with the Pin button right
+    /// under it, the examples below in full wrapping text,
+    /// and the voice door named last — saying "pin a
+    /// task: …" during the call pins it too, and either
+    /// way GUS reads the task back out loud so a mishear
+    /// is caught at once.
     private var pinSheet: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Pin a task and GUS stays on it — watching, listening, and answering for that job until you unpin. He'll read it back so you can catch a mishear.")
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ForEach(VisionMode.pinExamples, id: \.self) { example in
-                    Button {
-                        call.pinVisionTask(example, transcript: nil)
-                        showPinSheet = false
-                    } label: {
-                        HStack {
-                            Image(systemName: "pin.fill")
-                                .foregroundColor(.accentColor)
-                            Text(example)
-                                .foregroundColor(.primary)
-                                .multilineTextAlignment(.leading)
-                            Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("GUS stays on the task until you unpin — and reads it back, so a mishear is caught.")
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your own task")
+                            .font(.headline)
+                        TextField("Type your own task…", text: $pinDraft, axis: .vertical)
+                            .lineLimit(2...4)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($pinFocused)
+                            .toolbar {
+                                ToolbarItemGroup(placement: .keyboard) {
+                                    Spacer()
+                                    Button("Done") { pinFocused = false }
+                                }
+                            }
+                        Button {
+                            pinFocused = false
+                            call.pinVisionTask(pinDraft, transcript: nil)
+                            showPinSheet = false
+                        } label: {
+                            Text("Pin this task")
+                                .frame(maxWidth: .infinity)
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    .buttonStyle(.plain)
+                    Divider()
+                    Text("Or pick one of these")
+                        .font(.headline)
+                    ForEach(VisionMode.pinExamples, id: \.self) { example in
+                        Button {
+                            pinFocused = false
+                            call.pinVisionTask(example, transcript: nil)
+                            showPinSheet = false
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "pin.fill")
+                                    .foregroundColor(.accentColor)
+                                Text(example)
+                                    .foregroundColor(.primary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("Or just say it during the call: \u{201C}Gus, pin a task: help me watch Wheel of Fortune and solve it.\u{201D}")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Divider()
-                TextField("Your own task…", text: $pinDraft, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                Button {
-                    call.pinVisionTask(pinDraft, transcript: nil)
-                    showPinSheet = false
-                } label: {
-                    Text("Pin this task")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text("Or just say it during the call: \u{201C}Gus, pin a task: help me watch Wheel of Fortune and solve it.\u{201D}")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(20)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Pin a task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1122,6 +1153,7 @@ struct CallView: View {
                 }
             }
         }
+        .presentationDetents([.large])
     }
 
     @ViewBuilder
@@ -2038,6 +2070,14 @@ struct CallView: View {
                     .padding(.top, 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                // Keyboard dismissal (v0.85.0): drag the
+                // transcript and the keyboard follows; a
+                // tap on it resigns too. Simultaneous,
+                // never exclusive — long-press pinning and
+                // text selection keep their gestures.
+                .scrollDismissesKeyboard(.interactively)
+                .simultaneousGesture(
+                    TapGesture().onEnded { composerFocused = false })
                 .frame(minHeight: 0, maxHeight: .infinity)
                 .onChange(of: call.turns.count) { _ in scrollTranscript(proxy) }
                 .onChange(of: call.photoEntries.count) { _ in scrollTranscript(proxy) }
@@ -2212,6 +2252,13 @@ struct CallView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($composerFocused)
                 .onSubmit(sendDraft)
+                // The keyboard's own Done (v0.85.0).
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") { composerFocused = false }
+                    }
+                }
             Button(action: sendDraft) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.title)
@@ -2224,6 +2271,9 @@ struct CallView: View {
     private func sendDraft() {
         let text = draft
         draft = ""
+        // Sent means done typing (v0.85.0): keyboard away,
+        // transcript and stage get the screen back.
+        composerFocused = false
         call.sendTypedMessage(text)
     }
 }

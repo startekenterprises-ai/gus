@@ -53,7 +53,9 @@ test("the TS original carries the sanitizer and all four markers", () => {
     assert.ok(spokenFormTs.includes(`"${marker}"`), `TS missing ${marker}`);
   }
   // Rule 0: the strip runs inside toSpokenForm, before the trim.
-  assert.ok(spokenFormTs.includes("const raw = stripTemplateMarkup(text).trim();"));
+  // (let, not const, since v0.85.0: rule 1.5 reassigns raw
+  // through the stage-direction strip.)
+  assert.ok(spokenFormTs.includes("let raw = stripTemplateMarkup(text).trim();"));
 });
 
 test("the Swift mirror carries the same sanitizer and the same four markers", () => {
@@ -63,9 +65,11 @@ test("the Swift mirror carries the same sanitizer and the same four markers", ()
     assert.ok(spokenFormSwift.includes(`"${marker}"`), `Swift missing ${marker}`);
   }
   // Rule 0: the strip runs inside SpokenForm.apply, before the trim.
+  // (var since v0.85.0: rule 1.5 reassigns raw through the
+  // stage-direction strip.)
   assert.ok(
     spokenFormSwift.includes(
-      "let raw = stripTemplateMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)",
+      "var raw = stripTemplateMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)",
     ),
   );
 });

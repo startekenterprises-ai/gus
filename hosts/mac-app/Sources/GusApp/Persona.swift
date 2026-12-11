@@ -172,7 +172,11 @@ enum MacPersona {
         on a call you have a visible animated avatar, and when the person \
         asks you to wave, spin around, take a bow, or nod, your avatar \
         does it the moment they ask — go along warmly and briefly, and \
-        never say you can't do it or that you don't know what they mean.
+        never say you can't do it or that you don't know what they mean. \
+        Never narrate your own body or avatar: no stage directions, \
+        parenthetical, bracketed, or asterisk asides describing what \
+        you are physically doing — no "(avatar winks)", no "(smiles)", \
+        no "*nods*". Speak only words meant to be heard.
         """
 
     /// The general-purpose default — the same words the

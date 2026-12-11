@@ -173,6 +173,10 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
+                    // Clearance under the caption (v0.85.0):
+                    // the first history row never crowds
+                    // the mode line's descenders.
+                    .padding(.bottom, 6)
 
                 // v0.62.0: the compact DEFCON pill that sat
                 // here (v0.35.0–v0.61.0) is GONE from Chat —
@@ -227,6 +231,17 @@ struct ChatView: View {
                         }
                         .padding(16)
                     }
+                    // Keyboard dismissal (v0.85.0): drag the
+                    // history and the keyboard follows the
+                    // finger down; a tap on the history
+                    // resigns it too, so reading and
+                    // copy-paste get the whole screen. The
+                    // tap is SIMULTANEOUS, never exclusive:
+                    // long-press selection and the bubbles'
+                    // context menus keep their gestures.
+                    .scrollDismissesKeyboard(.interactively)
+                    .simultaneousGesture(
+                        TapGesture().onEnded { composerFocused = false })
                     .onChange(of: model.messages.count) { _, _ in
                         if let last = model.messages.last {
                             withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
@@ -992,8 +1007,14 @@ struct ChatView: View {
     }
 
     private func detailLabel(_ receipt: ShieldReceipt) -> String {
+        // The Shield log's wording exactly (v0.85.0): the
+        // receipt hash used to ride this line, and when the
+        // line wrapped the bare hash sat alone in its bar
+        // under the mode caption, reading as a leaked id
+        // (Glenn's field shot). The hash stays on the
+        // receipt record itself; this surface speaks words.
         let day = receipt.date.formatted(date: .abbreviated, time: .omitted)
-        return "\(day) · \(receipt.posture.displayName) posture · rules \(receipt.rulesVersion) · receipt \(String(receipt.hash.prefix(12)))…"
+        return "\(day) · \(receipt.posture.displayName) posture · rules \(receipt.rulesVersion)"
     }
 
     // MARK: - Composer
@@ -1086,8 +1107,22 @@ struct ChatView: View {
                     .padding(8)
                     .background(Color.secondary.opacity(0.12))
                     .cornerRadius(10)
+                    // The keyboard's own Done (v0.85.0):
+                    // typing over, one tap puts the
+                    // keyboard away and the history gets
+                    // the screen back.
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Done") { composerFocused = false }
+                        }
+                    }
                 Button {
                     model.send()
+                    // Sent means done typing (v0.85.0):
+                    // the keyboard steps aside so the
+                    // reply is read full-screen.
+                    composerFocused = false
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title)

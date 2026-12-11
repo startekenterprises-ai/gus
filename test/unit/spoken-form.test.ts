@@ -9,7 +9,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stripTemplateMarkup, toSpokenForm } from "../../packages/channels/voice/src/index.js";
+import {
+  stripStageDirections,
+  stripTemplateMarkup,
+  toSpokenForm,
+} from "../../packages/channels/voice/src/index.js";
 
 test("the Governor cap notice becomes one plain spoken line", () => {
   const spoken = toSpokenForm(
@@ -143,4 +147,48 @@ test("spoken form never speaks the fabrication", () => {
   );
   assert.equal(spoken, "Is it still a dream or can we make it happen?");
   assert.ok(!/imend|imstart|great mystery/i.test(spoken), spoken);
+});
+
+/**
+ * Stage directions (v0.85.0). Field case, 2026-12-11: the
+ * Doctor ended a voice reply "...easier on your body long
+ * term. (avatar winks)" — and the call read the narration
+ * aloud. The style block now forbids body narration; this
+ * strip is the half that holds when the model ignores it.
+ * Only ACTION asides go; legitimate parentheticals stay.
+ */
+test("the field case: a trailing (avatar winks) is cut, speech and transcript alike", () => {
+  const reply =
+    "Better pick a fresh fruit, veggie wrap, or whole grain option instead — it's easier on your body long term. (avatar winks)";
+  assert.equal(
+    stripStageDirections(reply),
+    "Better pick a fresh fruit, veggie wrap, or whole grain option instead — it's easier on your body long term.",
+  );
+  assert.ok(!/wink/i.test(toSpokenForm(reply)), toSpokenForm(reply));
+});
+
+test("parenthetical, bracketed, and asterisk action asides are cut wherever they sit", () => {
+  assert.equal(stripStageDirections("(smiles) Hello there."), "Hello there.");
+  assert.equal(stripStageDirections("Hello (grinning) there."), "Hello there.");
+  assert.equal(stripStageDirections("[nods] Agreed."), "Agreed.");
+  assert.equal(stripStageDirections("*shrugs* Who knows."), "Who knows.");
+  assert.equal(stripStageDirections("Well (chuckles), that worked."), "Well, that worked.");
+  assert.equal(stripStageDirections("(avatar waves)"), "");
+});
+
+test("legitimate parentheticals survive byte-identical", () => {
+  for (const reply of [
+    "That's about (about 200 calories) all in.",
+    "The answer is on the next page (see page 3).",
+    "Call me at seven (or eight, if the game runs long).",
+    "It costs $20 [see the pricing page].",
+  ]) {
+    assert.equal(stripStageDirections(reply), reply);
+    assert.equal(toSpokenForm(reply), reply);
+  }
+});
+
+test("an approval read-back keeps its parenthetical verbatim — exemption first", () => {
+  const approved = '✅ Approved: "Write file (notes) in the workspace". Executing exactly that now.';
+  assert.equal(toSpokenForm(approved), approved);
 });

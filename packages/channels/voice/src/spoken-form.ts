@@ -27,7 +27,10 @@
  *      be noise — and raw record ids are replaced by the words
  *      a person would use ("the job", "a receipt").
  *   3. Speech cleanup: emoji, markdown emphasis, and code
- *      backticks never reach the synthesizer.
+ *      backticks never reach the synthesizer. Stage
+ *      directions ("(avatar winks)", "*nods*") are cut
+ *      between rules 1 and 2 (v0.85.0) — see
+ *      stripStageDirections.
  *
  * If the sentence pass drops EVERYTHING, the reply was a system
  * notice in a shape rule 1 doesn't know yet — the operator
@@ -99,6 +102,40 @@ export function stripTemplateMarkup(text: string): string {
   return text.slice(0, cut).replace(/[\s>]+$/, "");
 }
 
+/** Stage directions (v0.85.0): a model with a visible avatar
+ *  narrates its own body — "(avatar winks)", "(smiles)",
+ *  "*nods*" — and the call read the narration aloud (field
+ *  case 2026-12-11, the Doctor ending a reply "(avatar
+ *  winks)"). The style block now forbids them, but models
+ *  ignore prompts, so the aside is cut here too. Only
+ *  ACTION asides go: a parenthetical, bracketed, or
+ *  asterisk segment whose words describe the avatar's or
+ *  body's doing. Legitimate asides — "(about 200
+ *  calories)", "(see page 3)" — carry no action word and
+ *  pass through untouched. */
+const STAGE_ACTION =
+  /\b(?:avatar|winks?|winking|smiles?|smiling|grins?|grinning|nods?|nodding|shrugs?|shrugging|chuckles?|chuckling|laughs?|laughing|sighs?|sighing|waves?|waving|bows?|bowing|spins?|spinning|blinks?|blinking|frowns?|frowning|smirks?|smirking|giggles?|giggling|yawns?|yawning|leans?|leaning|tilts?|tilting|claps?|clapping|points?|pointing|gestures?|gesturing|shakes?|shaking|salutes?|saluting|twirls?|twirling|glances?|glancing|stares?|staring|whispers?|whispering|murmurs?|murmuring|pauses?|pausing|raises?|raising|lowers?|lowering|scratches?|scratching|stretches?|stretching|dances?|dancing|bounces?|bouncing)\b/i;
+const STAGE_SEGMENT = /\(\s*([^()]{1,80})\)|\[\s*([^\[\]]{1,80})\]|\*\s*([^*\n]{1,80})\*/g;
+
+/** Cut stage-direction asides from a reply, leaving the
+ *  words meant to be heard (and read in the transcript).
+ *  Text with no action aside passes through byte-identical.
+ *  Pure; mirrored in the Swift SpokenForm. */
+export function stripStageDirections(text: string): string {
+  let stripped = false;
+  const out = text.replace(STAGE_SEGMENT, (whole, paren, bracket, asterisk) => {
+    const inner = paren ?? bracket ?? asterisk ?? "";
+    if (!STAGE_ACTION.test(inner)) return whole;
+    stripped = true;
+    return "";
+  });
+  if (!stripped) return text;
+  return out
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([.!?,;:])/g, "$1")
+    .replace(/^\s+|\s+$/g, "");
+}
+
 function speechCleanup(text: string): string {
   return text
     .replace(/\p{Extended_Pictographic}/gu, "")
@@ -116,7 +153,7 @@ export function toSpokenForm(text: string): string {
   // Rule 0: the template-markup strip runs first, so a reply
   // that overshot its turn is cut before the notice rewrites
   // or the sentence pass can carry the fabrication downstream.
-  const raw = stripTemplateMarkup(text).trim();
+  let raw = stripTemplateMarkup(text).trim();
   if (!raw) return raw;
 
   // The approval read-back exemption (see the header): park
@@ -137,6 +174,15 @@ export function toSpokenForm(text: string): string {
   if (raw.startsWith("💸 Governor cap reached")) return CAP_LINE;
   if (raw.startsWith("🚫 Denied by the control plane")) return DENIED_LINE;
   if (raw.startsWith("[A reply was withheld by secret-guard")) return WITHHELD_LINE;
+
+  // Rule 1.5 (v0.85.0): stage directions never reach the
+  // synthesizer — "(avatar winks)" is the model narrating
+  // its body, not words for the operator's ear. After the
+  // exemption above, so an approval read-back stays
+  // verbatim; before the sentence pass, so a lone aside
+  // leaves no empty sentence behind.
+  raw = stripStageDirections(raw);
+  if (!raw) return raw;
 
   // Rule 2: the sentence pass. Matches tile the input, so the
   // kept text is rejoined with NO separator — the original

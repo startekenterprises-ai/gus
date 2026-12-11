@@ -62,9 +62,16 @@ import SwiftUI
 /// editor's index, not the shelf, and a hidden persona's
 /// words stay editable while it is away.
 struct PersonaPickerView: View {
-    /// Sheet hosts set this so a pick closes the sheet; the
-    /// tab host leaves it off and the pick just lands.
+    /// Sheet hosts set this so a pick closes the sheet.
     var dismissOnSelect = false
+    /// The tab host's land-in-chat door (v0.85.0): a plain
+    /// tap switches AND lands in Chat, the same landing
+    /// the sheet hosts give by dismissing. One behavior
+    /// everywhere — tap a persona, you are chatting with
+    /// them. The voice/brain cards and the brain-download
+    /// offer live behind each cell's ⓘ (and long-press),
+    /// which picks and STAYS.
+    var onPick: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var library = ModelLibrary.shared
     /// v0.32.0: the pick is observed, not snapshotted. This
@@ -206,7 +213,7 @@ struct PersonaPickerView: View {
                         .foregroundColor(.secondary)
                 }
                 manageCard
-                Text("A pick is a package: the persona's words, its voice, its brain, its face, and its memory change together, and they land right away — the brain reloads in this same app run with your next message or call. A persona's brain is its own pick, in the card above: changing it changes no one else's brain. While the Gmail demo pitch is on (Settings → Call mode), it wins over any persona. A persona's voice can be changed in the card above (the Personas tab is its home — a pick made from the avatar sheet closes the sheet first): tap the play button to hear a voice say the persona's line before you choose it.")
+                Text("A pick is a package: the persona's words, its voice, its brain, its face, and its memory change together, and they land right away — the brain reloads in this same app run with your next message or call. A persona's brain is its own pick, in the card above: changing it changes no one else's brain. While the Gmail demo pitch is on (Settings → Call mode), it wins over any persona. Tapping a face switches and lands you in Chat with them; the ⓘ on a face (or a long-press) picks and stays here, where the voice and brain cards above — and a brain download, when one is offered — live: tap the play button to hear a voice say the persona's line before you choose it.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -289,7 +296,8 @@ struct PersonaPickerView: View {
                 // moves it.
                 ForEach(personaShelf.visibleShelf) { starter in
                     cell(name: starter.name, face: starter.face,
-                         selected: currentPrompt == starter.effectivePrompt) {
+                         selected: currentPrompt == starter.effectivePrompt,
+                         onDetails: { choose(starter, stayForDetails: true) }) {
                         choose(starter)
                     }
                 }
@@ -345,37 +353,64 @@ struct PersonaPickerView: View {
     }
 
     private func cell(name: String, face: PersonaFace, selected: Bool,
+                      onDetails: (() -> Void)? = nil,
                       action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    if selected {
-                        Circle()
-                            .stroke(Color.accentColor, lineWidth: 3)
-                            .frame(width: 72, height: 72)
+        ZStack(alignment: .topTrailing) {
+            Button(action: action) {
+                VStack(spacing: 6) {
+                    ZStack {
+                        if selected {
+                            Circle()
+                                .stroke(Color.accentColor, lineWidth: 3)
+                                .frame(width: 72, height: 72)
+                        }
+                        PersonaAvatarView(face: face, side: 64)
                     }
-                    PersonaAvatarView(face: face, side: 64)
+                    .frame(width: 76, height: 76)
+                    .scaleEffect(selected ? 1.05 : 1.0)
+                    Text(name)
+                        .font(.caption)
+                        .fontWeight(selected ? .semibold : .regular)
+                        .foregroundColor(selected ? .primary : .secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .frame(width: 76)
                 }
-                .frame(width: 76, height: 76)
-                .scaleEffect(selected ? 1.05 : 1.0)
-                Text(name)
-                    .font(.caption)
-                    .fontWeight(selected ? .semibold : .regular)
-                    .foregroundColor(selected ? .primary : .secondary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .frame(width: 76)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+            // The details door (v0.85.0): voice, brain, and
+            // the brain-download offer for this persona —
+            // pick and stay, where a plain tap picks and
+            // lands in Chat. Long-press says the same.
+            if let onDetails {
+                Button(action: onDetails) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.body)
+                        .foregroundColor(.secondary)
+                        .background(Circle().fill(.regularMaterial))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(name) — voice, brain, and settings")
+                .offset(x: 4, y: -2)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .contextMenu {
+            if let onDetails {
+                Button {
+                    onDetails()
+                } label: {
+                    Label("Voice, brain & settings", systemImage: "info.circle")
+                }
+            }
+        }
     }
 
     // MARK: - Picking
 
-    private func choose(_ starter: PersonaStarter?) {
+    private func choose(_ starter: PersonaStarter?, stayForDetails: Bool = false) {
         // The write publishes through PersonaSelection (the
         // setter's job since v0.32.0), so this view's
         // highlight — and every other surface's face and
@@ -399,12 +434,22 @@ struct PersonaPickerView: View {
             }
             offerBrainDownloadIfNeeded(for: starter)
         }
-        // A sheet pick normally closes the sheet — but a
-        // pick that raised the download card keeps it open:
-        // the card IS the next step of that pick, and
-        // dismissing would hide the Download button the
-        // operator is being offered.
-        if dismissOnSelect && downloadOffer == nil { dismiss() }
+        // One landing everywhere (v0.85.0, Glenn's field
+        // report): a plain tap switches and lands in Chat
+        // with them — the sheet closes, the tab switches —
+        // for EVERY persona. Through v0.84.0 a pick that
+        // raised the brain-download card kept the sheet
+        // open, so personas whose brain wasn't on the
+        // phone needed a Done tap the others didn't, and
+        // the Personas tab never landed anywhere. The
+        // download offer is not lost: it waits behind the
+        // cell's ⓘ (pick-and-stay, stayForDetails), with
+        // the voice and brain cards — and the persona
+        // applies either way on the fallback brain.
+        if !stayForDetails {
+            if dismissOnSelect { dismiss() }
+            onPick?()
+        }
     }
 
     /// The brain half of a pick (v0.57.0): picking a

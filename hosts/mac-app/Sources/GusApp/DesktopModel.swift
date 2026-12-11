@@ -1573,11 +1573,61 @@ final class DesktopModel: ObservableObject {
     private func advanceVoiceSpeech() {
         if voiceSynthesizer.isSpeaking { return }
         guard !voiceSpeakQueue.isEmpty else { return }
-        let text = voiceSpeakQueue.removeFirst()
+        // v0.85.0: a stage direction ("(avatar winks)") is
+        // never spoken on this Mac either — the core strips
+        // it before the segment is queued, and this is the
+        // last door before the synthesizer. A segment that
+        // was only an aside says nothing; the next queued
+        // sentence takes its place.
+        let text = Self.stripStageDirections(voiceSpeakQueue.removeFirst())
+        guard !text.isEmpty else { advanceVoiceSpeech(); return }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = Self.localSpeechVoice()
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         voiceSynthesizer.speak(utterance)
+    }
+
+    /// Stage directions (v0.85.0), the Mac's mirror of the
+    /// core's stripStageDirections (spoken-form.ts) and the
+    /// iPhone's SpokenForm: cut parenthetical, bracketed,
+    /// or asterisk asides describing the avatar's or body's
+    /// doing ("(avatar winks)", "*nods*"); legitimate asides
+    /// ("(about 200 calories)") carry no action word and
+    /// pass through untouched.
+    static func stripStageDirections(_ text: String) -> String {
+        guard let segment = try? NSRegularExpression(
+            pattern: #"\(\s*([^()]{1,80})\)|\[\s*([^\[\]]{1,80})\]|\*\s*([^*\n]{1,80})\*"#),
+              let action = try? NSRegularExpression(
+            pattern: #"\b(?:avatar|winks?|winking|smiles?|smiling|grins?|grinning|nods?|nodding|shrugs?|shrugging|chuckles?|chuckling|laughs?|laughing|sighs?|sighing|waves?|waving|bows?|bowing|spins?|spinning|blinks?|blinking|frowns?|frowning|smirks?|smirking|giggles?|giggling|yawns?|yawning|leans?|leaning|tilts?|tilting|claps?|clapping|points?|pointing|gestures?|gesturing|shakes?|shaking|salutes?|saluting|twirls?|twirling|glances?|glancing|stares?|staring|whispers?|whispering|murmurs?|murmuring|pauses?|pausing|raises?|raising|lowers?|lowering|scratches?|scratching|stretches?|stretching|dances?|dancing|bounces?|bouncing)\b"#,
+            options: [.caseInsensitive])
+        else { return text }
+        let ns = text as NSString
+        var out = ""
+        var cursor = 0
+        var stripped = false
+        for match in segment.matches(
+            in: text, range: NSRange(location: 0, length: ns.length)) {
+            var inner = ""
+            for group in 1...3 where match.range(at: group).location != NSNotFound {
+                inner = ns.substring(with: match.range(at: group))
+            }
+            guard action.firstMatch(
+                in: inner,
+                range: NSRange(location: 0, length: (inner as NSString).length)) != nil
+            else { continue }
+            out += ns.substring(
+                with: NSRange(location: cursor,
+                              length: match.range.location - cursor))
+            cursor = match.range.location + match.range.length
+            stripped = true
+        }
+        guard stripped else { return text }
+        out += ns.substring(from: cursor)
+        out = out.replacingOccurrences(
+            of: #"[ \t]{2,}"#, with: " ", options: .regularExpression)
+        out = out.replacingOccurrences(
+            of: #"\s+([.!?,;:])"#, with: "$1", options: .regularExpression)
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// v0.9.11: the echo gate's driver, run by the chunk timer

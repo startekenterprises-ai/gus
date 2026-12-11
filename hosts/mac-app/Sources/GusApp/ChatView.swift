@@ -128,6 +128,9 @@ struct ChatView: View {
     /// model, never here.
     @State private var showPinSheet = false
     @State private var pinDraft = ""
+    /// The pin sheet's field focus (v0.85.0): Esc (the
+    /// Cancel shortcut) or a click away resigns it.
+    @FocusState private var pinFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -380,6 +383,11 @@ struct ChatView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Click-away resigns the composer (v0.85.0):
+            // simultaneous, so text selection and the
+            // bubbles' context menus keep their clicks.
+            .simultaneousGesture(
+                TapGesture().onEnded { composerFocused = false })
             .onChange(of: model.chatMessages.count) { _, _ in
                 proxy.scrollTo("chat-bottom", anchor: .bottom)
             }
@@ -444,6 +452,10 @@ struct ChatView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($composerFocused)
                 .onSubmit { model.sendComposer() }
+                // Esc resigns the composer (v0.85.0) —
+                // reading and copy-paste without the
+                // caret's claim on the keyboard.
+                .onExitCommand { composerFocused = false }
             micButton
             sendButton
         }
@@ -994,56 +1006,72 @@ struct ChatView: View {
         }
     }
 
-    /// The pin-a-task sheet (v0.82.0): example tasks to
-    /// click, a field for your own, and the voice door
-    /// named — saying "pin a task: …" during the call
-    /// pins it too, and either way GUS reads the task
-    /// back so a mishear is caught at once. The
-    /// iPhone sheet's words, in a Mac sheet's shape.
+    /// The pin-a-task sheet (v0.82.0; redesigned v0.85.0
+    /// with the iPhone sheet): the custom task field
+    /// first, the examples below in full wrapping text,
+    /// the voice door named last — saying "pin a task: …"
+    /// during the call pins it too, and either way GUS
+    /// reads the task back so a mishear is caught at
+    /// once. The iPhone sheet's words and ordering, in a
+    /// Mac sheet's shape, scrolling so nothing is ever
+    /// squeezed out of reach.
     private var pinSheet: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Pin a task")
-                .font(.headline)
-            Text("Pin a task and GUS stays on it — watching, listening, and answering for that job until you unpin. He'll read it back so you can catch a mishear.")
-                .font(.callout)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            ForEach(VisionMode.pinExamples, id: \.self) { example in
-                Button {
-                    model.pinVisionTask(example)
-                    showPinSheet = false
-                } label: {
-                    HStack {
-                        Image(systemName: "pin.fill")
-                            .foregroundColor(.accentColor)
-                        Text(example)
-                            .foregroundColor(.primary)
-                            .multilineTextAlignment(.leading)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Pin a task")
+                    .font(.headline)
+                Text("GUS stays on the task until you unpin — and reads it back, so a mishear is caught.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Your own task")
+                        .font(.headline)
+                    TextField("Type your own task…", text: $pinDraft, axis: .vertical)
+                        .lineLimit(2...4)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($pinFocused)
+                        .onSubmit { pinDraftTask() }
+                    HStack(spacing: 8) {
                         Spacer()
+                        Button("Cancel") { showPinSheet = false }
+                            .buttonStyle(.bordered)
+                            .keyboardShortcut(.cancelAction)
+                        Button("Pin this task") { pinDraftTask() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                Divider()
+                Text("Or pick one of these")
+                    .font(.headline)
+                ForEach(VisionMode.pinExamples, id: \.self) { example in
+                    Button {
+                        model.pinVisionTask(example)
+                        showPinSheet = false
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "pin.fill")
+                                .foregroundColor(.accentColor)
+                            Text(example)
+                                .foregroundColor(.primary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("Or just say it during the call: \u{201C}Gus, pin a task: help me watch Wheel of Fortune and solve it.\u{201D}")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Divider()
-            TextField("Your own task…", text: $pinDraft)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { pinDraftTask() }
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Cancel") { showPinSheet = false }
-                    .buttonStyle(.bordered)
-                Button("Pin this task") { pinDraftTask() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            Text("Or just say it during the call: \u{201C}Gus, pin a task: help me watch Wheel of Fortune and solve it.\u{201D}")
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
-        .frame(width: 420)
+        .frame(width: 420, height: 520)
     }
 
     /// The sheet's own pin door: the draft's words,

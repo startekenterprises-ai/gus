@@ -3342,7 +3342,14 @@ final class CallSession: NSObject, ObservableObject {
     /// Speak one text segment through the resolved engine and
     /// wait for it to finish (or be cut) — shared by the core
     /// playback loop and the on-device sentence pump.
-    private func speakText(_ text: String) async {
+    private func speakText(_ rawText: String) async {
+        // v0.85.0: the last door before the synthesizer and
+        // the live transcript row — a stage direction
+        // ("(avatar winks)") is neither spoken nor shown,
+        // whichever transport produced the segment. A
+        // segment that was ONLY an aside says nothing.
+        let text = SpokenForm.stripStageDirections(rawText)
+        guard !text.isEmpty else { return }
         speakingText = text
         // The live transcript's GUS row (v0.23.0): this
         // sentence is starting to play — put its words on

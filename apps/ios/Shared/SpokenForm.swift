@@ -92,6 +92,59 @@ enum SpokenForm {
         return out
     }
 
+    /// Stage directions (v0.85.0), mirrored from the TS
+    /// original: a model with a visible avatar narrates its
+    /// own body — "(avatar winks)", "(smiles)", "*nods*" —
+    /// and the call read the narration aloud (field case
+    /// 2026-12-11). Only ACTION asides go: a parenthetical,
+    /// bracketed, or asterisk segment describing the
+    /// avatar's or body's doing. Legitimate asides —
+    /// "(about 200 calories)", "(see page 3)" — carry no
+    /// action word and pass through untouched.
+    private static let stageAction = regex(
+        #"\b(?:avatar|winks?|winking|smiles?|smiling|grins?|grinning|nods?|nodding|shrugs?|shrugging|chuckles?|chuckling|laughs?|laughing|sighs?|sighing|waves?|waving|bows?|bowing|spins?|spinning|blinks?|blinking|frowns?|frowning|smirks?|smirking|giggles?|giggling|yawns?|yawning|leans?|leaning|tilts?|tilting|claps?|clapping|points?|pointing|gestures?|gesturing|shakes?|shaking|salutes?|saluting|twirls?|twirling|glances?|glancing|stares?|staring|whispers?|whispering|murmurs?|murmuring|pauses?|pausing|raises?|raising|lowers?|lowering|scratches?|scratching|stretches?|stretching|dances?|dancing|bounces?|bouncing)\b"#,
+        caseInsensitive: true)
+    private static let stageSegment = regex(
+        #"\(\s*([^()]{1,80})\)|\[\s*([^\[\]]{1,80})\]|\*\s*([^*\n]{1,80})\*"#,
+        caseInsensitive: false)
+
+    /// Cut stage-direction asides from a reply, leaving the
+    /// words meant to be heard (and read in the transcript).
+    /// Text with no action aside passes through
+    /// byte-identical. Pure; mirrors stripStageDirections
+    /// in the TS original.
+    static func stripStageDirections(_ text: String) -> String {
+        let ns = text as NSString
+        let matches = stageSegment.matches(
+            in: text, range: NSRange(location: 0, length: ns.length))
+        var out = ""
+        var cursor = 0
+        var stripped = false
+        for match in matches {
+            var inner = ""
+            for group in 1...3 where match.range(at: group).location != NSNotFound {
+                inner = ns.substring(with: match.range(at: group))
+            }
+            let innerNS = inner as NSString
+            guard stageAction.firstMatch(
+                in: inner,
+                range: NSRange(location: 0, length: innerNS.length)) != nil
+            else { continue }
+            out += ns.substring(
+                with: NSRange(location: cursor,
+                              length: match.range.location - cursor))
+            cursor = match.range.location + match.range.length
+            stripped = true
+        }
+        guard stripped else { return text }
+        out += ns.substring(from: cursor)
+        out = out.replacingOccurrences(
+            of: #"[ \t]{2,}"#, with: " ", options: .regularExpression)
+        out = out.replacingOccurrences(
+            of: #"\s+([.!?,;:])"#, with: "$1", options: .regularExpression)
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// The spoken form of a reply text. Pure; the input is the
     /// model's reply, the output is what the call actually says.
     static func apply(_ text: String) -> String {
@@ -99,7 +152,7 @@ enum SpokenForm {
         // reply that overshot its turn is cut before the notice
         // rewrites or the sentence pass can carry the
         // fabrication downstream.
-        let raw = stripTemplateMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        var raw = stripTemplateMarkup(text).trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.isEmpty { return raw }
 
         // The approval read-back exemption.
@@ -112,6 +165,12 @@ enum SpokenForm {
         if raw.hasPrefix("💸 Governor cap reached") { return capLine }
         if raw.hasPrefix("🚫 Denied by the control plane") { return deniedLine }
         if raw.hasPrefix("[A reply was withheld by secret-guard") { return withheldLine }
+
+        // Rule 1.5 (v0.85.0): stage directions never reach
+        // the synthesizer — after the exemption, so an
+        // approval read-back stays verbatim.
+        raw = stripStageDirections(raw)
+        if raw.isEmpty { return raw }
 
         // Rule 2: the sentence pass. Matches tile the input, so
         // kept text is rejoined with NO separator — the original

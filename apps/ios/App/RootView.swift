@@ -44,6 +44,10 @@ struct RootView: View {
     /// ARE ShieldSettings' keys), run through the one
     /// derivation, so the badge, the hub's banner, and the
     /// scanner can never hold different truths.
+    /// The selected tab (v0.85.0): owned here so a persona
+    /// pick in the Personas tab can land in Chat, the same
+    /// landing a sheet pick gives by dismissing.
+    @State private var selectedTab = 0
     @AppStorage("gus.shield.enabled") private var shieldEnabled = true
     @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
 
@@ -109,10 +113,11 @@ struct RootView: View {
                 // presentation leaves it hidden. The
                 // assertions live here, on the three roots —
                 // the only places they're set, on purpose.
-                TabView {
+                TabView(selection: $selectedTab) {
                     ChatView(session: session)
                         .toolbar(.visible, for: .tabBar)
                         .tabItem { Label("Chat", systemImage: "message") }
+                        .tag(0)
                     NavigationStack {
                         ShieldHubView()
                     }
@@ -122,13 +127,17 @@ struct RootView: View {
                     // on the tab, the full status inside.
                     .badge("D\(shieldStatus.level)")
                     .tabItem { Label("Shield", systemImage: "shield") }
+                    .tag(1)
                     NavigationStack {
-                        PersonaPickerView()
+                        // A plain tap lands in Chat (v0.85.0)
+                        // — the sheet hosts' landing, here.
+                        PersonaPickerView(onPick: { selectedTab = 0 })
                             .navigationTitle("Personas")
                             .navigationBarTitleDisplayMode(.inline)
                     }
                     .toolbar(.visible, for: .tabBar)
                     .tabItem { Label("Personas", systemImage: "person.2") }
+                    .tag(2)
                 }
                 .tabBarNeverMinimizes()
                 // Kokoro prepares itself (Glenn, 2026-11-20 —
