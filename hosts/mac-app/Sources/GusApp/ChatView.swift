@@ -81,6 +81,14 @@ struct ChatView: View {
     /// its own defaults; the words and the key match).
     /// The Identity tab's avatar block carries the toggle.
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
+    /// v0.83.0: no-avatar mode — the same key and
+    /// words the iPhone carries (each app keeps its
+    /// own defaults). Hidden, the stage collapses to
+    /// a bring-him-back row and the transcript takes
+    /// the window; this Mac has no camera pipeline,
+    /// so unlike the phone there is no picture to
+    /// maximize — the copy says so.
+    @AppStorage("gus.avatar.hidden") private var avatarHidden = false
     /// v0.14.5: the strip expands in place into the bounded
     /// log panel (the operator's call: the log visible from
     /// chat again, but never the whole page). Session state,
@@ -627,7 +635,9 @@ struct ChatView: View {
     /// nothing here reopens that.
     private var callStage: some View {
         Group {
-            if vrmAvatar {
+            if avatarHidden {
+                callStageHiddenRow
+            } else if vrmAvatar {
                 callVRMStage
             } else if callStageThumbnail {
                 callStageThumbnailRow
@@ -655,7 +665,7 @@ struct ChatView: View {
                 .contentShape(RoundedRectangle(cornerRadius: 24))
         }
         .buttonStyle(.plain)
-        .help("Click to shrink \(model.activePersonaDisplayName) to a thumbnail — the transcript gets the room back. Click the thumbnail to bring the stage back.")
+        .help("Click to shrink \(model.activePersonaDisplayName) to a thumbnail — the transcript gets the room back. Click the thumbnail to hide the avatar; a row stays to bring him back.")
     }
 
     /// The VRM stage in the large frame (v0.81.0):
@@ -701,14 +711,18 @@ struct ChatView: View {
             }
         }
         .overlay {
-            // The thumbnail row is one enlarge target,
+            // The thumbnail row is one cycle target,
             // laid over the scaled stage so its own
             // head ⇄ full-body click stays a large-
-            // stage meaning only.
+            // stage meaning only. The cycle (v0.83.0,
+            // the phone's): large → thumbnail →
+            // hidden → large, so minimizing reaches
+            // no-avatar here too.
             if callStageThumbnail {
                 Button {
                     withAnimation(.easeInOut(duration: 0.25)) {
                         callStageThumbnail = false
+                        avatarHidden = true
                     }
                 } label: {
                     Color.clear
@@ -716,7 +730,7 @@ struct ChatView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Bring the stage back to full size")
+                .help("Hide the avatar — the transcript takes the window. A row stays to bring him back.")
             }
         }
     }
@@ -737,17 +751,17 @@ struct ChatView: View {
                 .foregroundColor(.secondary)
         }
         .buttonStyle(.plain)
-        .help("Shrink the stage to a thumbnail — the transcript gets the room back. Click the thumbnail to bring the stage back.")
+        .help("Shrink the stage to a thumbnail — the transcript gets the room back. Click the thumbnail again to hide the avatar.")
     }
 
     /// The thumbnail row's words, shared by the
     /// portrait and VRM shapes: who is on, and that
-    /// the row is the way back to large.
+    /// the next click hides the avatar (v0.83.0).
     private var callStageThumbnailLabels: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(model.activePersonaDisplayName)
                 .font(.headline)
-            Text("On the call — click to bring the stage back")
+            Text("On the call — click to hide the avatar")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -755,16 +769,54 @@ struct ChatView: View {
 
     /// The portrait stage shrunk: an 84pt thumbnail in
     /// a left-aligned row, named, the whole row one
-    /// button back to large.
+    /// button onward in the cycle — to hidden
+    /// (v0.83.0), the phone's minimizing door.
     private var callStageThumbnailRow: some View {
         Button {
             withAnimation(.easeInOut(duration: 0.25)) {
                 callStageThumbnail = false
+                avatarHidden = true
             }
         } label: {
             HStack(spacing: 10) {
                 stagePortrait(side: 84, cornerRadius: 14)
                 callStageThumbnailLabels
+                Spacer(minLength: 8)
+                Image(systemName: "eye.slash")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Hide the avatar — the transcript takes the window. A row stays to bring him back.")
+    }
+
+    /// No-avatar on the Mac (v0.83.0): the stage
+    /// collapses to this row and the transcript and
+    /// controls take the window — clean, and honest:
+    /// this Mac has no camera pipeline, so there is
+    /// no picture to maximize the way the phone's
+    /// camera does. The row is the way back, always
+    /// on screen while the avatar is hidden.
+    private var callStageHiddenRow: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                avatarHidden = false
+                callStageThumbnail = false
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 16))
+                    .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Avatar hidden")
+                        .font(.headline)
+                    Text("On the call — click to bring \(model.activePersonaDisplayName) back. This Mac has no camera to fill the stage; the camera is the iPhone's.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
                 Spacer(minLength: 8)
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -773,7 +825,7 @@ struct ChatView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Bring the stage back to full size")
+        .help("Bring the avatar back to the stage")
     }
 
     // MARK: Call control bar (v0.81.0)

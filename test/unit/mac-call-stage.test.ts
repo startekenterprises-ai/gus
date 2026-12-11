@@ -52,3 +52,21 @@ test("the control bar collapses, default collapsed, honest about vision", () => 
   // brings those controls here.
   assert.match(chatView, /no camera pipeline/);
 });
+
+// v0.83.0 — no-avatar parity: same switch, same
+// minimizing cycle, honest copy (no camera here).
+const sidebarView = read("hosts/mac-app/Sources/GusApp/SidebarView.swift");
+
+test("no-avatar: settings switch, cycle to hidden, honest row back", () => {
+  assert.match(chatView, /@AppStorage\("gus\.avatar\.hidden"\) private var avatarHidden = false/);
+  assert.match(sidebarView, /Toggle\("Hide avatar in calls", isOn: \$avatarHidden\)/);
+  assert.match(chatView, /if avatarHidden \{\s+callStageHiddenRow/);
+  assert.match(chatView, /private var callStageHiddenRow: some View/);
+  // Thumbnail click hides; hidden row brings him back.
+  assert.match(chatView, /callStageThumbnail = false\s+avatarHidden = true/);
+  assert.match(chatView, /avatarHidden = false\s+callStageThumbnail = false/);
+  // No invented camera: the hidden row says why the
+  // Mac stage does not fill with a picture.
+  const row = chatView.slice(chatView.indexOf("private var callStageHiddenRow"));
+  assert.match(row, /no camera to fill the stage/);
+});

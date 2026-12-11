@@ -27,7 +27,7 @@ const header = callView.slice(
   callView.indexOf("private var modeLineText")
 );
 const bar = callView.slice(
-  callView.indexOf("private var controlBar"),
+  callView.indexOf("private var controlBar: some View"),
   callView.indexOf("private var inCallSection")
 );
 
@@ -58,7 +58,10 @@ test("the control bar collapses the machinery, default collapsed", () => {
   // Expanded, the bar holds the mode switch, the
   // Watching controls, the quality pick, Share screen.
   assert.match(bar, /modeMenu/);
-  assert.match(bar, /watchControlsRow/);
+  // v0.83.0: Flip/Torch left the bar — they float on
+  // the camera (pinned below), because inside the
+  // expanded bar they sat below the fold.
+  assert.doesNotMatch(bar, /watchControlsRow/);
   assert.match(bar, /if call\.callMode == \.onDevice \{\s+watchQualityRow\s+\}/);
   assert.match(bar, /screenShareSection/);
   // Collapsed while Watching, the bar itself carries
@@ -95,4 +98,58 @@ test("the quality picker tells the truth at first launch", () => {
     callSession.indexOf("private func startFirstLaunchLook()")
   );
   assert.match(look, /WatchQuality\.current = FirstLaunch\.greetingQuality/);
+});
+
+// v0.83.0 — Glenn's v0.82.0 field test: Flip/Torch and
+// Quick/Balanced/Detailed were below the fold inside
+// the expanded bar, and he asked for Grok's shape
+// (floating circles on the picture, full-screen
+// camera) plus a no-avatar option.
+const settingsView = read("apps/ios/App/SettingsView.swift");
+
+test("flip and torch float on the camera, reachable bar open or shut", () => {
+  const pip = header.slice(header.indexOf("private var cameraPiP"));
+  assert.match(pip, /\.overlay\(alignment: \.bottomLeading\) \{\s+watchControlsRow/);
+  assert.match(callView, /private var cameraFullStage: some View/);
+  const full = callView.slice(
+    callView.indexOf("private var cameraFullStage"),
+    callView.indexOf("private var showAvatarPill")
+  );
+  assert.match(full, /watchControlsRow/);
+  assert.match(full, /onAirPill/);
+  // The circles themselves: Flip/Both/Torch, icon-only.
+  const row = callView.slice(
+    callView.indexOf("private var watchControlsRow"),
+    callView.indexOf("private func watchMiniButton")
+  );
+  assert.match(row, /title: "Flip"/);
+  assert.match(row, /title: "Torch"/);
+  assert.match(row, /setWatchMode\(call\.watchMode == \.front \? \.back : \.front\)/);
+});
+
+test("expanded bar shows Quick/Balanced/Detailed without scrolling", () => {
+  // The quality pick sits directly under the vision
+  // modes — before Share screen, with no Watching
+  // pill or flip row stacked above it.
+  const visionAt = bar.indexOf("visionModeRow");
+  const qualityAt = bar.indexOf("watchQualityRow");
+  const shareAt = bar.indexOf("screenShareSection");
+  assert.ok(visionAt >= 0 && qualityAt > visionAt && shareAt > qualityAt,
+    "vision modes, then quality, then share — Q/B/D in view when expanded");
+  assert.doesNotMatch(bar, /onAirPill/);
+});
+
+test("no-avatar: settings switch, bar toggle, tap cycle, camera maximizes", () => {
+  assert.match(callView, /@AppStorage\("gus\.avatar\.hidden"\) private var avatarHidden = false/);
+  assert.match(settingsView, /Toggle\("Hide avatar in calls", isOn: \$avatarHidden\)/);
+  assert.match(settingsView, /"gus\.avatar\.hidden"/);
+  assert.match(bar, /Toggle\("Hide avatar — camera takes the stage", isOn: \$avatarHidden\)/);
+  // Minimizing reaches hidden: thumbnail tap hides.
+  const cycle = header.slice(header.indexOf("private func cycleStage()"));
+  assert.match(cycle, /if stageThumb \{[\s\S]*?avatarHidden = true/);
+  // Hidden + Watching = full-stage camera; the way
+  // back is always on screen; first launch ignores it.
+  assert.match(header, /if stageHidden \{\s+if call\.watchOn \{\s+cameraFullStage/);
+  assert.match(callView, /private var showAvatarPill: some View/);
+  assert.match(callView, /private var stageHidden: Bool \{ avatarHidden && !firstLaunch \}/);
 });

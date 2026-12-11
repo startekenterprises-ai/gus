@@ -128,6 +128,19 @@ struct CallView: View {
     /// by the persona's gender (see vrmModelFile).
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     @AppStorage("gus.avatar.stock") private var stockAvatarPick = "boy"
+    /// No-avatar mode (v0.83.0, Glenn's field direction
+    /// from the Grok vision screen): hide the avatar —
+    /// portrait and 3D alike — and the camera takes the
+    /// stage full-width with its controls floating over
+    /// it. One persisted switch (gus.avatar.hidden),
+    /// written by Settings → Voice, by the control
+    /// bar's toggle, and by the stage tap cycle's last
+    /// step (head → full body → thumbnail → hidden);
+    /// the "Show avatar" pill brings him back. The
+    /// first-launch wake-up ignores it — the waking
+    /// face IS that moment.
+    @AppStorage("gus.avatar.hidden") private var avatarHidden = false
+    private var stageHidden: Bool { avatarHidden && !firstLaunch }
     /// The VRM stage's framing (v0.77.0): false = the
     /// headshot, true = the full body. A tap on the stage
     /// flips it; the state lives here because the tap and
@@ -418,6 +431,91 @@ struct CallView: View {
 
     @ViewBuilder
     private var headerSection: some View {
+        // No avatar (v0.83.0): the camera maximizes to
+        // the whole stage, Grok-shaped — flip/torch
+        // circles float bottom-left over the picture,
+        // the Watching promise rides top-left, and the
+        // Show avatar pill top-right is the way back.
+        // With no camera running there is nothing to
+        // maximize, so the stage collapses to that
+        // pill alone and the transcript takes the room.
+        if stageHidden {
+            if call.watchOn {
+                cameraFullStage
+            } else {
+                VStack(spacing: 8) {
+                    showAvatarPill
+                    if call.screenSharing {
+                        screenTile
+                            .frame(height: 150)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
+            }
+        } else {
+            stageSection
+        }
+    }
+
+    /// The full-stage camera (v0.83.0): the Watch
+    /// preview at the stage's whole width and a tall
+    /// frame, controls floating over it — the shape
+    /// Glenn pointed at on Grok's vision screen,
+    /// adapted: GUS keeps Speaker/Mute/End up top and
+    /// the transcript below; only the picture grows.
+    private var cameraFullStage: some View {
+        WatchPreviewHost(view: call.watchPreviewView)
+            .frame(maxWidth: .infinity)
+            .frame(height: 440)
+            .background(Color.black)
+            .cornerRadius(16)
+            .clipped()
+            .overlay(alignment: .bottomLeading) {
+                watchControlsRow
+                    .padding(12)
+            }
+            .overlay(alignment: .topLeading) {
+                onAirPill
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.55))
+                    .cornerRadius(999)
+                    .padding(10)
+            }
+            .overlay(alignment: .topTrailing) {
+                showAvatarPill
+                    .padding(10)
+            }
+            .padding(.top, 12)
+            .accessibilityLabel("Your camera, full stage — avatar hidden")
+    }
+
+    /// The way back from no-avatar (v0.83.0): one
+    /// floating pill, always on screen while the
+    /// avatar is hidden, so hiding him can never
+    /// strand the operator without a face to tap.
+    private var showAvatarPill: some View {
+        Button {
+            avatarHidden = false
+            stageThumb = false
+            vrmFullBody = false
+        } label: {
+            Label("Show avatar", systemImage: "person.crop.circle")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.black.opacity(0.55))
+                .cornerRadius(999)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show avatar")
+    }
+
+    @ViewBuilder
+    private var stageSection: some View {
         // The stage (v0.81.0, Glenn's redesign): Gus is
         // the screen. Head-and-shoulders big by default,
         // a tap steps him back to full body (still big),
@@ -464,13 +562,19 @@ struct CallView: View {
     }
 
     /// One tap on the stage: head → full body →
-    /// thumbnail → head. The framing flip is the VRM
-    /// stage's own (vrmFullBody); the portrait face has
-    /// no full body, so its cycle is big → thumbnail.
+    /// thumbnail → hidden → (Show avatar pill) head.
+    /// The framing flip is the VRM stage's own
+    /// (vrmFullBody); the portrait face has no full
+    /// body, so its cycle is big → thumbnail → hidden.
+    /// The hidden step (v0.83.0) is Glenn's minimizing
+    /// door to no-avatar: keep tapping smaller and
+    /// the avatar steps off entirely, leaving the
+    /// camera the whole stage.
     private func cycleStage() {
         if stageThumb {
             stageThumb = false
             vrmFullBody = false
+            avatarHidden = true
         } else if vrmStageActive && !vrmFullBody {
             vrmFullBody = true
         } else {
@@ -496,6 +600,17 @@ struct CallView: View {
             .overlay {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
+            }
+            // Flip/Both/Torch float ON the camera
+            // (v0.83.0): through v0.82.0 they lived
+            // inside the expanded control bar, below
+            // the fold — Glenn's field shot showed the
+            // bar open with no flip in reach. Grok's
+            // shape: small circles over the picture,
+            // always reachable while Watching.
+            .overlay(alignment: .bottomLeading) {
+                watchControlsRow
+                    .padding(6)
             }
             .contentShape(Rectangle())
             .onTapGesture { pipLarge.toggle() }
@@ -717,15 +832,33 @@ struct CallView: View {
                 : "Call controls — tap to expand")
 
             if controlBarExpanded {
+                // Order is the fix (v0.83.0): through
+                // v0.82.0 the expanded bar stacked mode,
+                // vision modes, the Watching pill, Flip/
+                // Torch, THEN Quick/Balanced/Detailed —
+                // and its own height pushed the quality
+                // pick below the screen (Glenn's field
+                // shot: bar open, no Q/B/D in view).
+                // Flip/Torch now float on the camera,
+                // the Watching promise already rides
+                // this bar's header line, and the
+                // quality pick sits directly under the
+                // vision modes it siblings — expanded,
+                // both segmented rows are in view
+                // without scrolling.
                 modeMenu
                 visionModeRow
                 if call.watchOn {
-                    onAirPill
-                    watchControlsRow
                     if call.callMode == .onDevice {
                         watchQualityRow
                     }
                 }
+                // No-avatar (v0.83.0): the same switch
+                // Settings → Voice carries, here where
+                // the stage is — hiding him hands the
+                // camera the whole stage.
+                Toggle("Hide avatar — camera takes the stage", isOn: $avatarHidden)
+                    .font(.caption)
                 if call.screenSharing {
                     screenSharingPill
                 }
@@ -1402,19 +1535,25 @@ struct CallView: View {
         }
     }
 
-    /// Live Vision's own in-view controls (v0.37.0,
-    /// Grok-shaped; v0.50.0: this row is where Flip and
-    /// the flashlight live — INSIDE the vision view,
-    /// beside the preview, per Glenn's item 31; the
-    /// call-state controls do NOT move down here to join
-    /// them — Mute and End stay at the top in this view
-    /// too). Flip swaps front/back (meaningless in Both,
-    /// so disabled there), Both runs both cameras at once
+    /// The camera's own controls (v0.37.0, Grok-shaped;
+    /// floating circles since v0.83.0): Flip, Both,
+    /// Torch as small translucent circles overlaid on
+    /// the picture itself — the PiP's bottom-left, and
+    /// the full stage's when the avatar is hidden.
+    /// Through v0.82.0 this row sat inside the expanded
+    /// control bar, where the bar's own height pushed
+    /// it below the fold (Glenn's v0.82.0 field shot:
+    /// bar open, no flip in reach). On the picture it
+    /// is reachable in every layout, bar open or shut.
+    /// Flip swaps front/back (meaningless in Both, so
+    /// disabled there), Both runs both cameras at once
     /// (offered only where the phone can), and Torch
-    /// lights the back camera's world (disabled whenever
-    /// the back camera isn't live or has no torch).
+    /// lights the back camera's world (disabled
+    /// whenever the back camera isn't live or has no
+    /// torch). The call-state controls do NOT move
+    /// down here — Mute and End stay at the top.
     private var watchControlsRow: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 8) {
             watchMiniButton(
                 title: "Flip",
                 systemImage: "arrow.triangle.2.circlepath.camera",
@@ -1475,6 +1614,11 @@ struct CallView: View {
         }
     }
 
+    /// One floating camera circle (v0.83.0): icon-only
+    /// over the picture, Grok's shape — the title
+    /// rides the accessibility label, and a filled
+    /// accent circle means the thing is ON, the call
+    /// screen's standing language.
     private func watchMiniButton(
         title: String,
         systemImage: String,
@@ -1482,14 +1626,14 @@ struct CallView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: systemImage)
-                    .font(.body)
-                    .foregroundColor(filled ? .accentColor : .secondary)
-                Text(title)
-                    .font(.caption2)
-                    .foregroundColor(.primary)
-            }
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(filled ? .white : .white.opacity(0.9))
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(filled
+                    ? Color.accentColor.opacity(0.85)
+                    : Color.black.opacity(0.5)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

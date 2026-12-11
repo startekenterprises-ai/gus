@@ -336,6 +336,10 @@ struct IdentityTabView: View {
     /// v0.79.0: the 3D-avatar switch (see ChatView's read
     /// of the same key).
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
+    /// v0.83.0: no-avatar mode (see ChatView's read of
+    /// the same key) — the iPhone's Settings carries
+    /// the same switch over the same key.
+    @AppStorage("gus.avatar.hidden") private var avatarHidden = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -396,6 +400,15 @@ struct IdentityTabView: View {
             Toggle("3D avatars in calls", isOn: $vrmAvatar)
                 .controlSize(.small)
                 .help("Show the persona as a living 3D character during voice calls in Chat — lips, blinking, a full body on a click. Bring your own model or a photo persona from \"Make me an avatar…\".")
+            // v0.83.0: no-avatar mode — the stage
+            // collapses and the transcript takes the
+            // window. Honest about the difference:
+            // on the iPhone the camera fills the
+            // stage instead; this Mac has no camera
+            // pipeline.
+            Toggle("Hide avatar in calls", isOn: $avatarHidden)
+                .controlSize(.small)
+                .help("Hide the avatar during voice calls in Chat — portrait and 3D alike — so the transcript and controls take the window. Clicking the stage smaller and smaller reaches the same place, and a row on the call screen brings him back. On the iPhone, hiding the avatar lets the camera fill the stage; this Mac has no camera pipeline.")
             if model.hasCustomModel {
                 Text("Your own 3D model is on file — Gus wears it in calls.")
                     .font(.caption)

@@ -51,6 +51,12 @@ struct SettingsView: View {
     @State private var personaText: String = LocalBrain.customPrompt ?? ""
     @State private var stockAvatar: String = UserDefaults.standard.string(forKey: "gus.avatar.stock") ?? "boy"
     @State private var vrmAvatar: Bool = UserDefaults.standard.bool(forKey: "gus.avatar.vrm3d")
+    /// v0.83.0: no-avatar mode — hide the avatar in
+    /// calls (portrait and 3D alike) and the camera
+    /// takes the stage. Same key discipline as the
+    /// stock pair and the 3D switch; the call screen's
+    /// control bar and stage tap cycle write it too.
+    @State private var avatarHidden: Bool = UserDefaults.standard.bool(forKey: "gus.avatar.hidden")
     @State private var shieldEnabled: Bool = ShieldSettings.enabled
     @State private var shieldPosture: ShieldPosture = ShieldSettings.posture
     @State private var savedNote = false
@@ -379,6 +385,19 @@ struct SettingsView: View {
                         .onChange(of: vrmAvatar) { newValue in
                             UserDefaults.standard.set(newValue, forKey: "gus.avatar.vrm3d")
                         }
+                    // v0.83.0: no-avatar mode — for when
+                    // the picture matters more than the
+                    // face: the camera maximizes to the
+                    // whole stage, controls floating
+                    // over it, and a Show avatar pill on
+                    // the call screen brings him back.
+                    Toggle("Hide avatar in calls", isOn: $avatarHidden)
+                        .onChange(of: avatarHidden) { newValue in
+                            UserDefaults.standard.set(newValue, forKey: "gus.avatar.hidden")
+                        }
+                    Text("With the avatar hidden, Vision's camera takes the whole stage — flip and torch float over the picture. Tapping the avatar smaller and smaller on the call screen reaches the same place; the Show avatar pill brings him back.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text("Two shared 3D characters stand in for everyone on a call — Seed-san for the male personas, a sample character for the female — with real lip shapes from the speech itself, blinking, and a wave, spin, bow, or nod when asked. Portraits stay the personas' pictures everywhere else, and turning this off goes straight back to them. Models: Seed-san © VirtualCast, Inc.; sample model © pixiv Inc. — both under the VRM Public License 1.0.")
                         .font(.caption)
                         .foregroundColor(.secondary)
