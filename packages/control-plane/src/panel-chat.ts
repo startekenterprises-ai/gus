@@ -807,6 +807,46 @@ export class PanelChatAdapter implements ChannelAdapter {
      * resolves approvals through the panel backend's POST route. */
   }
 
+  /** v0.84.0: a voice call's turn, recorded into the ONE
+   *  conversation. Through v0.83.0 a Core call's words lived
+   *  only in the session's memory (and voice-turns.jsonl's
+   *  timings ledger) — hang up and the text chat showed
+   *  nothing of what was discussed (Glenn's field report).
+   *  The voice session service calls this as each turn
+   *  settles: the operator's transcript as "in" before the
+   *  job runs, GUS's reply as "out" when it lands — the
+   *  same birth discipline as a typed exchange (core-minted
+   *  sync identity, chained to the store's head), so the
+   *  Mac's chat shows it at once and the phone's text chat
+   *  syncs it like any other record. Recording ONLY: this
+   *  never emits a channel event — the voice channel already
+   *  dispatched the turn through its own door, and emitting
+   *  here would answer it twice. Incognito calls never reach
+   *  this method (the session gates on the flag the phone
+   *  sends at start). */
+  recordVoiceTurn(direction: "in" | "out", text: string, photos?: number): void {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    this.ensureSyncReady();
+    const minted = this.mintCoreIdentity(Date.now());
+    this.record({
+      ts: minted.ts,
+      direction,
+      // The synced record's own cap (validateSyncedChatMessage):
+      // a spoken reply past it is cut with the cut stated,
+      // never silently refused entry to the store.
+      text:
+        trimmed.length > MAX_TEXT_CHARS
+          ? `${trimmed.slice(0, MAX_TEXT_CHARS - 1)}…`
+          : trimmed,
+      ...(photos && photos > 0 ? { photos } : {}),
+      id: minted.id,
+      deviceId: minted.deviceId,
+      seq: minted.seq,
+      prevId: minted.prevId,
+    });
+  }
+
   private record(entry: PanelChatEntry): void {
     appendFileSync(this.logPath(), JSON.stringify({ conversationId: PANEL_CHAT_CONVERSATION, ...entry }) + "\n");
     this.canonicalCache = null;

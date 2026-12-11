@@ -964,8 +964,15 @@ export interface PanelBackend {
   /** v0.40.0: `personaContext` is the phone's composed persona
    *  prompt for the call, held by the session (memory only) and
    *  carried on every turn — see voiceSessionContext. Absent
-   *  (older phone) the call runs exactly as before. */
-  voiceSessionStart(personaContext?: string): PanelVoiceSessionData | Promise<PanelVoiceSessionData>;
+   *  (older phone) the call runs exactly as before.
+   *  v0.84.0: `incognito` is the phone's incognito flag at
+   *  call start — true means the call's turns are never
+   *  recorded into the chat transcript. Absent/false is a
+   *  normal call, recorded like typed chat. */
+  voiceSessionStart(
+    personaContext?: string,
+    incognito?: boolean,
+  ): PanelVoiceSessionData | Promise<PanelVoiceSessionData>;
   /** v0.40.0: a persona-context update for a live call — the
    *  phone posts its newly composed prompt when it changes
    *  mid-session (a persona switch, a memory write); the

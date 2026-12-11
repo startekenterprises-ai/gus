@@ -404,6 +404,13 @@ const kokoroManager = new KokoroServerManager({
   modelDir: join(homedir(), ".gus", "models"),
 });
 const voiceSessions = new VoiceSessionService(stateDir, voiceAdapter, voiceApprovals, {
+  // v0.84.0: a Core call's settled turns join the ONE
+  // conversation (panelChat's store) — the Mac's chat shows
+  // them as they land and the phone's text chat syncs them.
+  // The session gates incognito calls itself; recording
+  // never dispatches (the voice channel already did).
+  onTurnRecorded: (direction, text, photos) =>
+    panelChat.recordVoiceTurn(direction, text, photos),
   bundledTts: {
     baseUrl: kokoroManager.baseUrl,
     ensureRunning: async () => {
@@ -1454,8 +1461,8 @@ const panelBackend: PanelBackend = {
   // package's state shape IS the panel contract, mapped here so
   // the packages stay decoupled); audio in/out and the
   // interrupt are the service's own results, passed through.
-  voiceSessionStart: async (personaContext) =>
-    toPanelVoiceSession(await voiceSessions.start(personaContext)),
+  voiceSessionStart: async (personaContext, incognito) =>
+    toPanelVoiceSession(await voiceSessions.start(personaContext, { incognito })),
   voiceSessionContext: (sessionId, personaContext) =>
     voiceSessions.setPersonaContext(sessionId, personaContext),
   voiceSessionAudio: (sessionId, audio) => voiceSessions.pushAudio(sessionId, audio),

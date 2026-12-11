@@ -51,7 +51,10 @@ test("transport: one door, the one composition, the shared cap", () => {
 
 test("client: chat and voice start carry the field; the update has its own route", () => {
   assert.ok(client.includes('body["personaContext"] = personaContext'));
-  assert.ok(client.includes("func voiceSessionStart(personaContext: String? = nil)"));
+  assert.ok(client.includes("func voiceSessionStart(personaContext: String? = nil,"));
+  // v0.84.0: the incognito flag rides the same start,
+  // so the core knows not to record the call.
+  assert.ok(client.includes("incognito: Bool = false"));
   assert.ok(client.includes("func voiceSessionContext(sessionId: String, personaContext: String?)"));
   assert.ok(client.includes('"/api/voice/session/context"'));
   assert.ok(
@@ -71,7 +74,7 @@ test("chat: every Core job carries the composition; over-cap sends nothing", () 
 });
 
 test("call: the start opens with the composition; the sync keeps it current", () => {
-  assert.ok(callSession.includes("client.voiceSessionStart(personaContext: persona.context)"));
+  assert.ok(callSession.includes("client.voiceSessionStart(\n                personaContext: persona.context,"));
   assert.ok(callSession.includes("corePersonaContext = persona.context"));
   assert.ok(callSession.includes("private func syncCorePersonaContext() async"));
   assert.ok(

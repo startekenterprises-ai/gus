@@ -348,3 +348,35 @@ test("convergence: offline branches on both sides merge to one canonical set", a
     new Set(["shared root", "offline question", "offline answer", "desk question"]),
   );
 });
+
+test("panel chat (v0.84.0): recordVoiceTurn joins the one conversation — synced identity, history visible, nothing dispatched", async () => {
+  const dir = freshDir();
+  const { adapter, events } = await startedAdapter(dir);
+
+  adapter.recordVoiceTurn("in", "what do you see?");
+  adapter.recordVoiceTurn("out", "A workbench and a bicycle wheel.");
+  adapter.recordVoiceTurn("in", "[Photo]", 1);
+  adapter.recordVoiceTurn("out", "   ");
+
+  const history = adapter.history();
+  assert.deepEqual(
+    history.map((m) => [m.direction, m.text]),
+    [
+      ["in", "what do you see?"],
+      ["out", "A workbench and a bicycle wheel."],
+      ["in", "[Photo]"],
+    ],
+    "the call's words are the chat's words, in order; blank records nothing",
+  );
+  assert.equal(events.length, 0, "recording never dispatches — the voice channel already did");
+
+  const lines = readChatLines(dir);
+  assert.equal(lines.length, 3);
+  for (const line of lines) {
+    assert.equal(typeof line.id, "string", "core-born sync identity on every voice record");
+    assert.equal(typeof line.deviceId, "string");
+    assert.equal(typeof line.seq, "number");
+  }
+  assert.equal(lines[1].prevId, lines[0].id, "chained to the store's head like a typed exchange");
+  assert.equal(lines[2].photos, 1, "photo count crosses, never image data");
+});

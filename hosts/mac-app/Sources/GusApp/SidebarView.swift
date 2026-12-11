@@ -340,6 +340,10 @@ struct IdentityTabView: View {
     /// the same key) — the iPhone's Settings carries
     /// the same switch over the same key.
     @AppStorage("gus.avatar.hidden") private var avatarHidden = false
+    /// v0.84.0: hide transcript in calls (see ChatView's
+    /// read of the same key) — the iPhone's Settings
+    /// carries the same switch over the same key.
+    @AppStorage("gus.transcript.hidden") private var transcriptHidden = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -409,6 +413,12 @@ struct IdentityTabView: View {
             Toggle("Hide avatar in calls", isOn: $avatarHidden)
                 .controlSize(.small)
                 .help("Hide the avatar during voice calls in Chat — portrait and 3D alike — so the transcript and controls take the window. Clicking the stage smaller and smaller reaches the same place, and a row on the call screen brings him back. On the iPhone, hiding the avatar lets the camera fill the stage; this Mac has no camera pipeline.")
+            // v0.84.0: hide transcript — fold the chat
+            // transcript while a call is live so the
+            // stage takes the window.
+            Toggle("Hide transcript in calls", isOn: $transcriptHidden)
+                .controlSize(.small)
+                .help("Fold the chat transcript away while a voice call is live, so the stage takes the window. What you discuss still lands in the chat either way — this only folds the copy during the call, and a slim row brings it back. Outside a call the transcript always shows.")
             if model.hasCustomModel {
                 Text("Your own 3D model is on file — Gus wears it in calls.")
                     .font(.caption)

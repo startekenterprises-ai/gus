@@ -598,11 +598,24 @@ actor GUSClient {
     /// PersonaContextTransport). The session holds it in
     /// memory only and carries it on every turn. Absent
     /// (nil) the post is body-less, exactly as before.
-    func voiceSessionStart(personaContext: String? = nil) async throws -> VoiceSessionState {
+    /// v0.84.0: incognito rides the same body — true tells
+    /// the core this call's turns are never recorded into
+    /// the chat transcript (a normal Core call's turns are,
+    /// core-side, as they settle). Only true is sent; a
+    /// normal call's body is unchanged in shape.
+    func voiceSessionStart(personaContext: String? = nil,
+                           incognito: Bool = false) async throws -> VoiceSessionState {
+        var body: [String: Any] = [:]
         if let personaContext {
+            body["personaContext"] = personaContext
+        }
+        if incognito {
+            body["incognito"] = true
+        }
+        if !body.isEmpty {
             return try decode(VoiceSessionState.self, await request(
                 "/api/voice/session/start", method: "POST",
-                jsonBody: ["personaContext": personaContext]))
+                jsonBody: body))
         }
         return try decode(VoiceSessionState.self, await request("/api/voice/session/start", method: "POST"))
     }

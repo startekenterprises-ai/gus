@@ -111,6 +111,7 @@ struct CallView: View {
     /// the same one door RootView's bootstrap knocked on.
     @ObservedObject private var library = ModelLibrary.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var call = CallSession()
     /// The persona pick, observed (v0.32.0): the name under
     /// the face and the face itself derive from LocalBrain
@@ -141,6 +142,25 @@ struct CallView: View {
     /// face IS that moment.
     @AppStorage("gus.avatar.hidden") private var avatarHidden = false
     private var stageHidden: Bool { avatarHidden && !firstLaunch }
+    /// Hide transcript (v0.84.0, Glenn's field direction):
+    /// the transcript panel steps off the call screen and
+    /// the stage/camera takes the room — the words still
+    /// land in the text chat, this is only the call
+    /// screen's furniture. One persisted switch
+    /// (gus.transcript.hidden), written by Settings →
+    /// Voice, the control bar's toggle, and the panel's
+    /// own minimize button; a slim row brings it back.
+    /// Default shown.
+    @AppStorage("gus.transcript.hidden") private var transcriptHidden = false
+    /// Edge-to-edge camera (v0.84.0): no avatar + Watching
+    /// + live call = the picture is the screen, Grok's
+    /// shape — every control floats over it. Through
+    /// v0.83.0 the camera maximized to a 440pt stage with
+    /// the rest of the screen stacked under it; Glenn
+    /// authorized the full bleed for the wow factor.
+    private var fullBleedCamera: Bool {
+        stageHidden && call.watchOn && inCall
+    }
     /// The VRM stage's framing (v0.77.0): false = the
     /// headshot, true = the full body. A tap on the stage
     /// flips it; the state lives here because the tap and
@@ -239,15 +259,44 @@ struct CallView: View {
             // below hang off the GeometryReader; they shape
             // the screen either way.
             GeometryReader { proxy in
-                callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
-                    .padding(20)
-                    // The container's negotiated top safe
-                    // area must not ALSO apply: on a healthy
-                    // path it would double-count on top of
-                    // the owned clearance, and on the broken
-                    // one it applies nothing at all. The
-                    // bottom and side insets keep theirs.
-                    .ignoresSafeArea(edges: .top)
+                // Edge-to-edge (v0.84.0): in no-avatar +
+                // Watching the camera preview is the
+                // screen itself, behind everything; the
+                // same callContent floats over it (its
+                // panels wear translucent dark surfaces
+                // in that state — see transcriptPanel and
+                // controlBar). PiP mode never reaches
+                // this branch: the picture-in-picture is
+                // unchanged.
+                ZStack {
+                    if fullBleedCamera {
+                        WatchPreviewHost(view: call.watchPreviewView)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color.black)
+                            .ignoresSafeArea()
+                            .accessibilityLabel("Your camera, full screen — avatar hidden")
+                    }
+                    callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
+                        .padding(20)
+                        // Over the camera picture every
+                        // floating surface reads dark
+                        // (v0.84.0): primary/secondary text,
+                        // segmented picks, and materials take
+                        // their dark variants whatever the
+                        // phone's appearance, so nothing
+                        // renders black-on-picture in light
+                        // mode. Off the camera, the operator's
+                        // own scheme stands.
+                        .environment(\.colorScheme,
+                                     fullBleedCamera ? .dark : colorScheme)
+                }
+                // The container's negotiated top safe
+                // area must not ALSO apply: on a healthy
+                // path it would double-count on top of
+                // the owned clearance, and on the broken
+                // one it applies nothing at all. The
+                // bottom and side insets keep theirs.
+                .ignoresSafeArea(edges: .top)
             }
             // No navigation bar on this screen (v0.50.1):
             // the bar's inline "Call" title is what the
@@ -393,7 +442,17 @@ struct CallView: View {
     /// type-checks on its own. Code motion only: no view,
     /// modifier, binding, or conditional changed.
     private func callContent(topClearance: CGFloat) -> some View {
-        VStack(spacing: 16) {
+        // v0.84.0: the stack tightens when the control bar
+        // is expanded or the camera is full-bleed — the
+        // expanded bar's whole point is controls IN VIEW,
+        // and through v0.83.0 its height plus everything
+        // else's overflowed the screen, leaving
+        // Quick/Balanced/Detailed half cut at the bottom
+        // edge (Glenn's field shot, twice). The room comes
+        // from spacing, the stage stepping down, the status
+        // block compacting, and the transcript's floor —
+        // never from the controls themselves.
+        VStack(spacing: controlBarExpanded || fullBleedCamera ? 10 : 16) {
             // The call-state controls (v0.50.0; floating
             // capsule since v0.50.1): while a call is live
             // they sit at the very top of the screen, above
@@ -421,12 +480,56 @@ struct CallView: View {
 
             headerSection
 
+            // Full-bleed (v0.84.0): the picture owns the
+            // middle of the screen; status, transcript,
+            // and controls cluster at the bottom over it,
+            // Grok's shape. The spacer is what puts them
+            // there — without it the stack would hug the
+            // top and the wow would be a letterbox.
+            if fullBleedCamera {
+                Spacer(minLength: 0)
+            }
+
             statusBlock
 
-            transcriptPanel
+            if transcriptHidden && inCall {
+                transcriptHiddenRow
+            } else {
+                transcriptPanel
+            }
 
             inCallSection
         }
+    }
+
+    /// The transcript minimized (v0.84.0): one slim row
+    /// where the panel was — the words still land in the
+    /// text chat; this only folds the call screen's copy.
+    /// The row is the way back, always on screen while
+    /// hidden, so folding it can never strand the
+    /// operator without the record.
+    private var transcriptHiddenRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "text.bubble")
+                .font(.caption)
+                .foregroundColor(fullBleedCamera ? .white.opacity(0.8) : .secondary)
+            Text("Transcript hidden — it still lands in your text chat")
+                .font(.caption)
+                .foregroundColor(fullBleedCamera ? .white.opacity(0.85) : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 8)
+            Button("Show") { transcriptHidden = false }
+                .font(.caption)
+                .fontWeight(.semibold)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(fullBleedCamera
+            ? Color.black.opacity(0.55)
+            : Color.secondary.opacity(0.08))
+        .cornerRadius(12)
+        .accessibilityLabel("Transcript hidden — tap Show to bring it back")
     }
 
     @ViewBuilder
@@ -439,7 +542,28 @@ struct CallView: View {
         // With no camera running there is nothing to
         // maximize, so the stage collapses to that
         // pill alone and the transcript takes the room.
-        if stageHidden {
+        if fullBleedCamera {
+            // The camera is the screen (v0.84.0, behind
+            // this stack — see body): what floats here is
+            // the Watching promise top-left, the Show
+            // avatar pill top-right, and flip/torch
+            // circles under them, Grok's arrangement.
+            // The words never leave the screen while the
+            // camera runs, full-bleed included.
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    onAirPill
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.55))
+                        .cornerRadius(999)
+                    Spacer(minLength: 8)
+                    showAvatarPill
+                }
+                watchControlsRow
+            }
+            .padding(.top, 12)
+        } else if stageHidden {
             if call.watchOn {
                 cameraFullStage
             } else {
@@ -547,7 +671,7 @@ struct CallView: View {
                 .offset(pipOffset)
             }
         }
-        .frame(height: stageThumb ? 116 : (inCall ? 272 : 244))
+        .frame(height: stageThumb || controlBarExpanded ? 116 : (inCall ? 272 : 244))
         .padding(.top, 12)
     }
 
@@ -555,9 +679,13 @@ struct CallView: View {
     /// the pre-call 232 the screen has always opened
     /// with (nothing competes pre-call; in call, big is
     /// the point and the transcript flexes around it —
-    /// its 120 floor still holds).
+    /// its 120 floor still holds). v0.84.0: an expanded
+    /// control bar steps the stage down to thumbnail
+    /// size for as long as it is open — the controls the
+    /// operator just asked for outrank the portrait, and
+    /// collapsing the bar gives Gus his size back.
     private var stageSide: CGFloat {
-        if stageThumb { return 104 }
+        if stageThumb || controlBarExpanded { return 104 }
         return inCall ? 260 : 232
     }
 
@@ -693,88 +821,91 @@ struct CallView: View {
         .accessibilityLabel("Call mode — tap to choose where the next call's brain lives")
     }
 
-    @ViewBuilder
     private var statusBlock: some View {
-        // Who you're talking to (v0.32.0): the
-        // active persona's name under the face,
-        // always on this screen — a call is the one
-        // place the operator couldn't tell whose
-        // voice they were hearing (Glenn, 2026-11-27).
-        // The name is LocalBrain.activeDisplayName,
-        // the one derivation every surface shares,
-        // and it moves with the pick (see
-        // personaSelection above).
-        Text(LocalBrain.activeDisplayName)
-            .font(.title3)
-            .fontWeight(.semibold)
+        // Who you're talking to (v0.32.0): the active
+        // persona's name under the face, always on this
+        // screen — a call is the one place the operator
+        // couldn't tell whose voice they were hearing
+        // (Glenn, 2026-11-27). The name is
+        // LocalBrain.activeDisplayName, the one derivation
+        // every surface shares, and it moves with the pick
+        // (see personaSelection above).
+        //
+        // v0.84.0: one VStack of its own so the block can
+        // compact as a unit — expanded control bar or
+        // full-bleed camera, the name and status share
+        // tighter spacing and one line each, and over the
+        // camera the whole block floats on a translucent
+        // dark capsule with white words (the picture
+        // behind it is whatever the room is; the words
+        // must read against all of it).
+        VStack(spacing: controlBarExpanded || fullBleedCamera ? 2 : 6) {
+            Text(LocalBrain.activeDisplayName)
+                .font(controlBarExpanded || fullBleedCamera ? .headline : .title3)
+                .fontWeight(.semibold)
+                .foregroundColor(fullBleedCamera ? .white : .primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+
+            // Layout discipline (v0.17.0): every text on
+            // this screen is width-flexible — it wraps or
+            // shrinks inside the screen's margins, never
+            // hard-clips at the edges.
+            Text(statusText)
+                .font(controlBarExpanded || fullBleedCamera ? .subheadline : .headline)
+                .foregroundColor(fullBleedCamera ? .white : .primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(controlBarExpanded || fullBleedCamera ? 2 : 3)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // The four notices (speech / watch / screen /
+            // error) are transient status, not reading
+            // material: while a call is live each is capped
+            // at 2 lines (v0.47.2) so a stack of them can't
+            // crowd the transcript off the screen; pre-call
+            // they keep 3, when nothing competes. v0.84.0:
+            // an expanded bar caps them at 1 — the controls
+            // the operator opened outrank a notice's second
+            // line, and the full words return on collapse.
+            if let notice = call.speechNotice {
+                statusNotice(notice)
+            }
+            if let notice = call.watchNotice {
+                statusNotice(notice)
+            }
+            if let notice = call.screenNotice {
+                statusNotice(notice)
+            }
+            if let error = call.errorText {
+                Text(error)
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(controlBarExpanded ? 1 : (inCall ? 2 : 3))
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, fullBleedCamera ? 14 : 0)
+        .padding(.vertical, fullBleedCamera ? 8 : 0)
+        .background(fullBleedCamera ? Color.black.opacity(0.45) : Color.clear)
+        .cornerRadius(16)
+    }
+
+    private func statusNotice(_ notice: String) -> some View {
+        Text(notice)
+            .font(.caption)
+            .foregroundColor(fullBleedCamera ? .white.opacity(0.85) : .secondary)
             .multilineTextAlignment(.center)
-            .lineLimit(1)
+            .lineLimit(controlBarExpanded ? 1 : (inCall ? 2 : 3))
             .minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity)
-
-        // Layout discipline (v0.17.0): every text on
-        // this screen is width-flexible — it wraps or
-        // shrinks inside the screen's margins, never
-        // hard-clips at the edges. The 0.16 screens
-        // let the status line and the button row lay
-        // out wider than the phone and spill off both
-        // sides; nothing here may size itself past
-        // the container again.
-        Text(statusText)
-            .font(.headline)
-            .multilineTextAlignment(.center)
-            .lineLimit(3)
-            .minimumScaleFactor(0.75)
-            .frame(maxWidth: .infinity)
             .fixedSize(horizontal: false, vertical: true)
-
-
-        // The four notices (speech / watch / screen /
-        // error) are transient status, not reading
-        // material: while a call is live each is capped
-        // at 2 lines (v0.47.2) so a stack of them can't
-        // crowd the transcript off the screen; pre-call
-        // they keep 3, when nothing competes.
-        if let notice = call.speechNotice {
-            Text(notice)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(inCall ? 2 : 3)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if let notice = call.watchNotice {
-            Text(notice)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(inCall ? 2 : 3)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if let notice = call.screenNotice {
-            Text(notice)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(inCall ? 2 : 3)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        if let error = call.errorText {
-            Text(error)
-                .font(.caption)
-                .foregroundColor(.orange)
-                .multilineTextAlignment(.center)
-                .lineLimit(inCall ? 2 : 3)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     /// The collapsible control bar (v0.81.0, Glenn's
@@ -791,7 +922,7 @@ struct CallView: View {
     /// names the call's mode. A tap expands the full
     /// controls; another tap tucks them away.
     private var controlBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Button {
                 withAnimation(.easeOut(duration: 0.2)) {
                     controlBarExpanded.toggle()
@@ -859,6 +990,12 @@ struct CallView: View {
                 // camera the whole stage.
                 Toggle("Hide avatar — camera takes the stage", isOn: $avatarHidden)
                     .font(.caption)
+                // Hide transcript (v0.84.0): the same switch
+                // Settings → Voice carries and the panel's
+                // minimize button writes — folding the
+                // panel hands its room to the stage/camera.
+                Toggle("Hide transcript — stage takes the room", isOn: $transcriptHidden)
+                    .font(.caption)
                 if call.screenSharing {
                     screenSharingPill
                 }
@@ -872,7 +1009,13 @@ struct CallView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.secondary.opacity(0.08))
+        // Over the full-bleed camera (v0.84.0) the bar is
+        // a translucent dark panel floating on the
+        // picture, Grok's shape; on the plain screen it
+        // keeps its quiet secondary wash.
+        .background(fullBleedCamera
+            ? Color.black.opacity(0.55)
+            : Color.secondary.opacity(0.08))
         .cornerRadius(12)
     }
 
@@ -1003,6 +1146,17 @@ struct CallView: View {
             }
 
             callDockRow
+                // Over the full-bleed camera the dock floats
+                // on a translucent capsule (v0.84.0), like
+                // the top controls — labels never sit bare
+                // on the picture.
+                .padding(.horizontal, fullBleedCamera ? 10 : 0)
+                .padding(.vertical, fullBleedCamera ? 6 : 0)
+                .background {
+                    if fullBleedCamera {
+                        FloatingCapsuleBackground()
+                    }
+                }
         } else {
             // Stuck-call recovery (v0.50.1): the core
             // refused this call's start because a call is
@@ -1527,8 +1681,12 @@ struct CallView: View {
                 .fill(Color.red)
                 .frame(width: 8, height: 8)
                 .padding(.top, 3)
-            (Text("Watching").fontWeight(.semibold)
-             + Text(" — frames aren't saved").foregroundColor(.secondary))
+            // White words always: this pill only ever
+            // floats over the camera picture (v0.84.0 —
+            // in light appearance the primary color read
+            // black-on-black over the dark capsule).
+            (Text("Watching").fontWeight(.semibold).foregroundColor(.white)
+             + Text(" — frames aren't saved").foregroundColor(.white.opacity(0.75)))
                 .font(.caption)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1717,7 +1875,7 @@ struct CallView: View {
                 screenShareRow
             }
             Text("GUS sees your screen only while sharing is on, and iOS shows a red indicator the whole time.")
-                .font(.caption)
+                .font(.caption2)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1728,12 +1886,12 @@ struct CallView: View {
             ZStack {
                 Circle()
                     .fill(call.screenSharing ? Color.red : Color.secondary.opacity(0.12))
-                    .frame(width: 50, height: 50)
+                    .frame(width: 40, height: 40)
                 if call.callMode == .core && !call.screenSharing {
                     // The picker IS the button — the system
                     // draws its broadcast glyph in the circle.
                     BroadcastPickerHost()
-                        .frame(width: 50, height: 50)
+                        .frame(width: 40, height: 40)
                 } else {
                     Image(systemName: "rectangle.on.rectangle")
                         .font(.title3)
@@ -1803,11 +1961,32 @@ struct CallView: View {
     /// fires.
     private var transcriptPanel: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Transcript")
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundColor(.secondary)
-                .textCase(.uppercase)
+            HStack(spacing: 8) {
+                Text("Transcript")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.secondary)
+                    .textCase(.uppercase)
+                Spacer(minLength: 8)
+                // Minimize (v0.84.0): fold the panel from
+                // its own header — the same switch Settings
+                // and the control bar write. Only in call:
+                // pre-call the panel is the screen's
+                // explanation of itself.
+                if inCall {
+                    Button {
+                        transcriptHidden = true
+                    } label: {
+                        Image(systemName: "chevron.down.circle")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .frame(width: 28, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Hide transcript")
+                }
+            }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -1847,18 +2026,42 @@ struct CallView: View {
                             .frame(height: 1)
                             .id(Self.transcriptBottomID)
                     }
+                    // v0.84.0 clipping fix: the scroll
+                    // content keeps clear of the panel
+                    // header — Glenn's v0.83.0 shot showed
+                    // the first row ("Watching on — GUS
+                    // checks snapshots…") half-cut under
+                    // the TRANSCRIPT header when the stack
+                    // squeezed the panel. The padding plus
+                    // the panel's own clip below keep every
+                    // row inside its box at any height.
+                    .padding(.top, 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(minHeight: 0, maxHeight: .infinity)
                 .onChange(of: call.turns.count) { _ in scrollTranscript(proxy) }
                 .onChange(of: call.photoEntries.count) { _ in scrollTranscript(proxy) }
                 .onChange(of: call.liveTranscript) { _ in scrollTranscript(proxy) }
                 .onChange(of: call.liveReplyText) { _ in scrollTranscript(proxy) }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity, alignment: .topLeading)
+        // v0.84.0: the floor steps down again while the
+        // control bar is expanded (120 → 56) — the bar's
+        // controls in view outrank panel height, and the
+        // panel scrolls; it steps back up on collapse.
+        // Full-bleed caps the panel instead (the picture
+        // is the screen; the transcript floats over its
+        // lower third, never wallpapering it).
+        .frame(maxWidth: .infinity,
+               minHeight: fullBleedCamera ? 0 : (controlBarExpanded ? 56 : 120),
+               maxHeight: fullBleedCamera ? 190 : .infinity,
+               alignment: .topLeading)
         .padding(12)
-        .background(Color.secondary.opacity(0.08))
+        .background(fullBleedCamera
+            ? Color.black.opacity(0.55)
+            : Color.secondary.opacity(0.08))
         .cornerRadius(12)
+        .clipped()
     }
 
     private static let transcriptBottomID = "transcript-bottom"

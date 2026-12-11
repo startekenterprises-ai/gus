@@ -198,6 +198,15 @@ final class CallSession: NSObject, ObservableObject {
     /// transcript store.
     @Published private(set) var liveReplyText: String = ""
     @Published private(set) var turns: [VoiceSessionState.Turn] = []
+    /// v0.84.0: which of this call's turns already joined
+    /// the text chat (on-device calls only — a Core call's
+    /// turns are recorded core-side as they settle, and the
+    /// phone syncing them back is the same records, never a
+    /// second copy). Turn indexes, split by side because a
+    /// turn's transcript lands before its reply. Reset at
+    /// call start with `turns` itself.
+    private var chatRecordedTranscripts: Set<Int> = []
+    private var chatRecordedReplies: Set<Int> = []
     /// v0.36.0: the call's camera moments (CallPhotoEntry),
     /// rendered in the transcript panel at their turn
     /// anchors. Memory only — see the struct.
@@ -608,6 +617,8 @@ final class CallSession: NSObject, ObservableObject {
         liveTranscript = ""
         liveReplyText = ""
         turns = []
+        chatRecordedTranscripts = []
+        chatRecordedReplies = []
         photoEntries = []
         // Watch is per-call and never survives into a new
         // one: a previous call's watch was stopped when it
@@ -975,7 +986,14 @@ final class CallSession: NSObject, ObservableObject {
             // the sync below keeps offering the composition
             // and a trim mid-call brings the persona along.
             let persona = PersonaContextTransport.current()
-            let state = try await client.voiceSessionStart(personaContext: persona.context)
+            // v0.84.0: incognito at call start rides along —
+            // the core records a normal call's turns into the
+            // chat transcript as they settle, and an incognito
+            // call's never. Read once, here: the flag describes
+            // the conversation being opened.
+            let state = try await client.voiceSessionStart(
+                personaContext: persona.context,
+                incognito: IncognitoMode.shared.isOn)
             guard state.ok, let id = state.sessionId else {
                 fail(state.detail)
                 return
@@ -1209,6 +1227,9 @@ final class CallSession: NSObject, ObservableObject {
     }
 
     private func fail(_ message: String) {
+        // v0.84.0: whatever was discussed before the failure
+        // is still the conversation — flush it to the chat.
+        recordCallTurnsInChat(includePartialReply: true)
         errorText = message
         voiceLevel = 0
         stopWatch(announce: false)
@@ -2920,6 +2941,7 @@ final class CallSession: NSObject, ObservableObject {
             index: turns.count, kind: "voice", detail: "",
             transcript: transcript, replyText: nil, interrupted: false,
             photos: nil, watch: watchObservation ? true : nil))
+        recordCallTurnsInChat()
         corePhase = "thinking"
         if localAnswerTask != nil {
             localBrain?.stop()
@@ -2988,6 +3010,7 @@ final class CallSession: NSObject, ObservableObject {
         turns.append(VoiceSessionState.Turn(
             index: turns.count, kind: "voice", detail: "",
             transcript: transcript, replyText: nil, interrupted: false))
+        recordCallTurnsInChat()
         corePhase = "thinking"
         localSentenceQueue = []
         preparedLineup = []
@@ -3098,6 +3121,9 @@ final class CallSession: NSObject, ObservableObject {
                     replyText: reply.isEmpty ? nil : reply,
                     interrupted: t.interrupted)
                 self.localCompletedReply = nil
+                // v0.84.0: the reply is settled — it joins
+                // the text chat now, not at hang-up.
+                self.recordCallTurnsInChat()
             }
             self.corePhase = "listening"
         }
@@ -3179,14 +3205,71 @@ final class CallSession: NSObject, ObservableObject {
         return scan.verdict == .block
     }
 
+    /// The call's turns join the ONE conversation (v0.84.0).
+    /// Through v0.83.0 they were memory-only in every mode —
+    /// hang up and the text chat showed nothing of what was
+    /// discussed (Glenn's field report). Now, on an
+    /// ON-DEVICE call, each settled side of a turn is born
+    /// into ChatHistoryStore as it lands: the operator's
+    /// words when the turn opens, GUS's reply when the pump
+    /// closes it — crash-safe per turn, never a call-end
+    /// batch that a crash could take whole. A CORE call's
+    /// turns are recorded core-side as they settle (the
+    /// session service's recorder) and sync back as the
+    /// same records; this method is local-only so no turn
+    /// is ever born twice. Incognito closes the door
+    /// exactly as it closes the receipt log: a turn settled
+    /// while incognito is marked recorded and never written,
+    /// even if incognito lifts later in the call. The
+    /// greeting (no transcript, no look) stays out — on the
+    /// core it is a segment, not a turn, and the two
+    /// transports keep the same record. A Watch look's
+    /// spoken comment joins as GUS's words; nobody's
+    /// transcript is invented for it.
+    private func recordCallTurnsInChat(includePartialReply: Bool = false) {
+        guard transport == .local else { return }
+        for turn in turns {
+            if let transcript = turn.transcript, !transcript.isEmpty,
+               !chatRecordedTranscripts.contains(turn.index) {
+                chatRecordedTranscripts.insert(turn.index)
+                if !IncognitoMode.shared.isOn {
+                    _ = ChatHistoryStore.shared.appendLocal(
+                        direction: "in", text: transcript,
+                        // The on-device photo turn's "[Photo]"
+                        // transcript carries no count on the
+                        // turn itself; the count is one.
+                        photos: turn.photos ?? (transcript == "[Photo]" ? 1 : 0))
+                }
+            }
+            guard turn.transcript != nil || turn.watch == true else { continue }
+            var reply = turn.replyText
+            if (reply ?? "").isEmpty, includePartialReply,
+               turn.index == turns.last?.index, !liveReplyText.isEmpty {
+                // Hang-up / barge-in mid-reply: the sentences
+                // already spoken are the record — the pump's
+                // close-out will never run for this turn.
+                reply = liveReplyText
+            }
+            if let reply, !reply.isEmpty,
+               !chatRecordedReplies.contains(turn.index) {
+                chatRecordedReplies.insert(turn.index)
+                if !IncognitoMode.shared.isOn {
+                    _ = ChatHistoryStore.shared.appendLocal(
+                        direction: "out", text: reply)
+                }
+            }
+        }
+    }
+
     /// The call's one receipt seam (v0.34.0): in incognito
     /// the receipt is EPHEMERAL — the verdict is real and
     /// shown in the moment, but nothing is written to the
     /// persistent Shield log, so a call taken while
     /// incognito leaves no transcript-shaped trace behind.
-    /// (The call's turns themselves are memory-only in
-    /// every mode — this seam is the call surface's only
-    /// persistence, and it is the one incognito closes.)
+    /// (v0.84.0: the call's turns DO join the chat
+    /// transcript now — recordCallTurnsInChat above, and
+    /// core-side for Core calls — under the same incognito
+    /// gate this seam keeps.)
     private func recordShieldReceipt(_ scan: ShieldScanResult, direction: ShieldDirection) {
         if IncognitoMode.shared.isOn {
             ShieldReceiptLog.shared.recordEphemeral(scan, direction: direction)
@@ -3199,6 +3282,10 @@ final class CallSession: NSObject, ObservableObject {
     /// unsaid sentence, mark the turn interrupted. (cutSpeech
     /// has already silenced the engine itself.)
     private func interruptLocalAnswer() {
+        // v0.84.0: flush first — the sentences already
+        // spoken are the record, and the pump's close-out
+        // below will never run for the cut turn.
+        recordCallTurnsInChat(includePartialReply: true)
         localTurnCounter += 1
         localAnswerTask?.cancel()
         localAnswerTask = nil

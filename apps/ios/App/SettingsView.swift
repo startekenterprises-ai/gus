@@ -57,6 +57,12 @@ struct SettingsView: View {
     /// stock pair and the 3D switch; the call screen's
     /// control bar and stage tap cycle write it too.
     @State private var avatarHidden: Bool = UserDefaults.standard.bool(forKey: "gus.avatar.hidden")
+    /// v0.84.0: hide the call transcript panel — the
+    /// stage/camera takes the room. The words still land
+    /// in the text chat; this folds only the call
+    /// screen's copy. The call screen's control bar and
+    /// the panel's minimize button write the same key.
+    @State private var transcriptHidden: Bool = UserDefaults.standard.bool(forKey: "gus.transcript.hidden")
     @State private var shieldEnabled: Bool = ShieldSettings.enabled
     @State private var shieldPosture: ShieldPosture = ShieldSettings.posture
     @State private var savedNote = false
@@ -395,7 +401,17 @@ struct SettingsView: View {
                         .onChange(of: avatarHidden) { newValue in
                             UserDefaults.standard.set(newValue, forKey: "gus.avatar.hidden")
                         }
-                    Text("With the avatar hidden, Vision's camera takes the whole stage — flip and torch float over the picture. Tapping the avatar smaller and smaller on the call screen reaches the same place; the Show avatar pill brings him back.")
+                    Text("With the avatar hidden, Vision's camera goes edge to edge — the whole screen, with flip, torch, and every control floating over the picture. Tapping the avatar smaller and smaller on the call screen reaches the same place; the Show avatar pill brings him back.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    // v0.84.0: hide transcript — fold the
+                    // call screen's transcript panel so the
+                    // stage/camera gets the room.
+                    Toggle("Hide transcript in calls", isOn: $transcriptHidden)
+                        .onChange(of: transcriptHidden) { newValue in
+                            UserDefaults.standard.set(newValue, forKey: "gus.transcript.hidden")
+                        }
+                    Text("The call screen's transcript panel folds away and the stage takes the room. What you discuss still lands in your text chat either way — this only folds the copy on the call screen. The panel's minimize button and the control bar write the same switch.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Text("Two shared 3D characters stand in for everyone on a call — Seed-san for the male personas, a sample character for the female — with real lip shapes from the speech itself, blinking, and a wave, spin, bow, or nod when asked. Portraits stay the personas' pictures everywhere else, and turning this off goes straight back to them. Models: Seed-san © VirtualCast, Inc.; sample model © pixiv Inc. — both under the VRM Public License 1.0.")

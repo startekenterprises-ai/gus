@@ -89,6 +89,13 @@ struct ChatView: View {
     /// so unlike the phone there is no picture to
     /// maximize — the copy says so.
     @AppStorage("gus.avatar.hidden") private var avatarHidden = false
+    /// v0.84.0: hide transcript in calls — the same key
+    /// and words the iPhone carries. While a call is
+    /// live the chat transcript folds to a slim row and
+    /// the stage takes the window; outside a call the
+    /// transcript is the home screen and always shows.
+    /// The words still land in the chat either way.
+    @AppStorage("gus.transcript.hidden") private var transcriptHidden = false
     /// v0.14.5: the strip expands in place into the bounded
     /// log panel (the operator's call: the log visible from
     /// chat again, but never the whole page). Session state,
@@ -162,7 +169,31 @@ struct ChatView: View {
                 callControlBar
                 Divider()
             }
-            transcript
+            if model.voiceInCall && transcriptHidden {
+                // v0.84.0: transcript folded for the call —
+                // one slim row, the stage takes the window.
+                // The words still land in the chat below
+                // (and on the phone, by sync); this folds
+                // only the live copy.
+                HStack(spacing: 8) {
+                    Image(systemName: "text.bubble")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("Transcript hidden — it still lands in your chat")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Show") { transcriptHidden = false }
+                        .controlSize(.small)
+                        .help("Show the transcript again")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Color(nsColor: .controlBackgroundColor))
+                Spacer(minLength: 0)
+            } else {
+                transcript
+            }
             if !model.chatApprovals.isEmpty {
                 Divider()
                 VStack(spacing: 8) {
@@ -322,21 +353,25 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if model.chatMessages.isEmpty && model.voiceTurns.isEmpty {
+                    if model.chatMessages.isEmpty {
                         Text("No messages yet. Say hello — or give GUS a job.")
                             .foregroundColor(.secondary)
                             .padding(.top, 8)
                     }
+                    // v0.84.0: voice turns render from
+                    // chatMessages alone. Through v0.83.0
+                    // the live session's turns were drawn
+                    // here as 🎙 bubbles beside the chat —
+                    // and vanished at hang-up, because no
+                    // call turn ever joined the transcript
+                    // (Glenn's field report). Now the core
+                    // records each settled turn into the
+                    // chat store as it lands, so the same
+                    // bubbles are the durable record, in
+                    // call and after; drawing the session's
+                    // copy too would double every line.
                     ForEach(Array(model.chatMessages.enumerated()), id: \.offset) { _, message in
                         messageBubble(message)
-                    }
-                    ForEach(model.voiceTurns) { turn in
-                        if let transcript = turn.transcript, !transcript.isEmpty {
-                            messageBubble(PanelChatMessage(ts: turn.startedAt, direction: "in", text: "🎙 \(transcript)"))
-                        }
-                        if let reply = turn.replyText, !reply.isEmpty {
-                            messageBubble(PanelChatMessage(ts: turn.startedAt, direction: "out", text: reply))
-                        }
                     }
                     Color.clear
                         .frame(height: 1)
@@ -346,9 +381,6 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .onChange(of: model.chatMessages.count) { _, _ in
-                proxy.scrollTo("chat-bottom", anchor: .bottom)
-            }
-            .onChange(of: model.voiceTurns.count) { _, _ in
                 proxy.scrollTo("chat-bottom", anchor: .bottom)
             }
         }
@@ -892,6 +924,14 @@ struct ChatView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                     visionModeRow
+                    // v0.84.0: the two fold-away switches,
+                    // the iPhone bar's pair — avatar and
+                    // transcript each step off so the other
+                    // takes the window.
+                    Toggle("Hide avatar — transcript takes the window", isOn: $avatarHidden)
+                        .controlSize(.small)
+                    Toggle("Hide transcript — stage takes the window", isOn: $transcriptHidden)
+                        .controlSize(.small)
                     Text("Vision modes here steer the Core brain on this Mac — a pinned task frames every turn until you unpin. This Mac has no camera pipeline; the camera itself is the iPhone's, where Look and Listen watch through it.")
                         .font(.caption)
                         .foregroundColor(.secondary)

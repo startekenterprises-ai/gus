@@ -383,6 +383,10 @@ interface SessionRig {
   sessions: VoiceSessionService;
   script: FetchScript;
   clock: { now: number };
+  /** v0.84.0: turns the session recorded into the chat
+   *  transcript, in order — the recorder main.ts wires to
+   *  PanelChatAdapter.recordVoiceTurn. */
+  recorded: { direction: string; text: string; photos?: number }[];
 }
 
 async function sessionRig(opts?: {
@@ -465,6 +469,7 @@ async function sessionRig(opts?: {
     ttsGate: opts?.ttsGate,
   };
   const clock = { now: 5_000_000 };
+  const recorded: SessionRig["recorded"] = [];
   const sessions = new VoiceSessionService(dir, voice, {
     pendingFor: (conversationId) =>
       approvals.pending().find((r) => r.conversationId === conversationId),
@@ -475,8 +480,11 @@ async function sessionRig(opts?: {
     idleTimeoutMs: opts?.idleTimeoutMs,
     maxSessionMs: opts?.maxSessionMs,
     fillerDelayMs: opts?.fillerDelayMs,
+    onTurnRecorded: (direction, text, photos) => {
+      recorded.push({ direction, text, ...(photos ? { photos } : {}) });
+    },
   });
-  return { dir, governor, jobs, approvals, voice, host, pushed, executed, sessions, script, clock };
+  return { dir, governor, jobs, approvals, voice, host, pushed, executed, sessions, script, clock, recorded };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -2288,5 +2296,65 @@ test("session (v0.36.0): in endpoint-STT mode a photo post is refused like any b
   assert.equal(posted.ok, false);
   assert.match(posted.detail, /speech endpoint/);
   assert.equal(r.pushed.length, 0, "nothing was submitted");
+  r.sessions.end(id);
+});
+
+// ---------------------------------------------------------------- v0.84.0 chat record
+
+test("session (v0.84.0): a settled turn joins the chat transcript — words in, reply out, greeting nowhere", async () => {
+  const r = await sessionRig({ sttEngine: "local", ttsEngine: "local" });
+  const id = await startCall(r);
+  assert.deepEqual(r.recorded, [], "the greeting is a segment, not a turn — nothing recorded");
+
+  const posted = r.sessions.submitTranscript(id, "what's the plan today?");
+  assert.equal(posted.ok, true, posted.detail);
+  await driveJob(r, "Coffee first, then the build.");
+  await r.sessions.drain();
+
+  assert.deepEqual(r.recorded, [
+    { direction: "in", text: "what's the plan today?" },
+    { direction: "out", text: "Coffee first, then the build." },
+  ], "the discussion is in the text chat, in order, exactly once");
+  r.sessions.end(id);
+});
+
+test("session (v0.84.0): an incognito call records nothing, either direction", async () => {
+  const r = await sessionRig({ sttEngine: "local", ttsEngine: "local" });
+  const started = await r.sessions.start(undefined, { incognito: true });
+  assert.equal(started.ok, true, started.detail);
+  const id = started.sessionId!;
+
+  const posted = r.sessions.submitTranscript(id, "keep this between us");
+  assert.equal(posted.ok, true, posted.detail);
+  await driveJob(r, "Between us it stays.");
+  await r.sessions.drain();
+
+  assert.deepEqual(r.recorded, [], "incognito leaves no transcript-shaped trace");
+  r.sessions.end(id);
+});
+
+test("session (v0.84.0): a photo turn records [Photo] with its count; an ambient look records only its spoken comment", async () => {
+  const r = await sessionRig({ sttEngine: "local", ttsEngine: "local" });
+  const id = await startCall(r);
+
+  const posted = r.sessions.submitTranscript(id, "", [PHOTO_JPEG]);
+  assert.equal(posted.ok, true, posted.detail);
+  await driveJob(r, "A keyboard and a very full desk.");
+  await r.sessions.drain();
+  assert.deepEqual(r.recorded, [
+    { direction: "in", text: "[Photo]", photos: 1 },
+    { direction: "out", text: "A keyboard and a very full desk." },
+  ]);
+
+  // Ambient look: nobody spoke — the synthetic instruction is
+  // machinery and must never be recorded as the operator's
+  // words; the spoken comment joins as GUS's.
+  r.sessions.submitWatch(id, true, ["back"]);
+  r.sessions.submitWatchFrame(id, "back", FRAME_BACK_A, HASH_A);
+  await driveJob(r, "The dog just came in.", 1);
+  await r.sessions.drain();
+  assert.deepEqual(r.recorded.slice(2), [
+    { direction: "out", text: "The dog just came in." },
+  ], "only the comment — no invented user turn");
   r.sessions.end(id);
 });

@@ -23,7 +23,9 @@ const chatView = read("hosts/mac-app/Sources/GusApp/ChatView.swift");
 
 test("the stage leads the call screen, above the transcript", () => {
   const stageAt = chatView.indexOf("callStage\n");
-  const transcriptAt = chatView.indexOf("\n            transcript\n");
+  // v0.84.0: the transcript sits in the else of the
+  // hide-transcript fold — one indent deeper.
+  const transcriptAt = chatView.indexOf("\n                transcript\n");
   assert.ok(stageAt >= 0 && transcriptAt > stageAt,
     "in call, the stage renders before the transcript");
   assert.match(chatView, /@State private var callStageThumbnail = false/);

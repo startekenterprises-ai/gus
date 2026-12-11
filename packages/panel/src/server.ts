@@ -419,6 +419,9 @@ export class PanelServer {
       const body = await this.readJson(req);
       const result = await this.backend.voiceSessionStart(
         typeof body.personaContext === "string" ? body.personaContext : undefined,
+        // v0.84.0: only an explicit true is incognito — a
+        // body-less or older-app start is a normal call.
+        body.incognito === true ? true : undefined,
       );
       return json(result.ok ? 200 : 400, result);
     }

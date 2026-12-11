@@ -39,9 +39,16 @@ test("the mode line's declaration carries no stray attribute (the 0.74.0 archive
   // compiling ("function declares an opaque return type,
   // but has no return statements"). The attribute belongs
   // to statusBlock, directly above it.
+  // v0.84.0: statusBlock is one VStack of its own (so it
+  // can compact and float over the full-bleed camera as
+  // a unit) and carries no attribute at all.
   assert.ok(
-    callView.includes("@ViewBuilder\n    private var statusBlock: some View {"),
-    "@ViewBuilder sits directly on statusBlock",
+    callView.includes("\n    private var statusBlock: some View {"),
+    "statusBlock declares plainly, no attribute",
+  );
+  assert.ok(
+    !callView.includes("@ViewBuilder\n    private var statusBlock"),
+    "the old @ViewBuilder is gone with the multi-view body",
   );
   assert.ok(
     !callView.includes("@ViewBuilder\n    /// The mode line"),
@@ -86,9 +93,13 @@ test("the vision pills wrap instead of truncating", () => {
 });
 
 test("the in-call stack fits: transcript floor down, share explainer shorter", () => {
+  // v0.84.0: the floor steps down while the control bar
+  // is expanded (56 — Quick/Balanced/Detailed must clear
+  // the fold) and to 0 over the full-bleed camera; 120
+  // remains the resting guarantee.
   assert.ok(
-    callView.includes("minHeight: 120, maxHeight: .infinity"),
-    "the transcript floor is 120 — a guarantee against invisibility, not a size",
+    callView.includes("minHeight: fullBleedCamera ? 0 : (controlBarExpanded ? 56 : 120)"),
+    "the transcript floor is 120 at rest, stepping down for the expanded bar and the camera",
   );
   assert.ok(!callView.includes("minHeight: 170"), "the old 170 floor is gone — it pushed Share screen off the edge");
   assert.ok(

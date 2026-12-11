@@ -428,6 +428,14 @@ interface ActiveSession {
    *  — resolved from the same config read that resolved the
    *  engines, fixed for the call like they are. */
   shieldMode: VoiceShieldMode;
+  /** v0.84.0: the call was opened from an incognito surface
+   *  (the phone's incognito mode rides the start body) — its
+   *  turns are never recorded into the chat transcript.
+   *  Fixed at start, like every other call-scoped choice:
+   *  the flag describes the conversation the operator
+   *  opened, and a mid-call toggle on the phone governs
+   *  the NEXT call. Absent = a normal call. */
+  incognito?: boolean;
   segmenter: UtteranceSegmenter;
   turns: VoiceSessionTurn[];
   segments: AudioSegment[];
@@ -677,6 +685,18 @@ export class VoiceSessionService {
   private probeTimeoutMs: number;
   private fillerDelayMs: number;
   private bundledTts?: BundledTtsResolver;
+  /** v0.84.0: the chat-transcript recorder the control plane
+   *  injects (PanelChatAdapter.recordVoiceTurn) — this
+   *  package's window onto the ONE conversation, declared
+   *  here so the voice package never imports the panel chat
+   *  (the BundledTtsResolver pattern). Absent in surfaces
+   *  with no chat store: turns then live in the session
+   *  record only, exactly as before. */
+  private onTurnRecorded?: (
+    direction: "in" | "out",
+    text: string,
+    photos?: number,
+  ) => void;
   private calls: VoiceCallService;
   /** v0.37.0: kept from the constructor (it used to be passed
    *  straight through to VoiceCallService) — ambient Watch
@@ -710,6 +730,13 @@ export class VoiceSessionService {
        *  supervise the bundled engine — a bundled pick there
        *  resolves to the app voice with the notice saying so. */
       bundledTts?: BundledTtsResolver;
+      /** v0.84.0: record each settled turn into the chat
+       *  transcript (see onTurnRecorded). */
+      onTurnRecorded?: (
+        direction: "in" | "out",
+        text: string,
+        photos?: number,
+      ) => void;
     },
   ) {
     this.fetchFn = opts?.fetchFn ?? fetch;
@@ -721,6 +748,7 @@ export class VoiceSessionService {
     this.probeTimeoutMs = opts?.probeTimeoutMs ?? 2_500;
     this.fillerDelayMs = opts?.fillerDelayMs ?? DEFAULT_FILLER_DELAY_MS;
     this.bundledTts = opts?.bundledTts;
+    this.onTurnRecorded = opts?.onTurnRecorded;
     this.approvals = approvals;
     this.calls = new VoiceCallService(stateDir, adapter, approvals, {
       fetchFn: this.fetchFn,
@@ -742,7 +770,10 @@ export class VoiceSessionService {
    *  to built-in for this call, with the notice on the state.
    *  The config on file is never rewritten by a fallback: fix
    *  the endpoint and the next call uses it again. */
-  async start(personaContext?: string): Promise<VoiceSessionStateData> {
+  async start(
+    personaContext?: string,
+    opts?: { incognito?: boolean },
+  ): Promise<VoiceSessionStateData> {
     if (this.session) {
       return {
         ...this.state(this.session.id),
@@ -802,6 +833,11 @@ export class VoiceSessionService {
       // already resolved — switch on means the gate's fast
       // mode (v0.9.10), off means spoken turns skip the scan.
       shieldMode: config.shieldScan ? "fast" : "off",
+      // v0.84.0: incognito rides the start body from the
+      // phone; only an explicit true closes the transcript
+      // door — an older app that sends nothing gets the
+      // normal, recorded call.
+      ...(opts?.incognito === true ? { incognito: true } : {}),
       segmenter: new UtteranceSegmenter({
         silenceMs: this.silenceMs,
         threshold: this.vadThreshold,
@@ -1890,6 +1926,39 @@ export class VoiceSessionService {
     // turn time (not captured earlier): an update posted
     // mid-call shapes the very next turn.
     const personaContext = session.personaContext;
+    // v0.84.0: the turn joins the ONE conversation. The
+    // operator's words are recorded as "in" BEFORE the job
+    // runs — the typed path's discipline (a blocked or held
+    // message is still the operator's own history) — and
+    // GUS's reply as "out" below, when it lands. An ambient
+    // Watch observation (silentReply set) spoke no words:
+    // its synthetic instruction is machinery and is never
+    // recorded as the operator's; only its spoken comment,
+    // when it has one, joins the transcript. An incognito
+    // call records nothing, either direction. Best-effort:
+    // a recorder failure must never fail the turn itself.
+    const recordTurn = (
+      direction: "in" | "out",
+      text: string,
+      photos?: number,
+    ): void => {
+      if (session.incognito || !this.onTurnRecorded) return;
+      try {
+        this.onTurnRecorded(direction, text, photos);
+      } catch {
+        /* the transcript is evidence, never machinery */
+      }
+    };
+    if (opts?.silentReply === undefined) {
+      if (transcript.trim().length > 0) {
+        recordTurn("in", transcript, images?.length);
+      } else if (images?.length) {
+        // A photo with no words: the record says a photo
+        // was sent (count only, never the image) — the
+        // on-device call's "[Photo]" entry, same words.
+        recordTurn("in", "[Photo]", images.length);
+      }
+    }
     const jobStart = this.now();
     // v0.9.8: arm the spoken filler — if the job is still
     // running when the delay elapses, ONE "Just a second." is
@@ -1921,6 +1990,13 @@ export class VoiceSessionService {
     const silenced =
       opts?.silentReply !== undefined && result.replyText?.trim() === opts.silentReply;
     if (silenced) result = { ...result, replyText: undefined };
+    // v0.84.0: the reply joins the transcript when it lands,
+    // before the mouth streams it — a call cut mid-sentence
+    // still leaves what GUS said in the chat. A silenced
+    // observation said nothing and records nothing.
+    if (result.replyText && result.replyText.trim().length > 0) {
+      recordTurn("out", result.replyText);
+    }
     const jobMs = this.now() - jobStart;
     turn.kind = result.kind;
     // v0.9.9: a scan the operator switched off is stated on the

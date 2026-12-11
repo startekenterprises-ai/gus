@@ -65,11 +65,14 @@ test("transcript floor: the panel's frame declares a minHeight", () => {
   // row off the bottom edge (Glenn's 2026-12-07 field
   // screenshot). The floor's job is a guarantee against
   // invisibility, not a size.
+  // v0.84.0: the floor is conditional — 120 at rest, 56
+  // under the expanded control bar, 0 over the
+  // full-bleed camera — under the same flexible height.
   assert.ok(
     panel.includes(
-      ".frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity, alignment: .topLeading)",
+      "minHeight: fullBleedCamera ? 0 : (controlBarExpanded ? 56 : 120)",
     ),
-    "transcriptPanel must keep a 120pt floor under its flexible height",
+    "transcriptPanel keeps its resting 120pt floor, stepping down for bar and camera",
   );
 });
 
@@ -82,7 +85,9 @@ test("the stage is dominant, the thumbnail is the operator's choice (v0.81.0)", 
   // thumbnail. The transcript's 120 floor above is
   // what keeps the panel visible either way.
   assert.ok(header.includes("personaFaceButton(side: stageSide)"));
-  assert.ok(header.includes("if stageThumb { return 104 }"));
+  // v0.84.0: an expanded control bar steps the stage
+  // down too, so Quick/Balanced/Detailed clear the fold.
+  assert.ok(header.includes("if stageThumb || controlBarExpanded { return 104 }"));
   const m = header.match(/return inCall \? (\d+) : (\d+)/);
   assert.ok(m, "stageSide must size by inCall");
   assert.equal(Number(m[1]), 260);
@@ -90,15 +95,21 @@ test("the stage is dominant, the thumbnail is the operator's choice (v0.81.0)", 
 });
 
 test("notices are capped while a call is live", () => {
-  const caps = status.match(/\.lineLimit\(inCall \? 2 : 3\)/g) ?? [];
+  // v0.84.0: speech/watch/screen share statusNotice, so
+  // the cap expression lives twice (helper + error) and
+  // tightens to 1 line under the expanded control bar.
+  const caps =
+    status.match(/\.lineLimit\(controlBarExpanded \? 1 : \(inCall \? 2 : 3\)\)/g) ?? [];
   assert.equal(
     caps.length,
-    4,
-    "speech, watch, screen and error notices each carry the live-call cap",
+    2,
+    "the shared notice helper and the error line each carry the cap",
   );
   // The primary status line is not a notice — it keeps
   // its own 3 lines.
-  assert.ok(status.includes(".lineLimit(3)"));
+  // v0.84.0: the status line compacts to 2 under the
+  // expanded bar / full-bleed camera, 3 at rest.
+  assert.ok(status.includes(".lineLimit(controlBarExpanded || fullBleedCamera ? 2 : 3)"));
 });
 
 test("auto-scroll: the transcript stack is not lazy, the anchor is", () => {
