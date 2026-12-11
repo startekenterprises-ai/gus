@@ -652,15 +652,6 @@ struct ChatView: View {
         }
     }
 
-    /// The debate controls while a debate runs: the two
-    /// debater menus (face + name), the fallback-brain note
-    /// when a debater's own brain isn't on the phone, and
-    /// the way out. STARTING a debate is not here anymore
-    /// (v0.62.0, Glenn: the header was crowded) — it lives
-    /// under New chat in the drawer and on the composer's
-    /// + menu, the two doors this bar's old button moved
-    /// to. While no debate runs this renders nothing.
-    @ViewBuilder
     /// The pin bar (v0.86.0): the active persona's
     /// pinned task, always visible in chat — tap to
     /// edit or unpin. The same pin the call inherits.
@@ -776,6 +767,15 @@ struct ChatView: View {
         }
     }
 
+    /// The debate controls while a debate runs: the two
+    /// debater menus (face + name), the fallback-brain note
+    /// when a debater's own brain isn't on the phone, and
+    /// the way out. STARTING a debate is not here anymore
+    /// (v0.62.0, Glenn: the header was crowded) — it lives
+    /// under New chat in the drawer and on the composer's
+    /// + menu, the two doors this bar's old button moved
+    /// to. While no debate runs this renders nothing.
+    @ViewBuilder
     private var debateBar: some View {
         if model.debateActive {
             VStack(spacing: 6) {
