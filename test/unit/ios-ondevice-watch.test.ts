@@ -148,7 +148,11 @@ test("turns spoken mid-look are held, never dropped — and outrank the observat
     callSession.indexOf("private func answerLocally(_ text: String)"),
     callSession.indexOf("private func answerLocally(_ text: String)") + 1400
   );
-  assert.match(answer, /if watchLookInFlight \{\s+watchHeldTurn = text\s+return\s+\}/);
+  // v0.81.0: the hold acknowledges itself (corePhase
+  // thinking) — through v0.80.1 the screen kept saying
+  // Listening through the ~15 s hold and the question
+  // read as not heard.
+  assert.match(answer, /if watchLookInFlight \{\s+watchHeldTurn = text[\s\S]*?corePhase = "thinking"\s+return\s+\}/);
   // The completion dispatches the held turn through the
   // same door (Shield gate included), after reloading the
   // brain the look dropped.

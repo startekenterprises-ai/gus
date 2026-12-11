@@ -73,16 +73,20 @@ test("transcript floor: the panel's frame declares a minHeight", () => {
   );
 });
 
-test("the face pays for it: in-call side is smaller than pre-call", () => {
-  const m = header.match(/personaFaceButton\(side: inCall \? (\d+) : (\d+)\)/);
-  assert.ok(m, "the non-Watch face must size itself by inCall");
-  const live = Number(m[1]);
-  const preCall = Number(m[2]);
-  assert.equal(preCall, 232);
-  assert.equal(live, 150);
-  assert.ok(live < preCall, "the live-call face must be the smaller one");
-  // The Watch/screen tile layout is untouched.
-  assert.ok(header.includes("personaFaceButton(side: 104)"));
+test("the stage is dominant, the thumbnail is the operator's choice (v0.81.0)", () => {
+  // Through v0.80.1 the live face stepped DOWN to 150
+  // (104 while Watching) to pay for transcript room.
+  // Glenn's redesign reverses the default: Gus is the
+  // screen (260 in call), and the room comes back only
+  // when the operator taps him down to the 104
+  // thumbnail. The transcript's 120 floor above is
+  // what keeps the panel visible either way.
+  assert.ok(header.includes("personaFaceButton(side: stageSide)"));
+  assert.ok(header.includes("if stageThumb { return 104 }"));
+  const m = header.match(/return inCall \? (\d+) : (\d+)/);
+  assert.ok(m, "stageSide must size by inCall");
+  assert.equal(Number(m[1]), 260);
+  assert.equal(Number(m[2]), 232);
 });
 
 test("notices are capped while a call is live", () => {

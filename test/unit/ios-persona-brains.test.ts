@@ -305,9 +305,10 @@ test("the readers resolve for the persona: chat, call, vision, debate", () => {
   const callLoads = callSession.split("ActiveBrain.resolved(forPersonaID:").length - 1;
   assert.equal(
     callLoads,
-    3,
-    "call: the connect load, the mid-call reload, and v0.63.0's held-turn dispatch " +
-      "reloading the brain an on-device Watch look dropped",
+    4,
+    "call: the connect load, the mid-call reload, v0.63.0's held-turn dispatch, " +
+      "and v0.81.0's answerLocally reload — the turn after a Watch observation " +
+      "reloads the brain the look dropped instead of vanishing",
   );
   assert.ok(
     visionEngine.includes(

@@ -163,7 +163,10 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
     callSession.indexOf("func sendTypedMessage") + 400,
   );
   assert.ok(typed.includes("noteAvatarAction(in: text)"), "typed sends are scanned");
-  assert.ok(callView.includes(".onTapGesture { vrmFullBody.toggle() }"), "a tap on the stage flips the framing");
+  // v0.81.0: the tap cycles head → full body →
+  // thumbnail (cycleStage flips vrmFullBody as its
+  // middle step; pinned in ios-call-stage.test.ts).
+  assert.ok(callView.includes(".onTapGesture { cycleStage() }"), "a tap on the stage cycles the framing");
   assert.ok(callView.includes(".onLongPressGesture { showPersonaPicker = true }"), "the picker moves to a long press while the stage is up");
   // Two field builds (0.77.0, 0.77.1) proved gestures
   // attached around the web view can starve — the tap

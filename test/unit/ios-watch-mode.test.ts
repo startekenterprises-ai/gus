@@ -45,14 +45,15 @@ test("Watch toggle: video icon beside Camera, filled while watching, operator-ta
   assert.doesNotMatch(startCall, /startWatch\(\)/);
 });
 
-test("Watch layout: persona stays a tile beside the camera, with the on-air pill", () => {
-  assert.match(callView, /personaFaceButton\(side: 104\)/);
-  // Off Watch, the face is the big one — 232 pre-call,
-  // stepping down to 150 while a call is live so the
-  // transcript keeps its room (v0.47.2; the size
-  // contract itself is pinned in
-  // ios-call-transcript-layout.test.ts).
-  assert.match(callView, /personaFaceButton\(side: inCall \? 150 : 232\)/);
+test("Watch layout: the stage dominates, the camera is the PiP, with the on-air pill (v0.81.0)", () => {
+  // Through v0.80.1 the persona shrank to a 104 tile
+  // beside a wide camera tile. Glenn's redesign: Gus
+  // stays big (stageSide; the size contract is pinned
+  // in ios-call-transcript-layout.test.ts) and the
+  // camera rides as the draggable picture-in-picture.
+  assert.match(callView, /personaFaceButton\(side: stageSide\)/);
+  assert.match(callView, /private var cameraPiP: some View/);
+  assert.match(callView, /DragGesture\(\)/);
   assert.match(callView, /WatchPreviewHost\(view: call\.watchPreviewView\)/);
   assert.match(callView, /Text\("Watching"\)/);
   assert.match(callView, /frames aren't saved/);

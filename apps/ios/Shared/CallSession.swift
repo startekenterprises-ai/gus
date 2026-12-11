@@ -1129,7 +1129,12 @@ final class CallSession: NSObject, ObservableObject {
     /// opens by listening and has no kickoff turn to send —
     /// a synthetic transcript would put words in the
     /// operator's mouth in the core's own record.
-    private static let greetingInstruction = "The call just connected and the person is listening. Greet them now: a short, warm hello in character — one or two sentences — and invite them to tell you what they need."
+    /// v0.81.0: the stock-opener ban. The v0.80.1 field
+    /// greeting opened "Hello there! Welcome to our call.
+    /// How can I assist you today?" — a call-center script,
+    /// not a person. The instruction now names the banned
+    /// shapes so the hello lands as someone noticing you.
+    private static let greetingInstruction = "The call just connected and the person is listening. Greet them now like a person who is glad they called: a short, warm hello in character — one or two sentences — and invite them to tell you what they need. Never a stock opener: no 'Welcome to our call', no 'How can I assist you today', no announcing yourself like a service desk."
 
     private func greetLocally() {
         guard localBrain != nil, phase == .live else { return }
@@ -1910,7 +1915,14 @@ final class CallSession: NSObject, ObservableObject {
     /// nobody spoke; the brain words the hello from what
     /// the engine reported seeing).
     private static func firstLaunchGreetingInstruction(observation: String) -> String {
-        "You have just woken up for the very first time, and through the camera you can see the person who just launched you: \(observation) Greet them now: a warm hello in character, mention something specific you noticed about them, and tell them you're glad to meet them — two or three short sentences."
+        // v0.81.0: weave, don't caption. The v0.80.1 field
+        // greeting glued a photo caption to a stock opener
+        // ("…How can I assist you today? Man in front of a
+        // grandfather clock."). The observation is what
+        // Gus NOTICED, and the hello must say it the way a
+        // person would — inside the greeting, addressed to
+        // them, never as a description of a photo.
+        "You have just woken up for the very first time, and through the camera you can see the person who just launched you. What you noticed: \(observation) Greet them like a person meeting someone and noticing them: weave ONE specific thing you noticed into the hello itself, spoken TO them — never as a caption or description ('I see a man…', 'Man in front of…'), and never a stock opener ('Welcome to our call', 'How can I assist you today'). Say you're glad to meet them and invite them to talk — two or three short sentences, warm, in character."
     }
 
     /// The pre-warm (the spec's note): once camera
@@ -1960,6 +1972,17 @@ final class CallSession: NSObject, ObservableObject {
     func runFirstLaunchLook() {
         guard !firstLaunchLookStarted else { return }
         firstLaunchLookStarted = true
+        // v0.81.0: the picker tells the truth. The wake-up
+        // look runs at Balanced (FirstLaunch.greetingQuality)
+        // whatever the stored pick says, so through v0.80.1
+        // the call screen's Quick/Balanced/Detailed control
+        // could show Quick while the greeting look ran
+        // Balanced (Glenn's field shot). First launch is
+        // the one moment overwriting the pick costs
+        // nothing — there is no settled preference yet —
+        // so the stored pick becomes the tier actually
+        // used, and Watching continues at that tier.
+        WatchQuality.current = FirstLaunch.greetingQuality
         guard transport == .local, phase == .live else {
             watchCapture.stop()
             return
@@ -2096,7 +2119,17 @@ final class CallSession: NSObject, ObservableObject {
         if localBrain == nil {
             guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
                   let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
-            else { return }
+            else {
+                // v0.81.0: a held turn is never dropped
+                // silently — if the brain can't reload,
+                // the transcript says so and asks for the
+                // words again (the answerLocally twin).
+                appendPhotoEntry(
+                    imageData: nil,
+                    note: "GUS heard that, but its brain couldn't reload to answer — say it once more.")
+                corePhase = "listening"
+                return
+            }
             localBrain = loaded
         }
         answerLocally(held)
@@ -2646,9 +2679,42 @@ final class CallSession: NSObject, ObservableObject {
         // words.
         if watchLookInFlight {
             watchHeldTurn = text
+            // v0.81.0: the hold ACKNOWLEDGES itself. A look
+            // runs ~15 s; through v0.80.1 the screen kept
+            // saying "Listening…" the whole hold, so a
+            // question asked mid-look read as not heard at
+            // all (Glenn's field report: "sometimes picks
+            // up on what I'm saying and sometimes doesn't").
+            // Thinking is the truth — the words landed and
+            // the answer is queued behind the look.
+            corePhase = "thinking"
             return
         }
-        guard localBrain != nil, phase == .live else { return }
+        guard phase == .live else { return }
+        // v0.81.0: the brain a look dropped is reloaded
+        // HERE, never treated as a reason to drop the
+        // turn. Through v0.80.1 this guarded on
+        // localBrain != nil and returned silently — and
+        // after every Watch observation the brain IS nil
+        // (the look dropped it; speakWatchObservation
+        // never reloads it), so the next thing the
+        // operator said vanished without a transcript
+        // row, a note, or an answer. That was the
+        // intermittent hearing. beginLocalTurn reloads
+        // too; doing it here keeps the Shield gate below
+        // running against a live call either way.
+        if localBrain == nil {
+            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
+                  let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
+            else {
+                appendPhotoEntry(
+                    imageData: nil,
+                    note: "GUS heard that, but its brain couldn't reload to answer — say it once more.")
+                corePhase = "listening"
+                return
+            }
+            localBrain = loaded
+        }
         guard pendingShieldQuarantine == nil else { return }
         if ShieldSettings.enabled {
             let scan = ShieldScanner.scan(text, posture: ShieldSettings.posture)

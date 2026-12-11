@@ -87,6 +87,24 @@ struct ChatView: View {
     /// not a setting — every launch starts collapsed, on the
     /// one-line strip.
     @State private var logPanelExpanded = false
+    /// v0.81.0: the in-call stage's size — Glenn's
+    /// call-screen direction (2026-12-10): the avatar
+    /// owns the call screen, the way the phone's does,
+    /// instead of riding as a strip under the
+    /// transcript. False is the large stage (the
+    /// default every call opens on); true shrinks it
+    /// to a thumbnail row and hands the room back to
+    /// the transcript. Session state, reset when the
+    /// call ends — the next call opens large again.
+    @State private var callStageThumbnail = false
+    /// v0.81.0: the call control bar under the stage
+    /// starts collapsed to one thin summary line, so
+    /// the stage and the transcript keep the window;
+    /// a click opens the brain/mode words (and, when
+    /// they land, the shared vision controls).
+    /// Session state like the stage size — never a
+    /// setting, and every call starts collapsed.
+    @State private var callControlsExpanded = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,6 +126,26 @@ struct ChatView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
             Divider()
+            // v0.81.0: the call screen, avatar-dominant
+            // (Glenn's direction, 2026-12-10 — iPhone and
+            // Mac together, no platform drift): while a
+            // call is live the stage leads, the status
+            // strip and the collapsible control bar sit
+            // under it, and the transcript carries on
+            // below — visible, not replaced. Through
+            // v0.80.x the strip (and, under the 3D
+            // switch, the stage) trailed UNDER the
+            // transcript, which made the call read as a
+            // footnote to the chat; now the call is the
+            // screen and the chat is its record.
+            if model.voiceInCall {
+                callStage
+                Divider()
+                callStatusStrip
+                Divider()
+                callControlBar
+                Divider()
+            }
             transcript
             if !model.chatApprovals.isEmpty {
                 Divider()
@@ -117,21 +155,6 @@ struct ChatView: View {
                     }
                 }
                 .padding(10)
-            }
-            if model.voiceInCall {
-                Divider()
-                callStatusStrip
-                // v0.79.0: the 3D stage joins the call —
-                // the persona on stage under the status
-                // strip while the call is live, when the
-                // Identity tab's 3D switch is on. Click
-                // flips head ⇄ full body, as on the phone.
-                if vrmAvatar {
-                    Divider()
-                    MacVRMStageView(model: model)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
             }
             if secureLogVisible {
                 Divider()
@@ -162,6 +185,18 @@ struct ChatView: View {
         }
         .onChange(of: model.composerFocusToken) { _, _ in
             composerFocused = true
+        }
+        // v0.81.0: the call screen's shape is per-call —
+        // when a call ends, the stage size and the
+        // control bar return to their opening state
+        // (large stage, collapsed bar), so the next call
+        // never inherits a thumbnail the operator shrank
+        // for one conversation's sake.
+        .onChange(of: model.voiceInCall) { _, inCall in
+            if !inCall {
+                callStageThumbnail = false
+                callControlsExpanded = false
+            }
         }
         // v0.9.7: the speech-settings prompt — when built-in
         // listening is walled off by macOS, the call surface
@@ -505,6 +540,280 @@ struct ChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    // MARK: Call stage (v0.81.0)
+
+    /// The face on stage: the active persona's own
+    /// portrait when a persona is on (the same lookup
+    /// the VRM stage's photo fallback makes), else the
+    /// header avatar — the operator's custom photo or
+    /// the picked stock portrait. One derivation, so
+    /// the large stage and its thumbnail can never
+    /// disagree about who is on the call.
+    private var stagePortraitImage: NSImage {
+        if let persona = model.activePersona,
+           let portrait = MacPersonaAvatars.image(for: persona) {
+            return portrait
+        }
+        return model.displayAvatarImage
+    }
+
+    /// The portrait at a given size, rounded — the
+    /// stage's face in both its shapes. Fill-cropped
+    /// to the square: the bundled portraits are square
+    /// already, and a brought photo of any shape crops
+    /// to the frame instead of letterboxing the stage.
+    private func stagePortrait(side: CGFloat, cornerRadius: CGFloat) -> some View {
+        Image(nsImage: stagePortraitImage)
+            .resizable()
+            .scaledToFill()
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+    }
+
+    /// The in-call stage (v0.81.0): who you are talking
+    /// to, large and centered, above the status strip —
+    /// Glenn's field verdict on v0.80.1 was that the
+    /// avatar sat too small beside everything else, so
+    /// on the Mac the portrait takes a ~300pt stage of
+    /// its own (the Mac has no camera view to shrink
+    /// into a corner; the transcript below is the
+    /// other half of the screen). Clicking the stage
+    /// cycles large ⇄ thumbnail. Under the Identity
+    /// tab's 3D switch the VRM stage stands here
+    /// instead of the portrait, in the same large
+    /// frame — its own click still flips head ⇄ full
+    /// body exactly as v0.79.0 shipped it, so the
+    /// shrink door there is the small corner button
+    /// rather than a second meaning on the same click.
+    /// The Mac stage stays portrait-first on Glenn's
+    /// iMac (the WebGL verdict, closed 2026-12-08);
+    /// nothing here reopens that.
+    private var callStage: some View {
+        Group {
+            if vrmAvatar {
+                callVRMStage
+            } else if callStageThumbnail {
+                callStageThumbnailRow
+            } else {
+                callPortraitStageLarge
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity,
+               alignment: callStageThumbnail ? .leading : .center)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+    }
+
+    /// The portrait stage at full size: one big button
+    /// — the whole face is the shrink target, no
+    /// hunting for a corner control mid-call.
+    private var callPortraitStageLarge: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                callStageThumbnail = true
+            }
+        } label: {
+            stagePortrait(side: 300, cornerRadius: 24)
+                .contentShape(RoundedRectangle(cornerRadius: 24))
+        }
+        .buttonStyle(.plain)
+        .help("Click to shrink \(model.activePersonaDisplayName) to a thumbnail — the transcript gets the room back. Click the thumbnail to bring the stage back.")
+    }
+
+    /// The VRM stage in the large frame (v0.81.0):
+    /// v0.79.0's view and its head ⇄ full-body click,
+    /// unchanged, given the stage's ~300pt height to
+    /// stand in — a floor, not a cap, so the taller
+    /// full-body framing grows past it as it always
+    /// has. The size cycle rides a corner button
+    /// rather than the stage's own click, so the two
+    /// meanings never share one click. Shrinking
+    /// scales this same view into the thumbnail row
+    /// instead of swapping it out: unmounting would
+    /// tear the stage page down and reload it on the
+    /// way back — a slow, failure-prone round trip on
+    /// older hardware for what should be a glance.
+    private var callVRMStage: some View {
+        let side: CGFloat? = callStageThumbnail ? 84 : nil
+        return HStack(spacing: 10) {
+            MacVRMStageView(model: model)
+                .scaleEffect(callStageThumbnail ? 84.0 / 190.0 : 1.0)
+                .frame(width: side, height: side)
+                // The full-body framing is taller than it
+                // is wide; scaled into the thumbnail it
+                // would spill past the 84pt row, so the
+                // thumbnail crops it to the square. At
+                // full size the clip bounds are the
+                // stage's own — nothing is cut.
+                .clipped()
+                .frame(maxWidth: callStageThumbnail ? 84 : .infinity,
+                       minHeight: callStageThumbnail ? 84 : 300)
+            if callStageThumbnail {
+                callStageThumbnailLabels
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !callStageThumbnail {
+                stageShrinkButton
+                    .padding(4)
+            }
+        }
+        .overlay {
+            // The thumbnail row is one enlarge target,
+            // laid over the scaled stage so its own
+            // head ⇄ full-body click stays a large-
+            // stage meaning only.
+            if callStageThumbnail {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        callStageThumbnail = false
+                    }
+                } label: {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Bring the stage back to full size")
+            }
+        }
+    }
+
+    /// The shrink door for the VRM stage, whose own
+    /// click already means head ⇄ full body: a small
+    /// corner button carrying the size cycle.
+    private var stageShrinkButton: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                callStageThumbnail = true
+            }
+        } label: {
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color(nsColor: .controlBackgroundColor)))
+                .foregroundColor(.secondary)
+        }
+        .buttonStyle(.plain)
+        .help("Shrink the stage to a thumbnail — the transcript gets the room back. Click the thumbnail to bring the stage back.")
+    }
+
+    /// The thumbnail row's words, shared by the
+    /// portrait and VRM shapes: who is on, and that
+    /// the row is the way back to large.
+    private var callStageThumbnailLabels: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(model.activePersonaDisplayName)
+                .font(.headline)
+            Text("On the call — click to bring the stage back")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    /// The portrait stage shrunk: an 84pt thumbnail in
+    /// a left-aligned row, named, the whole row one
+    /// button back to large.
+    private var callStageThumbnailRow: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                callStageThumbnail = false
+            }
+        } label: {
+            HStack(spacing: 10) {
+                stagePortrait(side: 84, cornerRadius: 14)
+                callStageThumbnailLabels
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Bring the stage back to full size")
+    }
+
+    // MARK: Call control bar (v0.81.0)
+
+    /// The brain in words, for the expanded control
+    /// bar: the Core runs on this Mac, and the model
+    /// answering is whatever the panel status reports
+    /// — named from the status, never guessed here.
+    /// An unreachable or older control plane simply
+    /// leaves the model unnamed; the Core line stands
+    /// either way, because the call could not be open
+    /// without it.
+    private var callBrainLine: String {
+        if let provider = model.status?.provider, !provider.model.isEmpty {
+            return "Brain: Core on this Mac — \(provider.model) via \(provider.id). Spoken turns run the same pipeline as typed ones: scanned, capped, and receipted."
+        }
+        return "Brain: Core on this Mac. Spoken turns run the same pipeline as typed ones: scanned, capped, and receipted."
+    }
+
+    /// The collapsible control bar (v0.81.0), under the
+    /// stage and the status strip: one thin line —
+    /// where the call runs, and that there is more —
+    /// expanding on click to the brain/mode words.
+    /// Collapsed by default (Glenn's direction: the
+    /// controls fold away so the avatar and the
+    /// transcript keep the screen), the same
+    /// tap-to-expand shape the live-status strip
+    /// already taught. The expanded bar also carries
+    /// the honest placeholder for vision: the Mac has
+    /// no camera pipeline, so Look / Listen / pinned
+    /// tasks are named as arriving with the shared
+    /// vision modes rather than faked with controls
+    /// that would point at nothing.
+    private var callControlBar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    callControlsExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: callControlsExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    Text(callControlsExpanded
+                         ? "Core — this Mac · tap to hide call controls"
+                         : "Core — this Mac · tap for call controls")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(callControlsExpanded
+                  ? "Hide the call controls"
+                  : "Show the call controls — which brain is answering, and where the vision controls will live")
+            if callControlsExpanded {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(callBrainLine)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("Vision — Look, Listen, and pinned tasks — arrives with the shared vision modes. This Mac has no camera pipeline yet, so there are no camera controls to offer here.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
         .background(Color(nsColor: .controlBackgroundColor))
     }
 

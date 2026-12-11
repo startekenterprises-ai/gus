@@ -1455,6 +1455,19 @@ export class ChannelHost {
       }
     }
 
+    // The verification above awaits (write/absent checks), so a
+    // concurrent onJobFinal for the same job can settle it while
+    // this call is suspended — the entry state check no longer
+    // holds. Re-check before transitioning: the first settler wins,
+    // the second delivers nothing (field: promise-suite CI failure
+    // 2026-12-10, "illegal job transition verified-done ->
+    // verified-done" under parallel test load).
+    const current = this.jobs.get(jobId);
+    if (!current || current.state === "verified-done" || current.state === "failed-loudly") {
+      this.pendingDeliveries.delete(jobId);
+      return;
+    }
+
     // v0.9.8: whichever way the job settles, its outcome delivery
     // carries the stage stats (the voice channel folds them into
     // the turn's latency record).

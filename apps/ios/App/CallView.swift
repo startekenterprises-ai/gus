@@ -133,6 +133,34 @@ struct CallView: View {
     /// flips it; the state lives here because the tap and
     /// the face are both this screen's.
     @State private var vrmFullBody = false
+    /// The stage's size (v0.81.0, Glenn's call-screen
+    /// redesign): false = Gus is the screen, head-and-
+    /// shoulders big (tap steps him back to full body,
+    /// still big); true = the face thumbnail, for when
+    /// the transcript needs the room. The tap cycles
+    /// head → full body → thumbnail → head, the Nova
+    /// live-avatar shape Glenn pointed at: small in
+    /// regular mode, tap to take the screen — except
+    /// here big is the DEFAULT, because through v0.80.1
+    /// the layout was backwards (the operator's face
+    /// big, Gus a 104pt tile beside it, and full body a
+    /// tiny figure next to a giant face).
+    @State private var stageThumb = false
+    /// The camera picture-in-picture (v0.81.0): where the
+    /// operator dragged it, and whether it is popped
+    /// open large. The camera is the PiP now — movable,
+    /// resizable by tap — and never the dominant tile
+    /// while Watching.
+    @State private var pipOffset: CGSize = .zero
+    @State private var pipLarge = false
+    /// The collapsible control bar (v0.81.0): the mode
+    /// line, the Watching pill and its controls, the
+    /// quality pick, and Share screen collapse into one
+    /// thin bar above the composer; a tap expands it.
+    /// Default collapsed — Gus stays the focus — except
+    /// the bar itself always carries the Watching words
+    /// while the camera runs (see controlBar).
+    @State private var controlBarExpanded = false
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
     /// v0.36.0: the system camera sheet for the in-call
@@ -381,58 +409,96 @@ struct CallView: View {
 
     @ViewBuilder
     private var headerSection: some View {
-        // The face is the persona door (v0.30.0):
-        // tap it to switch personas mid-visit — the
-        // pick writes the same key Settings writes
-        // and lands when the brain next loads.
-        // Watch mode (v0.37.0): while the camera is
-        // on, the layout goes FaceTime-shaped — the
-        // persona shrinks to a participant TILE and
-        // the camera's tiles sit beside it, all on
-        // screen at once; the persona is never
-        // replaced by the camera. Off, the face is
-        // the screen again.
-        // Screen viewing (v0.45.0): screen sharing
-        // takes the same FaceTime shape — the "Your
-        // screen" tile joins the camera's tile beside
-        // the persona, never replacing it.
-        if call.watchOn || call.screenSharing {
-            HStack(alignment: .top, spacing: 12) {
-                personaFaceButton(side: 104)
-                VStack(alignment: .leading, spacing: 8) {
+        // The stage (v0.81.0, Glenn's redesign): Gus is
+        // the screen. Head-and-shoulders big by default,
+        // a tap steps him back to full body (still big),
+        // another tap shrinks him to the face thumbnail,
+        // another brings him back — the persona picker
+        // rides the long press, as it has since the stage
+        // arrived. The camera, while Watching, is the
+        // picture-in-picture in the corner: draggable,
+        // tap to pop it larger, never dominant. The
+        // shared screen takes the same PiP shape under
+        // it. Through v0.80.1 this section inverted all
+        // of it while Watching — persona tile 104 beside
+        // a wide camera tile — which is the layout
+        // Glenn's field shot indicted.
+        ZStack(alignment: .topTrailing) {
+            personaFaceButton(side: stageSide)
+                .frame(maxWidth: .infinity)
+            if call.watchOn || call.screenSharing {
+                VStack(alignment: .trailing, spacing: 8) {
                     if call.watchOn {
-                        onAirPill
-                        WatchPreviewHost(view: call.watchPreviewView)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 118)
-                            .background(Color.black)
-                            .cornerRadius(10)
-                            .clipped()
-                        watchControlsRow
-                        if call.callMode == .onDevice {
-                            watchQualityRow
-                        }
+                        cameraPiP
                     }
                     if call.screenSharing {
-                        screenSharingPill
                         screenTile
+                            .frame(width: pipLarge ? 220 : 148,
+                                   height: pipLarge ? 150 : 96)
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .offset(pipOffset)
             }
-            .padding(.top, 12)
-        } else {
-            // Space discipline (v0.47.2): while a call is
-            // live, the face steps down from the screen's
-            // dominant visual to a participant's size —
-            // the transcript below is the record of the
-            // call and needs the room more (see
-            // transcriptPanel's floor). Pre-call the face
-            // keeps its full 232: there is nothing else
-            // competing for the screen yet.
-            personaFaceButton(side: inCall ? 150 : 232)
-                .padding(.top, 12)
         }
+        .frame(height: stageThumb ? 116 : (inCall ? 272 : 244))
+        .padding(.top, 12)
+    }
+
+    /// The stage face's side: thumbnail, in-call big, or
+    /// the pre-call 232 the screen has always opened
+    /// with (nothing competes pre-call; in call, big is
+    /// the point and the transcript flexes around it —
+    /// its 120 floor still holds).
+    private var stageSide: CGFloat {
+        if stageThumb { return 104 }
+        return inCall ? 260 : 232
+    }
+
+    /// One tap on the stage: head → full body →
+    /// thumbnail → head. The framing flip is the VRM
+    /// stage's own (vrmFullBody); the portrait face has
+    /// no full body, so its cycle is big → thumbnail.
+    private func cycleStage() {
+        if stageThumb {
+            stageThumb = false
+            vrmFullBody = false
+        } else if vrmStageActive && !vrmFullBody {
+            vrmFullBody = true
+        } else {
+            stageThumb = true
+            vrmFullBody = false
+        }
+    }
+
+    /// The camera picture-in-picture (v0.81.0): the
+    /// Watch preview in a corner tile the operator can
+    /// drag around the stage and tap to pop larger (and
+    /// back). Drag is clamped to the stage's rough
+    /// bounds so the tile can't be lost off-screen; the
+    /// preview surface itself is the session's one
+    /// WatchPreviewHost, unchanged.
+    private var cameraPiP: some View {
+        WatchPreviewHost(view: call.watchPreviewView)
+            .frame(width: pipLarge ? 232 : 148,
+                   height: pipLarge ? 164 : 104)
+            .background(Color.black)
+            .cornerRadius(12)
+            .clipped()
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.white.opacity(0.35), lineWidth: 1)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { pipLarge.toggle() }
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        pipOffset = CGSize(
+                            width: min(max(value.translation.width, -220), 24),
+                            height: min(max(value.translation.height, -8), 260))
+                    }
+            )
+            .accessibilityLabel("Your camera — drag to move, tap to resize")
     }
 
     /// The mode line under the persona's name — and, since
@@ -453,41 +519,12 @@ struct CallView: View {
         }
     }
 
-    @ViewBuilder
-    private var statusBlock: some View {
-        // Who you're talking to (v0.32.0): the
-        // active persona's name under the face,
-        // always on this screen — a call is the one
-        // place the operator couldn't tell whose
-        // voice they were hearing (Glenn, 2026-11-27).
-        // The name is LocalBrain.activeDisplayName,
-        // the one derivation every surface shares,
-        // and it moves with the pick (see
-        // personaSelection above).
-        Text(LocalBrain.activeDisplayName)
-            .font(.title3)
-            .fontWeight(.semibold)
-            .multilineTextAlignment(.center)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity)
-
-        // Layout discipline (v0.17.0): every text on
-        // this screen is width-flexible — it wraps or
-        // shrinks inside the screen's margins, never
-        // hard-clips at the edges. The 0.16 screens
-        // let the status line and the button row lay
-        // out wider than the phone and spill off both
-        // sides; nothing here may size itself past
-        // the container again.
-        Text(statusText)
-            .font(.headline)
-            .multilineTextAlignment(.center)
-            .lineLimit(3)
-            .minimumScaleFactor(0.75)
-            .frame(maxWidth: .infinity)
-            .fixedSize(horizontal: false, vertical: true)
-
+    /// The mode switch (v0.50.0; moved into the
+    /// collapsible control bar in v0.81.0 — the line
+    /// still NAMES the running call's mode, and tapping
+    /// it picks the mode the NEXT call starts in; see
+    /// controlBar).
+    private var modeMenu: some View {
         // The mode line is a switch now (v0.50.0, Glenn:
         // the On-device ↔ Core choice was too hard to
         // find, buried in Settings). The line still NAMES
@@ -530,6 +567,43 @@ struct CallView: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Call mode — tap to choose where the next call's brain lives")
+    }
+
+    @ViewBuilder
+    private var statusBlock: some View {
+        // Who you're talking to (v0.32.0): the
+        // active persona's name under the face,
+        // always on this screen — a call is the one
+        // place the operator couldn't tell whose
+        // voice they were hearing (Glenn, 2026-11-27).
+        // The name is LocalBrain.activeDisplayName,
+        // the one derivation every surface shares,
+        // and it moves with the pick (see
+        // personaSelection above).
+        Text(LocalBrain.activeDisplayName)
+            .font(.title3)
+            .fontWeight(.semibold)
+            .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+
+        // Layout discipline (v0.17.0): every text on
+        // this screen is width-flexible — it wraps or
+        // shrinks inside the screen's margins, never
+        // hard-clips at the edges. The 0.16 screens
+        // let the status line and the button row lay
+        // out wider than the phone and spill off both
+        // sides; nothing here may size itself past
+        // the container again.
+        Text(statusText)
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true)
+
 
         // The four notices (speech / watch / screen /
         // error) are transient status, not reading
@@ -579,9 +653,91 @@ struct CallView: View {
         }
     }
 
+    /// The collapsible control bar (v0.81.0, Glenn's
+    /// redesign): everything that used to stack around
+    /// the face — the On-device/Core mode line, the
+    /// Watching pill with Flip/Both/Torch, the
+    /// Quick/Balanced/Detailed pick, Share screen —
+    /// collapses into one thin bar above the composer.
+    /// Collapsed, the bar is one line: while the camera
+    /// runs it carries the red dot and the promise
+    /// ("Watching — frames aren't saved") itself, so
+    /// there is still no state in which the camera runs
+    /// without those words on screen; otherwise it
+    /// names the call's mode. A tap expands the full
+    /// controls; another tap tucks them away.
+    private var controlBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    controlBarExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if call.watchOn {
+                        Circle()
+                            .fill(Color.red)
+                            .frame(width: 8, height: 8)
+                        (Text("Watching").fontWeight(.semibold)
+                         + Text(" — frames aren't saved").foregroundColor(.secondary))
+                            .font(.caption)
+                            .lineLimit(1)
+                    } else {
+                        Text(modeLineText)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: controlBarExpanded ? "chevron.down" : "chevron.up")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(controlBarExpanded
+                ? "Call controls — tap to collapse"
+                : "Call controls — tap to expand")
+
+            if controlBarExpanded {
+                modeMenu
+                if call.watchOn {
+                    onAirPill
+                    watchControlsRow
+                    if call.callMode == .onDevice {
+                        watchQualityRow
+                    }
+                }
+                if call.screenSharing {
+                    screenSharingPill
+                }
+                // Screen viewing (v0.45.0): the Share
+                // screen row lives here now (v0.81.0) —
+                // inside the bar with the call's other
+                // machinery, not a permanent row under
+                // the dock.
+                screenShareSection
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.secondary.opacity(0.08))
+        .cornerRadius(12)
+    }
+
     @ViewBuilder
     private var inCallSection: some View {
         if inCall {
+            // The collapsible control bar (v0.81.0) sits
+            // above the composer: one thin bar holding
+            // the mode line, the Watching controls, the
+            // quality pick, and Share screen — expanded
+            // on tap, collapsed by default so the stage
+            // and transcript own the screen.
+            controlBar
+
             composer
 
             // Push to talk (v0.41.0): the hold button
@@ -593,13 +749,6 @@ struct CallView: View {
             }
 
             callDockRow
-
-            // Screen viewing (v0.45.0): the Share
-            // screen row — its own row under the dock,
-            // not a third dock target (two is the
-            // dock's whole point now). See
-            // screenShareSection.
-            screenShareSection
         } else {
             // Stuck-call recovery (v0.50.1): the core
             // refused this call's start because a call is
@@ -1084,21 +1233,27 @@ struct CallView: View {
                     .overlay {
                         Color.clear
                             .contentShape(Rectangle())
-                            .onTapGesture { vrmFullBody.toggle() }
+                            .onTapGesture { cycleStage() }
                             .onLongPressGesture { showPersonaPicker = true }
                     }
             } else {
-                Button {
-                    showPersonaPicker = true
-                } label: {
-                    AvatarFaceView(level: call.voiceLevel,
-                                   speaking: call.gusSpeaking,
-                                   listening: inCall && call.corePhase == "listening",
-                                   visemes: call.utteranceVisemes,
-                                   utteranceStart: call.utteranceStartedAt,
-                                   side: side)
-                }
-                .buttonStyle(.plain)
+                // v0.81.0: the portrait face takes the
+                // stage's gestures too — tap cycles the
+                // size, long-press is the persona door —
+                // on the same clear layer the VRM stage
+                // uses, so both faces behave one way.
+                AvatarFaceView(level: call.voiceLevel,
+                               speaking: call.gusSpeaking,
+                               listening: inCall && call.corePhase == "listening",
+                               visemes: call.utteranceVisemes,
+                               utteranceStart: call.utteranceStartedAt,
+                               side: side)
+                    .overlay {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { cycleStage() }
+                            .onLongPressGesture { showPersonaPicker = true }
+                    }
             }
         }
         .accessibilityLabel("Choose persona")
