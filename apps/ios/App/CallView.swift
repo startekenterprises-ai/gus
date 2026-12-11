@@ -204,6 +204,11 @@ struct CallView: View {
     /// toolbar's Done resigns it, so the examples and the
     /// hint below are readable without the keyboard.
     @FocusState private var pinFocused: Bool
+    /// Capture flash (v0.86.0): the border pulse when
+    /// a Watching snapshot is grabbed. Reduce Motion
+    /// stills it to a brief steady ring.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var captureFlashOn = false
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
     /// v0.36.0: the system camera sheet for the in-call
@@ -278,6 +283,7 @@ struct CallView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.black)
                             .ignoresSafeArea()
+                            .overlay { captureFlashRing(cornerRadius: 0) }
                             .accessibilityLabel("Your camera, full screen — avatar hidden")
                     }
                     callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
@@ -362,6 +368,38 @@ struct CallView: View {
                 if firstLaunch && firstLaunchStep != .callScreen {
                     firstLaunchOverlay
                 }
+            }
+            // Vision-brain gate (v0.86.0): the one-tap
+            // offer — borrow Vision for the session,
+            // keep it for this persona, download it
+            // inline, or decline and Watching stays off.
+            .alert(
+                "This brain can't see",
+                isPresented: Binding(
+                    get: { call.visionBrainOffer != nil },
+                    set: { if !$0 { call.declineVisionBrainOffer() } }
+                ),
+                presenting: call.visionBrainOffer
+            ) { offer in
+                if offer.needsDownload {
+                    Button("Download Vision brain and start") {
+                        call.acceptVisionBrainOffer(keep: false)
+                    }
+                } else {
+                    Button("Switch to Vision for this call") {
+                        call.acceptVisionBrainOffer(keep: false)
+                    }
+                    Button("Keep Vision for this persona") {
+                        call.acceptVisionBrainOffer(keep: true)
+                    }
+                }
+                Button("Not now", role: .cancel) {
+                    call.declineVisionBrainOffer()
+                }
+            } message: { offer in
+                Text(offer.needsDownload
+                    ? "Watching needs the Vision brain, which isn't on this iPhone yet. Download it once and Watching starts when it lands — no trip to Settings."
+                    : "Switch to the Vision brain and start Watching? Your current brain comes back when the call ends, unless you keep Vision for this persona.")
             }
             .sheet(isPresented: $showPersonaPicker) {
                 PersonaPickerSheet()
@@ -615,6 +653,7 @@ struct CallView: View {
                 showAvatarPill
                     .padding(10)
             }
+            .overlay { captureFlashRing(cornerRadius: 16) }
             .padding(.top, 12)
             .accessibilityLabel("Your camera, full stage — avatar hidden")
     }
@@ -722,6 +761,36 @@ struct CallView: View {
     /// bounds so the tile can't be lost off-screen; the
     /// preview surface itself is the session's one
     /// WatchPreviewHost, unchanged.
+    /// The capture-flash ring (v0.86.0): a thin accent
+    /// border that pulses once per snapshot — the
+    /// camera-shutter blink, never a white flash.
+    private func captureFlashRing(cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius)
+            .stroke(Color.accentColor,
+                    lineWidth: captureFlashOn ? 3 : 0)
+            .opacity(captureFlashOn ? 1 : 0)
+            .allowsHitTesting(false)
+            .onChange(of: call.captureFlashSeq) { _, _ in
+                if reduceMotion {
+                    captureFlashOn = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 350_000_000)
+                        captureFlashOn = false
+                    }
+                } else {
+                    withAnimation(.easeOut(duration: 0.12)) {
+                        captureFlashOn = true
+                    }
+                    Task {
+                        try? await Task.sleep(nanoseconds: 220_000_000)
+                        withAnimation(.easeIn(duration: 0.35)) {
+                            captureFlashOn = false
+                        }
+                    }
+                }
+            }
+    }
+
     private var cameraPiP: some View {
         WatchPreviewHost(view: call.watchPreviewView)
             .frame(width: pipLarge ? 232 : 148,
@@ -733,6 +802,7 @@ struct CallView: View {
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
             }
+            .overlay { captureFlashRing(cornerRadius: 12) }
             // Flip/Both/Torch float ON the camera
             // (v0.83.0): through v0.82.0 they lived
             // inside the expanded control bar, below
@@ -1633,11 +1703,12 @@ struct CallView: View {
     /// no starter claims (the stock state, a custom
     /// persona) follows the stock pick instead.
     private var vrmModelFile: String {
-        let face = PersonaFace.current(stockGirl: stockAvatarPick == "girl")
-        if let starter = LocalBrain.allPersonas.first(
-            where: { $0.face.imageName == face.imageName }) {
-            return starter.voiceID.hasPrefix("am_")
-                || starter.voiceID.hasPrefix("bm_") ? "seed.vrm" : "model.vrm"
+        // v0.86.0: from the persona itself (its
+        // assigned voice), never by matching face
+        // image names across the shelf — Santa is
+        // Seed-san at every size.
+        if let starter = LocalBrain.activeStarter {
+            return starter.avatarModelFile
         }
         return stockAvatarPick == "girl" ? "model.vrm" : "seed.vrm"
     }
@@ -2067,7 +2138,11 @@ struct CallView: View {
                     // squeezed the panel. The padding plus
                     // the panel's own clip below keep every
                     // row inside its box at any height.
-                    .padding(.top, 2)
+                    // v0.86.0: real breathing room top and
+                    // bottom — the field shot showed the
+                    // first visible line half-cut at the
+                    // scroll viewport's edge.
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // Keyboard dismissal (v0.85.0): drag the

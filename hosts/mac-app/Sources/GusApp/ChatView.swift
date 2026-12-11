@@ -151,6 +151,7 @@ struct ChatView: View {
             PersonaStripView(model: model, compact: true)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
+            pinBar
             Divider()
             // v0.81.0: the call screen, avatar-dominant
             // (Glenn's direction, 2026-12-10 — iPhone and
@@ -968,6 +969,52 @@ struct ChatView: View {
     /// read-back. The pinned task's words sit under
     /// the control while they steer, with the way out
     /// beside them.
+    /// The pin bar (v0.86.0): the active persona's
+    /// pinned task in plain chat, not only in a call
+    /// — tap to edit, Unpin beside it. No pin, a slim
+    /// door offers one. The Mac has no camera
+    /// pipeline, so there is no capture-flash toggle
+    /// here: that switch lives on the iPhone, where
+    /// the camera is.
+    @ViewBuilder
+    private var pinBar: some View {
+        if !model.pinnedTask.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "pin.fill")
+                    .font(.caption)
+                    .foregroundColor(.accentColor)
+                Text("Pinned: \(model.pinnedTask)")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                Button("Edit") {
+                    pinDraft = model.pinnedTask
+                    showPinSheet = true
+                }
+                .controlSize(.small)
+                Button("Unpin") { model.unpinVisionTask() }
+                    .controlSize(.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+        } else {
+            Button {
+                pinDraft = ""
+                showPinSheet = true
+            } label: {
+                Label("Pin a task — keep this chat on one job",
+                      systemImage: "pin")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var visionModeRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             Picker("Vision mode", selection: Binding(
@@ -987,7 +1034,7 @@ struct ChatView: View {
             }
             .pickerStyle(.segmented)
             .help("What GUS's looking is for — Look narrates, Listen answers about what it sees, Pin a task steers every turn to one job until you unpin")
-            if model.visionMode == .pinned, !model.pinnedTask.isEmpty {
+            if !model.pinnedTask.isEmpty {
                 HStack(spacing: 8) {
                     Text("Pinned: \(model.pinnedTask)")
                         .font(.caption)

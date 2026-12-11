@@ -80,7 +80,8 @@ test("hearing: a turn after a Watch look is answered, never silently dropped", (
   // a look had dropped the brain.
   assert.doesNotMatch(answer, /guard localBrain != nil, phase == \.live else \{ return \}/);
   assert.match(answer, /if localBrain == nil \{/);
-  assert.match(answer, /couldn't reload to answer/);
+  // v0.86.0: queued with retries, never repeat-yourself.
+  assert.match(answer, /reloadLocalBrainWithRetry/);
   // A turn held behind a look acknowledges itself:
   // the screen says Thinking, not Listening.
   assert.match(answer, /watchHeldTurn = text[\s\S]*?corePhase = "thinking"/);

@@ -137,8 +137,8 @@ test("first launch: the stage is forced on, and the waking face is Seed-san's sh
   // the boy's — vrmModelFile resolves the male half of
   // the pair (seed.vrm) for it, as it does for every
   // male-voiced persona.
-  assert.ok(callView.includes('? "seed.vrm" : "model.vrm"'),
-    "the shared pair's male half is the waking model");
+  assert.ok(callView.includes("starter.avatarModelFile"),
+    "the model derives from the persona — Gus wakes as Seed-san");
 });
 
 test("first-launch look: Balanced frame, person prompt, greeting as a stage direction", () => {
@@ -157,7 +157,7 @@ test("first-launch look: Balanced frame, person prompt, greeting as a stage dire
   // marked owned so a mid-look spoken turn is held.
   assert.ok(look.includes("watchLookInFlight = true"));
   assert.ok(look.includes("localBrain = nil"));
-  assert.ok(look.indexOf("localBrain = nil") < look.indexOf("engine.describe("),
+  assert.ok(look.indexOf("localBrain = nil") < look.indexOf("engine!.describe("),
     "the brain is dropped BEFORE the engine runs");
   assert.ok(look.includes("dispatchHeldWatchTurn()"),
     "a turn held during the look dispatches on completion");

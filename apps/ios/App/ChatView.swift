@@ -112,6 +112,11 @@ struct ChatView: View {
     /// sets this, and the .photosPicker modifier below
     /// the composer presents the picker's sheet.
     @State private var showPhotoPicker = false
+    /// Pin a task in chat (v0.86.0): the sheet behind
+    /// the pin bar — same ordering as the call sheet.
+    @State private var showChatPinSheet = false
+    @State private var chatPinDraft = ""
+    @FocusState private var chatPinFocused: Bool
 
     /// The last message of each exchange — the Shield line
     /// renders under it, once per exchange.
@@ -190,6 +195,8 @@ struct ChatView: View {
                 if incognitoMode.isOn {
                     incognitoBanner
                 }
+
+                pinBar
 
                 debateBar
 
@@ -376,6 +383,7 @@ struct ChatView: View {
                 Text("This conversation was never saved — leaving incognito makes it disappear for good.")
             }
             .onAppear { model.refreshMode() }
+            .sheet(isPresented: $showChatPinSheet) { chatPinSheet }
         }
     }
 
@@ -653,6 +661,121 @@ struct ChatView: View {
     /// + menu, the two doors this bar's old button moved
     /// to. While no debate runs this renders nothing.
     @ViewBuilder
+    /// The pin bar (v0.86.0): the active persona's
+    /// pinned task, always visible in chat — tap to
+    /// edit or unpin. The same pin the call inherits.
+    /// With no pin, a slim door offers one.
+    @ViewBuilder
+    private var pinBar: some View {
+        if !model.pinnedTask.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "pin.fill")
+                    .font(.caption)
+                    .foregroundColor(.accentColor)
+                Text("Pinned: \(model.pinnedTask)")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                Button("Unpin") { model.unpinTask() }
+                    .font(.caption)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                chatPinDraft = model.pinnedTask
+                showChatPinSheet = true
+            }
+            .accessibilityLabel("Pinned task: \(model.pinnedTask). Tap to edit.")
+        } else if !incognitoMode.isOn {
+            Button {
+                chatPinDraft = ""
+                showChatPinSheet = true
+            } label: {
+                Label("Pin a task — keep this chat on one job",
+                      systemImage: "pin")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The chat pin sheet (v0.86.0): the call sheet's
+    /// ordering — your own task first, examples below.
+    private var chatPinSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("GUS stays on the task until you unpin — in chat and on calls. It survives long conversations: tangents come and go, the pin stands.")
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your own task").font(.headline)
+                        TextField("Type your own task…", text: $chatPinDraft,
+                                  axis: .vertical)
+                            .lineLimit(2...4)
+                            .textFieldStyle(.roundedBorder)
+                            .focused($chatPinFocused)
+                        Button("Pin this task") {
+                            model.pinTask(chatPinDraft)
+                            showChatPinSheet = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(chatPinDraft
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                            .isEmpty)
+                    }
+                    Divider()
+                    Text("Or pick one of these").font(.headline)
+                    ForEach(VisionMode.pinExamples, id: \.self) { example in
+                        Button {
+                            model.pinTask(example)
+                            showChatPinSheet = false
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "pin.fill")
+                                    .foregroundColor(.accentColor)
+                                Text(example)
+                                    .foregroundColor(.primary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("Or type it: \u{201C}pin a task: …\u{201D}, \u{201C}get back to the main task\u{201D}, \u{201C}unpin\u{201D}.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Pin a task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showChatPinSheet = false }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { chatPinFocused = false }
+                }
+            }
+            .presentationDetents([.large])
+        }
+    }
+
     private var debateBar: some View {
         if model.debateActive {
             VStack(spacing: 6) {
@@ -808,6 +931,14 @@ struct ChatView: View {
                 model.remember(message)
             } label: {
                 Label("Remember for \(LocalBrain.activeDisplayName)", systemImage: "brain.head.profile")
+            }
+        }
+        if !message.text.isEmpty, !message.held, !message.blocked,
+           !incognitoMode.isOn {
+            Button {
+                model.pinTask(message.text)
+            } label: {
+                Label("Pin this task", systemImage: "pin.fill")
             }
         }
         if model.isRecordBacked(message) {
@@ -1223,6 +1354,11 @@ final class ChatModel: ObservableObject {
     @Published var draft = ""
     @Published private(set) var isReplying = false
     @Published private(set) var mode: CallMode = CallMode.preferred
+    /// The active persona's pinned task (v0.86.0) —
+    /// the same pin the call inherits, refreshed on
+    /// appear and on persona change (refreshMode).
+    @Published private(set) var pinnedTask: String =
+        VisionMode.pinnedTask(forPersona: LocalBrain.activeMemoryPersonaID)
     @Published var photoItem: PhotosPickerItem?
     @Published private(set) var photoData: Data?
 
@@ -1382,6 +1518,8 @@ final class ChatModel: ObservableObject {
 
     func refreshMode() {
         mode = CallMode.preferred
+        pinnedTask = VisionMode.pinnedTask(
+            forPersona: LocalBrain.activeMemoryPersonaID)
         reloadHistoryIfStoreChanged()
         // Appearing is a sync moment: whatever the desk said
         // while this screen was away folds in, and whatever
@@ -1405,6 +1543,59 @@ final class ChatModel: ObservableObject {
         mode = newMode
         if newMode == .core {
             syncWithCore()
+        }
+    }
+
+    // MARK: Pin a task in chat (v0.86.0)
+
+    func pinTask(_ raw: String) {
+        let task = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.isEmpty, !incognito else { return }
+        pinnedTask = task
+        VisionMode.setPinnedTask(
+            task, forPersona: LocalBrain.activeMemoryPersonaID)
+        appendNotice(exchangeID: UUID(),
+            text: "Pinned: \(task) — \(LocalBrain.activeDisplayName) stays on it in chat and on calls until you unpin.")
+    }
+
+    func unpinTask() {
+        guard !pinnedTask.isEmpty, !incognito else { return }
+        pinnedTask = ""
+        VisionMode.setPinnedTask(
+            "", forPersona: LocalBrain.activeMemoryPersonaID)
+        appendNotice(exchangeID: UUID(),
+            text: "Unpinned — the task no longer steers this chat.")
+    }
+
+    /// Pin commands typed in chat. Returns true when
+    /// consumed as machinery (pin/unpin/stay — the
+    /// confirmation is the notice + pin bar); get-back
+    /// returns the instruction text to dispatch
+    /// instead of the typed words, via the out param
+    /// shape below. Incognito: commands never persist
+    /// and never act — the words travel as a normal
+    /// incognito turn.
+    private func handleChatPinCommand(
+        _ text: String, exchangeID: UUID
+    ) -> String?? {
+        guard !incognito, !debateActive,
+              let command = VisionMode.pinCommand(in: text)
+        else { return nil }
+        switch command {
+        case .pin(let task):
+            pinTask(task)
+            return .some(nil)
+        case .unpin where !pinnedTask.isEmpty:
+            unpinTask()
+            return .some(nil)
+        case .stayOnTask where !pinnedTask.isEmpty:
+            appendNotice(exchangeID: exchangeID,
+                text: "Staying on it: \(pinnedTask).")
+            return .some(nil)
+        case .getBackToTask where !pinnedTask.isEmpty:
+            return .some(VisionMode.getBackInstruction(task: pinnedTask))
+        default:
+            return nil
         }
     }
 
@@ -1617,6 +1808,18 @@ final class ChatModel: ObservableObject {
             case .allow:
                 break
             }
+        }
+        // Pin commands (v0.86.0) are machinery, detected
+        // after the Shield gate like the call's: pin /
+        // unpin / stay confirm in place; get-back
+        // dispatches the resume instruction while the
+        // record keeps the operator's own words.
+        if photo == nil,
+           let handled = handleChatPinCommand(text, exchangeID: exchangeID) {
+            if let instruction = handled {
+                dispatch(exchangeID: exchangeID, text: instruction, photo: nil)
+            }
+            return
         }
         dispatch(exchangeID: exchangeID, text: text, photo: photo)
     }

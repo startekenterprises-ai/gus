@@ -229,14 +229,39 @@ final class CallSession: NSObject, ObservableObject {
     /// mirrored on the Mac). Persisted across calls;
     /// the call screen's bar carries the three buttons.
     @Published private(set) var visionMode: VisionMode = VisionMode.current
-    @Published private(set) var pinnedTask: String = VisionMode.pinnedTask
+    /// The active persona's pin (v0.86.0): one per
+    /// persona, shared with chat — refreshed at call
+    /// start so a pin made in chat is inherited here.
+    @Published private(set) var pinnedTask: String =
+        VisionMode.pinnedTask(forPersona: LocalBrain.activeMemoryPersonaID)
+    /// Capture flash (v0.86.0): bumped every time a
+    /// Watching snapshot is grabbed for analysis; the
+    /// call screen pulses the camera border on it.
+    @Published private(set) var captureFlashSeq = 0
+    /// Vision-brain offer (v0.86.0): non-nil while the
+    /// one-tap switch/download offer stands. Watching
+    /// (or a photo) asked to start while this
+    /// persona's brain can't see.
+    @Published var visionBrainOffer: VisionBrainOffer?
+    struct VisionBrainOffer: Identifiable {
+        let id = UUID()
+        let needsDownload: Bool
+        let photoData: Data?
+    }
+    private var visionDownloadWatchTask: Task<Void, Never>?
     /// The newest ambient observation, kept for Listen
     /// mode's grounding (and Pinned's): silent looks
     /// land here instead of being spoken, and the next
     /// conversational turn carries it as a stage
     /// direction. Memory only, like every frame.
     private var latestWatchObservation: String?
-    @Published private(set) var watchMode: WatchCameraMode = .back
+    /// The selected camera (v0.86.0): persisted, so a
+    /// front-camera choice survives the call it was
+    /// made in — Watching snapshots from the camera
+    /// actually selected, and says which.
+    @Published private(set) var watchMode: WatchCameraMode =
+        WatchCameraMode(rawValue:
+            UserDefaults.standard.string(forKey: "gus.watch.camera") ?? "") ?? .back
     /// A Watch problem, in plain words for the call screen:
     /// permission off, the on-device explanation, a start
     /// the core refused. Set where it happens, cleared when
@@ -625,6 +650,9 @@ final class CallSession: NSObject, ObservableObject {
         // ended, and this is the belt to that suspender.
         if watchOn { stopWatch(announce: false) }
         watchNotice = nil
+        pinnedTask = VisionMode.pinnedTask(
+            forPersona: LocalBrain.activeMemoryPersonaID)
+        visionBrainOffer = nil
         lastSeq = 0
         playbackFailuresThisCall = 0
         callMode = CallMode.preferred
@@ -1191,6 +1219,7 @@ final class CallSession: NSObject, ObservableObject {
         // eyes it holds — before the session end below, so
         // the drop lands while the session still exists.
         stopWatch(announce: false)
+        restoreVisionBorrow()
         // Screen viewing stops with the call too (v0.45.0):
         // the core is told sharing is off (it drops the
         // screen frame it holds) and the extension's door
@@ -1233,6 +1262,7 @@ final class CallSession: NSObject, ObservableObject {
         errorText = message
         voiceLevel = 0
         stopWatch(announce: false)
+        restoreVisionBorrow()
         stopScreenShare()
         removeAudioLifecycleObservers()
         pendingShieldQuarantine = nil
@@ -1453,6 +1483,9 @@ final class CallSession: NSObject, ObservableObject {
         }
         if transport == .local {
             answerLocally(text)
+        } else if let command = VisionMode.pinCommand(in: text),
+                  handleCorePinCommand(command, text: text) {
+            return
         } else if let id = sessionId {
             Task {
                 // Persona (v0.40.0): the core's context is
@@ -1468,6 +1501,50 @@ final class CallSession: NSObject, ObservableObject {
                 await self.uploadWatchFrames(turnRefresh: true)
                 _ = try? await client.voiceSessionTranscript(sessionId: id, text: text)
             }
+        }
+    }
+
+    /// Pin commands typed into a Core call (v0.86.0):
+    /// pin/unpin/stay are machinery handled here with
+    /// the read-back on the record and the steering
+    /// re-synced to the core; get-back sends the
+    /// resume instruction as the turn. Returns false
+    /// when the words should travel as a normal turn
+    /// (no pin stands to act on).
+    private func handleCorePinCommand(
+        _ command: VisionMode.PinCommand, text: String
+    ) -> Bool {
+        switch command {
+        case .pin(let task):
+            pinnedTask = task
+            if !IncognitoMode.shared.isOn {
+                VisionMode.setPinnedTask(
+                    task, forPersona: LocalBrain.activeMemoryPersonaID)
+            }
+            setVisionMode(.pinned)
+            appendPhotoEntry(
+                imageData: nil, note: VisionMode.readBackLine(task: task))
+            Task { await syncCorePersonaContext() }
+            return true
+        case .unpin where !pinnedTask.isEmpty:
+            unpinVisionTask(transcript: nil)
+            Task { await syncCorePersonaContext() }
+            return true
+        case .stayOnTask where !pinnedTask.isEmpty:
+            appendPhotoEntry(
+                imageData: nil, note: "Staying on it: \(pinnedTask).")
+            return true
+        case .getBackToTask where !pinnedTask.isEmpty:
+            guard let id = sessionId else { return false }
+            let instruction = VisionMode.getBackInstruction(task: pinnedTask)
+            Task {
+                await self.syncCorePersonaContext()
+                _ = try? await client.voiceSessionTranscript(
+                    sessionId: id, text: instruction)
+            }
+            return true
+        default:
+            return false
         }
     }
 
@@ -1509,12 +1586,20 @@ final class CallSession: NSObject, ObservableObject {
         guard phase == .live else { return }
         let data = ChatModel.transportPhotoData(rawImageData)
         if transport == .local {
-            appendPhotoEntry(
-                imageData: data,
-                note: "This brain can't look at photos yet — switch to Core to ask about pictures.")
-            speakCannedLocalTurn(
-                transcript: "[Photo]",
-                canned: "This brain can't look at photos yet — switch to Core to ask about pictures.")
+            // The vision gate (v0.86.0) covers Analyze
+            // Photo too: a seeing brain looks right
+            // here; a non-vision brain stands the
+            // one-tap offer instead of dead-ending.
+            let activeBrain = ActiveBrain.resolved(
+                forPersonaID: LocalBrain.activeStarter?.id)
+            if activeBrain?.id == GUSModelManifest.brainVision.id,
+               ModelStore.isPresent(GUSModelManifest.brainVision) {
+                describePhotoLocally(data)
+            } else {
+                visionBrainOffer = VisionBrainOffer(
+                    needsDownload: !ModelStore.isPresent(GUSModelManifest.brainVision),
+                    photoData: data)
+            }
             return
         }
         guard let id = sessionId else { return }
@@ -1749,10 +1834,19 @@ final class CallSession: NSObject, ObservableObject {
             appendPhotoEntry(imageData: nil, note: words)
             return
         }
-        guard ModelStore.isPresent(GUSModelManifest.brainVision) else {
-            let words = "Watching needs the Vision brain — it needs a one-time download first (Settings → Brains)."
-            watchNotice = words
-            appendPhotoEntry(imageData: nil, note: words)
+        // Vision-brain gate (v0.86.0): a persona whose
+        // brain can't see never dead-ends into Settings
+        // and never silently watches through a side
+        // door — the one-tap offer stands instead.
+        // Accept borrows Vision for the session (the
+        // previous brain restores at call end); a
+        // missing pair offers its download inline.
+        let activeBrain = ActiveBrain.resolved(
+            forPersonaID: LocalBrain.activeStarter?.id)
+        if activeBrain?.id != GUSModelManifest.brainVision.id {
+            visionBrainOffer = VisionBrainOffer(
+                needsDownload: !ModelStore.isPresent(GUSModelManifest.brainVision),
+                photoData: nil)
             return
         }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -1783,12 +1877,14 @@ final class CallSession: NSObject, ObservableObject {
     /// the naming honesty the feature owes: snapshots
     /// checked while you talk, not live video.
     private func beginLocalWatch() {
-        if watchMode == .both { watchMode = .back }
         watchOn = true
         watchNotice = nil
-        // Both cameras is a Core-mode offer in this build:
-        // the flip control stays, the Both control goes.
-        watchBothSupported = false
+        // Both cameras on-device too (v0.86.0): the
+        // look stitches the two frames side by side,
+        // so one engine call sees both. Offered only
+        // where the device can run them together.
+        watchBothSupported = WatchCaptureController.isMultiCamSupported
+        if watchMode == .both, !watchBothSupported { watchMode = .back }
         watchSchedule.reset()
         watchLookFailureNoted = false
         watchCapture.onEffectiveModeChange = { [weak self] mode in
@@ -1841,8 +1937,16 @@ final class CallSession: NSObject, ObservableObject {
               corePhase == "listening", localGenerationDone, !gusSpeaking,
               pendingShieldQuarantine == nil
         else { return }
-        guard let slot = watchMode.slots.first,
-              let frame = watchCapture.latestFrame(for: slot)
+        // The selected camera IS the snapshot source
+        // (v0.86.0): front, back, or both stitched —
+        // flipping mid-Watch switches the very next
+        // look, because the mode is read fresh here.
+        let frames = watchMode.slots.compactMap {
+            watchCapture.latestFrame(for: $0)
+        }
+        guard frames.count == watchMode.slots.count,
+              let frame = frames.count == 1
+                ? frames[0] : Self.stitchSideBySide(frames)
         else { return }
         let hash = WatchFrameEncoder.averageHash(of: frame)
         // The quality pick is read fresh at every tick:
@@ -1878,6 +1982,10 @@ final class CallSession: NSObject, ObservableObject {
               let encoded = WatchFrameEncoder.encode(frame)
         else { return }
         watchLookInFlight = true
+        // The snapshot was just grabbed: pulse the
+        // camera border (v0.86.0) so the operator sees
+        // exactly when a frame was taken for analysis.
+        if VisionMode.captureFlashEnabled { captureFlashSeq += 1 }
         let started = Date()
         // v0.82.0: the mode scopes the ask — captured
         // here, before the engine task, so a mid-look
@@ -1888,13 +1996,22 @@ final class CallSession: NSObject, ObservableObject {
         localBrain = nil
         VisionTrail.note("watch-engine-start")
         Task { [weak self] in
-            let engine: VisionDescribing = LlamaVisionEngine()
-            let result = await engine.describe(
+            var engine: VisionDescribing? = LlamaVisionEngine()
+            let result = await engine!.describe(
                 image: encoded.data,
                 prompt: lookPrompt,
                 modelURL: ModelStore.fileURL(for: entry),
                 projectorURL: projectorURL,
                 maxLongEdge: quality.frameMaxLongEdge)
+            // Release the vision engine BEFORE anything
+            // reloads the conversation brain (v0.86.0):
+            // through v0.85.0 it stayed in scope until
+            // this task ended, holding its memory while
+            // dispatchHeldWatchTurn tried to reload the
+            // brain beside it — the reload failed under
+            // memory pressure and the operator was asked
+            // to repeat themselves.
+            engine = nil
             guard let self else { return }
             self.watchLookInFlight = false
             self.watchSchedule.noteLookFinished(
@@ -2145,13 +2262,14 @@ final class CallSession: NSObject, ObservableObject {
         localBrain = nil
         VisionTrail.note("first-launch-engine-start")
         Task { [weak self] in
-            let engine: VisionDescribing = LlamaVisionEngine()
-            let result = await engine.describe(
+            var engine: VisionDescribing? = LlamaVisionEngine()
+            let result = await engine!.describe(
                 image: encoded.data,
                 prompt: Self.firstLaunchLookPrompt,
                 modelURL: ModelStore.fileURL(for: entry),
                 projectorURL: projectorURL,
                 maxLongEdge: FirstLaunch.greetingQuality.frameMaxLongEdge)
+            engine = nil
             guard let self else { return }
             self.watchLookInFlight = false
             switch result {
@@ -2186,23 +2304,185 @@ final class CallSession: NSObject, ObservableObject {
         guard let held = watchHeldTurn else { return }
         watchHeldTurn = nil
         guard phase == .live, transport == .local else { return }
-        if localBrain == nil {
-            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
-                  let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
-            else {
-                // v0.81.0: a held turn is never dropped
-                // silently — if the brain can't reload,
-                // the transcript says so and asks for the
-                // words again (the answerLocally twin).
-                appendPhotoEntry(
-                    imageData: nil,
-                    note: "GUS heard that, but its brain couldn't reload to answer — say it once more.")
-                corePhase = "listening"
-                return
-            }
-            localBrain = loaded
-        }
         answerLocally(held)
+    }
+
+    /// Reload the conversation brain with retries
+    /// (v0.86.0). Root cause of the field failure:
+    /// a Watch look drops the brain and loads the
+    /// vision pair; the first turn after the look
+    /// reloads the brain while the vision engine's
+    /// memory is still being released, and the load
+    /// fails under memory pressure. Through v0.85.0
+    /// that single failure asked the operator to
+    /// repeat themselves. Now the heard turn is
+    /// QUEUED: reload retries with a breath between
+    /// attempts while memory settles, and the turn
+    /// answers automatically. Only genuine repeated
+    /// failure surfaces — with the heard words kept
+    /// visible in the transcript, never lost.
+    private func reloadLocalBrainWithRetry(
+        heardText: String?, then: @escaping () -> Void
+    ) {
+        Task { [weak self] in
+            for attempt in 0..<4 {
+                guard let self, self.phase == .live else { return }
+                if self.localBrain != nil { then(); return }
+                if let entry = ActiveBrain.resolved(
+                       forPersonaID: LocalBrain.activeStarter?.id),
+                   let loaded = LocalBrain(
+                       modelURL: ModelStore.fileURL(for: entry)) {
+                    self.localBrain = loaded
+                    then()
+                    return
+                }
+                if attempt < 3 {
+                    try? await Task.sleep(
+                        nanoseconds: UInt64(400_000_000 * (attempt + 1)))
+                }
+            }
+            guard let self, self.phase == .live else { return }
+            if let heardText, !heardText.isEmpty {
+                self.appendPhotoEntry(
+                    imageData: nil,
+                    note: "GUS heard \u{201C}\(heardText)\u{201D} but its brain couldn't reload to answer it. Your words are kept here — say them once more when you're ready.")
+            } else {
+                self.appendPhotoEntry(
+                    imageData: nil,
+                    note: "GUS's brain couldn't reload just now — say that once more.")
+            }
+            self.corePhase = "listening"
+        }
+    }
+
+    /// Both cameras, one look (v0.86.0): the front
+    /// and back frames stitched side by side into a
+    /// single image the vision engine reads in one
+    /// call — left is front, right is back, and the
+    /// observation prompt's task scoping is unchanged.
+    private static func stitchSideBySide(_ frames: [CGImage]) -> CGImage? {
+        guard frames.count == 2 else { return frames.first }
+        let height = max(frames[0].height, frames[1].height)
+        let width = frames[0].width + frames[1].width
+        guard let ctx = CGContext(
+            data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return frames[0] }
+        ctx.draw(frames[0], in: CGRect(
+            x: 0, y: 0, width: frames[0].width, height: height))
+        ctx.draw(frames[1], in: CGRect(
+            x: frames[0].width, y: 0,
+            width: frames[1].width, height: height))
+        return ctx.makeImage()
+    }
+
+    // MARK: - Vision-brain gate (v0.86.0)
+
+    /// Accept the offer: borrow Vision for this
+    /// session (or keep it, when keep is true — the
+    /// persona's assignment becomes Vision for good),
+    /// then start what was asked for. A missing pair
+    /// downloads inline and Watching starts when it
+    /// lands — no Settings trip either way.
+    func acceptVisionBrainOffer(keep: Bool) {
+        guard let offer = visionBrainOffer else { return }
+        visionBrainOffer = nil
+        if keep, let personaID = LocalBrain.activeStarter?.id {
+            PersonaBrainAssignment.setBrainID(
+                GUSModelManifest.brainVision.id, forPersona: personaID)
+        } else {
+            ActiveBrain.temporaryVisionOverride = true
+        }
+        localBrain = nil
+        if offer.needsDownload {
+            appendPhotoEntry(
+                imageData: nil,
+                note: "Downloading the Vision brain — Watching starts when it lands.")
+            ModelLibrary.shared.download(GUSModelManifest.brainVision)
+            visionDownloadWatchTask?.cancel()
+            visionDownloadWatchTask = Task { [weak self] in
+                for _ in 0..<1800 {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard let self, self.phase == .live else { return }
+                    if ModelStore.isPresent(GUSModelManifest.brainVision) {
+                        self.finishVisionOffer(photoData: offer.photoData)
+                        return
+                    }
+                }
+            }
+            return
+        }
+        finishVisionOffer(photoData: offer.photoData)
+    }
+
+    private func finishVisionOffer(photoData: Data?) {
+        if let photoData {
+            describePhotoLocally(photoData)
+        } else {
+            startLocalWatch()
+        }
+    }
+
+    /// Decline: Watching stays off, plain words, no
+    /// error state — the operator chose their brain.
+    func declineVisionBrainOffer() {
+        guard visionBrainOffer != nil else { return }
+        visionBrainOffer = nil
+        let words = "Watching stayed off — this brain can't see, and that's fine. The camera is yours until you say otherwise."
+        watchNotice = words
+        appendPhotoEntry(imageData: nil, note: words)
+    }
+
+    /// The borrow ends with the call: resolution
+    /// returns to the saved picks exactly as they
+    /// stood, and the kept brain is dropped so the
+    /// next call loads the restored one.
+    private func restoreVisionBorrow() {
+        visionDownloadWatchTask?.cancel()
+        visionDownloadWatchTask = nil
+        visionBrainOffer = nil
+        if ActiveBrain.temporaryVisionOverride {
+            ActiveBrain.temporaryVisionOverride = false
+            localBrain = nil
+        }
+    }
+
+    /// A photo looked at on-device (v0.86.0): the
+    /// vision pair answers, spoken through the canned
+    /// turn path, transcript carrying "[Photo]".
+    private func describePhotoLocally(_ data: Data) {
+        let entry = GUSModelManifest.brainVision
+        guard let projectorURL = ModelStore.projectorURL(for: entry) else {
+            appendPhotoEntry(
+                imageData: data,
+                note: "The Vision brain isn't ready yet — its download may still be landing.")
+            return
+        }
+        appendPhotoEntry(imageData: data, note: "Photo looked at on this iPhone — it never left the phone.")
+        localBrain = nil
+        Task { [weak self] in
+            var engine: VisionDescribing? = LlamaVisionEngine()
+            let result = await engine!.describe(
+                image: data,
+                prompt: "Describe what you see in this photo, briefly and specifically.",
+                modelURL: ModelStore.fileURL(for: entry),
+                projectorURL: projectorURL)
+            engine = nil
+            guard let self, self.phase == .live else { return }
+            switch result {
+            case .success(let answer):
+                let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                self.speakCannedLocalTurn(
+                    transcript: "[Photo]",
+                    canned: text.isEmpty ? "I looked, but couldn't make it out." : text)
+            case .failure:
+                self.speakCannedLocalTurn(
+                    transcript: "[Photo]",
+                    canned: "I tried to look at that photo and couldn't — try once more.")
+            }
+        }
     }
 
     // MARK: - Vision modes (v0.82.0)
@@ -2230,7 +2510,13 @@ final class CallSession: NSObject, ObservableObject {
         let task = rawTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else { return }
         pinnedTask = task
-        VisionMode.pinnedTask = task
+        // Incognito pins do not persist (v0.86.0):
+        // the pin steers this call from memory and
+        // dies with it, like everything incognito.
+        if !IncognitoMode.shared.isOn {
+            VisionMode.setPinnedTask(
+                task, forPersona: LocalBrain.activeMemoryPersonaID)
+        }
         setVisionMode(.pinned)
         watchSchedule.reset()
         if transport == .local, phase == .live {
@@ -2248,6 +2534,11 @@ final class CallSession: NSObject, ObservableObject {
     /// storage (re-pinning the same task is one tap in
     /// the sheet) but no longer steering anything.
     func unpinVisionTask(transcript: String?) {
+        pinnedTask = ""
+        if !IncognitoMode.shared.isOn {
+            VisionMode.setPinnedTask(
+                "", forPersona: LocalBrain.activeMemoryPersonaID)
+        }
         setVisionMode(.listen)
         if transport == .local, phase == .live {
             speakCannedLocalTurn(
@@ -2381,6 +2672,12 @@ final class CallSession: NSObject, ObservableObject {
     func setWatchMode(_ newMode: WatchCameraMode) {
         guard newMode != watchMode else { return }
         watchMode = newMode
+        UserDefaults.standard.set(newMode.rawValue, forKey: "gus.watch.camera")
+        if watchOn {
+            appendPhotoEntry(
+                imageData: nil,
+                note: "Watching the \(newMode.label) now — snapshots come from there. Frames aren't saved.")
+        }
         // A new camera is a new scene: the on-device
         // schedule owes it a first look, not a comparison
         // against the other lens's room.
@@ -2442,6 +2739,7 @@ final class CallSession: NSObject, ObservableObject {
     /// boundary — and are kept nowhere).
     func uploadWatchFrames(turnRefresh: Bool) async {
         guard watchOn, transport == .core, let id = sessionId else { return }
+        if VisionMode.captureFlashEnabled { captureFlashSeq += 1 }
         for slot in watchMode.slots {
             guard let image = watchCapture.latestFrame(for: slot),
                   let encoded = WatchFrameEncoder.encode(image)
@@ -2827,16 +3125,16 @@ final class CallSession: NSObject, ObservableObject {
         // too; doing it here keeps the Shield gate below
         // running against a live call either way.
         if localBrain == nil {
-            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
-                  let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
-            else {
-                appendPhotoEntry(
-                    imageData: nil,
-                    note: "GUS heard that, but its brain couldn't reload to answer — say it once more.")
-                corePhase = "listening"
-                return
+            // Queue, retry, answer (v0.86.0) — the
+            // operator never repeats themselves on a
+            // first reload failure. The re-entry runs
+            // the Shield gate exactly once, after the
+            // brain is back.
+            corePhase = "thinking"
+            reloadLocalBrainWithRetry(heardText: text) { [weak self] in
+                self?.answerLocally(text)
             }
-            localBrain = loaded
+            return
         }
         guard pendingShieldQuarantine == nil else { return }
         if ShieldSettings.enabled {
@@ -2870,13 +3168,28 @@ final class CallSession: NSObject, ObservableObject {
         // answered with the spoken read-back, never by
         // the brain: the pin is machinery, and its
         // confirmation must say exactly what was pinned.
-        if VisionMode.isUnpinRequest(text), visionMode == .pinned {
-            unpinVisionTask(transcript: text)
-            return
-        }
-        if let task = VisionMode.pinRequest(in: text) {
-            pinVisionTask(task, transcript: text)
-            return
+        if let command = VisionMode.pinCommand(in: text) {
+            switch command {
+            case .pin(let task):
+                pinVisionTask(task, transcript: text)
+                return
+            case .unpin where !pinnedTask.isEmpty:
+                unpinVisionTask(transcript: text)
+                return
+            case .stayOnTask where !pinnedTask.isEmpty:
+                speakCannedLocalTurn(
+                    transcript: text,
+                    canned: "Staying on it: \(pinnedTask).")
+                return
+            case .getBackToTask where !pinnedTask.isEmpty:
+                PersonaSessionStyle.noteUserTurn(text)
+                beginLocalTurn(
+                    input: VisionMode.getBackInstruction(task: pinnedTask),
+                    transcript: text)
+                return
+            default:
+                break
+            }
         }
         PersonaSessionStyle.noteUserTurn(text)
         beginLocalAnswer(text)
@@ -2999,10 +3312,13 @@ final class CallSession: NSObject, ObservableObject {
             localBrain = nil
         }
         if localBrain == nil {
-            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
-                  let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
-            else { return }
-            localBrain = loaded
+            // Same queue-and-retry (v0.86.0): a greeting
+            // or get-back turn whose reload fails first
+            // time retries instead of vanishing quietly.
+            reloadLocalBrainWithRetry(heardText: transcript) { [weak self] in
+                self?.beginLocalTurn(input: input, transcript: transcript)
+            }
+            return
         }
         guard let brain = localBrain, phase == .live else { return }
         localTurnCounter += 1

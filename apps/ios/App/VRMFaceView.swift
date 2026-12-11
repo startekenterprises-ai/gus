@@ -201,6 +201,12 @@ final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
                 "Content-Type": mime,
                 "Content-Length": "\(data.count)",
                 "Access-Control-Allow-Origin": "*",
+                // Never cache the stage page (v0.86.0):
+                // the handler rewrites the model name
+                // into it per persona, and a cached page
+                // kept the previous persona's model on
+                // stage — Santa wearing the female model.
+                "Cache-Control": "no-store",
             ])!
         urlSchemeTask.didReceive(response)
         urlSchemeTask.didReceive(data)
@@ -243,6 +249,17 @@ private struct VRMStageWebView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(bridge: bridge) }
 
+    /// The stage page request, cache-busted by model
+    /// name (v0.86.0): a persona swap changes the URL,
+    /// so no cache can serve the previous persona's
+    /// page — and its model — again.
+    static func stageRequest(modelFile: String) -> URLRequest {
+        var request = URLRequest(url: URL(
+            string: "gus-stage://stage/index.html?model=\(modelFile)")!)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return request
+    }
+
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -265,7 +282,7 @@ private struct VRMStageWebView: UIViewRepresentable {
         context.coordinator.webView = webView
         bridge.schemeHandler.modelFile = modelFile
         context.coordinator.loadedModelFile = modelFile
-        webView.load(URLRequest(url: URL(string: "gus-stage://stage/index.html")!))
+        webView.load(Self.stageRequest(modelFile: modelFile))
         context.coordinator.armReadyDeadline()
         return webView
     }
@@ -307,7 +324,8 @@ private struct VRMStageWebView: UIViewRepresentable {
         /// fresh page's "ready" resets the sent state.
         func reloadStage(_ webView: WKWebView) {
             ready = false
-            webView.load(URLRequest(url: URL(string: "gus-stage://stage/index.html")!))
+            webView.load(VRMStageWebView.stageRequest(
+                modelFile: loadedModelFile))
             armReadyDeadline()
         }
 

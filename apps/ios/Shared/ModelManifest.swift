@@ -421,6 +421,15 @@ enum PersonaBrainLine {
 enum ActiveBrain {
     static let defaultsKey = "gus.brain.activeID"
 
+    /// Temporary Vision borrow (v0.86.0): accepting
+    /// the Watching offer switches the SESSION to the
+    /// Vision brain without touching any saved pick
+    /// or assignment — resolution answers Vision
+    /// while this stands, and the call's end clears
+    /// it, restoring exactly what was there before.
+    /// Memory only; never persisted.
+    static var temporaryVisionOverride = false
+
     static var selectedID: String? {
         get { UserDefaults.standard.string(forKey: defaultsKey) }
         set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
@@ -463,6 +472,10 @@ enum ActiveBrain {
     /// resolved() always has, as does an id the shelf
     /// doesn't carry.
     static func resolved(forPersonaID personaID: String?) -> ModelDownloadEntry? {
+        if temporaryVisionOverride,
+           ModelStore.isPresent(GUSModelManifest.brainVision) {
+            return GUSModelManifest.brainVision
+        }
         if let personaID,
            let starter = LocalBrain.starter(id: personaID),
            let entry = GUSModelManifest.entry(id: starter.assignedBrainID),

@@ -61,6 +61,18 @@ struct PersonaStarter: Identifiable {
         PersonaVoiceAssignment.voiceID(forPersona: id) ?? voiceID
     }
 
+    /// The 3D stage model for this persona (v0.86.0):
+    /// ONE shared pair — Seed-san for the male voices
+    /// (am_/bm_), the pixiv sample for the female
+    /// (af_/bf_) — derived from the persona ITSELF
+    /// (its assigned voice), never by matching face
+    /// image names across the shelf. Santa (am_santa)
+    /// is Seed-san in thumbnail, head, and full body.
+    var avatarModelFile: String {
+        assignedVoiceID.hasPrefix("am_")
+            || assignedVoiceID.hasPrefix("bm_") ? "seed.vrm" : "model.vrm"
+    }
+
     /// The brain this persona actually runs on (v0.57.0):
     /// the operator's own assignment when one is saved
     /// (Personas tab → the persona's brain card), else the
@@ -848,6 +860,18 @@ final class LocalBrain {
         if let personaID,
            let block = PersonaMemoryStore.shared.memoryBlock(for: personaID) {
             prompt += "\n\n" + block
+        }
+        // The pinned task (v0.86.0) rides composition
+        // LAST, after memory: stored per persona,
+        // outside history, so the history trim can
+        // never drop it and every turn — chat, call,
+        // Core context — is steered by it. A pin change
+        // changes the composed prompt, so the holders'
+        // staleness reload lands it on the next turn.
+        if let personaID,
+           let pin = VisionMode.pinInstruction(
+               task: VisionMode.pinnedTask(forPersona: personaID)) {
+            prompt += "\n\n" + pin
         }
         return prompt
     }

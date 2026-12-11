@@ -84,7 +84,7 @@ test("one look at a time: the in-flight flag gates the loop and the look itself"
   const look = localWatch.slice(localWatch.indexOf("private func startWatchLook("));
   assert.match(look, /watchLookInFlight = true/);
   assert.ok(
-    look.indexOf("watchLookInFlight = true") < look.indexOf("engine.describe("),
+    look.indexOf("watchLookInFlight = true") < look.indexOf("engine!.describe("),
     "the flag is set before the engine is asked"
   );
   assert.match(look, /self\.watchLookInFlight = false/);
@@ -113,7 +113,8 @@ test("trigger: a half-second tick of cheap checks consults the schedule — no f
   // themselves are unchanged — see ios-watch-quality.
   assert.match(maybe, /let quality = WatchQuality\.current/);
   assert.match(maybe, /watchSchedule\.lookDue\(now: Date\(\), frameHash: hash, quality: quality\)/);
-  assert.match(maybe, /watchCapture\.latestFrame\(for: slot\)/);
+  // v0.86.0: the selected camera(s) are the source.
+  assert.match(maybe, /watchMode\.slots\.compactMap/);
   assert.match(maybe, /WatchFrameEncoder\.averageHash\(of: frame\)/);
   // A look only starts into a listening call: no
   // generation in flight, GUS not speaking, no Shield-held
@@ -126,7 +127,7 @@ test("the swap: the conversation brain is dropped BEFORE the pair loads; the loo
   const look = localWatch.slice(localWatch.indexOf("private func startWatchLook("));
   assert.match(look, /localBrain = nil/);
   assert.ok(
-    look.indexOf("localBrain = nil") < look.indexOf("engine.describe("),
+    look.indexOf("localBrain = nil") < look.indexOf("engine!.describe("),
     "the brain yields the slot before the vision pair loads"
   );
   // The look runs through the same VisionDescribing
@@ -134,7 +135,8 @@ test("the swap: the conversation brain is dropped BEFORE the pair loads; the loo
   // quality tier's — Balanced's prompt is byte-identical
   // to the one this pin used to hold here (and to
   // chat's); ios-watch-quality.test.ts pins the tiers.
-  assert.match(look, /let engine: VisionDescribing = LlamaVisionEngine\(\)/);
+  // v0.86.0: var, released before the brain reloads.
+  assert.match(look, /var engine: VisionDescribing\? = LlamaVisionEngine\(\)/);
   // v0.82.0: the tier's ask rides through the vision
   // mode's scoping (Look/Listen pass it through verbatim).
   assert.match(look, /qualityPrompt: quality\.observationPrompt/);
@@ -189,18 +191,19 @@ test("the local door: gates in a person's order, each refusal in plain words, ca
     "the kill switch is checked before the pair"
   );
   assert.match(door, /Watching needs on-device vision — it's turned off in Settings\./);
-  assert.match(door, /Watching needs the Vision brain — it needs a one-time download first/);
+  // v0.86.0: the gate offers the switch/download inline.
+  assert.match(door, /visionBrainOffer = VisionBrainOffer\(/);
   assert.match(door, /AVCaptureDevice\.requestAccess\(for: \.video\)/);
   assert.match(door, /self\.beginLocalWatch\(\)/);
 });
 
-test("baby steps: one camera on-device — a leftover Both clamps to back, and Both is not offered", () => {
+test("both cameras on-device too — offered where the device can, clamped where it can't", () => {
   const begin = localWatch.slice(
     localWatch.indexOf("private func beginLocalWatch()"),
     localWatch.indexOf("private func startWatchLookLoop()")
   );
-  assert.match(begin, /if watchMode == \.both \{ watchMode = \.back \}/);
-  assert.match(begin, /watchBothSupported = false/);
+  assert.match(begin, /watchBothSupported = WatchCaptureController\.isMultiCamSupported/);
+  assert.match(begin, /if watchMode == \.both, !watchBothSupported \{ watchMode = \.back \}/);
   // A camera flip owes the new lens a first look.
   assert.match(callSession, /if transport == \.local \{ watchSchedule\.reset\(\) \}/);
 });

@@ -171,7 +171,12 @@ final class DesktopModel: ObservableObject {
     /// keys the iPhone writes; the call screen's
     /// control bar carries the three buttons.
     @Published var visionMode: VisionMode = VisionMode.current
-    @Published var pinnedTask: String = VisionMode.pinnedTask
+    /// The active persona's pin (v0.86.0): one per
+    /// persona, shared with chat and call alike —
+    /// refreshed when the persona pick changes.
+    @Published var pinnedTask: String = VisionMode.pinnedTask(
+        forPersona: MacPersona.activeMemoryPersonaID(
+            for: MacPersona.savedPrompt))
     /// The app's latest raw microphone level (pre-conversion,
     /// from the tap handler), on the int16 scale like the
     /// server's numbers, so the two compare directly.
@@ -648,6 +653,8 @@ final class DesktopModel: ObservableObject {
     func pickPersona(_ starter: MacPersonaStarter?) {
         personaPrompt = starter?.prompt
         MacPersona.savedPrompt = starter?.prompt
+        pinnedTask = VisionMode.pinnedTask(
+            forPersona: activePersonaBucketID)
         if let starter {
             setTtsVoice(starter.assignedVoiceID)
             notice = "Persona: \(starter.name) — their prompt and voice apply from the next turn."
@@ -729,7 +736,7 @@ final class DesktopModel: ObservableObject {
         let task = rawTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else { return }
         pinnedTask = task
-        VisionMode.pinnedTask = task
+        VisionMode.setPinnedTask(task, forPersona: activePersonaBucketID)
         setVisionMode(.pinned)
         speakVisionReadBack(VisionMode.readBackLine(task: task))
     }
@@ -740,6 +747,8 @@ final class DesktopModel: ObservableObject {
     /// confirmation is read back the same way the pin
     /// was, so the way out is as audible as the way in.
     func unpinVisionTask() {
+        pinnedTask = ""
+        VisionMode.setPinnedTask("", forPersona: activePersonaBucketID)
         setVisionMode(.listen)
         speakVisionReadBack("Unpinned — back to Listen. The pinned task no longer steers the call.")
     }
@@ -772,15 +781,34 @@ final class DesktopModel: ObservableObject {
     /// door only in a built-in-ears call; typed pins
     /// always do.
     private func handleVisionPinRequest(in text: String) -> Bool {
-        if VisionMode.isUnpinRequest(text), visionMode == .pinned {
-            unpinVisionTask()
-            return true
+        guard let command = VisionMode.pinCommand(in: text) else {
+            return false
         }
-        if let task = VisionMode.pinRequest(in: text) {
+        switch command {
+        case .pin(let task):
             pinVisionTask(task)
             return true
+        case .unpin where !pinnedTask.isEmpty:
+            unpinVisionTask()
+            return true
+        case .stayOnTask where !pinnedTask.isEmpty:
+            notice = "Staying on it: \(pinnedTask)."
+            return true
+        case .getBackToTask where !pinnedTask.isEmpty:
+            // The resume instruction rides as the turn;
+            // the pin in composed context steers it.
+            var body: [String: Any] = [
+                "text": VisionMode.getBackInstruction(task: pinnedTask)]
+            if let context = composedPersonaContext() {
+                body["personaContext"] = context
+            }
+            client.post("/api/chat", jsonBody: body) { [weak self] _ in
+                DispatchQueue.main.async { self?.refreshChat() }
+            }
+            return true
+        default:
+            return false
         }
-        return false
     }
 
     /// Hear a persona's voice without a call (v0.43.0):

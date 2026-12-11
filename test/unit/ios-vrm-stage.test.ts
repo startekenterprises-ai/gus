@@ -107,7 +107,7 @@ test("v0.76.1: the stage is served over its own scheme, and can never fail silen
   assert.ok(face.includes("VRMStageSchemeHandler"), "the scheme handler exists");
   assert.ok(face.includes('forURLScheme: "gus-stage"'), "the web view registers the scheme");
   assert.ok(
-    face.includes('URL(string: "gus-stage://stage/index.html")'),
+    face.includes('gus-stage://stage/index.html?model='),
     "the page loads over the scheme, not file://",
   );
   assert.ok(face.includes('"model.vrm": "application/octet-stream"'), "the handler serves the model");
@@ -259,7 +259,8 @@ test("v0.78.0: Seed-san rides along and the stage serves every persona, model by
   assert.ok(face.includes('"seed.vrm": "application/octet-stream"'), "the handler serves seed.vrm");
   assert.ok(face.includes('of: "gusVrmLoad(\\"model.vrm\\")"'), "the handler rewrites the page's model name");
   assert.ok(!callView.includes('imageName == "Avatar"\n    }'), "the stage gate is the switch alone now");
-  assert.ok(callView.includes('? "seed.vrm" : "model.vrm"'), "male voices get Seed-san, female the sample");
+  // v0.86.0: the persona itself derives its model.
+  assert.ok(callView.includes("starter.avatarModelFile"), "male voices get Seed-san, female the sample");
   const settings = read("apps/ios/App/SettingsView.swift");
   assert.ok(settings.includes("Seed-san © VirtualCast, Inc."), "Settings carries the license credit");
 });

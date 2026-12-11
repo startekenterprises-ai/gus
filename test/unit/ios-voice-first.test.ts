@@ -125,8 +125,11 @@ test("camera: the photo turn — one pipeline, honest on-device, dispatched in C
   // On-device: never dispatched; the established honest
   // line is the entry's note AND the spoken line — the
   // same string Chat stamps, pinned on both surfaces.
-  assert.ok(callSession.includes(`note: "${HONEST_LINE}"`));
-  assert.ok(callSession.includes(`canned: "${HONEST_LINE}"`));
+  // v0.86.0: the gate offers Vision instead of the
+  // old switch-to-Core dead end.
+  assert.ok(!callSession.includes(HONEST_LINE));
+  assert.ok(callSession.includes("visionBrainOffer = VisionBrainOffer("));
+  assert.ok(callSession.includes("describePhotoLocally(data)"));
   // v0.60.0: chat no longer stamps this generic line —
   // a refused CHAT photo turn names its reason (the
   // switch, the pair, the pick: VisionUnavailable in

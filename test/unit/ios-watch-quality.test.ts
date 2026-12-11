@@ -153,7 +153,7 @@ test("frozen at every tier: one look at a time, held turns outrank, nothing queu
   const look = localWatch.slice(localWatch.indexOf("private func startWatchLook("));
   assert.match(look, /watchLookInFlight = true/);
   assert.ok(
-    look.indexOf("watchLookInFlight = true") < look.indexOf("engine.describe("),
+    look.indexOf("watchLookInFlight = true") < look.indexOf("engine!.describe("),
     "the flag is set before the capped engine call"
   );
   // The held-turn guard still stands before the telling.

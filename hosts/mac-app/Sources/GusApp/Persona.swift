@@ -212,6 +212,14 @@ enum MacPersona {
            let block = MacPersonaMemoryStore.shared.memoryBlock(for: personaID) {
             prompt += "\n\n" + block
         }
+        // The pinned task (v0.86.0) rides composition
+        // last, the iPhone's arrangement: per persona,
+        // outside history, steering every turn.
+        if let personaID,
+           let pin = VisionMode.pinInstruction(
+               task: VisionMode.pinnedTask(forPersona: personaID)) {
+            prompt += "\n\n" + pin
+        }
         return prompt
     }
 
@@ -233,7 +241,11 @@ enum MacPersona {
             return composedPrompt(starter.prompt, personaID: starter.id)
         }
         let bucket = activeMemoryPersonaID(for: prompt)
+        // A standing pin is persona-shaped context too
+        // (v0.86.0): General with a pin composes, so
+        // the pin steers even with no starter picked.
         guard MacPersonaMemoryStore.shared.lines(for: bucket).isEmpty == false
+            || !VisionMode.pinnedTask(forPersona: bucket).isEmpty
         else { return nil }
         return composedPrompt(generalPrompt, personaID: bucket)
     }

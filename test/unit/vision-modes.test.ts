@@ -57,6 +57,9 @@ test("the pinned task steers looks and turns, transcript stays clean", () => {
   assert.match(callSession, /visionMode\.observationPrompt\(/);
   assert.match(callSession, /visionMode\.steeringInstruction\(/);
   assert.match(iosModes, /Pinned task: \\\(task\)\. Stay on that task/);
+  // v0.86.0: the pin rides prompt composition; the
+  // turn steering carries only the observation.
+  assert.match(iosModes, /static func pinInstruction/);
   // Steering rides the brain's input; the recorded
   // transcript is the operator's words alone.
   assert.match(callSession, /transcript: text\)/);
@@ -69,9 +72,9 @@ test("voice pin with required spoken read-back; unpin by voice", () => {
   assert.match(iosModes, /"pin a task"/);
   assert.match(iosModes, /static func readBackLine\(task: String\) -> String/);
   assert.match(iosModes, /Pinned\. I'll \\\(task\)/);
-  assert.match(callSession, /if let task = VisionMode\.pinRequest\(in: text\)/);
+  assert.match(callSession, /VisionMode\.pinCommand\(in: text\)/);
   assert.match(callSession, /VisionMode\.readBackLine\(task: task\)/);
-  assert.match(callSession, /VisionMode\.isUnpinRequest\(text\)/);
+  assert.match(iosModes, /static func isUnpinRequest/);
 });
 
 test("the call screen: three buttons, pin sheet, long-press to pin", () => {

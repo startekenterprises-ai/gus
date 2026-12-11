@@ -109,7 +109,8 @@ test("expanded bar keeps Quick/Balanced/Detailed and their description in view",
 });
 
 test("transcript panel: first row no longer clips under the header", () => {
-  assert.match(callView, /\.padding\(\.top, 2\)\s+\.frame\(maxWidth: \.infinity, alignment: \.leading\)/);
+  // v0.86.0: vertical breathing room, first line whole.
+  assert.match(callView, /\.padding\(\.vertical, 8\)\s+\.frame\(maxWidth: \.infinity, alignment: \.leading\)/);
   assert.match(callView, /\.frame\(minHeight: 0, maxHeight: \.infinity\)/);
   const panel = callView.slice(
     callView.indexOf("private var transcriptPanel"),
