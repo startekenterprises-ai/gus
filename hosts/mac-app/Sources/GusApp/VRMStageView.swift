@@ -24,6 +24,10 @@ import WebKit
 /// build: Mac turns carry no action scan.
 struct MacVRMStageView: View {
     @ObservedObject var model: DesktopModel
+    /// v0.88.0: thumbnail mode — the same stage scaled
+    /// into a picker chip at head framing, silent, no
+    /// click-to-flip. Nil is the call stage as before.
+    var thumbnailSide: CGFloat? = nil
     @StateObject private var bridge = MacVRMStageBridge()
     @State private var fullBody = false
 
@@ -36,18 +40,25 @@ struct MacVRMStageView: View {
     /// seat, or the Gus persona); everyone else takes
     /// the shared pair by their voice's gender.
     private var modelFile: String {
+        // v0.88.0: the imported model stands in for
+        // every persona, the iPhone rule — stage and
+        // thumbnail alike.
+        if model.hasCustomModel {
+            return "custom.vrm"
+        }
         if let persona = model.activePersona {
-            if persona.id == "gus" && model.hasCustomModel {
-                return "custom.vrm"
-            }
             return persona.voiceID.hasPrefix("am_")
                 || persona.voiceID.hasPrefix("bm_") ? "seed.vrm" : "model.vrm"
         }
         return model.hasCustomModel ? "custom.vrm" : "seed.vrm"
     }
 
-    private var stageHeight: CGFloat { fullBody ? 340 : 190 }
-    private var stageWidth: CGFloat { fullBody ? 190 : 190 }
+    private var stageHeight: CGFloat {
+        thumbnailSide ?? (fullBody ? 340 : 190)
+    }
+    private var stageWidth: CGFloat {
+        thumbnailSide ?? 190
+    }
 
     var body: some View {
         Group {
@@ -63,30 +74,52 @@ struct MacVRMStageView: View {
                                        viseme: speaking ? "aa" : nil,
                                        weight: weight,
                                        speaking: speaking,
-                                       framing: fullBody ? "full" : "head",
+                                       framing: thumbnailSide == nil
+                                           && fullBody ? "full" : "head",
                                        modelFile: modelFile)
                         .frame(width: stageWidth, height: stageHeight)
                 }
                 .frame(width: stageWidth, height: stageHeight)
-                .clipShape(AnyShape(fullBody
+                .clipShape(AnyShape(thumbnailSide == nil && fullBody
                     ? AnyShape(RoundedRectangle(cornerRadius: 24))
                     : AnyShape(Circle())))
                 .overlay {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { fullBody.toggle() }
+                    if thumbnailSide == nil {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { fullBody.toggle() }
+                    }
                 }
                 .animation(.easeInOut(duration: 0.45), value: fullBody)
             }
         }
-        .help(fullBody ? "Click to return to the headshot." : "Click for the full-body view.")
+        .help(thumbnailSide == nil
+            ? (fullBody ? "Click to return to the headshot."
+                        : "Click for the full-body view.")
+            : "Your imported avatar")
     }
 
     /// The photo face the stage falls back to — the
     /// persona's portrait, or GUS's own avatar on the
     /// general seat. A guest renderer never leaves a
     /// hole in the call surface.
+    @ViewBuilder
     private var fallbackFace: some View {
+        if let side = thumbnailSide {
+            // Thumbnail fallback is just the portrait at
+            // chip size — the failure note belongs to
+            // the call stage, not a 44pt circle.
+            Group {
+                if let persona = model.activePersona {
+                    PersonaAvatarView(starter: persona, side: side)
+                } else {
+                    Image(nsImage: model.displayAvatarImage)
+                        .resizable()
+                        .frame(width: side, height: side)
+                        .clipShape(Circle())
+                }
+            }
+        } else {
         VStack(spacing: 6) {
             Group {
                 if let persona = model.activePersona {
@@ -107,6 +140,7 @@ struct MacVRMStageView: View {
             }
         }
         .frame(minWidth: 190, minHeight: 190)
+        }
     }
 }
 

@@ -375,6 +375,13 @@ final class CallSession: NSObject, ObservableObject {
         let action: String?
         if padded.contains(" spin ") || padded.contains("turn around") {
             action = "spin"
+        } else if padded.contains("wave")
+            && (padded.contains("both arms")
+                || padded.contains("both hands")
+                || padded.contains("two arms")) {
+            // v0.88.0: "wave both arms" and kin — both
+            // arms up, probed directions, back to idle.
+            action = "waveBoth"
         } else if padded.contains(" wave ") || padded.contains("wave at") {
             action = "wave"
         } else if padded.contains("take a bow") || padded.contains(" bow ") {

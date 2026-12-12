@@ -53,7 +53,9 @@ test("build-dmg bundles the stage page, script, and both models", () => {
 test("the Mac stage serves the pair plus the brought model, and falls back to the photo", () => {
   assert.ok(stage.includes('"custom.vrm": "application/octet-stream"'), "the handler serves the brought model");
   assert.ok(stage.includes('"/.gus/state/desktop/model.vrm"'), "the brought model is read from the state folder");
-  assert.ok(stage.includes('persona.id == "gus" && model.hasCustomModel'), "the custom model stands in for Gus");
+  // v0.88.0: the brought model stands in for every
+  // persona, the iPhone rule (was Gus-seat only).
+  assert.ok(stage.includes('if model.hasCustomModel {\n            return "custom.vrm"'), "the custom model stands in for every persona");
   assert.ok(stage.includes('? "seed.vrm" : "model.vrm"'), "the shared pair follows the voice's gender");
   assert.ok(stage.includes("PersonaAvatarView(starter: persona, side: 150)"), "a failed stage falls back to the portrait");
   assert.ok(stage.includes('of: "gusVrmLoad(\\"model.vrm\\")"'), "the handler writes the picked model into the page");

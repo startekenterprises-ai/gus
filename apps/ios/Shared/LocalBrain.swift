@@ -826,7 +826,7 @@ final class LocalBrain {
         the next — if a sentence could come out of any assistant, say it \
         again in this persona's own words and character. One more thing: \
         on a call you have a visible animated avatar, and when the person \
-        asks you to wave, spin around, take a bow, or nod, your avatar \
+        asks you to wave, wave both arms, spin around, take a bow, or nod, your avatar \
         does it the moment they ask — go along warmly and briefly, and \
         never say you can't do it or that you don't know what they mean. \
         Never narrate your own body or avatar: no stage directions, \

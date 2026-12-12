@@ -62,6 +62,9 @@ import SwiftUI
 /// editor's index, not the shelf, and a hidden persona's
 /// words stay editable while it is away.
 struct PersonaPickerView: View {
+    // v0.88.0: an imported avatar wears the selected
+    // cell's thumbnail too — same model, head framing.
+    @ObservedObject private var customAvatar = CustomAvatarStore.shared
     /// Sheet hosts set this so a pick closes the sheet.
     var dismissOnSelect = false
     /// The tab host's land-in-chat door (v0.85.0): a plain
@@ -364,7 +367,12 @@ struct PersonaPickerView: View {
                                 .stroke(Color.accentColor, lineWidth: 3)
                                 .frame(width: 72, height: 72)
                         }
-                        PersonaAvatarView(face: face, side: 64)
+                        if selected && customAvatar.isActive {
+                            ImportedAvatarThumbnailView(
+                                revision: customAvatar.revision, side: 64)
+                        } else {
+                            PersonaAvatarView(face: face, side: 64)
+                        }
                     }
                     .frame(width: 76, height: 76)
                     .scaleEffect(selected ? 1.05 : 1.0)
@@ -1018,13 +1026,44 @@ struct PersonaAvatarView: View {
 /// some unrelated state redrew the host.
 struct ActivePersonaAvatarView: View {
     @ObservedObject private var selection = PersonaSelection.shared
+    @ObservedObject private var customAvatar = CustomAvatarStore.shared
     @AppStorage("gus.avatar.stock") private var stockAvatar = "boy"
     var side: CGFloat = 30
 
     var body: some View {
-        PersonaAvatarView(
-            face: PersonaFace.current(stockGirl: stockAvatar == "girl"),
-            side: side)
+        // v0.88.0: with an imported avatar on stage, the
+        // thumbnail is that same model head-and-shoulders
+        // — never the stock portrait of somebody else.
+        // No import, stock personas exactly as before.
+        if customAvatar.isActive {
+            ImportedAvatarThumbnailView(
+                revision: customAvatar.revision, side: side)
+        } else {
+            PersonaAvatarView(
+                face: PersonaFace.current(stockGirl: stockAvatar == "girl"),
+                side: side)
+        }
+    }
+}
+
+/// The imported model as a thumbnail (v0.88.0): the
+/// call stage's own view at head framing, silent — one
+/// model, two framings, so the chip and the stage can
+/// never disagree about who is on. Falls back to the
+/// photo face inside VRMFaceView if the stage fails.
+struct ImportedAvatarThumbnailView: View {
+    let revision: Int
+    var side: CGFloat = 64
+
+    var body: some View {
+        VRMFaceView(level: 0, speaking: false, listening: false,
+                    visemes: [], utteranceStart: nil,
+                    framing: "head", actionName: nil, actionSeq: 0,
+                    modelFile: CustomAvatarStore.stageModelFile(
+                        customActive: true, revision: revision,
+                        stockModelFile: "seed.vrm"),
+                    side: side)
+            .allowsHitTesting(false)
     }
 }
 

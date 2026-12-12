@@ -34,7 +34,10 @@ test("arm direction is probed per model, not assumed", () => {
   assert.match(driver, /gusUpper\.rotation\.z=gusRest;/);
   // Both arms probed at load from their rest rotations.
   assert.match(driver, /gusArmSignR=gusPickArmSign\(us,hs,rbA\)/);
-  assert.match(driver, /gusArmSignL=gusPickArmSign\(lfA,Dt\.humanoid\.getNormalizedBoneNode\("leftLowerArm"\),lbA\)/);
+  // v0.88.0: the left lower arm is captured once
+  // (gusLoL) for the two-arm wave; the probe reads it.
+  assert.match(driver, /gusLoL=Dt\.humanoid\.getNormalizedBoneNode\("leftLowerArm"\)/);
+  assert.match(driver, /gusArmSignL=gusPickArmSign\(lfA,gusLoL,lbA\)/);
 });
 
 test("idle and wave follow the probed direction", () => {

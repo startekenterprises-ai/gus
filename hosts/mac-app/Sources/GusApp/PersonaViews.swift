@@ -175,10 +175,16 @@ struct PersonaStripView: View {
         ) {
             model.pickPersona(nil)
         } face: {
-            Image(nsImage: model.displayAvatarImage)
-                .resizable()
-                .frame(width: faceSide, height: faceSide)
-                .clipShape(Circle())
+            // v0.88.0: imported model wears the thumbnail.
+            if model.hasCustomModel {
+                MacVRMStageView(model: model, thumbnailSide: faceSide)
+                    .allowsHitTesting(false)
+            } else {
+                Image(nsImage: model.displayAvatarImage)
+                    .resizable()
+                    .frame(width: faceSide, height: faceSide)
+                    .clipShape(Circle())
+            }
         }
     }
 
@@ -190,7 +196,13 @@ struct PersonaStripView: View {
         ) {
             model.pickPersona(starter)
         } face: {
-            PersonaAvatarView(starter: starter, side: faceSide)
+            if model.activePersona?.id == starter.id
+                && model.hasCustomModel {
+                MacVRMStageView(model: model, thumbnailSide: faceSide)
+                    .allowsHitTesting(false)
+            } else {
+                PersonaAvatarView(starter: starter, side: faceSide)
+            }
         }
     }
 

@@ -225,7 +225,9 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   // died on its first physics frame (0.77.3's field
   // check: no avatar at all). Driver names stay unique.
   assert.ok(!stageJs.includes("hs=null,ls="), "the driver never touches the spring-bone scratch name");
-  assert.ok(stageJs.includes("lfA=null,rbA=0,lbA=0"), "the driver's arm state rides collision-free names");
+  // v0.88.0: gusLoL (left lower arm, two-arm wave)
+  // joins the collision-checked names.
+  assert.ok(stageJs.includes("lfA=null,gusLoL=null,rbA=0,lbA=0"), "the driver's arm state rides collision-free names");
   assert.ok(stageJs.includes("getNormalizedBoneNode(\"leftUpperArm\")"), "the stage drives the left arm too");
   assert.ok(stageJs.includes("this.baseU-gusArmSignR*2.15*t"), "the wave raises from the lowered rest, not from bind");
   // And the brain must know: the same field check caught
