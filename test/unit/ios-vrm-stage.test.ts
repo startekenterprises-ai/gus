@@ -211,8 +211,13 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   // 2.05 rad from bind. The idle now lowers both upper
   // arms from bind every frame, and the wave raises from
   // that rest by 2.15, landing the arm up beside the head.
-  assert.ok(stageJs.includes("us&&(us.rotation.z=rbA+1.12)"), "the idle lowers the right arm to her side");
-  assert.ok(stageJs.includes("lfA&&(lfA.rotation.z=lbA-1.12)"), "the idle lowers the left arm to her side");
+  // v0.87.1: the lowering direction is probed per model
+  // (an imported Avaturn rig lifted both arms overhead
+  // under the stock pair's fixed direction); defaults
+  // keep the stock directions. See
+  // imported-avatar-arms-v0871.test.ts.
+  assert.ok(stageJs.includes("us&&(us.rotation.z=rbA+gusArmSignR*1.12)"), "the idle lowers the right arm to her side");
+  assert.ok(stageJs.includes("lfA&&(lfA.rotation.z=lbA+gusArmSignL*1.12)"), "the idle lowers the left arm to her side");
   // v0.78.1: the driver's globals share the bundle's
   // top-level scope with the library — the first arm
   // build named its left-arm node `ls`, which is the
@@ -222,7 +227,7 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   assert.ok(!stageJs.includes("hs=null,ls="), "the driver never touches the spring-bone scratch name");
   assert.ok(stageJs.includes("lfA=null,rbA=0,lbA=0"), "the driver's arm state rides collision-free names");
   assert.ok(stageJs.includes("getNormalizedBoneNode(\"leftUpperArm\")"), "the stage drives the left arm too");
-  assert.ok(stageJs.includes("this.baseU-2.15*t"), "the wave raises from the lowered rest, not from bind");
+  assert.ok(stageJs.includes("this.baseU-gusArmSignR*2.15*t"), "the wave raises from the lowered rest, not from bind");
   // And the brain must know: the same field check caught
   // GUS saying "I'm not sure what you mean by 'take a
   // bow'" while the avatar was bowing. The shared style
