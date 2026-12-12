@@ -286,10 +286,44 @@ final class WatchCaptureController: NSObject {
         var complete = true
         for slot in mode.slots {
             guard let device = Self.device(for: slot),
-                  let input = try? AVCaptureDeviceInput(device: device),
-                  newSession.canAddInput(input)
+                  let input = try? AVCaptureDeviceInput(device: device)
             else { complete = false; break }
-            newSession.addInput(input)
+            // Multi-cam wiring (v0.88.1, Glenn's field
+            // shots: Both selected, stage black, then a
+            // single feed full-screen — no split): a
+            // multi-cam session must take its inputs and
+            // outputs WITH NO CONNECTIONS and be wired
+            // port-by-port by hand. The plain
+            // addInput/addOutput used through v0.88.0
+            // auto-connect only the first camera's path,
+            // so the second preview/data path never
+            // existed — and the preview connection's
+            // failure was silently swallowed, so the
+            // fallback note never fired either. Every
+            // wiring step below can now fail the build,
+            // out loud, into the fallback.
+            if wantBoth {
+                guard newSession.canAddInputWithNoConnections(input)
+                else { complete = false; break }
+                newSession.addInputWithNoConnections(input)
+                // The device's active format must be one
+                // multi-cam can run; the default sometimes
+                // is not, which blackens that camera.
+                if !device.activeFormat.isMultiCamSupported,
+                   let format = device.formats.first(where: {
+                       $0.isMultiCamSupported
+                   }) {
+                    do {
+                        try device.lockForConfiguration()
+                        device.activeFormat = format
+                        device.unlockForConfiguration()
+                    } catch { complete = false; break }
+                }
+            } else {
+                guard newSession.canAddInput(input)
+                else { complete = false; break }
+                newSession.addInput(input)
+            }
 
             let output = AVCaptureVideoDataOutput()
             output.videoSettings = [
@@ -297,34 +331,57 @@ final class WatchCaptureController: NSObject {
             ]
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: sessionQueue)
-            guard newSession.canAddOutput(output) else { complete = false; break }
-            newSession.addOutput(output)
+            if wantBoth {
+                guard newSession.canAddOutputWithNoConnections(output)
+                else { complete = false; break }
+                newSession.addOutputWithNoConnections(output)
+            } else {
+                guard newSession.canAddOutput(output)
+                else { complete = false; break }
+                newSession.addOutput(output)
+            }
             outputs[slot] = output
             // The frames the core receives are upright
             // stills, not sensor-landscape: this connection
             // gets the capture angle in applyRotation,
             // once this camera's coordinator exists.
-            if let connection = output.connection(with: .video) {
+            if wantBoth {
+                guard let port = input.ports(
+                        for: .video,
+                        sourceDeviceType: device.deviceType,
+                        sourceDevicePosition: device.position
+                      ).first
+                else { complete = false; break }
+                let dataConnection = AVCaptureConnection(
+                    inputPort: port, output: output)
+                guard newSession.canAddConnection(dataConnection)
+                else { complete = false; break }
+                newSession.addConnection(dataConnection)
+                captureConnections[slot] = dataConnection
+            } else if let connection = output.connection(with: .video) {
                 captureConnections[slot] = connection
             }
 
             let layer: AVCaptureVideoPreviewLayer
             if wantBoth {
                 // A multi-cam preview layer needs its own
-                // connection to its camera's video port.
+                // connection to its camera's video port —
+                // and if that connection can't be made,
+                // the build FAILS into the fallback note
+                // instead of showing a black half.
                 layer = AVCaptureVideoPreviewLayer(sessionWithNoConnection: newSession)
-                if let port = input.ports(
-                    for: .video,
-                    sourceDeviceType: device.deviceType,
-                    sourceDevicePosition: device.position
-                ).first {
-                    let connection = AVCaptureConnection(
-                        inputPort: port, videoPreviewLayer: layer)
-                    if newSession.canAddConnection(connection) {
-                        newSession.addConnection(connection)
-                        previewConnections[slot] = connection
-                    }
-                }
+                guard let port = input.ports(
+                        for: .video,
+                        sourceDeviceType: device.deviceType,
+                        sourceDevicePosition: device.position
+                      ).first
+                else { complete = false; break }
+                let connection = AVCaptureConnection(
+                    inputPort: port, videoPreviewLayer: layer)
+                guard newSession.canAddConnection(connection)
+                else { complete = false; break }
+                newSession.addConnection(connection)
+                previewConnections[slot] = connection
             } else {
                 layer = AVCaptureVideoPreviewLayer(session: newSession)
                 if let connection = layer.connection {
@@ -360,6 +417,14 @@ final class WatchCaptureController: NSObject {
             applyRotation(for: slot)
         }
         newSession.commitConfiguration()
+        // Over the multi-cam hardware budget the session
+        // runs black rather than refusing — treat it as
+        // the build failure it is, so the fallback fires.
+        if wantBoth,
+           let multi = newSession as? AVCaptureMultiCamSession,
+           multi.hardwareCost > 1.0 {
+            complete = false
+        }
 
         guard complete, !outputs.isEmpty else {
             // A both-build that couldn't stand up falls back
@@ -389,7 +454,23 @@ final class WatchCaptureController: NSObject {
             previewView.setPreviewLayers(ordered)
         }
         newSession.startRunning()
-        running = true
+        running = newSession.isRunning
+        if !running, mode == .both {
+            // Both built but never started (v0.88.1):
+            // same out-loud fallback as a failed build —
+            // a black stage with Both lit is not a state
+            // the operator should be left reading.
+            mode = .back
+            let fallback = mode
+            DispatchQueue.main.async { [weak self] in
+                self?.onEffectiveModeChange?(fallback)
+            }
+            buildAndRun()
+        } else if !running {
+            DispatchQueue.main.async { [weak self] in
+                self?.onFailure?("The camera couldn't start.")
+            }
+        }
     }
 }
 
