@@ -27,7 +27,7 @@ test("multi-cam inputs/outputs added with no connections, wired by port", () => 
   assert.match(capture, /canAddOutputWithNoConnections\(output\)/);
   assert.match(capture, /addOutputWithNoConnections\(output\)/);
   // Data path: manual port -> output connection.
-  assert.match(capture, /AVCaptureConnection\(\s*\n\s*inputPort: port, output: output\)/);
+  assert.match(capture, /AVCaptureConnection\(\s*\n\s*inputPorts: \[port\], output: output\)/);
   // Preview path: manual port -> preview layer.
   assert.match(capture, /inputPort: port, videoPreviewLayer: layer\)/);
 });
@@ -53,4 +53,14 @@ test("multi-cam format support checked per device", () => {
 test("vision still receives both frames stitched on-device", () => {
   assert.match(callSession, /stitchSideBySide\(frames\)/);
   assert.match(callSession, /frames\.count == watchMode\.slots\.count/);
+});
+
+test("v0.88.2 compile fix: no-connections API called on multi-cam subclass", () => {
+  // Glenn's v0.88.1 archive failed: newSession is typed
+  // AVCaptureSession, which has no canAddInputWithNoConnections;
+  // and the data connection init takes inputPorts: [port].
+  assert.match(capture, /let multi = newSession as\? AVCaptureMultiCamSession,\s*\n\s*multi\.canAddInputWithNoConnections/);
+  assert.match(capture, /multi\.canAddOutputWithNoConnections/);
+  assert.doesNotMatch(capture, /newSession\.canAdd(Input|Output)WithNoConnections/);
+  assert.doesNotMatch(capture, /inputPort: port, output: output\)/);
 });

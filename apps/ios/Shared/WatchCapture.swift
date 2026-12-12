@@ -303,9 +303,15 @@ final class WatchCaptureController: NSObject {
             // wiring step below can now fail the build,
             // out loud, into the fallback.
             if wantBoth {
-                guard newSession.canAddInputWithNoConnections(input)
+                // The no-connections API lives on the
+                // multi-cam subclass only — newSession is
+                // typed as the base session, so cast first
+                // (v0.88.2: v0.88.1 called it on the base
+                // type and the archive failed to compile).
+                guard let multi = newSession as? AVCaptureMultiCamSession,
+                      multi.canAddInputWithNoConnections(input)
                 else { complete = false; break }
-                newSession.addInputWithNoConnections(input)
+                multi.addInputWithNoConnections(input)
                 // The device's active format must be one
                 // multi-cam can run; the default sometimes
                 // is not, which blackens that camera.
@@ -332,9 +338,10 @@ final class WatchCaptureController: NSObject {
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: sessionQueue)
             if wantBoth {
-                guard newSession.canAddOutputWithNoConnections(output)
+                guard let multi = newSession as? AVCaptureMultiCamSession,
+                      multi.canAddOutputWithNoConnections(output)
                 else { complete = false; break }
-                newSession.addOutputWithNoConnections(output)
+                multi.addOutputWithNoConnections(output)
             } else {
                 guard newSession.canAddOutput(output)
                 else { complete = false; break }
@@ -352,8 +359,11 @@ final class WatchCaptureController: NSObject {
                         sourceDevicePosition: device.position
                       ).first
                 else { complete = false; break }
+                // Data-output connections take an ARRAY of
+                // ports; the singular inputPort label is
+                // preview-layer-only (v0.88.2 compile fix).
                 let dataConnection = AVCaptureConnection(
-                    inputPort: port, output: output)
+                    inputPorts: [port], output: output)
                 guard newSession.canAddConnection(dataConnection)
                 else { complete = false; break }
                 newSession.addConnection(dataConnection)
