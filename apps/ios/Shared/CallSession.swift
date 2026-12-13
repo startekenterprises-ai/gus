@@ -298,6 +298,23 @@ final class CallSession: NSObject, ObservableObject {
     /// failure log carry the rest.
     private var watchLookFailureNoted = false
 
+    // Dog Companion session (v0.89.0): captured at call
+    // start from the active persona — a mid-call persona
+    // switch does not turn a crate session into a chat
+    // or the reverse. The entries are the report's raw
+    // material (DogCompanion.swift); the timer is the
+    // long-pause cadence; lines are canned, never the
+    // brain improvising at the dog.
+    private var dogSessionActive = false
+    private var dogName: String?
+    private var dogSessionStartedAt: Date?
+    private var dogEntries: [DogCompanion.Entry] = []
+    private var dogLastState: DogCompanion.DogState = .unknown
+    private var dogLastSpokeAt: Date?
+    private var dogLinesSpoken = 0
+    private var dogLineRotation = 0
+    private var dogTimerTask: Task<Void, Never>?
+
     // Screen viewing (v0.45.0): Watch's sibling — the
     // operator shares their SCREEN into a Core call. The
     // sharing itself is started from the system's own
@@ -659,6 +676,19 @@ final class CallSession: NSObject, ObservableObject {
         watchNotice = nil
         pinnedTask = VisionMode.pinnedTask(
             forPersona: LocalBrain.activeMemoryPersonaID)
+        // Dog Companion (v0.89.0): the session shape is
+        // decided here, with the persona pick, and the
+        // dog's name is read from the pin when it names
+        // one ("Speak only to Fred…").
+        dogSessionActive =
+            LocalBrain.activeStarter?.id == DogCompanion.personaID
+        dogName = DogCompanion.dogName(fromPin: pinnedTask)
+        dogSessionStartedAt = nil
+        dogEntries = []
+        dogLastState = .unknown
+        dogLastSpokeAt = nil
+        dogLinesSpoken = 0
+        dogLineRotation = 0
         visionBrainOffer = nil
         lastSeq = 0
         playbackFailuresThisCall = 0
@@ -1051,6 +1081,7 @@ final class CallSession: NSObject, ObservableObject {
             // group for the broadcast's state.
             armScreenShare(sessionId: id)
             startHearing()
+            if dogSessionActive { beginDogSession() }
             startWatchdog()
             pollTask = Task { [weak self] in await self?.pollLoop() }
             playbackTask = Task { [weak self] in await self?.playbackLoop() }
@@ -1182,7 +1213,11 @@ final class CallSession: NSObject, ObservableObject {
         // path — the dice composed the line with the
         // character, so the first words are the character's
         // own, in character, with no generation wait.
-        if let roll = WildcardSession.activeRoll {
+        if dogSessionActive {
+            // The dog gets a few canned words, not a
+            // brain-composed hello (v0.89.0).
+            beginDogSession()
+        } else if let roll = WildcardSession.activeRoll {
             speakCannedLocalTurn(transcript: nil, canned: roll.greetingLine)
         } else {
             greetLocally()
@@ -1219,6 +1254,10 @@ final class CallSession: NSObject, ObservableObject {
 
     func endCall() {
         guard phase == .live || phase == .connecting else { return }
+        // The owner's report lands before teardown
+        // (v0.89.0): chat keeps it, the call screen
+        // notes it, incognito keeps neither.
+        finishDogSession()
         phase = .ended
         Self.isAnyCallLive = false
         // The camera stops with the call (v0.37.0): capture
@@ -1997,9 +2036,14 @@ final class CallSession: NSObject, ObservableObject {
         // v0.82.0: the mode scopes the ask — captured
         // here, before the engine task, so a mid-look
         // mode change governs the NEXT look, not this one.
-        let lookPrompt = visionMode.observationPrompt(
-            qualityPrompt: quality.observationPrompt,
-            task: pinnedTask)
+        // A crate look asks only about the dog
+        // (v0.89.0) — the generic scene ask is what
+        // produced walk-and-play narration in the field.
+        let lookPrompt = dogSessionActive
+            ? DogCompanion.observationPrompt
+            : visionMode.observationPrompt(
+                qualityPrompt: quality.observationPrompt,
+                task: pinnedTask)
         localBrain = nil
         VisionTrail.note("watch-engine-start")
         Task { [weak self] in
@@ -2060,7 +2104,13 @@ final class CallSession: NSObject, ObservableObject {
                     // word. In Listen the look is silent
                     // by design — conversation first.
                     if !text.isEmpty, text != "NOTHING" {
-                        if self.visionMode.speaksObservations {
+                        if self.dogSessionActive {
+                            // Logged for the owner's report,
+                            // never narrated to the dog; a
+                            // soothing line only on the
+                            // cadence DogCompanion allows.
+                            self.noteDogObservation(text)
+                        } else if self.visionMode.speaksObservations {
                             self.speakWatchObservation(text)
                         }
                     }
@@ -2075,6 +2125,112 @@ final class CallSession: NSObject, ObservableObject {
             }
             self.dispatchHeldWatchTurn()
         }
+    }
+
+    // MARK: - Dog Companion session (v0.89.0)
+
+    /// The session opens: the clock starts, a few canned
+    /// words greet the dog, and the long-pause timer
+    /// starts. Watching is the owner's tap, as ever —
+    /// without it the session is presence lines and an
+    /// honest no-looks report.
+    private func beginDogSession() {
+        dogSessionStartedAt = Date()
+        if dogName == nil {
+            dogName = DogCompanion.dogName(fromPin: pinnedTask)
+        }
+        speakDogLine(DogCompanion.greetingLine(dogName: dogName))
+        dogTimerTask?.cancel()
+        dogTimerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                guard let self, self.phase == .live,
+                      self.dogSessionActive else { return }
+                self.dogCadenceTick()
+            }
+        }
+        appendPhotoEntry(
+            imageData: nil,
+            note: "Dog Companion session — quiet company, a few words "
+                + "minutes apart, nothing while sleeping. Turn on "
+                + "Watching to log rest and restless spells for the "
+                + "report at the end. Say \"Gus\" to talk to GUS "
+                + "yourself.")
+    }
+
+    /// One cadence check: speak only when the state and
+    /// the quiet interval allow it, and never over a
+    /// reply already being composed or spoken.
+    private func dogCadenceTick() {
+        guard corePhase == "listening" else { return }
+        let since = dogLastSpokeAt.map {
+            Date().timeIntervalSince($0)
+        } ?? .infinity
+        guard DogCompanion.shouldSpeak(
+            state: dogLastState, secondsSinceLastSpoke: since)
+        else { return }
+        let lines = (dogLastState == .distressed
+                     || dogLastState == .restless)
+            ? DogCompanion.soothingLines(dogName: dogName)
+            : DogCompanion.presenceLines(dogName: dogName)
+        speakDogLine(lines[dogLineRotation % lines.count])
+        dogLineRotation += 1
+    }
+
+    /// One canned line to the dog, counted for the
+    /// report. The canned-turn path: transcript row,
+    /// Shield scan at the pump, the persona's voice.
+    private func speakDogLine(_ line: String) {
+        dogLastSpokeAt = Date()
+        dogLinesSpoken += 1
+        speakCannedLocalTurn(transcript: nil, canned: line)
+    }
+
+    /// A crate look landed: classify, log, and let the
+    /// cadence decide about a soothing line — distress
+    /// does not wait for the timer's next tick.
+    private func noteDogObservation(_ text: String) {
+        let state = DogCompanion.classify(text)
+        dogLastState = state
+        dogEntries.append(DogCompanion.Entry(
+            at: Date(), state: state, note: text))
+        if state == .distressed || state == .restless {
+            dogCadenceTick()
+        }
+    }
+
+    /// A sound the recognizer turned into words: only
+    /// bark/whine shapes enter the timeline; everything
+    /// else is room noise the report does not claim.
+    private func noteDogHeard(_ text: String) {
+        let lowered = text.lowercased()
+        let upset = ["bark", "woof", "whin", "howl"]
+            .contains { lowered.contains($0) }
+        guard upset else { return }
+        dogLastState = .distressed
+        dogEntries.append(DogCompanion.Entry(
+            at: Date(), state: .distressed, note: text))
+        dogCadenceTick()
+    }
+
+    /// The session ends: the owner's report joins the
+    /// chat (the record that survives hang-up) and the
+    /// call screen notes it. Incognito records nothing,
+    /// the same gate every call record keeps.
+    private func finishDogSession() {
+        dogTimerTask?.cancel()
+        dogTimerTask = nil
+        guard dogSessionActive, let started = dogSessionStartedAt
+        else { return }
+        dogSessionStartedAt = nil
+        let report = DogCompanion.report(
+            dogName: dogName, startedAt: started, endedAt: Date(),
+            entries: dogEntries, linesSpoken: dogLinesSpoken)
+        if !IncognitoMode.shared.isOn {
+            _ = ChatHistoryStore.shared.appendLocal(
+                direction: "out", text: report)
+        }
+        appendPhotoEntry(imageData: nil, note: report)
     }
 
     /// One Watch observation, spoken as its own turn: the
@@ -3196,6 +3352,26 @@ final class CallSession: NSObject, ObservableObject {
                 return
             default:
                 break
+            }
+        }
+        // Dog Companion (v0.89.0): sounds in the room —
+        // the dog, the television, a door — are not a
+        // conversation, and answering them is how the
+        // field session ended up chatting about walks.
+        // They are logged, soothed on cadence, and
+        // otherwise met with silence. The owner breaks
+        // through by addressing Gus by name or asking
+        // for the report; pin commands above already
+        // passed.
+        if dogSessionActive {
+            let lowered = text.lowercased()
+            let ownerAddressing = lowered.contains("gus")
+                || lowered.contains("report")
+                || lowered.contains("how is")
+                || lowered.contains("how's")
+            if !ownerAddressing {
+                noteDogHeard(text)
+                return
             }
         }
         PersonaSessionStyle.noteUserTurn(text)

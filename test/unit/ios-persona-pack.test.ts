@@ -3,7 +3,7 @@
  * v0.33.0: the voice pack + conversation-quality pins.
  *
  * What is pinned here:
- *  - LocalBrain.personaStarters carries exactly the nine
+ *  - LocalBrain.personaStarters carries exactly the ten
  *    starters of the consolidated roster (v0.32.0: the
  *    email helper, injection shield, and everyday assistant
  *    folded into the one Gus persona) plus the restored
@@ -135,7 +135,7 @@ test("personas: the Secret Agent — stable id, new name, suave security prompt 
   );
 });
 
-test("personas: exactly nine starters — the consolidated roster, Agent Shield, Nicole, Santa", () => {
+test("personas: exactly ten starters — the consolidated roster, Agent Shield, Nicole, Santa, Dog Companion", () => {
   const block = startersBlock();
   const ids = [...block.matchAll(/PersonaStarter\(\s*id: "([^"]+)"/g)].map(
     (m) => m[1],
@@ -149,6 +149,7 @@ test("personas: exactly nine starters — the consolidated roster, Agent Shield,
     "ai-priest",
     "debbie-downer",
     "nicole",
+    "dog-companion",
     "devil",
   ]);
   // The retired three are gone from the shelf (a saved
@@ -171,7 +172,7 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   assert.ok(catalog.size >= 10, "the catalog should carry the full voice list");
   const block = startersBlock();
   const voices = [...block.matchAll(/voiceID: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(voices.length, 9, "every starter declares a voice");
+  assert.equal(voices.length, 10, "every starter declares a voice");
   for (const voice of voices) {
     assert.ok(catalog.has(voice), `persona voice ${voice} is not in the catalog`);
   }
@@ -210,7 +211,8 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   assert.equal(byId.get("ai-doctor"), "am_puck");
   assert.equal(byId.get("nicole"), "af_nicole");
   assert.equal(byId.get("santa"), "am_santa");
-  assert.equal(new Set(voices).size, 9, "no two personas share a voice");
+  assert.equal(byId.get("dog-companion"), "af_heart");
+  assert.equal(new Set(voices).size, 10, "no two personas share a voice");
   assert.notEqual(byId.get("devil"), byId.get("ai-priest"));
 });
 
@@ -238,7 +240,7 @@ test("personas: six starters pair with a brain, and every pairing is a real mani
     );
   }
   const unpaired = [...block.matchAll(/pairedBrainID: nil/g)].length;
-  assert.equal(unpaired, 3, "Gus, Debbie, and Santa ride the active brain");
+  assert.equal(unpaired, 4, "Gus, Debbie, Santa, and the Dog Companion ride the active brain");
 });
 
 const PERSONA_FACES = ["Priest", "Devil", "Therapist", "Debbie", "Doctor", "Shield", "Nicole", "Santa"];

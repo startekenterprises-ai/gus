@@ -50,6 +50,7 @@ test("shipped order: Santa sits at index 1 on both platforms", () => {
     "ai-priest",
     "debbie-downer",
     "nicole",
+    "dog-companion",
     "devil",
   ]);
   assert.equal(iosIds[1], "santa");
