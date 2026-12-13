@@ -504,25 +504,28 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // v0.56.0: ONE brain surface. The four
-                    // picker cards (GUSModelManifest
-                    // .pickerEntries — Standard, Smarter,
-                    // Most open, Vision) are the whole simple
-                    // view: each card is the manifest entry
-                    // itself, so its state is the library's
-                    // state — a downloaded brain offers Use,
-                    // never Download. (v0.53.0's separate
-                    // Standard/Smarter tier pick stood above
-                    // a full library list that ALSO carried a
-                    // Smarter card, and the two could
-                    // disagree; both are gone. Everything
-                    // else — the rest of the library, what's
-                    // on the phone, the search — lives one
-                    // level down in Manage brains.)
-                    ForEach(GUSModelManifest.pickerEntries, id: \.id) { entry in
-                        BrainRowView(entry: entry)
-                    }
-                    NavigationLink("Manage brains") {
+                    // v0.90.8: the Basics lineup — three
+                    // cards and nothing else to figure out.
+                    // Everyday (chats and sees; the shipped
+                    // default), Smarter (the bigger vision
+                    // model; its card says plainly why the
+                    // iPhone does not offer it yet), Most
+                    // open (uncensored, text only). Each
+                    // downloadable card IS its manifest
+                    // entry, so its state — downloaded or
+                    // not, in use by whom, size on disk —
+                    // is the library's state, never a
+                    // second record. Everything else — the
+                    // older brains, what's on the phone,
+                    // the Hugging Face search for any model
+                    // at all — lives one level down under
+                    // Advanced / techies.
+                    Text("Basics")
+                        .font(.headline)
+                    BrainRowView(entry: GUSModelManifest.brainVision)
+                    SmarterVisionCard()
+                    BrainRowView(entry: GUSModelManifest.brainAggressive)
+                    NavigationLink("Advanced / techies — all models") {
                         BrainManagerView()
                     }
                     // v0.48.0: the vision kill switch. On,
@@ -536,7 +539,7 @@ struct SettingsView: View {
                         .onChange(of: onDeviceVision) { newValue in
                             VisionSettings.enabled = newValue
                         }
-                    Text("On: when the vision brain is the active brain, it can look at photos you attach in a chat. The photo is read right here on this iPhone and never leaves it — looking happens on the phone, not on a server. Off: attached photos get a note saying the brain can't see pictures, even with the vision brain active.")
+                    Text("On: a persona whose brain can see — Everyday, the default — looks at photos you attach in a chat, right here on this iPhone; the photo never leaves it. Off: attached photos get a note saying the brain can't see pictures.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     // v0.66.0: the Vision quality pick,
@@ -560,7 +563,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Brains")
                 } footer: {
-                    Text("Brains download once, are checked against the model manifest before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again. The brain marked Active is the one that loads, and a switch lands with your next message or call, no restart needed. Manage brains holds every brain on this iPhone, the storage they're using, the rest of the library, and the search for more. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
+                    Text("Three Basics brains are all most people need: Everyday for almost everything, Most open when you want the least filtered answers. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced / techies holds every brain on this iPhone, the storage they're using, the older brains, and the search for any model at all. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
                 }
 
                 Section {

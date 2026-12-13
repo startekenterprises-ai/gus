@@ -1,32 +1,32 @@
 import SwiftUI
 
-/// Manage brains (v0.56.0) — the model manager behind
-/// Settings' picker cards, a bit like a model manager
-/// should be: what's on this iPhone (with the storage it's
-/// using), the rest of the curated library, and the Hugging
-/// Face search — one screen, every brain accounted for
-/// exactly once.
-///
-/// Everything here renders the same card (BrainRowView) off
-/// the same library state (ModelLibrary) as the Settings
-/// picker, so a brain's state reads identically wherever
-/// it appears: on the phone means Use / Verify / Delete,
-/// not on the phone means Download, and the active brain
-/// is marked Active. Nothing on this screen invents a
-/// second record of anything.
+/// Advanced / techies (v0.90.8; "Manage brains" through
+/// v0.90.7) — everything past the three Basics cards, in
+/// one place: what's on this iPhone (with the storage
+/// it's using and who uses each brain), the older curated
+/// brains, and the Hugging Face search that can pull any
+/// GGUF at all. One models home: a brain's state reads
+/// the same here as on its Basics card, because both
+/// render the same card (BrainRowView) off the same
+/// library state (ModelLibrary) — downloaded means Use /
+/// Verify / Delete, not downloaded means Download, and
+/// the brain in use is marked. Nothing here invents a
+/// second record of anything, and nothing already
+/// downloaded stops working because it left the simple
+/// lineup: older brains stay usable, assignable per
+/// persona, and deletable exactly as before.
 struct BrainManagerView: View {
     @ObservedObject private var library = ModelLibrary.shared
     @ObservedObject private var customBrains = CustomBrainStore.shared
 
-    /// The curated brains that are neither picker cards nor
-    /// on the phone yet — today, the Open brain. (A picker
-    /// brain that isn't downloaded is already a card in
-    /// Settings with its own Download button; listing it
-    /// here too would be the duplication v0.56.0 removed.)
-    private var moreBrains: [ModelDownloadEntry] {
-        let pickerIDs = Set(GUSModelManifest.pickerEntries.map(\.id))
-        return GUSModelManifest.downloads.filter {
-            !pickerIDs.contains($0.id) && library.state(of: $0) == .notDownloaded
+    /// The older curated brains that are not on the phone
+    /// yet. (One that IS downloaded already stands in the
+    /// on-this-iPhone list above with its size and state;
+    /// listing it twice would be the duplication the
+    /// single card exists to prevent.)
+    private var olderBrains: [ModelDownloadEntry] {
+        GUSModelManifest.advancedEntries.filter {
+            library.state(of: $0) == .notDownloaded
         }
     }
 
@@ -34,7 +34,7 @@ struct BrainManagerView: View {
         List {
             Section {
                 if library.downloadedEntries.isEmpty {
-                    Text("No brains on this iPhone yet — download one from Settings, or find one in the search below.")
+                    Text("No brains on this iPhone yet — download Everyday from Settings, or find one in the search below.")
                         .font(.callout)
                         .foregroundColor(.secondary)
                 } else {
@@ -49,18 +49,20 @@ struct BrainManagerView: View {
                     Text("Brains are using \(library.downloadedSizeText) on this iPhone. Downloaded brains stay on the phone — switching between them never downloads again.")
                 }
             }
-            if !moreBrains.isEmpty {
+            if !olderBrains.isEmpty {
                 Section {
-                    ForEach(moreBrains, id: \.id) { entry in
+                    ForEach(olderBrains, id: \.id) { entry in
                         BrainRowView(entry: entry)
                     }
                 } header: {
-                    Text("More brains from GUS")
+                    Text("Older brains")
+                } footer: {
+                    Text("The text-only brains from before the Basics lineup. They still work — download one if you want it, or leave them be; Everyday replaces them for most people.")
                 }
             }
             BrainSearchSections()
         }
-        .navigationTitle("Manage brains")
+        .navigationTitle("Advanced / techies")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

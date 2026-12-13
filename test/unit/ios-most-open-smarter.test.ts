@@ -118,10 +118,8 @@ test("most open smarter: the fit gate treats it exactly as it treats Smarter", (
   // manifest's machinery names the new entry outside its
   // own declaration and the two lists it belongs to.
   assert.ok(
-    brainViews.includes(
-      "entry.id != GUSModelManifest.brain.id\n            && !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes)",
-    ),
-    "the card's fit gate is the one generic gate every optional entry passes through",
+    brainViews.includes("!BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes)"),
+    "the card's fit gate is the one generic gate every entry passes through (no exemption since v0.90.8)",
   );
   assert.ok(
     !brainViews.includes("brainMostOpenSmarter"),
@@ -133,15 +131,15 @@ test("most open smarter: the fit gate treats it exactly as it treats Smarter", (
   );
 });
 
-test("most open smarter: the picker order and the Devil's default", () => {
+test("most open smarter: the Advanced order and the Devil's default", () => {
   const listMatch = swiftManifest.match(
-    /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
+    /static let advancedEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
-  assert.ok(listMatch, "pickerEntries is a literal list");
+  assert.ok(listMatch, "advancedEntries is a literal list");
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
-    ["brain", "brainSmarter", "brainAggressive", "brainMostOpenSmarter", "brainVision"],
-    "Standard, Smarter, Most open, Most open Smarter, Vision",
+    ["brain", "brainSmarter", "brainMostOpenSmarter", "brainAbliterated"],
+    "Most open Smarter rides under Advanced since v0.90.8, still downloadable",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,

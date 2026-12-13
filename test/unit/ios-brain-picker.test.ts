@@ -76,9 +76,11 @@ test("one surface: no tier control survives anywhere in the iOS app", () => {
     "the old Advanced link is gone — the door is Manage brains");
 });
 
-test("one surface: Settings' Brains section is the picker cards, once", () => {
-  const occurrences = settingsView.split("GUSModelManifest.pickerEntries").length - 1;
-  assert.equal(occurrences, 1, "the picker list is hosted exactly once");
+test("one surface: Settings' Brains section is the Basics cards, once", () => {
+  // v0.90.8: three Basics cards (Everyday, Smarter, Most
+  // open) replace the five picker cards.
+  assert.ok(settingsView.includes('Text("Basics")'), "the Basics lineup heads the section");
+  assert.ok(settingsView.includes("SmarterVisionCard()"), "Smarter stands as its own card");
   assert.ok(
     !settingsView.includes("ForEach(GUSModelManifest.downloads"),
     "the duplicate full-library list no longer stands in Settings",
@@ -89,21 +91,21 @@ test("one surface: Settings' Brains section is the picker cards, once", () => {
   );
   assert.ok(
     !settingsView.includes("brainSmarter"),
-    "Settings names no brain itself — Smarter appears only as a card in the one list",
+    "Settings names no older brain — Smarter (older) lives under Advanced",
   );
   assert.ok(settingsView.includes('Text("Brains")'), "the section is Brains");
 });
 
-test("one source of truth: the picker list is the manifest entries, in order", () => {
+test("one source of truth: the Basics list is the manifest entries, in order", () => {
   const listMatch = swiftManifest.match(
-    /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
+    /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
-  assert.ok(listMatch, "pickerEntries is a literal list of entries");
+  assert.ok(listMatch, "basicsEntries is a literal list of entries");
   const cards = listMatch[1].split(",").map((s) => s.trim());
   assert.deepEqual(
     cards,
-    ["brain", "brainSmarter", "brainAggressive", "brainMostOpenSmarter", "brainVision"],
-    "Standard, Smarter, Most open, Most open Smarter, Vision — five cards, no more (v0.58.0 added the fourth brain's card)",
+    ["brainVision", "brainAggressive"],
+    "Everyday and Most open are the downloadable Basics brains (v0.90.8; Smarter is a card, not yet a download)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -124,15 +126,15 @@ test("one source of truth: a downloaded brain's card offers Use, never Download"
     cardRegion.indexOf("case .failed"),
   );
   assert.ok(readyRegion.length > 0, "the card has a ready state");
-  assert.ok(readyRegion.includes("On this iPhone"), "ready says where the brain is");
+  assert.ok(readyRegion.includes("Downloaded · on this iPhone"), "ready says downloaded, and where");
   assert.ok(readyRegion.includes('Button("Use this brain")'), "ready offers Use");
   assert.ok(
     readyRegion.includes("library.useBrain(entry)"),
     "Use is the library's activation, the only one",
   );
   assert.ok(
-    !readyRegion.includes("Download"),
-    "the ready state never offers a download — the v0.55.0 contradiction cannot recur",
+    !readyRegion.includes('Button("Download")'),
+    "the ready state never offers a download — the v0.55.0 contradiction cannot recur (the word Downloaded is its state, not a button)",
   );
   // And the not-downloaded state is the only one holding
   // the Download button.
@@ -201,7 +203,7 @@ test("cards stay cards: every curated description is one short line", () => {
 });
 
 test("the manager: on-device list, storage total, the rest of the library, the search", () => {
-  assert.ok(settingsView.includes('NavigationLink("Manage brains")'));
+  assert.ok(settingsView.includes('NavigationLink("Advanced / techies — all models")'));
   assert.ok(settingsView.includes("BrainManagerView()"));
   assert.ok(managerView.includes('Text("On this iPhone")'), "the manager leads with what's on the phone");
   assert.ok(
@@ -223,8 +225,8 @@ test("the manager: on-device list, storage total, the rest of the library, the s
     "the storage total derives from the same inventory",
   );
   assert.ok(
-    managerView.includes("GUSModelManifest.downloads.filter"),
-    "the rest of the curated library (the Open brain) has its home here, not duplicated in Settings",
+    managerView.includes("GUSModelManifest.advancedEntries.filter"),
+    "the older curated library has its home here under Advanced, not duplicated in Settings",
   );
   assert.ok(managerView.includes("BrainSearchSections()"),
     "the manager hosts the Hugging Face search");
@@ -240,8 +242,8 @@ test("the manager: the fit gate and the Vision badge survive the move", () => {
     "the card keeps the 40%-of-memory fit gate, judged on total bytes",
   );
   assert.ok(
-    cardRegion.includes("entry.id != GUSModelManifest.brain.id"),
-    "the required standard brain is exempt — every phone can start with it",
+    !cardRegion.includes("entry.id != GUSModelManifest.brain.id"),
+    "no exemption since v0.90.8 — Everyday is a pair, gated like every brain; small phones start on the older Standard",
   );
   assert.ok(searchView.includes('Text("Vision")'),
     "searched repos still carry the Vision badge");

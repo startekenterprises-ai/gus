@@ -94,11 +94,12 @@ enum FirstLaunch {
     /// builds the silent auto-download is its equivalent.)
     /// ModelLibrary.download is the one door and it is
     /// safe to knock on blindly: present, downloading, and
-    /// can't-fit are all quiet no-ops there. The chat brain
-    /// is deliberately NOT fetched or touched here — the
-    /// first launch runs on the vision model, and the
-    /// existing Qwen3-4B path stays exactly as it was,
-    /// behind the scenes, for installs that already have it.
+    /// can't-fit are all quiet no-ops there. Since v0.90.8
+    /// this pair IS the chat brain too — Everyday chats
+    /// and sees — so this one silent download is the
+    /// whole first-launch model story; the older Qwen3-4B
+    /// brain stays usable under Advanced for installs
+    /// that already have it.
     static func bootstrap() {
         prepareDefaults()
         if !ModelStore.isPresent(GUSModelManifest.brainVision) {

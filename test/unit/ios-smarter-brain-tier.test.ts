@@ -68,7 +68,7 @@ const smarter = manifest.downloads.find(
 // The picker list in the Swift manifest: the four cards,
 // from the list itself to the entry(id:) door that follows.
 const pickerListRegion = swiftManifest.slice(
-  swiftManifest.indexOf("static let pickerEntries"),
+  swiftManifest.indexOf("static let basicsEntries"),
   swiftManifest.indexOf("static func entry(id:"),
 );
 // The card view: from its struct to the setup sheet that
@@ -111,8 +111,8 @@ test("smarter tier: the Swift manifest embeds the same pins", () => {
   assert.ok(swiftManifest.includes("4_692_673_952"));
   assert.ok(swiftManifest.includes(smarter.fileName));
   assert.ok(
-    swiftManifest.includes("brainSmarter, brainMostOpenSmarter]"),
-    "brainSmarter stands in the downloads list, ahead of the v0.58.0 most-open twin that closes it",
+    swiftManifest.includes("brainSmarter, brainMostOpenSmarter, brainAbliterated]"),
+    "brainSmarter stands in the downloads list among the older brains (v0.90.8 order)",
   );
 });
 
@@ -140,11 +140,15 @@ test("smarter tier: the fit math — Q4_K_S fits a 12 GB phone, Q4_K_M does not"
   );
 });
 
-test("smarter tier: Smarter is a picker card over the same library — no tier layer", () => {
-  assert.ok(pickerListRegion.length > 0, "the picker list exists");
+test("smarter tier: the older Smarter is an Advanced entry over the same library — no tier layer", () => {
+  assert.ok(pickerListRegion.length > 0, "the Basics list exists");
   assert.ok(
-    pickerListRegion.includes("[brain, brainSmarter, brainAggressive, brainMostOpenSmarter, brainVision]"),
-    "the five cards are the manifest entries themselves, Smarter second (v0.58.0 added Most open Smarter)",
+    pickerListRegion.includes("[brainVision, brainAggressive]"),
+    "the downloadable Basics cards are the manifest entries themselves (v0.90.8)",
+  );
+  assert.ok(
+    pickerListRegion.includes("[brain, brainSmarter, brainMostOpenSmarter, brainAbliterated]"),
+    "the older Smarter stands in the Advanced list, still a library entry",
   );
   assert.ok(
     !swiftManifest.includes("enum BrainTier"),
@@ -167,7 +171,8 @@ test("smarter tier: the card names the model from the record, never a literal", 
     cardRegion.includes("entry.modelLabel"),
     "the card renders the entry's model label — the record speaks, not the view",
   );
-  for (const region of [pickerListRegion, cardRegion]) {
+  const listLines = pickerListRegion.split("\n").filter((l) => l.includes("Entries: [ModelDownloadEntry]")).join("\n");
+  for (const region of [listLines, cardRegion]) {
     for (const token of ["Llama", "Qwen", "GGUF", ".gguf", "bartowski"]) {
       assert.ok(
         !region.includes(token),
@@ -179,8 +184,8 @@ test("smarter tier: the card names the model from the record, never a literal", 
 
 test("smarter tier: the trade is stated plainly on the card", () => {
   assert.ok(
-    swiftManifest.includes("slower answers, and more battery"),
-    "Smarter's cost is in the entry's own one-line description",
+    swiftManifest.includes("thinks harder, slower"),
+    "the older Smarter's cost is in the entry's own one-line description",
   );
   assert.ok(
     cardRegion.includes("entry.plainDescription"),
@@ -200,10 +205,10 @@ test("smarter tier: the card rides the existing library machinery", () => {
   assert.ok(cardRegion.includes("Too big for this iPhone"));
 });
 
-test("smarter tier: Settings hosts the one picker list", () => {
+test("smarter tier: Settings hosts the Basics cards", () => {
   assert.ok(
-    settingsView.includes("ForEach(GUSModelManifest.pickerEntries"),
-    "Settings' Brains section is the picker cards",
+    settingsView.includes("SmarterVisionCard()"),
+    "Settings' Brains section is the Basics cards, Smarter among them",
   );
   assert.ok(
     !settingsView.includes("BrainTierPickerView()"),

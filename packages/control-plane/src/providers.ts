@@ -81,7 +81,7 @@ export const SUGGESTED_MODELS: Record<Exclude<ProviderId, "stub">, string> = {
   anthropic: "claude-sonnet-5",
   openai: "gpt-5-mini",
   gemini: "gemini-3.5-flash",
-  ollama: "llama3.1:8b",
+  ollama: "qwen2.5vl:3b", // v0.90.8: the Everyday brain — chats and sees
   gateway: "llama3.1:8b",
 };
 

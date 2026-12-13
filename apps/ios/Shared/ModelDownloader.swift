@@ -449,13 +449,13 @@ final class ModelLibrary: NSObject, ObservableObject {
         ByteCountFormatter.string(fromByteCount: downloadedBytes, countStyle: .file)
     }
 
-    // MARK: - The standard brain (the pre-library call sites)
+    // MARK: - The everyday brain (the pre-library call sites)
 
-    var brainState: EntryState { state(of: GUSModelManifest.brain) }
+    var brainState: EntryState { state(of: GUSModelManifest.brainVision) }
 
     var brainReady: Bool { brainState == .ready }
 
-    func downloadBrain() { download(GUSModelManifest.brain) }
+    func downloadBrain() { download(GUSModelManifest.brainVision) }
 
     // MARK: - Selection
 

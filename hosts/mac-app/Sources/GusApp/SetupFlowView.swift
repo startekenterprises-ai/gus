@@ -32,7 +32,7 @@ struct SetupFlowView: View {
         "gemini": "gemini-3.5-flash",
         "anthropic": "claude-sonnet-5",
         "openai": "gpt-5-mini",
-        "ollama": "llama3.1:8b",
+        "ollama": "qwen2.5vl:3b",
         "gateway": "llama3.1:8b",
         "stub": "stub-v0",
     ]

@@ -406,7 +406,7 @@ struct CallView: View {
                 presenting: call.visionBrainOffer
             ) { offer in
                 if offer.needsDownload {
-                    Button("Download Vision brain and start") {
+                    Button("Download Everyday brain and start") {
                         call.acceptVisionBrainOffer(keep: false)
                     }
                 } else {
@@ -422,8 +422,8 @@ struct CallView: View {
                 }
             } message: { offer in
                 Text(offer.needsDownload
-                    ? "Watching needs the Vision brain, which isn't on this iPhone yet. Download it once and Watching starts when it lands — no trip to Settings."
-                    : "Switch to the Vision brain and start Watching? Your current brain comes back when the call ends, unless you keep Vision for this persona.")
+                    ? "Watching needs the Everyday brain, which isn't on this iPhone yet. Download it once and Watching starts when it lands — no trip to Settings."
+                    : "Switch to the Everyday brain and start Watching? Your current brain comes back when the call ends, unless you keep Everyday for this persona.")
             }
             .sheet(isPresented: $showPersonaPicker) {
                 PersonaPickerSheet()

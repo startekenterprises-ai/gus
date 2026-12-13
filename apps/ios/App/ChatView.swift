@@ -990,11 +990,11 @@ struct ChatView: View {
     /// them back by hand.
     private func visionSwitchControls(_ message: ChatMessage) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text("Look at this photo with the Vision brain? GUS switches to it for this photo, then switches back on its own.")
+            Text("Look at this photo with the Everyday brain? GUS switches to it for this photo, then switches back on its own.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.trailing)
-            Button("Look with Vision") { model.acceptVisionSwitch(message) }
+            Button("Look with Everyday") { model.acceptVisionSwitch(message) }
                 .font(.callout)
         }
     }
@@ -1007,11 +1007,11 @@ struct ChatView: View {
     /// the refusal note has always named).
     private func visionDownloadControls(_ message: ChatMessage) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text("The Vision brain downloads once and stays on this iPhone — about 2.8 GB.")
+            Text("The Everyday brain downloads once and stays on this iPhone — about 2.8 GB.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.trailing)
-            Button("Get the Vision brain") { showSettings = true }
+            Button("Get the Everyday brain") { showSettings = true }
                 .font(.callout)
         }
     }
@@ -1167,9 +1167,9 @@ struct ChatView: View {
         case nil:
             return "Photo attached — the vision brain will look at it right here on this iPhone."
         case .notActiveBrain:
-            return "Photo attached — this brain can't see pictures, but the Vision brain can: send it, then tap Look with Vision."
+            return "Photo attached — this brain can't see pictures, but the Everyday brain can: send it, then tap Look with Everyday."
         case .pairNotReady:
-            return "Photo attached — this brain can't see pictures; the Vision brain needs a one-time download before it can look."
+            return "Photo attached — this brain can't see pictures; the Everyday brain needs a one-time download before it can look."
         case .switchedOff:
             return "Photo attached — on-device vision is turned off in Settings, so no brain on this iPhone will look at it."
         }
@@ -2073,10 +2073,10 @@ final class ChatModel: ObservableObject {
         VisionTrail.note("switched-back")
         if looked {
             appendNotice(exchangeID: exchangeID,
-                text: "I looked at that photo with the Vision brain, then switched back to the \(switchBack.brainName) brain.")
+                text: "I looked at that photo with the Everyday brain, then switched back to the \(switchBack.brainName) brain.")
         } else {
             appendNotice(exchangeID: exchangeID,
-                text: "I switched back to the \(switchBack.brainName) brain — the Vision brain couldn't look at that photo after all.")
+                text: "I switched back to the \(switchBack.brainName) brain — the Everyday brain couldn't look at that photo after all.")
         }
     }
 

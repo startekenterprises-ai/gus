@@ -14,19 +14,21 @@ import Foundation
 // Two delivery classes, named honestly:
 //   - downloads: fetched by ModelLibrary (ModelDownloader.swift)
 //     into Application Support, sha256-verified before use.
-//     Six entries: the standard brain (the one required
-//     entry, and the first-launch prompt's download), two
-//     OPTIONAL alternative brains the library offers as a
-//     choice of character, (v0.48.0) the vision brain —
-//     a PAIR entry whose model file travels with a vision
-//     projector file (see ProjectorFile) — (v0.53.0)
-//     the smarter brain behind the novice "Smarter" pick,
-//     and (v0.58.0) that brain's uncensored twin behind
-//     the "Most open Smarter" pick.
-//     Any of them may sit on disk at once; ActiveBrain
-//     (below) says which one loads. (v0.56.0: the novice
-//     pick IS these entries — see pickerEntries; there
-//     is no separate tier layer over the library.)
+//     Six entries. Since v0.90.8 the SIMPLE lineup is
+//     three Basics cards (see basicsEntries): Everyday —
+//     the vision brain (v0.48.0), a PAIR entry whose model
+//     file travels with a vision projector file (see
+//     ProjectorFile), now the required entry and the
+//     first-launch download because it chats AND sees —
+//     Smarter (the bigger vision model; its card below
+//     explains why the iPhone does not offer it yet), and
+//     Most open (the uncensored brain). The older brains
+//     (the text-only Standard and Smarter, Most open
+//     Smarter, the Open brain) stay downloadable and
+//     usable under Advanced — nothing already downloaded
+//     stops working; they are simply out of the simple
+//     lineup. Any of them may sit on disk at once;
+//     ActiveBrain (below) says which one loads.
 //   - sdkManaged: the Kokoro CoreML assets are fetched and
 //     hash-verified by the pinned FluidAudio SDK against its
 //     own pinned manifest (KokoroTTS.swift). They are listed
@@ -170,8 +172,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf")!,
         bytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-        plainName: "Standard",
-        plainDescription: "The regular GUS brain — helpful, even-handed, and happy to talk about almost anything.",
+        plainName: "Standard (older)",
+        plainDescription: "The older standard brain — text only. Kept for anyone who has it; Everyday replaces it.",
         modelLabel: "Qwen3 4B Instruct 2507 — Q4_K_M"
     )
 
@@ -212,7 +214,7 @@ enum GUSModelManifest {
         bytes: 2_497_278_912,
         sha256: "6615b7b5184931e4df9c6d0ae9cd29ca9319b73908d4423283d4cc401a12a1cd",
         plainName: "Most open",
-        plainDescription: "The uncensored one at standard size — tuned to almost never refuse a topic.",
+        plainDescription: "The uncensored one — tuned to almost never refuse a topic. Text only; it cannot see photos.",
         modelLabel: "Qwen3 4B Instruct 2507, uncensored (HauhauCS Aggressive) — Q4_K_M"
     )
 
@@ -236,8 +238,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf")!,
         bytes: 1_929_901_056,
         sha256: "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
-        plainName: "Vision",
-        plainDescription: "The brain that can see — attach a photo in a chat and it tells you what's in it, right here on this iPhone.",
+        plainName: "Everyday",
+        plainDescription: "The everyday brain — chats with you and can see photos, right here on this iPhone.",
         modelLabel: "Qwen2.5-VL 3B Instruct — Q4_K_M",
         projector: ProjectorFile(
             fileName: "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
@@ -265,8 +267,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf")!,
         bytes: 4_692_673_952,
         sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
-        plainName: "Smarter",
-        plainDescription: "A larger brain that thinks harder about hard questions — slower answers, and more battery.",
+        plainName: "Smarter (older)",
+        plainDescription: "The older larger brain — text only, thinks harder, slower. Kept under Advanced.",
         modelLabel: "Llama 3.1 8B Instruct — Q4_K_S"
     )
 
@@ -302,25 +304,69 @@ enum GUSModelManifest {
         modelLabel: "Llama 3.1 8B Instruct, abliterated — Q4_K_S"
     )
 
-    static let downloads: [ModelDownloadEntry] = [brain, brainAbliterated, brainAggressive, brainVision, brainSmarter, brainMostOpenSmarter]
+    /// Manifest order is also ActiveBrain's fallback
+    /// order (v0.90.8): the Basics brains first — Everyday,
+    /// then Most open — then the older brains, so a phone
+    /// holding several resolves to the simple lineup
+    /// before any legacy entry.
+    static let downloads: [ModelDownloadEntry] = [brainVision, brainAggressive, brain, brainSmarter, brainMostOpenSmarter, brainAbliterated]
 
-    /// The Settings picker's cards (v0.56.0): the ONE
-    /// simple brain surface — five of the downloads above,
-    /// in the order a person meets them (Standard, Smarter,
-    /// Most open, Most open Smarter, Vision). The cards ARE
-    /// these entries, not a layer over them: the same ids
-    /// drive the download records and ActiveBrain, so the
-    /// card, the records, and the active brain can never
-    /// disagree. (Before v0.56.0 a separate Standard/Smarter
-    /// tier pick sat above the library list and the two
-    /// could contradict each other — the tier said Smarter
-    /// while the Smarter card still offered Download. The
-    /// tier pick is gone; this list is the picker.) The one
-    /// download left off (the Open brain) is a Manage-brains
-    /// choice, one level down with the rest of the library.
-    /// (v0.58.0: Most open Smarter joins the cards, between
-    /// its standard-size sibling and Vision.)
-    static let pickerEntries: [ModelDownloadEntry] = [brain, brainSmarter, brainAggressive, brainMostOpenSmarter, brainVision]
+    /// The Basics cards (v0.90.8): the ONE simple model
+    /// surface, in the order a person meets them —
+    /// Everyday (chats and sees; the shipped default),
+    /// Smarter (the bigger vision model — a card of its
+    /// own, SmarterVisionCard, because the iPhone does
+    /// not offer its download yet; see smarterVision
+    /// below), and Most open (uncensored, text only).
+    /// The downloadable Basics entries are these two; the
+    /// cards ARE the manifest entries, not a layer over
+    /// them, so card, download records, and ActiveBrain
+    /// can never disagree. (Through v0.90.7 this list was
+    /// pickerEntries — five cards including the older
+    /// text-only brains and a separate Vision card. The
+    /// vision brain IS the everyday brain now, so the
+    /// separate card is gone and the older brains moved
+    /// to Advanced.)
+    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainAggressive]
+
+    /// The Advanced list (v0.90.8): every older curated
+    /// brain, still downloadable and usable — for anyone
+    /// who already has one, and for techies who want a
+    /// text-only brain. Manage brains shows these under
+    /// "Advanced / techies", above the Hugging Face
+    /// search that can pull any GGUF at all.
+    static let advancedEntries: [ModelDownloadEntry] = [brain, brainSmarter, brainMostOpenSmarter, brainAbliterated]
+
+    /// The Smarter slot of the Basics lineup (v0.90.8):
+    /// Qwen2.5-VL-7B-Instruct at Q4_K_M with its Q8_0
+    /// projector, in the same ggml-org conversion family
+    /// as Everyday. Repo and file names verified against
+    /// the Hugging Face tree listing on 2026-12-13
+    /// (ggml-org/Qwen2.5-VL-7B-Instruct-GGUF:
+    /// Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf, ~4.68 GB, and
+    /// mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf, ~853 MB).
+    /// It is deliberately NOT a download entry yet, for
+    /// two honest reasons: (1) its exact byte sizes and
+    /// sha256 pins have not been read from the repo's
+    /// LFS records, and no unpinned weight joins the
+    /// downloads list; (2) the pair totals ~5.5 GB, over
+    /// the 40%-of-RAM BrainFit cap even on a 12 GB phone
+    /// (cap 4.8 GB), so the fit gate would refuse the
+    /// offer on every current iPhone anyway. On the Mac
+    /// the same model runs through Ollama today
+    /// (qwen2.5vl:7b); the iPhone download joins Basics
+    /// when the pins are verified AND a phone can hold
+    /// the pair. The personas paired with the older
+    /// Smarter brain keep it until then.
+    enum SmarterVision {
+        static let plainName = "Smarter"
+        static let plainDescription = "The bigger brain — chats and sees, thinks harder. On the Mac today; too big for iPhone memory yet."
+        static let modelLabel = "Qwen2.5-VL 7B Instruct — Q4_K_M"
+        static let sizeText = "about 5.5 GB"
+        static let repository = "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"
+        static let fileName = "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"
+        static let projectorFileName = "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf"
+    }
 
     static func entry(id: String) -> ModelDownloadEntry? {
         // The curated manifest first; a custom brain the
@@ -444,6 +490,15 @@ enum ActiveBrain {
            let picked = GUSModelManifest.entry(id: id),
            ModelStore.isPresent(picked) {
             return picked
+        }
+        // v0.90.8 migration: with no pick saved, the
+        // Everyday brain is the default when it is on the
+        // phone; a phone holding only an older brain
+        // keeps resolving to it below — nobody is forced
+        // into a download by the lineup change, and a
+        // saved pick above still wins exactly as before.
+        if ModelStore.isPresent(GUSModelManifest.brainVision) {
+            return GUSModelManifest.brainVision
         }
         if ModelStore.isPresent(GUSModelManifest.brain) {
             return GUSModelManifest.brain

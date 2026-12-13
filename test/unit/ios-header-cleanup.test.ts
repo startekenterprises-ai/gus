@@ -183,7 +183,7 @@ test("vision clarity: a sight-losing pick is held for its warning", () => {
     "the warning names what is about to be lost");
   assert.ok(card.includes('"Use \\(pick.plainName) anyway"'),
     "applying takes the operator's explicit word");
-  assert.ok(card.includes('"Keep the Vision brain"'),
+  assert.ok(card.includes('"Keep the Everyday brain"'),
     "and keeping sight is the cancel");
   assert.ok(card.includes("pickBrain(entryID: nil,"),
     "the reset row runs through the same held path");

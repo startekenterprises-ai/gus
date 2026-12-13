@@ -77,13 +77,17 @@ struct PersonaStarter: Identifiable {
     /// the operator's own assignment when one is saved
     /// (Personas tab → the persona's brain card), else the
     /// brain it ships with — its pairedBrainID when it
-    /// declares one (only the Devil does: the Most open
-    /// Smarter brain), else the standard brain. The brain mirror
+    /// declares one (the Smarter-paired four and the
+    /// Most-open-Smarter pair), else the Everyday brain
+    /// (v0.90.8: the vision brain chats as well as sees,
+    /// so an unpaired persona's default brain can do
+    /// both — photo turns need no borrow switch). The
+    /// brain mirror
     /// of assignedVoiceID above: a default that exists for
     /// every persona, and an assignment store that only
     /// ever holds the operator's overrides of it.
     var assignedBrainID: String {
-        PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brain.id
+        PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brainVision.id
     }
 
     /// How this persona's brain ANSWERS (v0.59.0): its

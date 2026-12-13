@@ -89,15 +89,15 @@ test("the lineup: six curated entries, parsed from the Swift manifest", () => {
 });
 
 test("renames: the plain names are the four-brain lineup, ids untouched", () => {
-  assert.equal(byVar.get("brain")!.plainName, "Standard");
-  assert.equal(byVar.get("brainSmarter")!.plainName, "Smarter");
+  assert.equal(byVar.get("brain")!.plainName, "Standard (older)");
+  assert.equal(byVar.get("brainSmarter")!.plainName, "Smarter (older)");
   assert.equal(byVar.get("brainAggressive")!.plainName, "Most open");
   assert.equal(byVar.get("brainMostOpenSmarter")!.plainName, "Most open Smarter");
-  assert.equal(byVar.get("brainVision")!.plainName, "Vision");
+  assert.equal(byVar.get("brainVision")!.plainName, "Everyday");
   assert.equal(
     byVar.get("brainAbliterated")!.plainName,
     "Open brain",
-    "the Manage-brains-only brain keeps its name and its place",
+    "the Advanced-only brain keeps its name and its place",
   );
   // The ids are the same strings the library has always
   // keyed downloads, records, and assignments by.
@@ -114,8 +114,12 @@ test("renames: the descriptions carry the lineup's facts", () => {
   assert.ok(smarter.includes("slower"), "Smarter says slower");
   assert.ok(smarter.includes("larger"), "Smarter says larger");
   assert.ok(
-    byVar.get("brainAggressive")!.plainDescription.includes("standard size"),
-    "Most open is the uncensored one at standard size",
+    byVar.get("brainAggressive")!.plainDescription.includes("uncensored"),
+    "Most open is the uncensored Basics brain (v0.90.8)",
+  );
+  assert.ok(
+    byVar.get("brainVision")!.plainDescription.includes("chats with you and can see"),
+    "Everyday says it chats and sees — the unification in one line",
   );
   assert.ok(
     byVar.get("brainAbliterated")!.plainDescription.includes("milder of the two uncensored"),
@@ -149,16 +153,16 @@ test("renames: Swift and manifest.json agree — same ids, same names, same line
   }
 });
 
-test("renames: the picker order reads Standard, Smarter, Most open, Most open Smarter, Vision", () => {
+test("renames: the Basics order reads Everyday, Most open (Smarter is its card)", () => {
   const listMatch = swiftManifest.match(
-    /static let pickerEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
+    /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
-  assert.ok(listMatch, "pickerEntries is a literal list");
+  assert.ok(listMatch, "basicsEntries is a literal list");
   const names = listMatch[1]
     .split(",")
     .map((s) => s.trim())
     .map((varName) => byVar.get(varName)!.plainName);
-  assert.deepEqual(names, ["Standard", "Smarter", "Most open", "Most open Smarter", "Vision"]);
+  assert.deepEqual(names, ["Everyday", "Most open"]);
 });
 
 test("the assignment store mirrors the voice store: per-persona key, ids only", () => {
@@ -184,14 +188,14 @@ test("the assignment store mirrors the voice store: per-persona key, ids only", 
   );
 });
 
-test("resolution order: assignment, then the shipped pairing, then Standard", () => {
+test("resolution order: assignment, then the shipped pairing, then Everyday", () => {
   const starter = localBrain.slice(
     localBrain.indexOf("var assignedBrainID: String"),
     localBrain.indexOf("var effectivePrompt: String"),
   );
   assert.ok(
     starter.includes(
-      "PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brain.id",
+      "PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brainVision.id",
     ),
     "PersonaStarter.assignedBrainID resolves in exactly that order",
   );

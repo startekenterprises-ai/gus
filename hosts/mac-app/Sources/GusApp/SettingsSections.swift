@@ -73,6 +73,38 @@ struct SettingsProviderView: View {
                 SettingsRow(title: "On file", value: "\(s.provider.id) · \(s.provider.model)")
                 SettingsRow(title: "API key", value: keyStateText(s.settings.providerKey))
             }
+            // v0.90.8: the Basics lineup, same three cards
+            // as the iPhone — Everyday, Smarter, Most open —
+            // over the Advanced fields below. On this Mac a
+            // Basics brain runs through Ollama on this
+            // machine; Use fills the fields in, Save makes
+            // it real. Downloaded state is Ollama's to know
+            // until Mac local models are first-class, so a
+            // card says In use / Not in use and the one
+            // pull command, never a guessed Downloaded.
+            Text("Basics — models on this Mac")
+                .font(.headline)
+            basicsCard(name: "Everyday",
+                       line: "The everyday brain — chats with you and can see. Start here.",
+                       label: "Qwen2.5-VL 3B · Ollama qwen2.5vl:3b · about 3.2 GB",
+                       ollamaModel: "qwen2.5vl:3b")
+            basicsCard(name: "Smarter",
+                       line: "The bigger brain — chats and sees, thinks harder, slower.",
+                       label: "Qwen2.5-VL 7B · Ollama qwen2.5vl:7b · about 6 GB",
+                       ollamaModel: "qwen2.5vl:7b")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Most open")
+                    .fontWeight(.medium)
+                Text("The uncensored one — tuned to almost never refuse a topic. It lives on the iPhone today; on this Mac, any uncensored model Ollama carries can be typed in under Advanced below.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Text("Qwen3 4B uncensored (HauhauCS Aggressive) on iPhone · text only")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            Divider()
+            Text("Advanced / techies — any provider, any model")
+                .font(.headline)
             HStack(spacing: 6) {
                 Text("Provider")
                     .fontWeight(.medium)
@@ -125,6 +157,47 @@ struct SettingsProviderView: View {
                 Button("Save provider") { model.saveProvider() }
             }
             Text("Saving goes through the setup step the web wizard uses: the key lands in the encrypted vault under the provider's name and is never shown again, here or anywhere. Leave the key field empty to keep the key already on file.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    /// One Basics card (v0.90.8): plain name, what it's
+    /// for, the actual model in small print, its state —
+    /// In use when the provider on file (or the draft
+    /// fields) already name it, Not in use otherwise —
+    /// and one-tap Use, which fills the Advanced fields
+    /// for the Save below. The pull line is the honest
+    /// download story until Mac local models land.
+    private func basicsCard(name: String, line: String, label: String, ollamaModel: String) -> some View {
+        let inUse = model.providerId == "ollama" && model.modelName == ollamaModel
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(name)
+                    .fontWeight(.medium)
+                if inUse {
+                    Text("In use")
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.accentColor)
+                }
+                Spacer()
+                if !inUse {
+                    Button("Use this brain") {
+                        model.providerId = "ollama"
+                        model.modelName = ollamaModel
+                    }
+                }
+            }
+            Text(line)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Text(label)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text(inUse
+                 ? "In use on this Mac through Ollama. If Ollama doesn't have it yet, pull it once: ollama pull \(ollamaModel)"
+                 : "Not in use. Runs free on this Mac through Ollama — if Ollama doesn't have it yet, pull it once: ollama pull \(ollamaModel), then Use and Save.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

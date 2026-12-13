@@ -589,7 +589,7 @@ $("#del-save").onclick = () => act(() => api("/api/approver-policy", { method: "
   delegatesMayApprove: $("#del-delegates").checked, scope: $("#del-scope").value,
   maxApprovalsPerHour: Number($("#del-max").value) }) }), "Delegation policy saved.");
 $("#pv-kind").addEventListener("change", () => {
-  const models = { gemini: "gemini-3.5-flash", anthropic: "claude-sonnet-5", openai: "gpt-5-mini", ollama: "llama3.1:8b", gateway: "llama3.1:8b", stub: "stub-v0" };
+  const models = { gemini: "gemini-3.5-flash", anthropic: "claude-sonnet-5", openai: "gpt-5-mini", ollama: "qwen2.5vl:3b", gateway: "llama3.1:8b", stub: "stub-v0" };
   $("#pv-model").value = models[$("#pv-kind").value] || "";
 });
 // ---- Chat view (v0.6) ----

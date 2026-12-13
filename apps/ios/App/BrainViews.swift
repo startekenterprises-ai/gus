@@ -30,18 +30,28 @@ struct BrainRowView: View {
 
     /// Whether this phone can hold the brain at all: the
     /// BrainFit gate (40% of physical memory, judged on the
-    /// entry's TOTAL bytes — a pair counts both files). The
-    /// required standard brain is always offered (it is the
-    /// one brain every phone must be able to start with);
-    /// every optional brain — the pair, the bigger brain, a
-    /// searched brain — is gated, so a phone that cannot
-    /// run one hears why instead of being offered a download
-    /// that cannot load. (Before v0.56.0 this gate lived in
-    /// two places — the row for pairs, the tier pick for
-    /// Smarter; the single card carries it for all.)
+    /// entry's TOTAL bytes — a pair counts both files).
+    /// Since v0.90.8 even the Everyday brain is gated: it
+    /// is a pair, and a phone whose memory cannot hold the
+    /// pair hears why instead of being offered a download
+    /// that cannot load — the older text-only Standard
+    /// brain under Advanced is that phone's start. (Before
+    /// v0.90.8 the required standard brain was exempt; it
+    /// was a single file every phone could hold.)
     private var tooBigForThisPhone: Bool {
-        entry.id != GUSModelManifest.brain.id
-            && !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes)
+        !BrainFit.fitsOnThisDevice(fileBytes: entry.totalBytes)
+    }
+
+    /// The personas whose brain this is (v0.90.8): their
+    /// own assignment or shipped pairing names this
+    /// entry, so the card can say "In use by …" instead
+    /// of leaving a person to remember who thinks with
+    /// what. Read off the same assignedBrainID the call
+    /// and chat resolve through — never a second record.
+    private var inUseByNames: [String] {
+        LocalBrain.personaStarters
+            .filter { $0.assignedBrainID == entry.id }
+            .map(\.name)
     }
 
     var body: some View {
@@ -59,7 +69,7 @@ struct BrainRowView: View {
                         .foregroundColor(.secondary)
                 }
                 if isActive {
-                    Text("Active")
+                    Text("In use now")
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundColor(.accentColor)
@@ -81,6 +91,11 @@ struct BrainRowView: View {
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
+            if !inUseByNames.isEmpty {
+                Text("In use by \(inUseByNames.joined(separator: ", "))")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
             switch library.state(of: entry) {
             case .notDownloaded:
                 if tooBigForThisPhone {
@@ -90,8 +105,8 @@ struct BrainRowView: View {
                 } else {
                     HStack(alignment: .firstTextBaseline) {
                         Text(entry.sha256 == nil
-                             ? "\(entry.sizeText) download, size-checked before use — this repo publishes no checksum."
-                             : "\(entry.sizeText) download, checked before use.")
+                             ? "Not downloaded · \(entry.sizeText) download, size-checked before use — this repo publishes no checksum."
+                             : "Not downloaded · \(entry.sizeText) download, checked before use.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Spacer()
@@ -108,7 +123,7 @@ struct BrainRowView: View {
                 ProgressView() { Text("Checking it over…").font(.caption) }
             case .ready:
                 HStack(alignment: .firstTextBaseline) {
-                    Text("On this iPhone · \(entry.sizeText)")
+                    Text("Downloaded · on this iPhone · \(entry.sizeText) on disk")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Spacer()
@@ -132,6 +147,36 @@ struct BrainRowView: View {
     }
 }
 
+/// The Smarter Basics card (v0.90.8): the bigger vision
+/// model, in the same card shape as every other brain —
+/// plain name, one line, small print, size, state — but
+/// with no Download button, because the iPhone does not
+/// offer it yet (GUSModelManifest.SmarterVision says
+/// why: unpinned, and too big for phone memory). The
+/// card says so in plain words and points at where it
+/// does run (the Mac, through Ollama) and at the older
+/// Smarter brain under Advanced. A Basics slot that
+/// silently vanished would be the old kluge in a new
+/// shape; a card that fakes a download would be worse.
+struct SmarterVisionCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(GUSModelManifest.SmarterVision.plainName)
+                .font(.callout)
+            Text(GUSModelManifest.SmarterVision.plainDescription)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Text(GUSModelManifest.SmarterVision.modelLabel)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            Text("Not downloaded · \(GUSModelManifest.SmarterVision.sizeText) — not offered on iPhone yet: it needs more memory than a phone gives one brain. It runs on the Mac; the older Smarter brain is under Advanced / techies.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
 /// The first-launch brain setup (v0.21.0). Shown by RootView
 /// when the signed-in shell opens and NO brain is on the
 /// phone — a fresh install, or an install whose brains were
@@ -150,7 +195,16 @@ struct BrainSetupSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showAdvanced = false
 
-    private var standard: ModelDownloadEntry { GUSModelManifest.brain }
+    /// The one-button brain (v0.90.8): Everyday — it
+    /// chats and sees, so a fresh install needs exactly
+    /// one download. On a phone whose memory cannot hold
+    /// the pair, the older text-only Standard brain is
+    /// the start instead, and the sheet says which.
+    private var standard: ModelDownloadEntry {
+        BrainFit.fitsOnThisDevice(fileBytes: GUSModelManifest.brainVision.totalBytes)
+            ? GUSModelManifest.brainVision
+            : GUSModelManifest.brain
+    }
 
     var body: some View {
         Group {
@@ -170,7 +224,9 @@ struct BrainSetupSheet: View {
             Text("GUS needs his brain")
                 .font(.title2)
                 .fontWeight(.semibold)
-            Text("One download — about \(standard.sizeText) — and GUS can think and talk right here on your iPhone. Nothing you say leaves the phone. It only happens once, and Wi-Fi is best for a download this size.")
+            Text(standard.id == GUSModelManifest.brainVision.id
+                 ? "One download — about \(standard.sizeText) — and GUS can think, talk, and see photos right here on your iPhone. Nothing you say leaves the phone. It only happens once, and Wi-Fi is best for a download this size."
+                 : "One download — about \(standard.sizeText) — and GUS can think and talk right here on your iPhone. Nothing you say leaves the phone. It only happens once, and Wi-Fi is best for a download this size.")
                 .font(.body)
                 .foregroundColor(.secondary)
             switch library.state(of: standard) {
@@ -222,7 +278,7 @@ struct BrainSetupSheet: View {
                         BrainRowView(entry: entry)
                     }
                 } footer: {
-                    Text("Download any brain — or more than one. Brains you keep can be switched between later in Settings, and switching never deletes anything.")
+                    Text("Basics first, then the older brains. Download any brain — or more than one. Brains you keep can be switched between later in Settings, and switching never deletes anything.")
                 }
             }
             .navigationTitle("Choose a brain")

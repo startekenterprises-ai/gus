@@ -652,11 +652,11 @@ struct PersonaPickerView: View {
                 applyBrainPick(entryID: pick.entryID, personaID: pick.personaID, shippedBrainID: pick.shippedBrainID)
                 pendingBrainPick = nil
             }
-            Button("Keep the Vision brain", role: .cancel) {
+            Button("Keep the Everyday brain", role: .cancel) {
                 pendingBrainPick = nil
             }
         } message: { pick in
-            Text("\(pick.personaName) can see photos with the Vision brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
+            Text("\(pick.personaName) can see photos with the Everyday brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
         }
     }
 

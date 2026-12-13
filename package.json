@@ -20,7 +20,7 @@
     "smoke:headless": "node scripts/headless-smoke.mjs"
   },
   "type": "module",
-  "version": "0.90.7",
+  "version": "0.90.8",
   "workspaces": [
     "packages/shared",
     "packages/gate",
