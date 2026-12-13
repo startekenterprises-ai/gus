@@ -238,6 +238,7 @@ struct PersonaStripView: View {
             )
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help(help)
         .accessibilityLabel(name)
     }

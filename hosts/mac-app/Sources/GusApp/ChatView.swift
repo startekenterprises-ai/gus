@@ -34,6 +34,7 @@ struct VoiceCallButton: View {
                     .foregroundColor(.white)
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .help("End the call — the microphone closes with it")
         } else {
             Button {
@@ -48,6 +49,7 @@ struct VoiceCallButton: View {
                     .foregroundColor(.white)
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .help("Call GUS — a live voice call. The microphone is on only while the call is open; the words go through the same pipeline as a typed message.")
         }
     }
@@ -200,6 +202,7 @@ struct ChatView: View {
                     Spacer(minLength: 8)
                     Button("Show") { transcriptHidden = false }
                         .controlSize(.small)
+                        .gusHandCursor()
                         .help("Show the transcript again")
                 }
                 .padding(.horizontal, 12)
@@ -360,6 +363,7 @@ struct ChatView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help("The newest line of the secure log. Tap to expand the log right here — bounded, with the same filters as the Jobs section's full log, which also lives there with export. Hide this strip in Settings → General.")
     }
 
@@ -532,6 +536,7 @@ struct ChatView: View {
                 }
                 .font(.caption2)
                 .foregroundColor(.secondary)
+                .gusHandCursor()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -665,6 +670,7 @@ struct ChatView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .frame(width: 30, height: 30)
+        .gusHandCursor()
         .help("More beside the words — pin a task for this chat, or start a new chat")
         .accessibilityLabel("Composer actions")
     }
@@ -683,6 +689,7 @@ struct ChatView: View {
         }
         .buttonStyle(.plain)
         .disabled(!canSend)
+        .gusHandCursor()
         .help("Send — the message goes through the same scan, caps, and receipts as any channel")
     }
 
@@ -702,6 +709,7 @@ struct ChatView: View {
         }
         .buttonStyle(.plain)
         .disabled(model.voiceInCall)
+        .gusHandCursor()
         .help(model.dictating
             ? "Stop dictating — the words in the composer stay"
             : "Dictate — talk and the words land in the composer (built-in speech recognition; nothing is sent until you press Send)")
@@ -732,6 +740,7 @@ struct ChatView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .tint(.red)
+                .gusHandCursor()
                 .help("Unmute — start listening again")
             } else {
                 Button {
@@ -742,6 +751,7 @@ struct ChatView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .gusHandCursor()
                 .help("Mute — GUS hears nothing until you unmute. For the dog barking, the doorbell, the side conversation.")
             }
         }
@@ -916,6 +926,7 @@ struct ChatView: View {
                 .contentShape(RoundedRectangle(cornerRadius: 24))
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help("Click to shrink \(model.activePersonaDisplayName) to a thumbnail — the transcript gets the room back. Click the thumbnail to hide the avatar; a row stays to bring him back.")
     }
 
@@ -981,6 +992,7 @@ struct ChatView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .gusHandCursor()
                 .help("Hide the avatar — the transcript takes the window. A row stays to bring him back.")
             }
         }
@@ -1002,6 +1014,7 @@ struct ChatView: View {
                 .foregroundColor(.secondary)
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help("Shrink the stage to a thumbnail — the transcript gets the room back. Click the thumbnail again to hide the avatar.")
     }
 
@@ -1040,6 +1053,7 @@ struct ChatView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help("Hide the avatar — the transcript takes the window. A row stays to bring him back.")
     }
 
@@ -1076,6 +1090,7 @@ struct ChatView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help("Bring the avatar back to the stage")
     }
 
@@ -1134,6 +1149,7 @@ struct ChatView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .help(callControlsExpanded
                   ? "Hide the call controls"
                   : "Show the call controls — which brain is answering, and the vision mode")
@@ -1199,8 +1215,10 @@ struct ChatView: View {
                     showPinSheet = true
                 }
                 .controlSize(.small)
+                .gusHandCursor()
                 Button("Unpin") { model.unpinVisionTask() }
                     .controlSize(.small)
+                    .gusHandCursor()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
@@ -1215,6 +1233,7 @@ struct ChatView: View {
                     .foregroundColor(.secondary)
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1249,6 +1268,7 @@ struct ChatView: View {
                     Button("Unpin") { model.unpinVisionTask() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .gusHandCursor()
                         .help("Unpin — back to Listen; the task stops steering the call")
                 }
             } else {
@@ -1365,10 +1385,12 @@ struct ApprovalCardView: View {
                 Button("✅ Approve — exactly this") { model.resolve(approval, approve: true) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .gusHandCursor()
                     .help("Approve — run exactly this action, once. The approval is spent as it is used; anything different parks again for a fresh yes.")
                 Button("🚫 Deny") { model.resolve(approval, approve: false) }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .gusHandCursor()
                     .help("Deny — this action never runs. The job settles as denied, with a receipt, and the resolution lands in the Approvals history.")
             }
         }

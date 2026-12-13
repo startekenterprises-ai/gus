@@ -6,10 +6,11 @@
  *    18 pt glyphs, a 64 pt rail (62 through v0.90.0; the v0.90.1 redesign gave the gold selected pill room to breathe)) — big enough to hit
  *    and read at a glance.
  *  - Hovering a rail entry turns the pointer into the
- *    pointing hand — the big finger hand from the
- *    system's own hand symbol, white-outlined — pushed
- *    and popped by the same hover bookkeeping that
- *    drives the bubbles.
+ *    pointing hand — pushed and popped by the same
+ *    hover bookkeeping that drives the bubbles. (The
+ *    hand itself moved to GusCursor.swift in v0.90.2
+ *    and went navy-and-gold circuit-laced; its design
+ *    is pinned in mac-cyborg-cursor-v0902.test.ts.)
  *  - ⌘J jumps to Chat and ⌘K opens the conversation
  *    list, via invisible catcher buttons in the main
  *    window; both shortcuts are named in the bubbles
@@ -31,6 +32,7 @@ import { join } from "node:path";
 const root = process.cwd();
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 const rootView = read("hosts/mac-app/Sources/GusApp/RootView.swift");
+const gusCursor = read("hosts/mac-app/Sources/GusApp/GusCursor.swift");
 
 /** One named section of a Swift file, sliced from its
  * declaration to the next section's declaration. */
@@ -54,15 +56,15 @@ test("the rail icons stepped up a size", () => {
 });
 
 test("the pointing hand rides the rail hover", () => {
-  assert.ok(rootView.includes("enum PointingHandCursor"), "the cursor is its own type");
+  assert.ok(gusCursor.includes("enum GusHandCursor"), "the cursor is its own type (GusCursor.swift since v0.90.2)");
   assert.ok(
-    rootView.includes('NSImage(systemSymbolName: "hand.point.up.fill"'),
+    gusCursor.includes('NSImage(systemSymbolName: "hand.point.up.fill"'),
     "the hand is the system's own pointing-hand symbol",
   );
-  assert.ok(rootView.includes("return .pointingHand"), "the fallback is the standard pointing hand");
+  assert.ok(gusCursor.includes("return .pointingHand"), "the fallback is the standard pointing hand");
   const hover = section(rootView, "private func hoverChanged(", "\n}\n");
-  assert.ok(hover.includes("PointingHandCursor.push()"), "entering an entry pushes the hand");
-  assert.ok(hover.includes("PointingHandCursor.pop()"), "leaving pops it");
+  assert.ok(hover.includes("GusHandCursor.push()"), "entering an entry pushes the hand");
+  assert.ok(hover.includes("GusHandCursor.pop()"), "leaving pops it");
 });
 
 test("⌘J and ⌘K are real shortcuts, and the bubbles say so", () => {

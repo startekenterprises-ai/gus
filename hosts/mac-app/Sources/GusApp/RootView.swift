@@ -195,6 +195,7 @@ struct TopBarView: View {
                     .foregroundColor(.primary)
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .help("Chats — slide out the conversation list. GUS keeps one durable conversation; this is where it lives, with New chat beside it.")
             // v0.90.1: who you are talking to, in the
             // header — avatar, name, a status dot, and
@@ -249,6 +250,7 @@ struct TopBarView: View {
                     .foregroundColor(.primary)
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .help("Protection — the whole posture on one screen: Governor enforcement, the Shield gate, budget, and the rest (Settings → Protection).")
             VoiceCallButton(model: model)
             Button {
@@ -263,6 +265,7 @@ struct TopBarView: View {
                     .foregroundColor(.primary)
             }
             .buttonStyle(.plain)
+            .gusHandCursor()
             .help("Invite someone to get GUS — opens this Mac's share sheet with a line about GUS and the public page link, to send by Messages, Mail, or AirDrop. GUS has no accounts, so there is nothing to join; the invite points at where to get it.")
         }
         .padding(.horizontal, 16)
@@ -300,6 +303,7 @@ struct ChatsSlideOver: View {
                         Image(systemName: "xmark")
                     }
                     .buttonStyle(.plain)
+                    .gusHandCursor()
                     .help("Close the chat list")
                 }
                 .padding(12)
@@ -311,6 +315,7 @@ struct ChatsSlideOver: View {
                     conversationRow
                 }
                 .buttonStyle(.plain)
+                .gusHandCursor()
                 .help("Open the conversation — the Chat home screen shows the whole transcript")
                 Button {
                     model.newChat()
@@ -322,6 +327,7 @@ struct ChatsSlideOver: View {
                         .padding(.vertical, 8)
                 }
                 .buttonStyle(.plain)
+                .gusHandCursor()
                 .help("New chat — a fresh turn in the same durable conversation, with the composer focused and ready")
                 Divider()
                 Text("GUS keeps one durable conversation: messages from this window, Telegram, and voice calls all land in it, and the transcript is the record. A new chat is a fresh turn in that conversation, not a separate thread.")
@@ -569,18 +575,19 @@ struct RailView: View {
     /// (a pointer sweeping the rail shows nothing);
     /// leaving cancels the schedule and drops the bubble.
     /// v0.75.0: entering also pushes the pointing-hand
-    /// cursor (the operator's direction — see
-    /// PointingHandCursor) and leaving pops it, so the
-    /// hand rides exactly the entries the bubbles do.
+    /// cursor and leaving pops it, so the hand rides
+    /// exactly the entries the bubbles do. v0.90.2:
+    /// that hand is the secure-AI hand now (GusCursor.swift),
+    /// the same one every clickable in the window wears.
     private func hoverChanged(_ inside: Bool, label: String) {
         bubbleWork?.cancel()
         if inside {
-            PointingHandCursor.push()
+            GusHandCursor.push()
             let work = DispatchWorkItem { bubbleLabel = label }
             bubbleWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
         } else {
-            PointingHandCursor.pop()
+            GusHandCursor.pop()
             if bubbleLabel == label {
                 bubbleLabel = nil
             }
@@ -622,68 +629,5 @@ struct RailView: View {
         .offset(x: 19 + 8 + 115)
         .allowsHitTesting(false)
         .transition(.opacity)
-    }
-}
-
-/// The rail's hover cursor (v0.75.0, the operator's
-/// direction): while the pointer rides the rail, the
-/// arrow becomes a pointing hand — the big finger hand
-/// people film themselves tapping a physical screen
-/// with — drawn from the system's own hand symbol,
-/// white-outlined so it reads on any background, with
-/// the fingertip as the hot spot. Falls back to the
-/// standard pointing hand wherever the symbol can't be
-/// had. Built once; push/pop ride RailView's hover
-/// bookkeeping, so the hand appears and leaves with the
-/// hover bubbles.
-enum PointingHandCursor {
-    private static let cursor: NSCursor = make()
-
-    static func push() { cursor.push() }
-    static func pop() { NSCursor.pop() }
-
-    private static func make() -> NSCursor {
-        guard let symbol = NSImage(systemSymbolName: "hand.point.up.fill",
-                                   accessibilityDescription: "Pointing hand")
-        else { return .pointingHand }
-        let configured = symbol.withSymbolConfiguration(
-            NSImage.SymbolConfiguration(pointSize: 30, weight: .semibold)) ?? symbol
-        let drawn = configured.size
-        let canvas = NSSize(width: 38, height: 38)
-        let origin = NSPoint(x: (canvas.width - drawn.width) / 2,
-                             y: (canvas.height - drawn.height) / 2)
-        let image = NSImage(size: canvas)
-        image.lockFocus()
-        // The outline pass: the silhouette in white,
-        // nudged to the four sides, then the hand itself
-        // in near-black on top.
-        for (dx, dy) in [(1.2, 0.0), (-1.2, 0.0), (0.0, 1.2), (0.0, -1.2)] {
-            tinted(configured, color: .white)
-                .draw(at: NSPoint(x: origin.x + dx, y: origin.y + dy),
-                      from: .zero, operation: .sourceOver, fraction: 1)
-        }
-        tinted(configured, color: NSColor(white: 0.08, alpha: 1))
-            .draw(at: origin, from: .zero, operation: .sourceOver, fraction: 1)
-        image.unlockFocus()
-        // The fingertip is the business end: just under
-        // the glyph's top edge, a little left of center
-        // (hot spots read from the image's top-left).
-        let hotSpot = NSPoint(
-            x: origin.x + drawn.width * 0.44,
-            y: (canvas.height - (origin.y + drawn.height)) + drawn.height * 0.05)
-        return NSCursor(image: image, hotSpot: hotSpot)
-    }
-
-    /// A copy of a template symbol, tinted: draw the
-    /// silhouette, then flood it with the color —
-    /// sourceAtop keeps the flood inside the shape.
-    private static func tinted(_ symbol: NSImage, color: NSColor) -> NSImage {
-        let copy = NSImage(size: symbol.size)
-        copy.lockFocus()
-        symbol.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
-        color.set()
-        NSRect(origin: .zero, size: symbol.size).fill(using: .sourceAtop)
-        copy.unlockFocus()
-        return copy
     }
 }

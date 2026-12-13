@@ -152,6 +152,7 @@ struct SidebarView: View {
             .foregroundColor(tab == target ? GusTheme.navy : .secondary)
         }
         .buttonStyle(.plain)
+        .gusHandCursor()
         .help(help)
         .accessibilityLabel(label)
     }
