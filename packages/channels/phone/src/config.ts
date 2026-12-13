@@ -39,7 +39,7 @@
  * exactly, or every signature check fails (which is the safe
  * direction, but a confusing one — the docs call it out).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export interface PhoneConfig {
@@ -120,6 +120,21 @@ export function parsePhoneConfig(raw: unknown): PhoneConfig {
     businessName: textOr(r.businessName, DEFAULT_PHONE_CONFIG.businessName, 80),
     port,
   };
+}
+
+/** v0.90.6: the settings surface's write — the voice.json
+ *  pattern (writeVoiceConfig): the value is re-parsed
+ *  defensively before it lands, so what is on file is always a
+ *  config the bridge itself would read back, and a stray field
+ *  (an auth token pasted into the wrong place, say) is dropped
+ *  by the parse rather than persisted. The token still never
+ *  lives in this file: only the NAME of its environment
+ *  variable does. */
+export function writePhoneConfig(stateDir: string, config: PhoneConfig, setBy: string): void {
+  writeFileSync(
+    join(stateDir, CONFIG_FILE),
+    JSON.stringify({ ...parsePhoneConfig(config), setBy, ts: Date.now() }, null, 2) + "\n",
+  );
 }
 
 export function loadPhoneConfig(stateDir: string): PhoneConfig {

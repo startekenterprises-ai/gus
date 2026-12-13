@@ -352,6 +352,38 @@ export class PanelServer {
       });
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.90.6: the phone bridge's settings — the Twilio line's
+    // configuration (phone.json), for Settings -> Phone line
+    // (Twilio). Same operator-token gate as every route; NOT on
+    // the device surface (a phone credential never reconfigures
+    // the phone line). No secret crosses here: the body carries
+    // the auth token's environment-variable NAME, never the
+    // token. An unwired backend answers 501 in words.
+    if (method === "GET" && path === "/api/phone/settings") {
+      if (!this.backend.phoneSettings) {
+        return json(501, { ok: false, detail: "Phone line settings aren't wired in this deployment." });
+      }
+      return json(200, this.backend.phoneSettings());
+    }
+    if (method === "POST" && path === "/api/phone/settings") {
+      if (!this.backend.setPhoneSettings) {
+        return json(501, { ok: false, detail: "Phone line settings aren't wired in this deployment. Nothing was saved." });
+      }
+      const body = await this.readJson(req);
+      const result = await this.backend.setPhoneSettings({
+        enabled: body.enabled === true,
+        accountSid: typeof body.accountSid === "string" ? body.accountSid : "",
+        authTokenEnv: typeof body.authTokenEnv === "string" ? body.authTokenEnv : "",
+        fromNumber: typeof body.fromNumber === "string" ? body.fromNumber : "",
+        publicBaseUrl: typeof body.publicBaseUrl === "string" ? body.publicBaseUrl : "",
+        allowlist: Array.isArray(body.allowlist)
+          ? body.allowlist.filter((n): n is string => typeof n === "string")
+          : [],
+        businessName: typeof body.businessName === "string" ? body.businessName : "",
+        port: typeof body.port === "number" ? body.port : 0,
+      });
+      return json(result.ok ? 200 : 400, result);
+    }
     // v0.9.9: Test Connection — probe the endpoint the form is
     // showing RIGHT NOW (unsaved values in the body; nothing is
     // read from or written to voice.json). The probe's answer

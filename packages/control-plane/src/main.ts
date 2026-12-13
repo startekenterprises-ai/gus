@@ -91,7 +91,9 @@ import {
   PhoneBridgeServer,
   createPhoneSpeech,
   loadPhoneConfig,
+  normalizeNumber,
   phoneConfigProblem,
+  writePhoneConfig,
 } from "@gus/phone";
 import { WatchFrameSource, readWatchTimeline } from "./watch.js";
 import { loadDelegates } from "./delegates.js";
@@ -704,6 +706,102 @@ function toPanelVoiceSession(s: VoiceSessionStateData): PanelVoiceSessionData {
         }
       : undefined,
     lastSession: s.lastSession ? toPanelVoiceSession(s.lastSession) : undefined,
+  };
+}
+
+// v0.90.6: the phone bridge's lifecycle, shared by boot and by
+// Settings -> Phone line (Twilio): one holder, one sync. The
+// bridge re-reads phone.json per call, so a settings save only
+// has to start it (enabled), stop it (disabled), or restart it
+// on a changed port — every other field lands on the next call
+// by itself. Through v0.90.5 the bridge started only at boot,
+// which made the config file the only door; the sync is what
+// lets the settings pane be a real one. Saves serialize on a
+// chain so two quick saves cannot race two servers onto the
+// port. Non-fatal on bind error, like the panel: the control
+// plane continues without it, and the settings read says so.
+let phoneBridge: PhoneBridgeServer | undefined;
+let phoneBridgeSync: Promise<void> = Promise.resolve();
+function syncPhoneBridge(): Promise<void> {
+  const run = async (): Promise<void> => {
+    const config = loadPhoneConfig(stateDir);
+    if (!config.enabled) {
+      await phoneBridge?.stop();
+      phoneBridge = undefined;
+      return;
+    }
+    if (phoneBridge && phoneBridge.port === config.port) return;
+    if (phoneBridge) {
+      await phoneBridge.stop();
+      phoneBridge = undefined;
+    }
+    const bridge = new PhoneBridgeServer({
+      stateDir,
+      speech: createPhoneSpeech({
+        stateDir,
+        bundledTts: {
+          baseUrl: kokoroManager.baseUrl,
+          ensureRunning: async () => {
+            const st = await kokoroManager.ensureRunning();
+            return {
+              serverUp: st.state === "ready" || st.state === "downloading" || st.state === "starting",
+              detail: st.detail,
+            };
+          },
+        },
+      }),
+      shield: {
+        scan: async (direction, text, callId) => {
+          const decision = await shieldGate.scanSurface(
+            "inbound-message",
+            `phone-${callId}-${direction}`,
+            text,
+            { fastScan: true },
+          );
+          return {
+            allowed: decision.action === "allow",
+            detail: decision.detail,
+            ...(decision.receipt?.receiptId ? { receiptId: decision.receipt.receiptId } : {}),
+          };
+        },
+      },
+      onReceipt: (report) => panelChat.recordVoiceTurn("out", report),
+      onError: (e) =>
+        appendFileSync(
+          `${stateDir}/runtime-log.jsonl`,
+          JSON.stringify({ ts: Date.now(), level: "warn", text: `phone bridge error: ${e.message}` }) + "\n",
+        ),
+    });
+    phoneBridge = bridge;
+    await bridge.start();
+    const problem = phoneConfigProblem(loadPhoneConfig(stateDir));
+    appendFileSync(
+      `${stateDir}/runtime-log.jsonl`,
+      JSON.stringify({
+        ts: Date.now(),
+        level: problem ? "warn" : "info",
+        text:
+          bridge.port !== undefined
+            ? `phone bridge listening on 127.0.0.1:${bridge.port}` +
+              (problem ? ` — refusing calls: ${problem}` : " — ready for allowlisted callers")
+            : "phone bridge could not bind (control plane continues without it)",
+      }) + "\n",
+    );
+  };
+  phoneBridgeSync = phoneBridgeSync.then(run, run);
+  return phoneBridgeSync;
+}
+
+/** v0.90.6: the settings read — phone.json plus the live status
+ *  trio the pane shows (token present, problem sentence,
+ *  listening). The token itself never rides this wire. */
+function phoneSettingsRead() {
+  const config = loadPhoneConfig(stateDir);
+  return {
+    ...config,
+    authTokenSet: Boolean(process.env[config.authTokenEnv]),
+    problem: phoneConfigProblem(config),
+    listening: phoneBridge?.port !== undefined,
   };
 }
 
@@ -1363,6 +1461,68 @@ const panelBackend: PanelBackend = {
         : "Voice is OFF — the call endpoint will refuse until you enable it here. Settings saved.",
     };
   },
+  // v0.90.6: the phone bridge's settings (Settings -> Phone
+  // line (Twilio)) — read phone.json with its live status, save
+  // it through the phone package's defensive parse, then sync
+  // the bridge server to match, so enabling the line in the
+  // pane starts answering without a restart and disabling stops
+  // it. The save's detail names anything the parse dropped (a
+  // number that isn't E.164, a tunnel URL that isn't https) —
+  // a silently dropped field would read as a broken bridge.
+  phoneSettings: () => phoneSettingsRead(),
+  setPhoneSettings: async (s) => {
+    writePhoneConfig(
+      stateDir,
+      {
+        enabled: s.enabled === true,
+        accountSid: s.accountSid,
+        authTokenEnv: s.authTokenEnv,
+        fromNumber: s.fromNumber,
+        publicBaseUrl: s.publicBaseUrl,
+        allowlist: s.allowlist,
+        businessName: s.businessName,
+        port: s.port,
+      },
+      "panel",
+    );
+    const saved = loadPhoneConfig(stateDir);
+    await syncPhoneBridge();
+    const dropped: string[] = [];
+    if (s.fromNumber.trim() && !saved.fromNumber) {
+      dropped.push(`the Twilio number "${s.fromNumber.trim()}" isn't a valid international number (it needs the country code, like +15551234567), so it was not saved`);
+    }
+    if (s.publicBaseUrl.trim() && !saved.publicBaseUrl) {
+      dropped.push(`the tunnel URL "${s.publicBaseUrl.trim()}" isn't an https address, so it was not saved`);
+    }
+    const badCallers = s.allowlist.filter((n) => n.trim() && !normalizeNumber(n));
+    if (badCallers.length > 0) {
+      dropped.push(`these allowlist entries aren't valid international numbers and were not saved: ${badCallers.join(", ")}`);
+    }
+    const dropNote = dropped.length > 0 ? ` Heads up: ${dropped.join("; ")}.` : "";
+    if (!saved.enabled) {
+      return {
+        ok: true,
+        detail: `Phone line is OFF — the bridge is stopped and the number will not be answered. Settings saved.${dropNote}`,
+      };
+    }
+    const problem = phoneConfigProblem(saved);
+    if (problem) {
+      return {
+        ok: true,
+        detail: `Phone line settings saved, but calls will be refused for now: ${problem}.${dropNote}`,
+      };
+    }
+    if (phoneBridge?.port === undefined) {
+      return {
+        ok: true,
+        detail: `Phone line settings saved and complete, but the bridge could not listen on 127.0.0.1:${saved.port} — something else may be using that port. Pick another port and save again.${dropNote}`,
+      };
+    }
+    return {
+      ok: true,
+      detail: `Phone line is ON — listening on 127.0.0.1:${saved.port}, ready for allowlisted callers at ${saved.fromNumber}. In Twilio, point the number's voice webhook at ${saved.publicBaseUrl}/twilio/voice (POST).${dropNote}`,
+    };
+  },
   // v0.9.9: Test Connection — the detailed probe against the
   // values the Settings form is showing, unsaved. Nothing is
   // read from voice.json and nothing is written: the form's
@@ -1568,60 +1728,10 @@ if (frontDoorServer.port !== undefined) {
 // chat (the Dog Companion report's phone sibling) and verbatim
 // in phone-calls.jsonl. Non-fatal on bind error, like the
 // panel: the control plane continues without it.
-const phoneConfigAtBoot = loadPhoneConfig(stateDir);
-if (phoneConfigAtBoot.enabled) {
-  const phoneBridge = new PhoneBridgeServer({
-    stateDir,
-    speech: createPhoneSpeech({
-      stateDir,
-      bundledTts: {
-        baseUrl: kokoroManager.baseUrl,
-        ensureRunning: async () => {
-          const s = await kokoroManager.ensureRunning();
-          return {
-            serverUp: s.state === "ready" || s.state === "downloading" || s.state === "starting",
-            detail: s.detail,
-          };
-        },
-      },
-    }),
-    shield: {
-      scan: async (direction, text, callId) => {
-        const decision = await shieldGate.scanSurface(
-          "inbound-message",
-          `phone-${callId}-${direction}`,
-          text,
-          { fastScan: true },
-        );
-        return {
-          allowed: decision.action === "allow",
-          detail: decision.detail,
-          ...(decision.receipt?.receiptId ? { receiptId: decision.receipt.receiptId } : {}),
-        };
-      },
-    },
-    onReceipt: (report) => panelChat.recordVoiceTurn("out", report),
-    onError: (e) =>
-      appendFileSync(
-        `${stateDir}/runtime-log.jsonl`,
-        JSON.stringify({ ts: Date.now(), level: "warn", text: `phone bridge error: ${e.message}` }) + "\n",
-      ),
-  });
-  await phoneBridge.start();
-  const problem = phoneConfigProblem(loadPhoneConfig(stateDir));
-  appendFileSync(
-    `${stateDir}/runtime-log.jsonl`,
-    JSON.stringify({
-      ts: Date.now(),
-      level: problem ? "warn" : "info",
-      text:
-        phoneBridge.port !== undefined
-          ? `phone bridge listening on 127.0.0.1:${phoneBridge.port}` +
-            (problem ? ` — refusing calls: ${problem}` : " — ready for allowlisted callers")
-          : "phone bridge could not bind (control plane continues without it)",
-    }) + "\n",
-  );
-}
+// v0.90.6: boot rides the same sync the settings pane saves
+// through — enabled in phone.json means listening now, and a
+// later save can start or stop it without a restart.
+await syncPhoneBridge();
 
 await comm.start();
 await host.start();

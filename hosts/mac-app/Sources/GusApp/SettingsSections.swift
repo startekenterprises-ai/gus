@@ -330,6 +330,119 @@ struct SettingsTelegramView: View {
     }
 }
 
+/// Phone line (Twilio) (v0.90.6) — GUS answers a real phone
+/// number as an after-hours receptionist. Through v0.90.5 this
+/// was configured only by editing phone.json by hand, which
+/// made a shipped feature invisible in the app; this pane is
+/// the door. Every field posts /api/phone/settings; the panel
+/// writes the same phone.json the bridge re-reads per call and
+/// starts/stops the bridge to match, so a save is live on the
+/// spot. The one piece with no field is the Twilio auth token
+/// itself: it is never stored by GUS (the provider-key rule —
+/// secrets live in the vault or the environment, never a
+/// settings file), so the form names the environment variable
+/// that holds it and shows whether that variable is set.
+struct SettingsPhoneView: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SettingsPaneTitle(text: "Phone line (Twilio)")
+            HStack(spacing: 6) {
+                Text("Give GUS a Twilio phone number and it answers as an after-hours receptionist: Twilio carries the call, GUS keeps its own ears, voice, and brain, the Shield scans both directions, and every call ends with a receipt in the chat. Only callers you list below get through.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                HelpMark(entry: model.help("phone-bridge"))
+            }
+            if model.phoneLoaded {
+                SettingsRow(title: "Status", value: statusText)
+                if let problem = model.phoneProblem, model.phoneEnabled {
+                    Text("Calls will be refused for now: \(problem).")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Text("The control plane isn't reachable — the phone line's settings appear when the panel answers.")
+                    .foregroundColor(.secondary)
+            }
+            Toggle("Answer the phone line", isOn: $model.phoneEnabled)
+            Divider()
+            phoneField("Twilio account SID", text: $model.phoneAccountSid,
+                       prompt: "AC… (from the Twilio Console)")
+            phoneField("Twilio number", text: $model.phoneFromNumber,
+                       prompt: "+15551234567 — the number callers dial")
+            phoneField("Tunnel address", text: $model.phonePublicBaseUrl,
+                       prompt: "https://voice.example.com")
+            if !model.phonePublicBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                HStack(spacing: 6) {
+                    Text("Webhook for Twilio")
+                        .fontWeight(.medium)
+                    Spacer()
+                    Text(webhookUrl)
+                        .foregroundColor(.secondary)
+                        .textSelection(.enabled)
+                }
+                Text("In the Twilio Console, on this number's Voice settings: “A call comes in” → Webhook, the address above, HTTP POST. That is the only Twilio-side setting.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            phoneField("Who may call", text: $model.phoneAllowlist,
+                       prompt: "+15557654321, +15559876543")
+            Text("Caller numbers allowed through, with country code, separated by commas. Empty means the bridge answers for nobody — start with only your own number, then widen deliberately: anyone on this list can talk to the receptionist.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            phoneField("Greeting name", text: $model.phoneBusinessName,
+                       prompt: "the shop")
+            Text("Spoken in the greeting: “Thanks for calling …”.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            phoneField("Auth token variable", text: $model.phoneAuthTokenEnv,
+                       prompt: "GUS_TWILIO_AUTH_TOKEN")
+            SettingsRow(title: "Auth token",
+                        value: model.phoneAuthTokenSet ? "Set in the environment" : "Not set yet")
+            Text("The Twilio auth token itself is never typed or stored here — it lives in the environment variable named above, where the core runs (for example in the app's launch environment). This pane only checks whether that variable holds something.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            phoneField("Local port", text: $model.phonePort, prompt: "8733")
+            Text("The bridge listens on this Mac only, at this port; your tunnel forwards to it. Leave it at 8733 unless something else uses that port.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            HStack {
+                Spacer()
+                Button("Save phone line") { model.savePhone() }
+            }
+            Divider()
+            Text("Setting it up, in order")
+                .font(.headline)
+            Text("1. In Twilio, buy a voice-capable phone number and note your account SID and auth token from the Console.\n2. Put the auth token in the environment variable above, where the core runs — never in a file in this app.\n3. Give this Mac a tunnel address Twilio can reach (a Cloudflare Tunnel dials out from here, so no firewall ports open; docs/phone-bridge.md has the walk-through) and enter it above.\n4. Fill in the number, add your own phone to “Who may call”, switch the line on, and save.\n5. In Twilio, point the number's voice webhook at the webhook address above (POST), then call the number from your own phone to hear the greeting.\n6. Transcription uses the speech endpoint from Settings → Voice (the built-in recognizer cannot hear phone calls); the voice is the bundled Kokoro or your speech endpoint.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private var statusText: String {
+        if !model.phoneEnabled { return "Off" }
+        if model.phoneProblem != nil { return "On — not ready yet" }
+        return model.phoneListening ? "On — listening, ready for callers" : "On — could not listen on its port"
+    }
+
+    private var webhookUrl: String {
+        var base = model.phonePublicBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        while base.hasSuffix("/") { base.removeLast() }
+        return base + "/twilio/voice"
+    }
+
+    private func phoneField(_ title: String, text: Binding<String>, prompt: String) -> some View {
+        HStack {
+            Text(title)
+                .fontWeight(.medium)
+            Spacer()
+            TextField(prompt, text: text)
+                .frame(maxWidth: 340)
+        }
+    }
+}
+
 /// Voice (v0.9) — Call GUS. The channel's whole configuration:
 /// an on/off switch and the operator's own local speech services
 /// (OpenAI-compatible endpoints — faster-whisper for ears, Kokoro

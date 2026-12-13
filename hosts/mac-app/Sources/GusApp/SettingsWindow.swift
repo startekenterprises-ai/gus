@@ -24,7 +24,7 @@ import SwiftUI
 /// no capability changed home with it, only the window did.
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case protection, general, provider, shield, caps, governor, telegram, voice, devices, macBridge, delegates, dataControls, advanced, help
+    case protection, general, provider, shield, caps, governor, telegram, phone, voice, devices, macBridge, delegates, dataControls, advanced, help
 
     var id: String { rawValue }
 
@@ -37,6 +37,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .caps: return "Spend caps"
         case .governor: return "Governor & delegation"
         case .telegram: return "Telegram"
+        case .phone: return "Phone line (Twilio)"
         case .voice: return "Voice"
         case .devices: return "Devices & identity"
         case .macBridge: return "Mac bridge"
@@ -56,6 +57,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .caps: return "dollarsign.circle"
         case .governor: return "slider.horizontal.3"
         case .telegram: return "paperplane"
+        case .phone: return "phone.fill"
         case .voice: return "waveform"
         case .devices: return "iphone"
         case .macBridge: return "desktopcomputer"
@@ -63,6 +65,47 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .dataControls: return "folder"
         case .advanced: return "wrench.and.screwdriver"
         case .help: return "questionmark.circle"
+        }
+    }
+    /// v0.90.6: the Settings search index — the plain words
+    /// people actually type for what lives in each section,
+    /// beyond its title. The case that forced this: the Twilio
+    /// phone line was fully built but configured by a file, so
+    /// it was invisible in the app; now "twilio" (or phone,
+    /// call, number, receptionist) lands on its pane. Every
+    /// section carries keywords — the promise suite pins that
+    /// no section is unsearchable.
+    var searchKeywords: String {
+        switch self {
+        case .protection: return "shield safety defcon kill switch stop budget profile launch gate password sign in voice calls"
+        case .general: return "version update updates setup status spend approvals live status line check for updates"
+        case .provider: return "api key model models provider gemini openai anthropic ollama base url brain llm"
+        case .shield: return "agent-shield gate scan scanner required fail closed fail open provision"
+        case .caps: return "spend caps budget money limit cost dollars per task per day per month"
+        case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy"
+        case .telegram: return "telegram bot token botfather message approvals"
+        case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours"
+        case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker"
+        case .devices: return "devices identity iphone watch password sign out revoke pairing token login"
+        case .macBridge: return "mac bridge work directories shell allowlist files screen keyboard grants jail"
+        case .delegates: return "delegates front door mcp gateway tokens other agents"
+        case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
+        case .advanced: return "advanced panel web control panel"
+        case .help: return "help support docs documentation what does this do"
+        }
+    }
+
+    /// v0.90.6: the sections a search query matches — every
+    /// typed word must appear in the section's title or its
+    /// keywords (case-insensitive substring, so "twil" already
+    /// finds the phone line). An empty query matches everything:
+    /// clearing the search is the full list coming back.
+    static func searchMatches(_ query: String) -> [SettingsSection] {
+        let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        if words.isEmpty { return allCases }
+        return allCases.filter { section in
+            let haystack = (section.title + " " + section.searchKeywords).lowercased()
+            return words.allSatisfy { haystack.contains($0) }
         }
     }
 }
@@ -97,6 +140,30 @@ final class SettingsModel: ObservableObject {
     @Published var delScope = "bounded"
     @Published var delMax = "30"
     @Published var tgToken = ""
+    // Phone line drafts (v0.90.6): seeded from GET
+    // /api/phone/settings — its own endpoint, because
+    // phone.json is its own settings file and is NOT part of
+    // the status payload (the voice pattern). No secret draft
+    // exists here: the Twilio auth token is never stored by
+    // GUS, so the form holds only the NAME of the environment
+    // variable that holds it, plus the read's live status trio
+    // (token set?, problem sentence, listening?) which refresh
+    // on every load while the drafts seed once.
+    @Published var phoneEnabled = false
+    @Published var phoneAccountSid = ""
+    @Published var phoneAuthTokenEnv = "GUS_TWILIO_AUTH_TOKEN"
+    @Published var phoneFromNumber = ""
+    @Published var phonePublicBaseUrl = ""
+    /// The allowlist as one comma-separated line in the form;
+    /// split back into numbers on save.
+    @Published var phoneAllowlist = ""
+    @Published var phoneBusinessName = ""
+    @Published var phonePort = "8733"
+    @Published var phoneAuthTokenSet = false
+    @Published var phoneProblem: String?
+    @Published var phoneListening = false
+    @Published var phoneLoaded = false
+    private var phoneSeeded = false
     // Voice drafts (v0.9): seeded from GET /api/voice/settings —
     // its own endpoint, because voice.json is its own settings
     // file and is NOT part of the status payload.
@@ -266,6 +333,28 @@ final class SettingsModel: ObservableObject {
                 if case .success(let s) = result { self?.identitySession = s }
             }
         }
+        client.get("/api/phone/settings", as: PanelPhoneSettings.self) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, case .success(let ph) = result else { return }
+                self.phoneLoaded = true
+                // The status trio refreshes on every load; the
+                // drafts seed once, so a reload after a save
+                // never clobbers edits in progress (voice rule).
+                self.phoneAuthTokenSet = ph.authTokenSet ?? false
+                self.phoneProblem = ph.problem ?? nil
+                self.phoneListening = ph.listening ?? false
+                guard !self.phoneSeeded else { return }
+                self.phoneSeeded = true
+                self.phoneEnabled = ph.enabled
+                self.phoneAccountSid = ph.accountSid
+                self.phoneAuthTokenEnv = ph.authTokenEnv
+                self.phoneFromNumber = ph.fromNumber
+                self.phonePublicBaseUrl = ph.publicBaseUrl
+                self.phoneAllowlist = ph.allowlist.joined(separator: ", ")
+                self.phoneBusinessName = ph.businessName
+                self.phonePort = String(ph.port)
+            }
+        }
         client.get("/api/voice/settings", as: PanelVoiceSettings.self) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self, case .success(let v) = result, !self.voiceSeeded else { return }
@@ -418,6 +507,30 @@ final class SettingsModel: ObservableObject {
         let token = tgToken.trimmingCharacters(in: .whitespacesAndNewlines)
         tgToken = ""
         act("/api/onboarding/telegram", body: ["token": token])
+    }
+
+    /// v0.90.6: save the phone line (POST /api/phone/settings).
+    /// The panel writes phone.json through the phone package's
+    /// defensive parse and starts/stops the bridge to match, so
+    /// the save is live on the spot; its detail sentence (ready,
+    /// refused-because, dropped-field warnings) surfaces as the
+    /// notice verbatim, like every other pane. The allowlist
+    /// line splits on commas and whitespace — numbers may be
+    /// pasted in either shape.
+    func savePhone() {
+        let allowlist = phoneAllowlist
+            .split(whereSeparator: { $0 == "," || $0.isWhitespace })
+            .map(String.init)
+        act("/api/phone/settings", body: [
+            "enabled": phoneEnabled,
+            "accountSid": phoneAccountSid.trimmingCharacters(in: .whitespacesAndNewlines),
+            "authTokenEnv": phoneAuthTokenEnv.trimmingCharacters(in: .whitespacesAndNewlines),
+            "fromNumber": phoneFromNumber.trimmingCharacters(in: .whitespacesAndNewlines),
+            "publicBaseUrl": phonePublicBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+            "allowlist": allowlist,
+            "businessName": phoneBusinessName.trimmingCharacters(in: .whitespacesAndNewlines),
+            "port": Int(phonePort.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 8733,
+        ])
     }
 
     // MARK: Devices & identity (v0.14.0)
@@ -986,16 +1099,71 @@ struct HelpMark: View {
 struct SettingsRootView: View {
     @ObservedObject var model: SettingsModel
     @Binding var section: SettingsSection?
+    /// v0.90.6: the Settings search — typing filters the
+    /// section list by title + plain-words keywords
+    /// (SettingsSection.searchMatches); picking a result is
+    /// the same selection the list always made, so the pane
+    /// opens exactly as a click would open it. Focused when
+    /// Settings appears, so typing just works; Enter opens
+    /// the first match; the × (or clearing the text)
+    /// brings the full list back.
+    @State private var searchQuery = ""
+    @FocusState private var searchFocused: Bool
+
+    private var visibleSections: [SettingsSection] {
+        SettingsSection.searchMatches(searchQuery)
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            List(selection: $section) {
-                ForEach(SettingsSection.allCases) { s in
-                    Label(s.title, systemImage: s.symbol)
-                        .tag(s)
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(.secondary)
+                    TextField("Search settings", text: $searchQuery)
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .onSubmit {
+                            if let first = visibleSections.first {
+                                section = first
+                            }
+                        }
+                    if !searchQuery.isEmpty {
+                        Button {
+                            searchQuery = ""
+                            searchFocused = true
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clear search")
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                Divider()
+                if visibleSections.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("No settings match “\(searchQuery)”.")
+                            .font(.callout)
+                        Text("Try a plainer word — twilio, api key, budget, voice.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    Spacer()
+                } else {
+                    List(selection: $section) {
+                        ForEach(visibleSections) { s in
+                            Label(s.title, systemImage: s.symbol)
+                                .tag(s)
+                        }
+                    }
+                    .listStyle(.sidebar)
                 }
             }
-            .listStyle(.sidebar)
             .frame(width: 230)
 
             Divider()
@@ -1020,6 +1188,7 @@ struct SettingsRootView: View {
                             case .caps: SettingsCapsView(model: model)
                             case .governor: SettingsGovernorView(model: model)
                             case .telegram: SettingsTelegramView(model: model)
+                            case .phone: SettingsPhoneView(model: model)
                             case .voice: SettingsVoiceView(model: model)
                             case .devices: SettingsDevicesView(model: model)
                             case .macBridge: SettingsMacBridgeView(model: model)
@@ -1047,7 +1216,10 @@ struct SettingsRootView: View {
         }
         // v0.14.0: no min frame of its own — as a section it
         // fills the main window's content column instead.
-        .onAppear { model.load() }
+        .onAppear {
+            model.load()
+            searchFocused = true
+        }
     }
 }
 

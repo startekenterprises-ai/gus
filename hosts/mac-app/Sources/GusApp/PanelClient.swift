@@ -299,6 +299,28 @@ struct PanelVoiceSettings: Decodable, Equatable {
     var bundled: PanelBundledKokoroStatus?
 }
 
+/// The phone bridge's settings (GET /api/phone/settings,
+/// v0.90.6): the Twilio line's configuration from phone.json.
+/// No secret in this shape: the auth token lives in an
+/// environment variable where the core runs, so the wire
+/// carries only the variable's name (authTokenEnv) and whether
+/// it is currently set (authTokenSet). problem is the bridge's
+/// own plain-words reason it cannot answer right now (nil =
+/// it can); listening is whether the server is actually bound.
+struct PanelPhoneSettings: Decodable, Equatable {
+    var enabled: Bool
+    var accountSid: String
+    var authTokenEnv: String
+    var fromNumber: String
+    var publicBaseUrl: String
+    var allowlist: [String]
+    var businessName: String
+    var port: Int
+    var authTokenSet: Bool?
+    var problem: String?
+    var listening: Bool?
+}
+
 /// v0.17.2: the bundled Kokoro engine's status as the control
 /// plane's supervisor reports it — `detail` is one
 /// plain-language sentence the Voice pane shows verbatim

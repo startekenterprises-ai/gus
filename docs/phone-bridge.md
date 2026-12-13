@@ -75,8 +75,17 @@ at all — start with only your own number on it.
 
 ## Configuration
 
-`<state>/phone.json` (the state dir is `~/.gus/state` on a Mac
-install):
+In the Mac app: **Settings → Phone line (Twilio)** (v0.90.6) —
+or type "twilio" in the search box at the top of Settings. The
+pane holds every field below, shows whether the line is ready
+or what is still missing, and saving starts or stops the
+bridge on the spot. The auth token itself is the one piece
+with no field: it stays in an environment variable, and the
+pane names the variable and shows whether it is set.
+
+The pane writes `<state>/phone.json` (the state dir is
+`~/.gus/state` on a Mac install), which remains the file the
+bridge reads — hand-editing it still works exactly as before:
 
 ```json
 {

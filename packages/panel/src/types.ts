@@ -236,6 +236,42 @@ export interface PanelVoiceSettingsData {
   bundled?: PanelBundledKokoroStatus;
 }
 
+/** v0.90.6: the phone bridge's settings (phone.json in the
+ *  control plane) — the Twilio line's whole configuration, for
+ *  Settings -> Phone line (Twilio). No secret rides this wire:
+ *  the auth token itself is never stored by GUS (it lives in an
+ *  environment variable where the core runs); `authTokenEnv`
+ *  is only that variable's NAME, and `authTokenSet` on the read
+ *  says whether the variable currently holds anything, so the
+ *  pane can show the one missing piece a form cannot fix. */
+export interface PanelPhoneSettingsData {
+  enabled: boolean;
+  /** Twilio account SID (an identifier, not a secret). */
+  accountSid: string;
+  /** Name of the environment variable holding the auth token. */
+  authTokenEnv: string;
+  /** The Twilio number callers dial, E.164. */
+  fromNumber: string;
+  /** Public https origin Twilio reaches (the tunnel hostname). */
+  publicBaseUrl: string;
+  /** Caller numbers allowed through, E.164. Empty = nobody. */
+  allowlist: string[];
+  /** Spoken in the greeting. */
+  businessName: string;
+  /** Loopback port the bridge listens on. */
+  port: number;
+  /** Read-only, on the settings READ: whether the named
+   *  environment variable currently holds a token. */
+  authTokenSet?: boolean;
+  /** Read-only, on the READ: why the bridge cannot answer right
+   *  now, in words (the phone package's own sentence), or null
+   *  when it can. */
+  problem?: string | null;
+  /** Read-only, on the READ: whether the bridge server is
+   *  actually listening on its loopback port right now. */
+  listening?: boolean;
+}
+
 /** v0.17.2: the bundled Kokoro engine's status as the control
  *  plane's supervisor reports it — one plain-language detail
  *  sentence is the contract; surfaces show it verbatim. */
@@ -931,6 +967,18 @@ export interface PanelBackend {
    *  default, and only a literal true enables the channel). Live
    *  on the next call; no restart. */
   setVoiceSettings(settings: PanelVoiceSettingsData): Promise<PanelActionResult>;
+  /** v0.90.6: the phone bridge's settings, read from the same
+   *  phone.json the bridge re-reads per call, plus the live
+   *  status trio (token present, problem sentence, listening).
+   *  Optional on the backend (the voiceTestConnection pattern):
+   *  a backend that doesn't wire it gets the server's plain
+   *  "not wired" answer, never a fake success. */
+  phoneSettings?(): PanelPhoneSettingsData;
+  /** v0.90.6: save the phone bridge's settings (phone.json via
+   *  the phone package's defensive parse) and bring the bridge
+   *  server to match — started when enabled, stopped when not —
+   *  so a save is live without a restart. */
+  setPhoneSettings?(settings: PanelPhoneSettingsData): Promise<PanelActionResult>;
   /** v0.9.9: Test Connection (Settings → Voice) — probe an
    *  endpoint described by the CURRENT form values (base URL +
    *  model), unsaved and unstored: GET {base}/models, reported
