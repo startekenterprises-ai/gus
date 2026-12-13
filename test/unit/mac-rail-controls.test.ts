@@ -3,7 +3,7 @@
  * list on the 0.74.0 DMG (2026-12-07):
  *
  *  - The rail icons are a touch larger (38 pt buttons,
- *    18 pt glyphs, a 62 pt rail) — big enough to hit
+ *    18 pt glyphs, a 64 pt rail (62 through v0.90.0; the v0.90.1 redesign gave the gold selected pill room to breathe)) — big enough to hit
  *    and read at a glance.
  *  - Hovering a rail entry turns the pointer into the
  *    pointing hand — the big finger hand from the
@@ -46,7 +46,7 @@ test("the rail icons stepped up a size", () => {
   const rail = section(rootView, "private func railButton(", "\n}\n");
   assert.ok(rail.includes(".font(.system(size: 18))"), "rail glyphs are 18 pt");
   assert.ok(rail.includes(".frame(width: 38, height: 38)"), "rail buttons are 38 pt");
-  assert.ok(rootView.includes(".frame(width: 62)"), "the rail itself is 62 pt wide");
+  assert.ok(rootView.includes(".frame(width: 64)"), "the rail itself is 64 pt wide (62 through v0.90.0; v0.90.1 gave the gold selected pill room)");
   assert.ok(
     rootView.includes(".offset(x: 19 + 8 + 115)"),
     "the hover bubble's offset follows the bigger button (half of 38, a gap, half the bubble)",

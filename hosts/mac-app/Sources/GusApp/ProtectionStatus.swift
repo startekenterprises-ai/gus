@@ -118,23 +118,33 @@ enum ProtectionStatus: Int, CaseIterable {
 }
 
 /// The compact protection indicator for the main screen
-/// (v0.35.0): a colored dot and the level, in the level's
-/// own color — the same readout the iPhone's Chat carries,
+/// (v0.35.0; a pill since v0.90.1): a colored dot and
+/// the level inside a capsule tinted by the level's own
+/// color — the same readout the iPhone's Chat carries,
 /// computed from this Mac's own settings.
 struct ProtectionStatusBadge: View {
     let status: PanelStatus
 
     var body: some View {
         let level = ProtectionStatus.current(status: status)
-        HStack(spacing: 5) {
+        // v0.90.1: a status pill, not a shout — the
+        // level's color tints the capsule and the dot,
+        // the words stay calm-weight. Degraded reads
+        // amber at a glance without painting the bar
+        // red; the tooltip still says what it means.
+        HStack(spacing: 6) {
             Circle()
                 .fill(level.color)
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
             Text("DEFCON \(level.level) · \(level.label)")
                 .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundColor(level.color)
+                .fontWeight(.medium)
+                .foregroundColor(.primary)
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(level.color.opacity(0.16)))
+        .overlay(Capsule().stroke(level.color.opacity(0.35)))
         .help(level.summary(status: status))
     }
 }

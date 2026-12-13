@@ -49,8 +49,8 @@ struct SidebarView: View {
                 IdentityTabView(model: model)
             }
         }
-        .frame(width: 300)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .frame(width: 304)
+        .background(GusTheme.surfaceMuted.opacity(0.55))
     }
 
     /// The fixed identity header (v0.11.0): the avatar and the
@@ -67,28 +67,35 @@ struct SidebarView: View {
     /// avatar's animation state (DesktopModel.avatarState)
     /// says what GUS is doing at a glance.
     private var identityHeader: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 7) {
             // v0.11.1: the model's display avatar — the custom
             // photo when set, else the bundled GUS character
             // (through v0.11.0 the bare app icon stood here).
             // v0.12.0: it breathes — see AnimatedAvatarView.
             AnimatedAvatarView(
                 image: model.displayAvatarImage,
-                size: 76,
+                size: 88,
                 state: model.avatarState
             )
+            .padding(3)
+            .overlay(Circle().stroke(GusTheme.gold.opacity(0.55), lineWidth: 2))
             Text(model.displayName)
                 .font(.title3)
                 .fontWeight(.semibold)
                 .lineLimit(1)
-            Text(model.statusLine)
-                .font(.caption2)
-                .foregroundColor(model.status?.killed == true ? .red : .secondary)
-                .lineLimit(1)
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(model.reachable ? Color.green : Color.secondary)
+                    .frame(width: 7, height: 7)
+                Text(model.statusLine)
+                    .font(.caption)
+                    .foregroundColor(model.status?.killed == true ? .red : .secondary)
+                    .lineLimit(1)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
         .help("This GUS — the avatar and name from the Identity tab, pinned here so they stay visible on every tab.")
     }
 
@@ -102,7 +109,10 @@ struct SidebarView: View {
             tabButton(.identity, symbol: "person.crop.circle", label: "Identity",
                       help: "Identity — this GUS's avatar, name, status, memory, and voice. The avatar and name are yours to change.")
         }
-        .padding(8)
+        .padding(4)
+        .background(Capsule().fill(GusTheme.surfaceMuted))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     private func tabButton(_ target: Tab, symbol: String, label: String, badge: Int = 0, help: String) -> some View {
@@ -128,12 +138,18 @@ struct SidebarView: View {
                     .font(.caption2)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(tab == target ? Color.accentColor.opacity(0.20) : Color.clear)
+                Capsule()
+                    .fill(tab == target ? GusTheme.surface : Color.clear)
             )
-            .foregroundColor(tab == target ? .accentColor : .secondary)
+            .overlay(
+                Capsule()
+                    .stroke(tab == target ? GusTheme.hairline : Color.clear)
+            )
+            .shadow(color: Color.black.opacity(tab == target ? 0.06 : 0),
+                    radius: 3, y: 1)
+            .foregroundColor(tab == target ? GusTheme.navy : .secondary)
         }
         .buttonStyle(.plain)
         .help(help)
@@ -168,7 +184,7 @@ struct ActivityTabView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

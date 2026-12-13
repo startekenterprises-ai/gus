@@ -143,6 +143,7 @@ struct RootView: View {
                 .frame(width: 0, height: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(GusTheme.paper)
             .animation(.easeInOut(duration: 0.18), value: model.chatsPanelPresented)
         }
     }
@@ -185,13 +186,45 @@ struct TopBarView: View {
             Button {
                 model.chatsPanelPresented.toggle()
             } label: {
-                Image(systemName: "sidebar.left")
-                    .font(.system(size: 15))
+                Label("Chats", systemImage: "sidebar.left")
+                    .font(.callout)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(GusTheme.surfaceMuted))
+                    .foregroundColor(.primary)
             }
             .buttonStyle(.plain)
             .help("Chats — slide out the conversation list. GUS keeps one durable conversation; this is where it lives, with New chat beside it.")
-            Text("Chats")
-                .font(.headline)
+            // v0.90.1: who you are talking to, in the
+            // header — avatar, name, a status dot, and
+            // the persona on. The sidebar carries the
+            // same identity at full size; this is its
+            // glanceable echo, and it stays when the
+            // sidebar folds away in a narrow window.
+            HStack(spacing: 8) {
+                Image(nsImage: model.displayAvatarImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 30, height: 30)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(GusTheme.gold.opacity(0.55), lineWidth: 1.5))
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(model.displayName)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Circle()
+                            .fill(model.reachable ? Color.green : Color.secondary)
+                            .frame(width: 7, height: 7)
+                    }
+                    Text(model.activePersona.map { "with \($0.name)" } ?? "General")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .help("This GUS — \(model.statusLine). The persona named here is the one answering; pick another in the strip below the header.")
             Spacer()
             // v0.35.0: the protection shortcut + the DEFCON
             // status, on the main screen (Glenn's direction):
@@ -208,20 +241,33 @@ struct TopBarView: View {
                 model.section = .settings
             } label: {
                 Label("Protection", systemImage: "shield.fill")
+                    .font(.callout)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(GusTheme.surfaceMuted))
+                    .foregroundColor(.primary)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
             .help("Protection — the whole posture on one screen: Governor enforcement, the Shield gate, budget, and the rest (Settings → Protection).")
             VoiceCallButton(model: model)
             Button {
                 model.invite()
             } label: {
                 Label("Invite", systemImage: "person.badge.plus")
+                    .font(.callout)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(GusTheme.surfaceMuted))
+                    .foregroundColor(.primary)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
             .help("Invite someone to get GUS — opens this Mac's share sheet with a line about GUS and the public page link, to send by Messages, Mail, or AirDrop. GUS has no accounts, so there is nothing to join; the invite points at where to get it.")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(GusTheme.paper)
     }
 }
 
@@ -286,7 +332,7 @@ struct ChatsSlideOver: View {
             }
             .frame(width: 280)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(GusTheme.paper)
             .shadow(radius: 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -314,7 +360,7 @@ struct ChatsSlideOver: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(model.section == .chat ? Color.accentColor.opacity(0.12) : Color.clear)
+        .background(model.section == .chat ? GusTheme.gold.opacity(0.22) : Color.clear)
     }
 }
 
@@ -460,9 +506,9 @@ struct RailView: View {
             }
             .accessibilityLabel("Menu")
         }
-        .padding(.vertical, 10)
-        .frame(width: 62)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .padding(.vertical, 12)
+        .frame(width: 64)
+        .background(GusTheme.surfaceMuted.opacity(0.65))
         .animation(.easeInOut(duration: 0.12), value: bubbleLabel)
     }
 
@@ -472,10 +518,14 @@ struct RailView: View {
                 .font(.system(size: 18))
                 .frame(width: 38, height: 38)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(selected ? Color.accentColor.opacity(0.22) : Color.clear)
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(selected ? GusTheme.gold.opacity(0.28) : Color.clear)
                 )
-                .foregroundColor(selected ? .accentColor : .secondary)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(selected ? GusTheme.gold.opacity(0.55) : Color.clear)
+                )
+                .foregroundColor(selected ? GusTheme.navy : .secondary)
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text("\(badge)")
@@ -561,12 +611,12 @@ struct RailView: View {
         .padding(.vertical, 8)
         .frame(width: 230, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                .fill(GusTheme.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.secondary.opacity(0.25))
+            RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                .stroke(GusTheme.hairline)
         )
         .shadow(radius: 6)
         .offset(x: 19 + 8 + 115)

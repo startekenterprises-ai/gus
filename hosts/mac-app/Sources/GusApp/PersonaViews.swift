@@ -68,12 +68,12 @@ struct PersonaStripView: View {
     @State private var wildcardOpen = false
     var compact = false
 
-    private var faceSide: CGFloat { compact ? 34 : 44 }
+    private var faceSide: CGFloat { compact ? 38 : 46 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
                     wildcardCell
                     generalCell
                     ForEach(MacPersona.personaStarters) { starter in
@@ -148,11 +148,11 @@ struct PersonaStripView: View {
         } face: {
             ZStack {
                 Circle()
-                    .fill(Color.secondary.opacity(0.15))
+                    .fill(GusTheme.surfaceMuted)
                     .frame(width: faceSide, height: faceSide)
                 Image(systemName: "dice.fill")
                     .font(.system(size: faceSide * 0.45))
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(GusTheme.navy)
             }
             .frame(width: faceSide, height: faceSide)
         }
@@ -214,12 +214,12 @@ struct PersonaStripView: View {
         @ViewBuilder face: () -> Face
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
+            VStack(spacing: 5) {
                 face()
                     .overlay(
                         Circle().stroke(
-                            selected ? Color.accentColor : Color.clear,
-                            lineWidth: 2
+                            selected ? GusTheme.gold : Color.clear,
+                            lineWidth: 2.5
                         )
                     )
                     .scaleEffect(selected ? 1.08 : 1.0)
@@ -228,8 +228,14 @@ struct PersonaStripView: View {
                     .fontWeight(selected ? .semibold : .regular)
                     .foregroundColor(selected ? .primary : .secondary)
                     .lineLimit(1)
-                    .frame(width: 58)
+                    .frame(width: 66)
             }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                    .fill(selected ? GusTheme.gold.opacity(0.16) : Color.clear)
+            )
         }
         .buttonStyle(.plain)
         .help(help)

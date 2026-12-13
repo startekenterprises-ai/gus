@@ -26,17 +26,28 @@ struct VoiceCallButton: View {
                 model.endVoiceCall()
             } label: {
                 Label("End Call", systemImage: "phone.down.fill")
+                    .font(.callout)
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.red))
+                    .foregroundColor(.white)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
+            .buttonStyle(.plain)
             .help("End the call — the microphone closes with it")
         } else {
             Button {
                 model.startVoiceCall()
             } label: {
                 Label("Call", systemImage: "phone.fill")
+                    .font(.callout)
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(GusTheme.navy))
+                    .foregroundColor(.white)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain)
             .help("Call GUS — a live voice call. The microphone is on only while the call is open; the words go through the same pipeline as a typed message.")
         }
     }
@@ -140,7 +151,7 @@ struct ChatView: View {
                     .foregroundColor(.secondary)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor))
+                    .background(GusTheme.surfaceMuted)
             }
             // v0.43.0: the persona strip — who is on, at the
             // top of the conversation, and the picker
@@ -149,8 +160,8 @@ struct ChatView: View {
             // switching. The same component the Identity
             // tab hosts in full; here it rides compact.
             PersonaStripView(model: model, compact: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
             pinBar
             Divider()
             // v0.81.0: the call screen, avatar-dominant
@@ -193,7 +204,7 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color(nsColor: .controlBackgroundColor))
+                .background(GusTheme.surfaceMuted)
                 Spacer(minLength: 0)
             } else {
                 transcript
@@ -234,6 +245,7 @@ struct ChatView: View {
                     .padding(.bottom, 8)
             }
         }
+        .background(GusTheme.paper)
         .onChange(of: model.composerFocusToken) { _, _ in
             composerFocused = true
         }
@@ -342,9 +354,9 @@ struct ChatView: View {
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundColor(.secondary)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(Color(nsColor: .controlBackgroundColor))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(GusTheme.surfaceMuted.opacity(0.7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -356,7 +368,7 @@ struct ChatView: View {
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 14) {
                     if model.chatMessages.isEmpty {
                         Text("No messages yet. Say hello — or give GUS a job.")
                             .foregroundColor(.secondary)
@@ -381,7 +393,8 @@ struct ChatView: View {
                         .frame(height: 1)
                         .id("chat-bottom")
                 }
-                .padding(14)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             // Click-away resigns the composer (v0.85.0):
@@ -395,27 +408,61 @@ struct ChatView: View {
         }
     }
 
+    /// One transcript entry (v0.90.1): a generously
+    /// rounded bubble on the warm paper — the
+    /// operator's in brand navy, GUS's on a white
+    /// surface card with a hairline and a soft shadow —
+    /// except Shield records, which are not
+    /// conversation and no longer dress as it: a scan
+    /// receipt renders as a compact chip (shield,
+    /// verdict in plain words, receipt id in small
+    /// monospaced type, the full record one disclosure
+    /// away) and a blocked message as an amber card.
+    /// The words themselves are the core's, unchanged;
+    /// only their clothes are new, and the full text
+    /// stays selectable inside the disclosure.
+    @ViewBuilder
     private func messageBubble(_ message: PanelChatMessage) -> some View {
+        if message.text.contains("That message was blocked by the Agent-Shield gate") {
+            shieldBlockedCard(message)
+        } else if message.text.contains("Shield scan —")
+                    && message.text.contains("Shield receipt ") {
+            shieldReceiptChip(message)
+        } else {
+            chatBubble(message)
+        }
+    }
+
+    private func chatBubble(_ message: PanelChatMessage) -> some View {
         let mine = message.direction == "in"
         return HStack {
-            if mine { Spacer(minLength: 60) }
-            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+            if mine { Spacer(minLength: 80) }
+            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
                 Text(mine ? "You" : model.displayName)
                     .font(.caption2)
+                    .fontWeight(.medium)
                     .foregroundColor(.secondary)
                 Text(message.text)
                     .textSelection(.enabled)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .lineSpacing(3)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .foregroundColor(mine ? .white : .primary)
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(mine ? Color.accentColor.opacity(0.16) : Color(nsColor: .controlBackgroundColor))
+                        RoundedRectangle(cornerRadius: GusTheme.bubbleRadius)
+                            .fill(mine ? GusTheme.navy : GusTheme.surface)
                     )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: GusTheme.bubbleRadius)
+                            .stroke(mine ? Color.clear : GusTheme.hairline)
+                    )
+                    .shadow(color: Color.black.opacity(mine ? 0.10 : 0.05),
+                            radius: 4, y: 1)
                 Text(GusFormat.time(message.ts))
                     .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.secondary.opacity(0.8))
             }
-            if !mine { Spacer(minLength: 60) }
+            if !mine { Spacer(minLength: 80) }
         }
         // Pin from the record (v0.82.0): right-click any
         // transcript bubble to make its words the watch
@@ -436,6 +483,109 @@ struct ChatView: View {
         }
     }
 
+    /// The receipt id inside a Shield scan line
+    /// ("(Shield receipt rcpt_…)"), for the chip's
+    /// monospaced tail. Nil when the line carries none
+    /// — the chip then shows the verdict alone and the
+    /// disclosure still holds the whole record.
+    private func shieldReceiptID(in text: String) -> String? {
+        guard let start = text.range(of: "Shield receipt ") else { return nil }
+        let tail = text[start.upperBound...]
+        let id = tail.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+        return id.isEmpty ? nil : String(id)
+    }
+
+    /// A Shield scan receipt as a chip (v0.90.1): the
+    /// verdict at a glance, the receipt id small and
+    /// monospaced, and the core's full line preserved
+    /// verbatim under the disclosure — nothing the raw
+    /// text said is lost, it just stops shouting over
+    /// the conversation.
+    private func shieldReceiptChip(_ message: PanelChatMessage) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "shield.fill")
+                        .font(.caption)
+                        .foregroundColor(GusTheme.gold)
+                    Text("Shield scan — no known-bad patterns detected")
+                        .font(.caption)
+                        .fontWeight(.medium)
+                    if let receipt = shieldReceiptID(in: message.text) {
+                        Text(receipt)
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Text(GusFormat.time(message.ts))
+                        .font(.caption2)
+                        .foregroundColor(.secondary.opacity(0.8))
+                }
+                DisclosureGroup("Full receipt") {
+                    Text(message.text)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 4)
+                }
+                .font(.caption2)
+                .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                    .fill(GusTheme.surfaceMuted)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                    .stroke(GusTheme.hairline)
+            )
+            Spacer(minLength: 80)
+        }
+    }
+
+    /// A blocked message (v0.90.1): an amber card, not
+    /// a wall of text in a chat bubble — the gate
+    /// stopping something is the product working, and
+    /// it should read that way at a glance. The core's
+    /// full words stay, selectable, inside the card.
+    private func shieldBlockedCard(_ message: PanelChatMessage) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "shield.slash.fill")
+                        .foregroundColor(.orange)
+                    Text("Blocked by the Shield gate — nothing ran")
+                        .font(.callout)
+                        .fontWeight(.semibold)
+                    Spacer(minLength: 8)
+                    Text(GusFormat.time(message.ts))
+                        .font(.caption2)
+                        .foregroundColor(.secondary.opacity(0.8))
+                }
+                Text(message.text)
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .textSelection(.enabled)
+                    .lineSpacing(3)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(
+                RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                    .fill(Color.orange.opacity(0.12))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                    .stroke(Color.orange.opacity(0.35))
+            )
+            Spacer(minLength: 80)
+        }
+    }
+
     // MARK: Composer
 
     /// The composer (GUI polish, 2026-11-16 — the layout
@@ -447,20 +597,76 @@ struct ChatView: View {
     /// sendComposer action the "Send" text button always ran —
     /// only its face changed: an arrow in a filled circle,
     /// greyed while the composer holds nothing sendable.
+    /// The composer card (v0.90.1): one large rounded
+    /// surface holding everything — the + menu inside
+    /// on the left (pin a task, new chat: the two
+    /// doors that belong beside the words), the field
+    /// itself borderless inside the card, the mic, and
+    /// the circular send. Keyboard behavior is
+    /// untouched: Enter sends, Esc resigns, exactly as
+    /// the rectangular composer behaved.
     private var composer: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
+            composerPlusMenu
             TextField("Message", text: $model.composerText)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(.body)
                 .focused($composerFocused)
                 .onSubmit { model.sendComposer() }
                 // Esc resigns the composer (v0.85.0) —
                 // reading and copy-paste without the
                 // caret's claim on the keyboard.
                 .onExitCommand { composerFocused = false }
+                .padding(.vertical, 6)
             micButton
             sendButton
         }
-        .padding(12)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: GusTheme.composerRadius)
+                .fill(GusTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: GusTheme.composerRadius)
+                .stroke(GusTheme.hairline)
+        )
+        .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    /// The + inside the composer (v0.90.1): the two
+    /// real doors that belong beside the words — pin
+    /// a task (the same sheet the pin bar opens) and
+    /// new chat (the rail's own action). No attach
+    /// exists on the Mac composer, so nothing here
+    /// pretends to one.
+    private var composerPlusMenu: some View {
+        Menu {
+            Button {
+                pinDraft = model.pinnedTask
+                showPinSheet = true
+            } label: {
+                Label("Pin a task", systemImage: "pin.fill")
+            }
+            Button {
+                model.newChat()
+            } label: {
+                Label("New chat", systemImage: "square.and.pencil")
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(GusTheme.surfaceMuted))
+                .foregroundColor(GusTheme.navy)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 30, height: 30)
+        .help("More beside the words — pin a task for this chat, or start a new chat")
+        .accessibilityLabel("Composer actions")
     }
 
     private var canSend: Bool {
@@ -471,8 +677,8 @@ struct ChatView: View {
         Button { model.sendComposer() } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: 14, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(canSend ? Color.accentColor : Color.secondary.opacity(0.25)))
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(canSend ? GusTheme.navy : Color.secondary.opacity(0.25)))
                 .foregroundColor(.white)
         }
         .buttonStyle(.plain)
@@ -490,8 +696,8 @@ struct ChatView: View {
     private var micButton: some View {
         Button { model.toggleComposerDictation() } label: {
             Image(systemName: model.dictating ? "mic.fill" : "mic")
-                .font(.system(size: 15))
-                .frame(width: 28, height: 28)
+                .font(.system(size: 16))
+                .frame(width: 32, height: 32)
                 .foregroundColor(model.dictating ? .red : .secondary)
         }
         .buttonStyle(.plain)
@@ -627,7 +833,7 @@ struct ChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(GusTheme.surfaceMuted)
     }
 
     // MARK: Call stage (v0.81.0)
@@ -694,7 +900,7 @@ struct ChatView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity,
                alignment: callStageThumbnail ? .leading : .center)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+        .background(GusTheme.surfaceMuted.opacity(0.6))
     }
 
     /// The portrait stage at full size: one big button
@@ -792,7 +998,7 @@ struct ChatView: View {
             Image(systemName: "arrow.down.right.and.arrow.up.left")
                 .font(.system(size: 11, weight: .semibold))
                 .frame(width: 24, height: 24)
-                .background(Circle().fill(Color(nsColor: .controlBackgroundColor)))
+                .background(Circle().fill(GusTheme.surfaceMuted))
                 .foregroundColor(.secondary)
         }
         .buttonStyle(.plain)
@@ -954,7 +1160,7 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(GusTheme.surfaceMuted)
     }
 
     /// Vision modes (v0.82.0): Look / Listen / Pin a
@@ -982,7 +1188,7 @@ struct ChatView: View {
             HStack(spacing: 8) {
                 Image(systemName: "pin.fill")
                     .font(.caption)
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(GusTheme.gold)
                 Text("Pinned: \(model.pinnedTask)")
                     .font(.caption)
                     .fontWeight(.semibold)
