@@ -372,6 +372,23 @@ final class CallSession: NSObject, ObservableObject {
     /// The capture's preview surface, for the call screen
     /// to embed while watching.
     var watchPreviewView: UIView { watchCapture.previewView }
+
+    /// Eye reflection (v0.90.5): the newest frame for the
+    /// pupil reflections on the call stage. The front
+    /// camera is the reflection's face whenever it is
+    /// running (front or Both); back-only Watching falls
+    /// back to the back frame rather than showing nothing.
+    /// Reuses the capture's latest-frame store — no new
+    /// session, no new preview layer, presentation only.
+    var eyeReflectionIsFront: Bool {
+        watchMode.slots.contains(.front)
+    }
+    func eyeReflectionImage() -> UIImage? {
+        let slot: WatchCameraSlot = eyeReflectionIsFront ? .front : .back
+        guard let frame = watchCapture.latestFrame(for: slot)
+        else { return nil }
+        return UIImage(cgImage: frame)
+    }
     @Published private(set) var isMuted: Bool = false
     /// Output route: speaker (the default — calls start on
     /// speaker) or earpiece, toggled from the call screen.

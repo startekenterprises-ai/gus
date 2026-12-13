@@ -190,6 +190,26 @@ struct CallView: View {
     /// while Watching.
     @State private var pipOffset: CGSize = .zero
     @State private var pipLarge = false
+    /// Eye reflection (v0.90.5): the camera window moves
+    /// into the avatar's pupils — two small circular
+    /// reflections over his eyes, like seeing yourself
+    /// reflected in a real person's eyes. An OPTION,
+    /// off by default; off is the PiP exactly as before.
+    /// The pair drags together to sit on the actual eyes
+    /// (framing varies: VRM full body, head-and-shoulders,
+    /// portrait) and taps larger/smaller, the PiP's own
+    /// gestures; like the PiP's, the offset is session
+    /// state, not persisted. The toggle itself persists.
+    @AppStorage("gus.camera.eyeReflection") private var eyeReflection = false
+    @State private var eyeOffset: CGSize = .zero
+    @State private var eyeLarge = false
+    /// Reflection only makes sense with eyes on stage:
+    /// Watching on, avatar shown. No-avatar mode falls
+    /// back to the full-stage camera untouched — the
+    /// operator is never left without a self-view.
+    private var eyeReflectionActive: Bool {
+        eyeReflection && call.watchOn && !stageHidden
+    }
     /// The collapsible control bar (v0.81.0): the mode
     /// line, the Watching pill and its controls, the
     /// quality pick, and Share screen collapse into one
@@ -704,9 +724,23 @@ struct CallView: View {
         ZStack(alignment: .topTrailing) {
             personaFaceButton(side: stageSide)
                 .frame(maxWidth: .infinity)
+            if eyeReflectionActive {
+                eyeReflectionPair
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The camera controls stay reachable with
+                // the PiP gone — bottom-left of the stage,
+                // the PiP's own corner language.
+                VStack {
+                    Spacer()
+                    HStack {
+                        watchControlsRow
+                        Spacer()
+                    }
+                }
+            }
             if call.watchOn || call.screenSharing {
                 VStack(alignment: .trailing, spacing: 8) {
-                    if call.watchOn {
+                    if call.watchOn && !eyeReflectionActive {
                         cameraPiP
                     }
                     if call.screenSharing {
@@ -829,6 +863,78 @@ struct CallView: View {
                     }
             )
             .accessibilityLabel("Your camera — drag to move, tap to resize")
+    }
+
+    /// The pupil reflections (v0.90.5): two circles of
+    /// the front camera (back only when that is all that
+    /// is running) riding where the avatar's eyes sit in
+    /// the head-and-shoulders framing — upper center,
+    /// symmetric — with a light ring and a gloss so they
+    /// read as a reflection in an eye, not two small TVs.
+    /// Drag moves the pair together, spacing preserved;
+    /// tap pops them larger and back, the PiP's gestures.
+    /// The frames are the capture's latest stills,
+    /// refreshed a few times a second — a reflection
+    /// shimmers, it does not need to be live video, and
+    /// the one preview surface stays the PiP's.
+    private var eyeReflectionPair: some View {
+        let diameter = stageSide * (eyeLarge ? 0.24 : 0.16)
+        return HStack(spacing: stageSide * 0.20) {
+            eyeReflectionCircle(diameter: diameter)
+            eyeReflectionCircle(diameter: diameter)
+        }
+        .offset(x: eyeOffset.width,
+                y: -stageSide * 0.16 + eyeOffset.height)
+        .contentShape(Rectangle())
+        .onTapGesture { eyeLarge.toggle() }
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    eyeOffset = CGSize(
+                        width: min(max(value.translation.width, -140), 140),
+                        height: min(max(value.translation.height, -120), 160))
+                }
+        )
+        .accessibilityLabel("Your reflection in the avatar's eyes — drag to align with his eyes, tap to resize")
+    }
+
+    private func eyeReflectionCircle(diameter: CGFloat) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.15)) { _ in
+            Group {
+                if let image = call.eyeReflectionImage() {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        // A reflection flips: the front
+                        // feed mirrors, as the preview
+                        // layer mirrors it.
+                        .scaleEffect(x: call.eyeReflectionIsFront ? -1 : 1, y: 1)
+                } else {
+                    Color.black.opacity(0.85)
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .clipShape(Circle())
+            .opacity(0.92)
+            .overlay {
+                Circle()
+                    .stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+            }
+            .overlay {
+                // The gloss: a soft light fall from the
+                // top of the eye, so the circle sits IN
+                // the pupil rather than on the face.
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.28),
+                                     Color.white.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .center))
+                    .allowsHitTesting(false)
+            }
+            .overlay { captureFlashRing(cornerRadius: diameter / 2) }
+        }
     }
 
     /// The mode line under the persona's name — and, since
@@ -1872,6 +1978,16 @@ struct CallView: View {
                     filled: call.watchMode == .both
                 ) {
                     call.setWatchMode(call.watchMode == .both ? .back : .both)
+                }
+            }
+
+            if !stageHidden {
+                watchMiniButton(
+                    title: "Eye reflection",
+                    systemImage: "eye",
+                    filled: eyeReflection
+                ) {
+                    eyeReflection.toggle()
                 }
             }
 
