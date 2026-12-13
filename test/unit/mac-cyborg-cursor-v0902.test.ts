@@ -1,26 +1,23 @@
 /**
- * v0.90.2: the secure-AI hand cursor. Hovering a
- * clickable in the Mac chat window turns the arrow
- * into a pointing hand laced with gold circuit traces
- * on brand navy — Borg-tech lacing, a tiny shield on
- * the palm — instead of the plain near-black rail
- * hand v0.75.0 shipped. The direction: clickable
- * should feel like GUS, not like a web link.
+ * v0.90.3: the Shield spear cursor. The v0.90.2
+ * circuit-laced hand was too much — visually, and
+ * for an older patched iMac mid-build, where it
+ * blipped. Hovering a clickable now turns the arrow
+ * into a slim Agent-Shield jousting spear: navy
+ * spearhead at the hot spot, gold shaft, a small
+ * knight's shield at the tail.
  *
  * What is pinned here:
- *  - The cursor is drawn in code from the system's
- *    hand symbol: navy hand, gold traces/nodes/shield
- *    masked to the silhouette, white outline with a
- *    gold edge, fingertip hot spot, Retina drawing
- *    handler, standard pointing-hand fallback.
- *  - `.gusHandCursor()` is balanced by construction:
- *    push on hover-in, pop on hover-out AND on
- *    disappear mid-hover, so the hand never strands.
- *  - It rides the surfaces the operator sees: rail
- *    (via its hover bookkeeping), top-bar pills,
- *    persona strip cells, composer +/mic/send,
- *    sidebar tabs, the Shield receipt disclosure,
- *    and the pin bar.
+ *  - Drawn once into a cached bitmap singleton:
+ *    no drawing handler, no symbol tinting, no
+ *    masking composite, no offset outline rings.
+ *  - Push/pop is depth-counted, so moving between
+ *    adjacent/nested clickables never blips through
+ *    the arrow; hover tracks inside-ness in a
+ *    reference box, never toggling @State.
+ *  - It rides the same surfaces the hand did: rail,
+ *    top-bar pills, persona cells, composer,
+ *    sidebar tabs, Shield disclosure, pin bar.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,74 +32,76 @@ const chatView = read("hosts/mac-app/Sources/GusApp/ChatView.swift");
 const personaViews = read("hosts/mac-app/Sources/GusApp/PersonaViews.swift");
 const sidebarView = read("hosts/mac-app/Sources/GusApp/SidebarView.swift");
 
-test("the hand is navy, circuit-laced in gold, shield on the palm", () => {
+test("the spear is navy and gold, knight's shield at the tail", () => {
   assert.ok(cursor.includes("enum GusHandCursor"), "the cursor is its own type");
-  assert.ok(
-    cursor.includes('NSImage(systemSymbolName: "hand.point.up.fill"'),
-    "drawn from the system's pointing-hand symbol",
-  );
-  assert.ok(cursor.includes("pointSize: 28"), "cursor-sized, still readable as a hand");
+  assert.ok(cursor.includes("jousting spear"), "a spear, not a hand");
+  assert.ok(cursor.includes("knight's shield"), "the shield rides the tail");
   assert.ok(
     cursor.includes("0x14 / 255") && cursor.includes("0x4A / 255"),
-    "the hand wears the brand navy",
+    "spearhead and shield wear the brand navy",
   );
   assert.ok(
     cursor.includes("0xD4 / 255") && cursor.includes("0xAF / 255"),
-    "the lacing wears cursor-bright gold",
+    "shaft, edge, border and cross wear cursor-bright gold",
   );
-  assert.ok(cursor.includes("circuitLacing"), "gold circuit traces are drawn in code");
-  assert.ok(cursor.includes("NSBezierPath"), "traces and nodes are bezier-drawn");
-  assert.ok(
-    cursor.includes('NSImage(systemSymbolName: "shield.fill"'),
-    "the tiny shield rides the palm",
-  );
-  assert.ok(
-    cursor.includes("operation: .destinationIn"),
-    "the lacing is masked to the hand's silhouette — no stray gold on the background",
-  );
-  assert.ok(cursor.includes("tinted(configured, color: .white)"), "white outline for any background");
-  assert.ok(cursor.includes("return .pointingHand"), "fallback is the standard pointing hand");
+  assert.ok(cursor.includes("NSBezierPath"), "drawn in code with beziers");
+  assert.ok(!cursor.includes("hand.point.up.fill"), "the hand symbol is gone");
+  assert.ok(!cursor.includes("circuitLacing"), "the circuit lacing is gone");
 });
 
-test("fingertip hot spot, Retina-crisp", () => {
-  assert.ok(cursor.includes("NSCursor(image: image, hotSpot: hotSpot)"), "custom cursor image");
-  assert.ok(cursor.includes("drawn.width * 0.44"), "hot spot sits on the fingertip");
+test("drawn once, cached, never redrawn per hover", () => {
   assert.ok(
-    cursor.includes("NSImage(size: canvas, flipped: false)"),
-    "drawing handler re-runs at backing scale — no 1x bitmap on Retina",
+    cursor.includes("private static let cursor: NSCursor = make()"),
+    "one cached singleton cursor",
+  );
+  assert.ok(cursor.includes("image.lockFocus()"), "pre-rendered into a bitmap once");
+  assert.ok(cursor.includes("scale.scale(by: 2)"), "drawn at 2x for Retina");
+  assert.ok(
+    !cursor.includes("flipped: false"),
+    "no drawing handler re-running on hover",
+  );
+  assert.ok(
+    !cursor.includes("destinationIn"),
+    "no masking composite",
+  );
+  assert.ok(!cursor.includes("ringOffsets"), "no offset outline rings");
+  assert.ok(
+    cursor.includes("NSCursor(image: image, hotSpot:"),
+    "custom cursor image, tip hot spot",
   );
 });
 
-test("the hover modifier is balanced, even mid-hover disappearances", () => {
+test("depth-counted push/pop — no blip between clickables", () => {
+  assert.ok(cursor.includes("private static var depth = 0"), "depth counter");
+  assert.ok(cursor.includes("if depth == 1 { cursor.push() }"), "only the outermost enter pushes");
+  assert.ok(cursor.includes("if depth == 0 { NSCursor.pop() }"), "only the outermost leave pops");
+  assert.ok(cursor.includes("guard depth > 0"), "pop never underflows");
+});
+
+test("hover costs no re-render and never strands the spear", () => {
   assert.ok(cursor.includes("func gusHandCursor()"), "one modifier door");
   assert.ok(cursor.includes(".onHover"), "hover drives it");
-  assert.ok(cursor.includes("GusHandCursor.push()"), "hover-in pushes the hand");
-  assert.ok(cursor.includes("GusHandCursor.pop()"), "hover-out pops back to the arrow underneath");
-  assert.ok(cursor.includes(".onDisappear"), "a view vanishing mid-hover pops too — never stranded");
-  assert.ok(cursor.includes("@State private var inside"), "the modifier remembers its push");
+  assert.ok(cursor.includes("GusHoverBox"), "inside-ness lives in a reference box");
+  assert.ok(
+    !cursor.includes("@State private var inside"),
+    "hover never toggles @State — no view re-render under the pointer",
+  );
+  assert.ok(cursor.includes(".onDisappear"), "a view vanishing mid-hover pops too");
+  assert.ok(cursor.includes("GusHandCursor.push()"), "hover-in pushes");
+  assert.ok(cursor.includes("GusHandCursor.pop()"), "hover-out pops");
 });
 
-test("the hand rides the clickable surfaces", () => {
-  // Rail: through its existing hover bookkeeping.
-  assert.ok(rootView.includes("GusHandCursor.push()"), "rail entries push the hand");
+test("the spear rides the clickable surfaces", () => {
+  assert.ok(rootView.includes("GusHandCursor.push()"), "rail entries push the spear");
   assert.ok(rootView.includes("GusHandCursor.pop()"), "rail entries pop it");
-  // Top-bar pills + slide-over rows.
   assert.ok(
     (rootView.match(/\.gusHandCursor\(\)/g) ?? []).length >= 6,
-    "Chats/Protection/Invite pills and slide-over rows wear the hand",
+    "Chats/Protection/Invite pills and slide-over rows wear the spear",
   );
-  // Persona strip cells (one shared cell builder).
-  assert.ok(personaViews.includes(".gusHandCursor()"), "persona cells wear the hand");
-  // Sidebar segmented tabs (one shared tab builder).
-  assert.ok(sidebarView.includes(".gusHandCursor()"), "sidebar tabs wear the hand");
-  // Chat: Call, composer +/mic/send, Shield disclosure,
-  // pin bar, approvals, mute, stage — broadly applied.
+  assert.ok(personaViews.includes(".gusHandCursor()"), "persona cells wear the spear");
+  assert.ok(sidebarView.includes(".gusHandCursor()"), "sidebar tabs wear the spear");
   assert.ok(
     (chatView.match(/\.gusHandCursor\(\)/g) ?? []).length >= 18,
-    "chat clickables wear the hand (Call, composer, disclosure, pin, approvals, stage)",
-  );
-  assert.ok(
-    chatView.indexOf(".gusHandCursor()") < chatView.indexOf('.help("Call GUS'),
-    "the Call pill itself is covered",
+    "chat clickables wear the spear (Call, composer, disclosure, pin, approvals, stage)",
   );
 });

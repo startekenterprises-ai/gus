@@ -55,15 +55,18 @@ test("the rail icons stepped up a size", () => {
   );
 });
 
-test("the pointing hand rides the rail hover", () => {
+test("the Shield spear rides the rail hover", () => {
   assert.ok(gusCursor.includes("enum GusHandCursor"), "the cursor is its own type (GusCursor.swift since v0.90.2)");
   assert.ok(
-    gusCursor.includes('NSImage(systemSymbolName: "hand.point.up.fill"'),
-    "the hand is the system's own pointing-hand symbol",
+    gusCursor.includes("knight's shield"),
+    "the spear carries the knight's shield at its tail (v0.90.3)",
   );
-  assert.ok(gusCursor.includes("return .pointingHand"), "the fallback is the standard pointing hand");
+  assert.ok(
+    !gusCursor.includes("hand.point.up.fill"),
+    "the circuit-laced hand is gone — too much for the old iMac",
+  );
   const hover = section(rootView, "private func hoverChanged(", "\n}\n");
-  assert.ok(hover.includes("GusHandCursor.push()"), "entering an entry pushes the hand");
+  assert.ok(hover.includes("GusHandCursor.push()"), "entering an entry pushes the spear");
   assert.ok(hover.includes("GusHandCursor.pop()"), "leaving pops it");
 });
 

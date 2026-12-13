@@ -574,11 +574,11 @@ struct RailView: View {
     /// entering an entry schedules its bubble a beat out
     /// (a pointer sweeping the rail shows nothing);
     /// leaving cancels the schedule and drops the bubble.
-    /// v0.75.0: entering also pushes the pointing-hand
-    /// cursor and leaving pops it, so the hand rides
-    /// exactly the entries the bubbles do. v0.90.2:
-    /// that hand is the secure-AI hand now (GusCursor.swift),
-    /// the same one every clickable in the window wears.
+    /// v0.75.0: entering also pushes the clickable
+    /// cursor and leaving pops it, so it rides exactly
+    /// the entries the bubbles do. v0.90.3: that cursor
+    /// is the Shield spear now (GusCursor.swift), the
+    /// same one every clickable in the window wears.
     private func hoverChanged(_ inside: Bool, label: String) {
         bubbleWork?.cancel()
         if inside {
