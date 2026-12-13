@@ -33,10 +33,11 @@ struct SetupFlowView: View {
         "anthropic": "claude-sonnet-5",
         "openai": "gpt-5-mini",
         "ollama": "qwen2.5vl:3b",
+        "local": "mlx-community/Qwen2.5-VL-3B-Instruct-4bit",
         "gateway": "llama3.1:8b",
         "stub": "stub-v0",
     ]
-    static let providers = ["gemini", "anthropic", "openai", "ollama", "gateway", "stub"]
+    static let providers = ["gemini", "anthropic", "openai", "ollama", "local", "gateway", "stub"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

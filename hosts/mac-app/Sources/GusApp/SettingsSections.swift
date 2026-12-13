@@ -73,34 +73,142 @@ struct SettingsProviderView: View {
                 SettingsRow(title: "On file", value: "\(s.provider.id) · \(s.provider.model)")
                 SettingsRow(title: "API key", value: keyStateText(s.settings.providerKey))
             }
-            // v0.90.8: the Basics lineup, same three cards
-            // as the iPhone — Everyday, Smarter, Most open —
-            // over the Advanced fields below. On this Mac a
-            // Basics brain runs through Ollama on this
-            // machine; Use fills the fields in, Save makes
-            // it real. Downloaded state is Ollama's to know
-            // until Mac local models are first-class, so a
-            // card says In use / Not in use and the one
-            // pull command, never a guessed Downloaded.
-            Text("Basics — models on this Mac")
-                .font(.headline)
+            // v0.90.9: local models first-class on the Mac,
+            // like the iPhone's on-device brains — Ollama and
+            // MLX on this Mac, plus a Mac cluster pooling two
+            // or more Macs. Detection is real: the core asks
+            // each endpoint (probeLocal) when this pane appears
+            // and on Check again; an endpoint that does not
+            // answer reads "not running" in plain words, with
+            // the setup steps — never a guessed Downloaded.
+            // Builds on the v0.90.8 Basics cards: same three
+            // plain names, now with true downloaded/running
+            // state and a Download button (Ollama pull, tracked
+            // by the core).
+            HStack(spacing: 6) {
+                Text("Local on this Mac — free, private, works offline")
+                    .font(.headline)
+                HelpMark(entry: model.help("local-models"))
+                Spacer()
+                Button(model.localChecking ? "Checking…" : "Check again") {
+                    model.checkLocalModels()
+                }
+                .disabled(model.localChecking)
+            }
+            Text("Like the iPhone's on-device brains, but on this Mac — newer Mac minis run these very well. Nothing you type leaves your machines, and local brains cost $0. Basics first:")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if let probe = model.localOllamaProbe {
+                Text(probe.detail)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                if !probe.reachable {
+                    Text("Set up Ollama (the easy door): install it from ollama.com and open it once — it then runs quietly in the background. Come back and press Check again.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Text("Checking whether Ollama and MLX are running on this Mac…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
             basicsCard(name: "Everyday",
                        line: "The everyday brain — chats with you and can see. Start here.",
                        label: "Qwen2.5-VL 3B · Ollama qwen2.5vl:3b · about 3.2 GB",
                        ollamaModel: "qwen2.5vl:3b")
             basicsCard(name: "Smarter",
-                       line: "The bigger brain — chats and sees, thinks harder, slower.",
+                       line: "The bigger brain — chats and sees, thinks harder, slower. A Mac mini with 24 GB or more runs it comfortably.",
                        label: "Qwen2.5-VL 7B · Ollama qwen2.5vl:7b · about 6 GB",
                        ollamaModel: "qwen2.5vl:7b")
+            basicsCard(name: "Most open",
+                       line: "The uncensored one — tuned to almost never refuse a topic. On this Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin. Text only.",
+                       label: "Dolphin 3 (8B) · Ollama dolphin3 · about 5 GB",
+                       ollamaModel: "dolphin3")
+            // MLX: Apple's own framework on this Mac.
             VStack(alignment: .leading, spacing: 4) {
-                Text("Most open")
+                Text("MLX on this Mac")
                     .fontWeight(.medium)
-                Text("The uncensored one — tuned to almost never refuse a topic. It lives on the iPhone today; on this Mac, any uncensored model Ollama carries can be typed in under Advanced below.")
+                Text("Apple's own model framework — usually the fastest way to run a model on Apple silicon, and the same engine a Mac cluster uses.")
                     .font(.caption)
                     .foregroundColor(.secondary)
-                Text("Qwen3 4B uncensored (HauhauCS Aggressive) on iPhone · text only")
-                    .font(.caption2)
+                if let probe = model.localMlxProbe {
+                    Text(probe.detail)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    if probe.reachable {
+                        ForEach(probe.models, id: \.name) { m in
+                            HStack(spacing: 6) {
+                                Text(m.name)
+                                    .font(.caption)
+                                Spacer()
+                                Button("Use this brain") {
+                                    model.providerId = "local"
+                                    model.modelName = m.name
+                                    model.baseUrl = "http://127.0.0.1:8080/v1"
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Set it up in Terminal: pip install mlx-lm, then mlx_lm.server --model mlx-community/Qwen2.5-VL-3B-Instruct-4bit — the first start downloads the model, later starts are instant. Leave that Terminal window open, then Check again. No key: it only listens on this Mac.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            Divider()
+            // Mac cluster: guidance + connect. GUS does not
+            // implement RDMA/JACCL — Apple's MLX pools the
+            // Macs; GUS connects to the finished endpoint.
+            HStack(spacing: 6) {
+                Text("Mac cluster — two or more Macs, one big brain")
+                    .font(.headline)
+                HelpMark(entry: model.help("mac-cluster"))
+            }
+            Text("Two or more Mac minis (or other Macs) share their memory over a Thunderbolt cable and run one model too big for any single Mac. GUS walks you through the setup and connects to the result — the pooling itself is Apple's MLX, not GUS.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            DisclosureGroup("Cluster setup, step by step") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("1. What you need: every Mac on macOS 26.2 or newer, every Mac with Thunderbolt 5, and Thunderbolt cables connecting every Mac to every other Mac (with two Macs, one cable).")
+                    Text("2. On each Mac, once: restart into Recovery, open Terminal there, and run: rdma_ctl enable — this switches on the fast Mac-to-Mac link (RDMA over Thunderbolt 5). Restart normally after.")
+                    Text("3. On each Mac: pip install mlx-lm, then build the cluster file once with mlx.distributed_config (it writes the hostfile naming every Mac).")
+                    Text("4. Start the brain from the head Mac, wrapping the server in the cluster launcher: MLX_METAL_FAST_SYNCH=1 mlx.launch mlx_lm.server --model <the big model> — the model is split across the Macs, so their memory adds up.")
+                    Text("5. Type the head Mac's address below, press Test connection, pick the model it lists, then Use this brain and Save. No key — it is your own machines.")
+                    Text("No Thunderbolt 5? exo is the network alternative: it pools Macs over your ordinary network instead (slower, works on more hardware). Run exo on each Mac, then point the address below at http://<head-mac>:52415/v1 and test the same way.")
+                }
+                .font(.caption)
+                .foregroundColor(.secondary)
+            }
+            HStack(spacing: 6) {
+                Text("Cluster address")
+                    .fontWeight(.medium)
+                Spacer()
+                TextField("http://192.168.1.20:8080/v1", text: $model.clusterBaseUrl)
+                    .frame(maxWidth: 300)
+                Button("Test connection") { model.testCluster() }
+                    .disabled(model.localChecking)
+            }
+            if let probe = model.localClusterProbe {
+                Text(probe.detail)
+                    .font(.caption)
                     .foregroundColor(.secondary)
+                if probe.reachable {
+                    ForEach(probe.models, id: \.name) { m in
+                        HStack(spacing: 6) {
+                            Text(m.name)
+                                .font(.caption)
+                            Spacer()
+                            Button("Use this brain") {
+                                model.providerId = "local"
+                                model.modelName = m.name
+                                model.baseUrl = probe.baseUrl
+                            }
+                        }
+                    }
+                    Text("Use fills in the Advanced fields below; Save provider makes it GUS's brain. It runs on your Macs and costs $0.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
             Divider()
             Text("Advanced / techies — any provider, any model")
@@ -152,6 +260,11 @@ struct SettingsProviderView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+            if model.providerId == "local" {
+                Text("A local model server on your own machine(s) — MLX, a Mac cluster, or exo. Costs $0, no key needed; the Base URL is its address.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
             HStack {
                 Spacer()
                 Button("Save provider") { model.saveProvider() }
@@ -160,17 +273,22 @@ struct SettingsProviderView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
+        .onAppear { model.checkLocalModels() }
     }
 
-    /// One Basics card (v0.90.8): plain name, what it's
-    /// for, the actual model in small print, its state —
-    /// In use when the provider on file (or the draft
-    /// fields) already name it, Not in use otherwise —
-    /// and one-tap Use, which fills the Advanced fields
-    /// for the Save below. The pull line is the honest
-    /// download story until Mac local models land.
+    /// One Basics card (v0.90.8; true state since v0.90.9):
+    /// plain name, what it's for, the actual model in small
+    /// print, and its real state from the Ollama probe —
+    /// Downloaded (with size), Running now (with the memory
+    /// it holds), Downloading…, or Not downloaded with a
+    /// Download button. When Ollama is not running the card
+    /// says so and offers no download it cannot start. Use
+    /// fills the Advanced fields for the Save below.
     private func basicsCard(name: String, line: String, label: String, ollamaModel: String) -> some View {
         let inUse = model.providerId == "ollama" && model.modelName == ollamaModel
+        let probe = model.localOllamaProbe
+        let found = probe?.models.first { $0.name == ollamaModel || $0.name == ollamaModel + ":latest" }
+        let downloading = probe?.pulling.contains(ollamaModel) ?? false
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(name)
@@ -182,10 +300,14 @@ struct SettingsProviderView: View {
                         .foregroundColor(.accentColor)
                 }
                 Spacer()
+                if found == nil && !downloading && (probe?.reachable ?? false) {
+                    Button("Download") { model.pullLocalModel(ollamaModel) }
+                }
                 if !inUse {
                     Button("Use this brain") {
                         model.providerId = "ollama"
                         model.modelName = ollamaModel
+                        model.baseUrl = ""
                     }
                 }
             }
@@ -195,12 +317,39 @@ struct SettingsProviderView: View {
             Text(label)
                 .font(.caption2)
                 .foregroundColor(.secondary)
-            Text(inUse
-                 ? "In use on this Mac through Ollama. If Ollama doesn't have it yet, pull it once: ollama pull \(ollamaModel)"
-                 : "Not in use. Runs free on this Mac through Ollama — if Ollama doesn't have it yet, pull it once: ollama pull \(ollamaModel), then Use and Save.")
+            Text(basicsStateText(found: found, downloading: downloading, reachable: probe?.reachable, inUse: inUse, ollamaModel: ollamaModel))
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
+    }
+
+    private func basicsStateText(found: PanelLocalModel?, downloading: Bool, reachable: Bool?, inUse: Bool, ollamaModel: String) -> String {
+        if downloading {
+            return "Downloading into Ollama on this Mac — press Check again to see it land."
+        }
+        if let found {
+            var text = "Downloaded on this Mac"
+            if let size = found.sizeBytes { text += " (\(byteText(size)))" }
+            if found.running ?? false {
+                text += " · Running now"
+                if let memory = found.memoryBytes { text += ", holding \(byteText(memory)) of memory" }
+            }
+            text += inUse ? " · In use as GUS's brain." : ". Use this brain, then Save."
+            return text
+        }
+        if reachable == true {
+            return "Not downloaded yet. Download puts it in Ollama on this Mac (once, then it works offline) — or in Terminal: ollama pull \(ollamaModel)"
+        }
+        if reachable == false {
+            return "Ollama is not running, so this brain cannot download or run yet — set Ollama up above, then Check again."
+        }
+        return "Checking Ollama on this Mac…"
+    }
+
+    private func byteText(_ bytes: Double) -> String {
+        if bytes >= 1_000_000_000 { return String(format: "%.1f GB", bytes / 1_000_000_000) }
+        if bytes >= 1_000_000 { return String(format: "%.0f MB", bytes / 1_000_000) }
+        return String(format: "%.0f KB", bytes / 1_000)
     }
 
     private func keyStateText(_ state: String) -> String {

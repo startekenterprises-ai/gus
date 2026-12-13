@@ -82,10 +82,11 @@ export const PROVIDER_KEY_NAMES: Record<Exclude<ProviderId, "stub">, string> = {
   openai: "openai",
   gemini: "gemini",
   ollama: "ollama",
+  local: "local",
   gateway: "starter-gateway",
 };
 
-const PROVIDER_IDS: ProviderId[] = ["stub", "anthropic", "openai", "gemini", "ollama", "gateway"];
+const PROVIDER_IDS: ProviderId[] = ["stub", "anthropic", "openai", "gemini", "ollama", "local", "gateway"];
 
 export class Onboarding {
   constructor(

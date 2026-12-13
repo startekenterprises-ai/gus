@@ -425,6 +425,45 @@ export class PanelServer {
       );
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.90.9: local models on this Mac + Mac cluster — probe
+    // the endpoint the Provider pane is showing (Ollama, MLX,
+    // cluster, exo; unsaved values, nothing stored), and start
+    // an Ollama model download on the operator's own machine.
+    // Same operator-token gate as every route; NOT on the
+    // device surface. No key crosses here: local endpoints
+    // have none. An unwired backend answers 501 in words.
+    if (method === "POST" && path === "/api/local-models/probe") {
+      const body = await this.readJson(req);
+      if (!this.backend.localProbe) {
+        return json(501, {
+          ok: false,
+          kind: typeof body.kind === "string" ? body.kind : "ollama",
+          baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : "",
+          reachable: false,
+          models: [],
+          pulling: [],
+          detail: "Local model checking isn't wired in this deployment. Nothing was tested.",
+        });
+      }
+      const result = await this.backend.localProbe(
+        typeof body.kind === "string" ? body.kind : "ollama",
+        typeof body.baseUrl === "string" ? body.baseUrl : "",
+      );
+      return json(200, result);
+    }
+    if (method === "POST" && path === "/api/local-models/pull") {
+      const body = await this.readJson(req);
+      if (!this.backend.localPull) {
+        return json(501, {
+          ok: false,
+          detail: "Local model downloads aren't wired in this deployment. Nothing was downloaded.",
+        });
+      }
+      const result = await this.backend.localPull(
+        typeof body.model === "string" ? body.model : "",
+      );
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/voice/call") {
       const audio = await this.readRaw(req, MAX_AUDIO_BODY_BYTES);
       const result = await this.backend.voiceCall(

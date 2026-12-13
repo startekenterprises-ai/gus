@@ -79,7 +79,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .protection: return "shield safety defcon kill switch stop budget profile launch gate password sign in voice calls"
         case .general: return "version update updates setup status spend approvals live status line check for updates"
-        case .provider: return "api key model models provider gemini openai anthropic ollama base url brain llm"
+        case .provider: return "api key model models provider gemini openai anthropic ollama base url brain llm local mlx cluster mac mini thunderbolt rdma exo download offline private on this mac"
         case .shield: return "agent-shield gate scan scanner required fail closed fail open provision"
         case .caps: return "spend caps budget money limit cost dollars per task per day per month"
         case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy"
@@ -126,6 +126,17 @@ final class SettingsModel: ObservableObject {
 
     // Drafts (seeded once from what is on file).
     @Published var providerId = "gemini"
+    // Local models (v0.90.9): the last probe answer per engine
+    // (ollama / mlx / cluster), asked when the Provider pane
+    // appears and on its Check/Test buttons — never guessed.
+    // The cluster address is the operator's own head Mac, kept
+    // on this Mac so it survives relaunches; it is an address,
+    // not a secret (local endpoints have no keys).
+    @Published var localOllamaProbe: PanelLocalProbe?
+    @Published var localMlxProbe: PanelLocalProbe?
+    @Published var localClusterProbe: PanelLocalProbe?
+    @Published var localChecking = false
+    @Published var clusterBaseUrl = UserDefaults.standard.string(forKey: "gus.clusterBaseUrl") ?? ""
     @Published var modelName = ""
     @Published var apiKey = ""
     @Published var baseUrl = ""
@@ -434,6 +445,64 @@ final class SettingsModel: ObservableObject {
     }
 
     // MARK: Actions (one per control; all panel endpoints)
+
+    /// v0.90.9: ask Ollama and MLX on this Mac what they have
+    /// (downloaded / running / not running) — the Provider
+    /// pane calls this when it appears and on Check again.
+    func checkLocalModels() {
+        localChecking = true
+        client.probeLocal(kind: "ollama", baseUrl: "http://127.0.0.1:11434/v1") { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success(let probe) = result { self.localOllamaProbe = probe }
+                self.localChecking = false
+            }
+        }
+        client.probeLocal(kind: "mlx", baseUrl: "http://127.0.0.1:8080/v1") { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success(let probe) = result { self.localMlxProbe = probe }
+            }
+        }
+    }
+
+    /// v0.90.9: test the Mac-cluster (or exo) address in the
+    /// form right now — the model list it answers with is what
+    /// the pane offers to Use. The address is remembered on
+    /// this Mac for next time.
+    func testCluster() {
+        let address = clusterBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(address, forKey: "gus.clusterBaseUrl")
+        localChecking = true
+        client.probeLocal(kind: "cluster", baseUrl: address) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.localChecking = false
+                switch result {
+                case .success(let probe): self.localClusterProbe = probe
+                case .failure(let e):
+                    self.notice = "Could not reach the panel to test the cluster: \(e.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    /// v0.90.9: download a Basics brain into Ollama on this
+    /// Mac (the core starts and tracks it), then re-check so
+    /// the card can show it landing.
+    func pullLocalModel(_ model: String) {
+        client.pullLocal(model: model) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let r): self.notice = r.detail
+                case .failure(let e):
+                    self.notice = "Could not reach the panel to start the download: \(e.localizedDescription)"
+                }
+                self.checkLocalModels()
+            }
+        }
+    }
 
     func saveProvider() {
         var body: [String: Any] = ["provider": providerId, "model": modelName]

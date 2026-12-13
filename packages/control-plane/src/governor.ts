@@ -88,7 +88,8 @@ export const DEFAULT_GOVERNOR_CONFIG: GovernorConfig = {
  * the providers' published per-token prices, blended across input and
  * output; the operator can correct them in governor.json at any time
  * (the ledger prices history with the table in force at settle time).
- * Local inference (Ollama, anything "ollama/…" or "gateway/…" the
+ * Local inference (Ollama, MLX/cluster/exo as "local/…", anything
+ * "ollama/…" or "gateway/…" the
  * operator runs themselves) is $0 unless the operator prices it.
  */
 export const BUILTIN_PRICES_USD_PER_1K: Record<string, number> = {

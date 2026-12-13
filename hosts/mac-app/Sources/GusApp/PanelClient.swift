@@ -350,6 +350,32 @@ struct PanelVoiceEndpointTest: Decodable {
     var detail: String
 }
 
+/// v0.90.9: one model a local endpoint named (POST
+/// /api/local-models/probe) — downloaded size and loaded
+/// memory when the engine reports them (Ollama does;
+/// MLX/exo/cluster list names only).
+struct PanelLocalModel: Decodable {
+    var name: String
+    var sizeBytes: Double?
+    var memoryBytes: Double?
+    var running: Bool?
+}
+
+/// v0.90.9: one local-endpoint probe answer — Ollama, MLX, a
+/// Mac cluster, or exo, asked directly by the core.
+/// Unreachable is a result: reachable false, no models, and
+/// detail says "not running" in plain words. `pulling` names
+/// Ollama downloads the core started and still waits on.
+struct PanelLocalProbe: Decodable {
+    var ok: Bool
+    var kind: String
+    var baseUrl: String
+    var reachable: Bool
+    var models: [PanelLocalModel]
+    var pulling: [String]
+    var detail: String
+}
+
 /// v0.9.9: the endpoint half of Test mic and speaker (POST
 /// /api/voice/test-speech) — one test sentence synthesized by
 /// the form's current TTS values, returned as playable audio.
@@ -815,6 +841,25 @@ final class PanelClient {
     func testVoiceSpeech(baseUrl: String, model: String, voice: String, completion: @escaping (Result<PanelVoiceTestSpeech, Error>) -> Void) {
         perform(request(path: "/api/voice/test-speech", method: "POST", jsonBody: ["baseUrl": baseUrl, "model": model, "voice": voice]),
                 as: PanelVoiceTestSpeech.self, completion: completion)
+    }
+
+    // MARK: Local models (v0.90.9)
+
+    /// Probe a local endpoint the Provider pane is showing
+    /// (kind "ollama" | "mlx" | "cluster" | "exo", unsaved
+    /// values; the route stores nothing). Unreachable is data
+    /// with ok false, not a transport failure.
+    func probeLocal(kind: String, baseUrl: String, completion: @escaping (Result<PanelLocalProbe, Error>) -> Void) {
+        perform(request(path: "/api/local-models/probe", method: "POST", jsonBody: ["kind": kind, "baseUrl": baseUrl]),
+                as: PanelLocalProbe.self, completion: completion)
+    }
+
+    /// Start an Ollama model download on this Mac. The core
+    /// tracks it; the answer's detail says what is happening
+    /// in plain words, and a later probe shows it landed.
+    func pullLocal(model: String, completion: @escaping (Result<PanelActionResult, Error>) -> Void) {
+        perform(request(path: "/api/local-models/pull", method: "POST", jsonBody: ["model": model]),
+                as: PanelActionResult.self, completion: completion)
     }
 
     /// Barge-in: cut the current reply's speech. Speech only —

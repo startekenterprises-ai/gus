@@ -63,6 +63,11 @@ import { ApprovalEngine } from "./approvals.js";
 import { Updater } from "./updater.js";
 import { runVaultAdmin } from "./vault-admin.js";
 import { loadProviderConfig, resolveProvider } from "./providers.js";
+import {
+  localEnginePreset,
+  probeLocalEndpoint,
+  type LocalEngineKind,
+} from "./local-models.js";
 import { GmailDirectory, GmailService, HttpGmailTransport, runGmailAdmin } from "./gmail.js";
 import { cleanupBatchRecord, GmailCleanupManifestStore, runGmailCleanupAdmin } from "./gmail-cleanup.js";
 import { runGmailCleanupProposalsAdmin } from "./gmail-cleanup-proposals.js";
@@ -123,6 +128,10 @@ import {
 import { JsonlLogCache } from "./log-cache.js";
 
 const stateDir = process.env.GUS_STATE_DIR ?? "/state";
+/** v0.90.9: Ollama downloads this core started (localPull) and
+ *  is still waiting on — in-memory only; a restart forgets the
+ *  tracking, never the download (Ollama owns that). */
+const localPullsInFlight = new Set<string>();
 const socketPath = process.env.GUS_COMM_SOCKET ?? "/comm/gus.sock";
 mkdirSync(stateDir, { recursive: true });
 
@@ -1528,6 +1537,73 @@ const panelBackend: PanelBackend = {
   // read from voice.json and nothing is written: the form's
   // URL + model in, the probe's full answer out, with the
   // one-sentence version composed here in plain language.
+  // v0.90.9: local models on this Mac + Mac cluster. The probe
+  // asks the real endpoint (Ollama /api/tags + /api/ps; the
+  // OpenAI-compatible /v1/models for MLX/cluster/exo) and an
+  // unreachable one answers "not running" in plain words — no
+  // guessed model list. The pull starts an Ollama download on
+  // the operator's own machine and tracks it here, so a later
+  // probe can say it is still downloading; the download itself
+  // is Ollama's, and a finished one simply appears in the next
+  // probe's downloaded list. No key crosses either route:
+  // local endpoints have none.
+  localProbe: async (kindRaw, baseUrl) => {
+    const kind: LocalEngineKind =
+      kindRaw === "mlx" || kindRaw === "cluster" || kindRaw === "exo" ? kindRaw : "ollama";
+    const preset = localEnginePreset(kind);
+    const target = baseUrl.trim() || (kind === "cluster" ? "" : preset.defaultBaseUrl);
+    const probe = await probeLocalEndpoint(kind, target);
+    return {
+      ok: probe.reachable,
+      kind: probe.kind,
+      baseUrl: probe.baseUrl,
+      reachable: probe.reachable,
+      models: probe.models,
+      pulling: [...localPullsInFlight],
+      detail: probe.detail,
+    };
+  },
+  localPull: async (modelRaw) => {
+    const model = modelRaw.trim();
+    if (!model || /\s/.test(model)) {
+      return { ok: false, detail: "Name the Ollama model to download first — nothing was downloaded." };
+    }
+    if (localPullsInFlight.has(model)) {
+      return {
+        ok: true,
+        pulling: [...localPullsInFlight],
+        detail: `"${model}" is already downloading into Ollama on this Mac. Check again in a bit — it appears under Downloaded when it lands.`,
+      };
+    }
+    // Ollama must answer before a download is promised.
+    const probe = await probeLocalEndpoint("ollama", localEnginePreset("ollama").defaultBaseUrl);
+    if (!probe.reachable) {
+      return { ok: false, detail: probe.detail };
+    }
+    if (probe.models.some((m) => m.name === model || m.name === `${model}:latest`)) {
+      return { ok: true, pulling: [...localPullsInFlight], detail: `"${model}" is already downloaded in Ollama on this Mac.` };
+    }
+    localPullsInFlight.add(model);
+    void (async () => {
+      try {
+        const res = await fetch("http://127.0.0.1:11434/api/pull", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: model, stream: false }),
+        });
+        await res.text().catch(() => "");
+      } catch {
+        /* the next probe tells the truth: downloaded or not */
+      } finally {
+        localPullsInFlight.delete(model);
+      }
+    })();
+    return {
+      ok: true,
+      pulling: [...localPullsInFlight],
+      detail: `Downloading "${model}" into Ollama on this Mac — a few GB, once. Press Check again to see it land under Downloaded, then Use this brain and Save.`,
+    };
+  },
   voiceTestConnection: async (kind, baseUrl, model) => {
     const url = baseUrl.trim().replace(/\/+$/, "");
     if (!/^https?:\/\/\S+$/.test(url)) {

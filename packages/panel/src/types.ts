@@ -300,6 +300,33 @@ export interface PanelVoiceEndpointTestData {
   detail: string;
 }
 
+/** v0.90.9: one model a local endpoint named — downloaded
+ *  size and loaded memory when the engine reports them
+ *  (Ollama does; MLX/exo/cluster list names only, and no size
+ *  is invented for them). */
+export interface PanelLocalModelData {
+  name: string;
+  sizeBytes?: number;
+  memoryBytes?: number;
+  running?: boolean;
+}
+
+/** v0.90.9: one local-endpoint probe answer (POST
+ *  /api/local-models/probe) — Ollama, MLX, a Mac cluster, or
+ *  exo, asked directly. Unreachable is a result, not an
+ *  error: reachable false, no models, and detail says "not
+ *  running" in plain words. `pulling` names Ollama downloads
+ *  this core started and is still waiting on. */
+export interface PanelLocalProbeData {
+  ok: boolean;
+  kind: string;
+  baseUrl: string;
+  reachable: boolean;
+  models: PanelLocalModelData[];
+  pulling: string[];
+  detail: string;
+}
+
 /** v0.9.9: the endpoint half of Test mic and speaker — one short
  *  test sentence synthesized by the CURRENT form's TTS endpoint
  *  values (unsaved), returned as playable audio. On failure ok
@@ -987,6 +1014,15 @@ export interface PanelBackend {
    *  gets the server's plain "not wired" answer, never a fake
    *  success. */
   voiceTestConnection?(kind: "stt" | "tts", baseUrl: string, model: string): Promise<PanelVoiceEndpointTestData>;
+  /** v0.90.9: local models on this Mac + Mac cluster — probe
+   *  the endpoint the Provider pane is showing (kind ollama |
+   *  mlx | cluster | exo, unsaved values; nothing stored), and
+   *  start an Ollama download (POST /api/pull on the operator's
+   *  own Ollama; the core tracks it to completion so a later
+   *  probe can say it is still downloading). Optional on the
+   *  backend, same rule as above: unwired answers in words. */
+  localProbe?(kind: string, baseUrl: string): Promise<PanelLocalProbeData>;
+  localPull?(model: string): Promise<PanelActionResult & { pulling?: string[] }>;
   /** v0.9.9: the endpoint half of Test mic and speaker —
    *  synthesize ONE short test sentence with the current form's
    *  TTS values (unsaved) and return the audio for playback.

@@ -193,6 +193,7 @@ export const PANEL_HTML = `<!doctype html>
     <option value="anthropic">Anthropic (Claude) — my key</option>
     <option value="openai">OpenAI — my key</option>
     <option value="ollama">Ollama on my machine — no key, $0</option>
+    <option value="local">Local model server — MLX / Mac cluster / exo, no key, $0</option>
     <option value="gateway">StarTek starter gateway</option>
     <option value="stub">Offline stub (testing only — not a real model)</option>
   </select>
@@ -200,7 +201,7 @@ export const PANEL_HTML = `<!doctype html>
   <input id="pv-model" value="gemini-3.5-flash">
   <label>API key (not needed for Ollama)</label>
   <input id="pv-key" type="password" autocomplete="off" placeholder="paste key — goes to the vault only">
-  <label>Base URL (optional — Ollama / gateway)</label>
+  <label>Base URL (optional — Ollama / local / gateway; a Mac cluster's head-Mac address goes here)</label>
   <input id="pv-base" placeholder="http://127.0.0.1:11434/v1">
   <button class="primary" data-act="provider">Save provider</button>
 </div>
@@ -589,7 +590,7 @@ $("#del-save").onclick = () => act(() => api("/api/approver-policy", { method: "
   delegatesMayApprove: $("#del-delegates").checked, scope: $("#del-scope").value,
   maxApprovalsPerHour: Number($("#del-max").value) }) }), "Delegation policy saved.");
 $("#pv-kind").addEventListener("change", () => {
-  const models = { gemini: "gemini-3.5-flash", anthropic: "claude-sonnet-5", openai: "gpt-5-mini", ollama: "qwen2.5vl:3b", gateway: "llama3.1:8b", stub: "stub-v0" };
+  const models = { gemini: "gemini-3.5-flash", anthropic: "claude-sonnet-5", openai: "gpt-5-mini", ollama: "qwen2.5vl:3b", local: "mlx-community/Qwen2.5-VL-3B-Instruct-4bit", gateway: "llama3.1:8b", stub: "stub-v0" };
   $("#pv-model").value = models[$("#pv-kind").value] || "";
 });
 // ---- Chat view (v0.6) ----

@@ -51,12 +51,12 @@ import {
   type ProviderReply,
 } from "./provider.js";
 
-export type ProviderId = "stub" | "anthropic" | "openai" | "gemini" | "ollama" | "gateway";
+export type ProviderId = "stub" | "anthropic" | "openai" | "gemini" | "ollama" | "local" | "gateway";
 
 export interface ProviderConfig {
   provider: ProviderId;
   model: string;
-  /** OpenAI-compatible base (ollama/gateway); Anthropic base override. */
+  /** OpenAI-compatible base (ollama/local/gateway); Anthropic base override. */
   baseUrl?: string;
   /** Output budget per call — the Governor reserves against this. */
   maxTokens?: number;
@@ -82,6 +82,8 @@ export const SUGGESTED_MODELS: Record<Exclude<ProviderId, "stub">, string> = {
   openai: "gpt-5-mini",
   gemini: "gemini-3.5-flash",
   ollama: "qwen2.5vl:3b", // v0.90.8: the Everyday brain — chats and sees
+  // v0.90.9: MLX's twin of Everyday (local-models.ts catalog).
+  local: "mlx-community/Qwen2.5-VL-3B-Instruct-4bit",
   gateway: "llama3.1:8b",
 };
 
@@ -171,7 +173,7 @@ export function loadProviderConfig(stateDir: string): ProviderConfig {
   try {
     if (existsSync(configPath(stateDir))) {
       const raw = JSON.parse(readFileSync(configPath(stateDir), "utf8")) as Partial<ProviderConfig>;
-      const ids: ProviderId[] = ["stub", "anthropic", "openai", "gemini", "ollama", "gateway"];
+      const ids: ProviderId[] = ["stub", "anthropic", "openai", "gemini", "ollama", "local", "gateway"];
       if (raw.provider && ids.includes(raw.provider) && typeof raw.model === "string" && raw.model) {
         return {
           provider: raw.provider,
@@ -859,7 +861,7 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
   constructor(
     vault: VaultBroker,
     opts: {
-      id: "openai" | "gemini" | "ollama" | "gateway";
+      id: "openai" | "gemini" | "ollama" | "local" | "gateway";
       model: string;
       baseUrl: string;
       keyName: string;
@@ -1171,6 +1173,26 @@ export function resolveProvider(
         // this class's known-good path. The operator enables native
         // per install ("nativeTools": true) for a tool-capable
         // local model.
+        nativeTools: cfg.nativeTools ?? false,
+      });
+    case "local":
+      // v0.90.9: a model server on the operator's own machine(s)
+      // — MLX on this Mac, an MLX cluster pooling Macs over
+      // Thunderbolt, or exo over the network (local-models.ts).
+      // Same OpenAI-compatible class as Ollama, honest label:
+      // no key required (it is their hardware), $0 under
+      // "local/<model>", native tools off unless pinned — the
+      // backend's tool support depends on the model behind it.
+      // Default base is mlx_lm.server's own port.
+      return new OpenAiCompatibleProvider(vault, {
+        id: "local",
+        model: cfg.model,
+        baseUrl: cfg.baseUrl ?? "http://127.0.0.1:8080/v1",
+        keyName: "local",
+        keyRequired: false,
+        who: backendDisplayName(cfg.baseUrl ?? "http://127.0.0.1:8080/v1", "your local model server"),
+        maxTokens: cfg.maxTokens,
+        transport,
         nativeTools: cfg.nativeTools ?? false,
       });
     case "gateway":
