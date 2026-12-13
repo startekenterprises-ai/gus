@@ -103,7 +103,7 @@ test("the sheet presenter is gone — the panel is a Settings section now", () =
   assert.ok(!panelWindow.includes("beginSheet"), "no sheet machinery remains");
   assert.ok(!panelWindow.includes("NSWindow"), "no second window remains");
   assert.ok(
-    settingsWindow.includes("case protection, general, provider, shield, caps, governor, telegram, phone, voice, devices, macBridge, delegates, dataControls, advanced, help"),
+    settingsWindow.includes("case protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, macBridge, dataControls, general, advanced, help"),
     "Advanced is a Settings section",
   );
   assert.ok(settingsWindow.includes('case .advanced: return "Advanced"'), "the section is named Advanced");

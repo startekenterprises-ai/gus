@@ -155,3 +155,11 @@ Honest limits of this first version:
   the receipt says why.
 - One call at a time is the tested shape; concurrent calls each
   get their own session, but they share the speech endpoints.
+
+## Later: GUS joins meetings like a person (idea, 2026-12-13)
+
+Roadmap note, not built: give GUS its own email address so it can
+be invited to a meeting like a person, join and participate with
+its avatar on camera, introduced by the owner as their assistant.
+Circle back after the phone bridge is proven on real calls — the
+three-way / dial-in routes are the near-term way in.

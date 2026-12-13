@@ -93,7 +93,7 @@ test("one surface: Settings' Brains section is the Basics cards, once", () => {
     !settingsView.includes("brainSmarter"),
     "Settings names no older brain — Smarter (older) lives under Advanced",
   );
-  assert.ok(settingsView.includes('Text("Brains")'), "the section is Brains");
+  assert.ok(settingsView.includes('Text("Brain & Models")'), "the section is Brain & Models (v0.91.0 grouping)");
 });
 
 test("one source of truth: the Basics list is the manifest entries, in order", () => {

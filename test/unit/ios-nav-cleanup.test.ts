@@ -259,8 +259,8 @@ test("settings: five named groups — the one-long-scroll headers are gone", () 
   for (const header of [
     'Text("Connection & Mode")',
     'Text("Voice")',
-    'Text("Brains")',
-    'Text("Shield & Privacy")',
+    'Text("Brain & Models")',
+    'Text("Protection")',
     'Text("Persona starters")',
   ]) {
     assert.ok(settings.includes(header), `Settings carries the ${header} group`);
@@ -282,7 +282,7 @@ test("settings: five named groups — the one-long-scroll headers are gone", () 
   assert.ok(settings.includes('Picker("Stock avatar", selection: $stockAvatar)'),
     "the avatar pick rides inside Voice");
   assert.ok(settings.includes("Delete chat history"),
-    "the privacy delete rides inside Shield & Privacy");
+    "the privacy delete rides inside Protection");
 });
 
 test("transcript: a system photo entry is GUS's words, not the operator's", () => {

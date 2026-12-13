@@ -97,7 +97,9 @@ struct SettingsView: View {
             // muddy scroll): the same settings, regrouped
             // into named sections — Connection & Mode,
             // Persona starters, Persona order (v0.69.0),
-            // Voice, Brains, Shield & Privacy — plus About
+            // Voice, Brain & Models, Protection (renamed
+            // v0.91.0 to match the Mac Settings shelves)
+            // — plus About
             // and sign-out.
             // Where two old sections merged, the absorbed
             // section's footer rides as a caption row
@@ -561,7 +563,7 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
                     kokoroRow
                 } header: {
-                    Text("Brains")
+                    Text("Brain & Models")
                 } footer: {
                     Text("Three Basics brains are all most people need: Everyday for almost everything, Most open when you want the least filtered answers. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced / techies holds every brain on this iPhone, the storage they're using, the older brains, and the search for any model at all. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
                 }
@@ -620,7 +622,7 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 } header: {
-                    Text("Shield & Privacy")
+                    Text("Protection")
                 } footer: {
                     Text(shieldEnabled
                          ? "Shield scans on-device calls both ways — your words before the brain hears them, replies before the voice speaks them — and writes a signed receipt for every scan on this iPhone. Permissive only watches: everything is logged, nothing is stopped. Standard stops known injections and holds suspicious turns for your OK. Strict stops anything suspicious — and anything Shield can't evaluate. Rules are bundled with the app (\(ShieldScanner.rulesVersion)); they update with the app."

@@ -23,8 +23,55 @@ import SwiftUI
 /// request as .gusShowSettingsSection). Every pane moved 1:1;
 /// no capability changed home with it, only the window did.
 
+/// v0.91.0: Settings regrouped under plain group headers so
+/// people find things without searching — the sections had
+/// grown one tumor at a time (Twilio and Telegram in separate
+/// places, spend caps nowhere near the other guardrails).
+/// Search stays, now matching group names too, and results
+/// show their group. No section was dropped or renamed; only
+/// the shelf order and the headers changed.
+enum SettingsGroup: String, CaseIterable, Identifiable {
+    case protectionGroup, brainAndModels, communications, voiceGroup, devicesAndData, generalGroup
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .protectionGroup: return "Protection"
+        case .brainAndModels: return "Brain & Models"
+        case .communications: return "Communications"
+        case .voiceGroup: return "Voice"
+        case .devicesAndData: return "Devices & Data"
+        case .generalGroup: return "General"
+        }
+    }
+
+    /// The sections on this shelf, in sidebar order. Every
+    /// SettingsSection appears in exactly one group — the
+    /// promise suite pins that, so a new section cannot ship
+    /// unshelved and an old one cannot quietly vanish.
+    var sections: [SettingsSection] {
+        switch self {
+        case .protectionGroup: return [.protection, .shield, .governor, .caps]
+        case .brainAndModels: return [.provider]
+        case .communications: return [.phone, .telegram, .delegates]
+        case .voiceGroup: return [.voice]
+        case .devicesAndData: return [.devices, .macBridge, .dataControls]
+        case .generalGroup: return [.general, .advanced, .help]
+        }
+    }
+}
+
+// Case order is sidebar order: grouped shelves, top to
+// bottom (v0.91.0). Raw values are unchanged, so deep
+// links (.gusShowSettingsSection) keep landing.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case protection, general, provider, shield, caps, governor, telegram, phone, voice, devices, macBridge, delegates, dataControls, advanced, help
+    case protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, macBridge, dataControls, general, advanced, help
+
+    /// The shelf this section sits on (v0.91.0 grouping).
+    var group: SettingsGroup {
+        SettingsGroup.allCases.first { $0.sections.contains(self) } ?? .generalGroup
+    }
 
     var id: String { rawValue }
 
@@ -83,12 +130,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .shield: return "agent-shield gate scan scanner required fail closed fail open provision"
         case .caps: return "spend caps budget money limit cost dollars per task per day per month"
         case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy"
-        case .telegram: return "telegram bot token botfather message approvals"
-        case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours"
+        case .telegram: return "telegram bot token botfather message approvals communications connector channel"
+        case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours communications connector channel"
         case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker"
         case .devices: return "devices identity iphone watch password sign out revoke pairing token login"
         case .macBridge: return "mac bridge work directories shell allowlist files screen keyboard grants jail"
-        case .delegates: return "delegates front door mcp gateway tokens other agents"
+        case .delegates: return "delegates front door mcp gateway tokens other agents communications connector connectors"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
         case .help: return "help support docs documentation what does this do"
@@ -104,7 +151,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
         if words.isEmpty { return allCases }
         return allCases.filter { section in
-            let haystack = (section.title + " " + section.searchKeywords).lowercased()
+            let haystack = (section.group.title + " " + section.title + " " + section.searchKeywords).lowercased()
             return words.allSatisfy { haystack.contains($0) }
         }
     }
@@ -1225,9 +1272,24 @@ struct SettingsRootView: View {
                     Spacer()
                 } else {
                     List(selection: $section) {
-                        ForEach(visibleSections) { s in
-                            Label(s.title, systemImage: s.symbol)
-                                .tag(s)
+                        ForEach(SettingsGroup.allCases) { group in
+                            let grouped = visibleSections.filter { $0.group == group }
+                            if !grouped.isEmpty {
+                                Section(header: Text(group.title)) {
+                                    ForEach(grouped) { s in
+                                        HStack(spacing: 6) {
+                                            Label(s.title, systemImage: s.symbol)
+                                            if !searchQuery.isEmpty {
+                                                Spacer()
+                                                Text(group.title)
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                            }
+                                        }
+                                        .tag(s)
+                                    }
+                                }
+                            }
                         }
                     }
                     .listStyle(.sidebar)

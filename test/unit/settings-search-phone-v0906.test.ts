@@ -79,7 +79,7 @@ test("settings search: field, clear button, no-results state, keyboard focus, En
   assert.match(settingsWindow, /if let first = visibleSections\.first \{\s*section = first/);
   // Picking a result is the list's own selection — the pane
   // switch carries the phone case like every other section.
-  assert.match(settingsWindow, /List\(selection: \$section\) \{\s*ForEach\(visibleSections\)/);
+  assert.match(settingsWindow, /List\(selection: \$section\) \{\s*ForEach\(SettingsGroup\.allCases\)/);
   assert.match(settingsWindow, /case \.phone: SettingsPhoneView\(model: model\)/);
 });
 
