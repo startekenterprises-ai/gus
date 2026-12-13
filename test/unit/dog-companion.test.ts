@@ -167,3 +167,68 @@ test("v0.89.1 tune: awake cadence, nickname rotation, per-persona pin examples",
   assert.ok(modes.includes("pinExamples(forPersonaID"));
   assert.ok(modes.includes("Fred, Freddy, Frederick"));
 });
+
+test("v0.90.4 cadence modes: demo faster than medium faster than rest, sleep silent in all", () => {
+  assert.ok(iosDog.includes("enum CadenceMode: String, CaseIterable, Identifiable"));
+  for (const name of ['"Demo"', '"Medium"', '"Rest / Night"']) {
+    assert.ok(iosDog.includes(name), `mode named ${name}`);
+  }
+  assert.ok(
+    iosDog.includes('static let defaultsKey = "gus.dog.cadenceMode"'),
+    "the pick persists",
+  );
+  assert.ok(iosDog.includes("?? .medium"), "Medium is the default");
+  // Interval table, sliced per mode so ordering is real.
+  const table = iosDog.slice(
+    iosDog.indexOf("static func quietSeconds(for state: DogState,"),
+    iosDog.indexOf("/// The Medium cadence"),
+  );
+  const demo = table.slice(table.indexOf("case .demo:"), table.indexOf("case .medium:"));
+  const medium = table.slice(table.indexOf("case .medium:"), table.indexOf("case .rest:"));
+  const rest = table.slice(table.indexOf("case .rest:"));
+  const awake = (block: string) =>
+    Number(block.match(/case \.awakeCalm, \.unknown: return (\d+)/)?.[1]);
+  assert.equal(awake(demo), 15, "demo awake ~15s — demoable while he is awake");
+  assert.equal(awake(medium), 90, "medium keeps the v0.89.1 cadence");
+  assert.equal(awake(rest), 480, "rest awake ~8min");
+  assert.ok(awake(demo) < awake(medium) && awake(medium) < awake(rest));
+  assert.ok(demo.includes("case .distressed: return 10"), "demo distressed ~10s");
+  assert.ok(demo.includes("case .restless: return 12"), "demo restless ~12s");
+  assert.ok(demo.includes("case .resting: return 45"), "demo resting ~45s");
+  assert.ok(rest.includes("case .resting: return 720"), "rest resting ~12min");
+  assert.ok(rest.includes("case .restless: return 240"), "rest restless ~4min");
+  assert.ok(rest.includes("case .distressed: return 120"), "rest distressed ~2min");
+  for (const block of [demo, medium, rest]) {
+    assert.ok(
+      block.includes("case .sleeping, .notVisible: return .infinity"),
+      "sleep is silence in every mode",
+    );
+  }
+  // Timer ticks fine enough for demo, coarse for rest.
+  assert.ok(iosDog.includes("case .demo: return 5"), "demo tick 5s");
+  assert.ok(iosDog.includes("case .rest: return 60"), "rest tick 60s");
+});
+
+test("v0.90.4 wiring: mode-aware timer, mid-session switch, pickers both apps", () => {
+  assert.ok(call.includes("dogCadenceMode.tickSeconds"), "timer ticks at the mode's pace");
+  assert.ok(
+    !call.includes("30_000_000_000"),
+    "the fixed 30s tick is gone — it could never land a 15s demo line",
+  );
+  assert.ok(call.includes("func setDogCadenceMode"), "mid-session switch door");
+  assert.ok(call.includes("mode: dogCadenceMode"), "cadence check reads the mode");
+  const callView = read("apps/ios/App/CallView.swift");
+  assert.ok(callView.includes("dogCadenceRow"), "call bar carries the pick");
+  assert.ok(
+    callView.includes("ForEach(DogCompanion.CadenceMode.allCases)"),
+    "three segmented choices, the vision modes' shape",
+  );
+  const personaViews = read("hosts/mac-app/Sources/GusApp/PersonaViews.swift");
+  assert.ok(personaViews.includes("dogCadenceCard"), "Mac persona block mirrors the pick");
+  assert.ok(
+    personaViews.includes("starter.id == DogCompanion.personaID"),
+    "Mac pick shows only for the Dog Companion",
+  );
+  const help = read("packages/panel/src/help.ts");
+  assert.ok(help.includes("three cadences"), "help registry names the modes");
+});

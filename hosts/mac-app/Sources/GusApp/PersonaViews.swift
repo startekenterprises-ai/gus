@@ -264,6 +264,11 @@ struct PersonaBlockView: View {
     @ObservedObject var model: DesktopModel
     @ObservedObject private var memoryStore = MacPersonaMemoryStore.shared
     @State private var memoryPresented = false
+    /// Dog cadence pick (v0.90.4), shown only while
+    /// the Dog Companion is on; persisted through
+    /// DogCompanion.CadenceMode.current, the same key
+    /// shape the iPhone writes.
+    @State private var dogCadenceMode = DogCompanion.CadenceMode.current
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -272,6 +277,9 @@ struct PersonaBlockView: View {
             PersonaStripView(model: model)
             if let starter = model.activePersona {
                 voiceCard(starter)
+                if starter.id == DogCompanion.personaID {
+                    dogCadenceCard
+                }
             } else {
                 Text("General speaks with the voice chosen in Settings → Voice — picking a persona applies that persona's own voice there.")
                     .font(.caption)
@@ -316,6 +324,38 @@ struct PersonaBlockView: View {
             }
             .controlSize(.small)
             Text("Voice previews speak through the Kokoro engine chosen in Settings → Voice (Built-in Kokoro or your endpoint). The pick takes effect for the next spoken sentence.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    /// Dog cadence modes (v0.90.4): Demo / Medium /
+    /// Rest-Night, the iPhone call bar's three picks
+    /// at sidebar width. The Mac carries the persona
+    /// and the pick; the crate-side session runs on
+    /// the phone, and this writes the same persisted
+    /// choice there in spirit — each device keeps its
+    /// own defaults, as with persona memory.
+    private var dogCadenceCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Company cadence")
+                .font(.callout)
+            Picker("Dog companion cadence", selection: Binding(
+                get: { dogCadenceMode },
+                set: { mode in
+                    dogCadenceMode = mode
+                    DogCompanion.CadenceMode.current = mode
+                }
+            )) {
+                ForEach(DogCompanion.CadenceMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .gusHandCursor()
+            .help("How much company the Dog Companion gives: Demo speaks about every 15 seconds while the dog is awake (for showing and testing), Medium about every 90, Rest / Night every several minutes. Nothing while sleeping, in any mode.")
+            Text(dogCadenceMode.blurb)
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

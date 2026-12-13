@@ -305,7 +305,13 @@ final class CallSession: NSObject, ObservableObject {
     // material (DogCompanion.swift); the timer is the
     // long-pause cadence; lines are canned, never the
     // brain improvising at the dog.
-    private var dogSessionActive = false
+    @Published private(set) var dogSessionActive = false
+    /// Dog cadence mode (v0.90.4): Demo / Medium /
+    /// Rest-Night — how much company. Persisted;
+    /// changing it mid-session retimes the cadence
+    /// without restarting the call.
+    @Published private(set) var dogCadenceMode: DogCompanion.CadenceMode =
+        DogCompanion.CadenceMode.current
     private var dogName: String?
     private var dogNames: [String] = []
     private var dogSessionStartedAt: Date?
@@ -683,6 +689,7 @@ final class CallSession: NSObject, ObservableObject {
         // one ("Speak only to Fred…").
         dogSessionActive =
             LocalBrain.activeStarter?.id == DogCompanion.personaID
+        dogCadenceMode = DogCompanion.CadenceMode.current
         dogNames = DogCompanion.dogNames(fromPin: pinnedTask)
         dogName = dogNames.first
         dogSessionStartedAt = nil
@@ -2143,22 +2150,52 @@ final class CallSession: NSObject, ObservableObject {
             dogName = dogNames.first
         }
         speakDogLine(DogCompanion.greetingLine(dogName: dogName))
+        startDogTimer()
+        appendPhotoEntry(
+            imageData: nil,
+            note: "Dog Companion session (\(dogCadenceMode.displayName)) — "
+                + "quiet company, nothing while sleeping. Turn on "
+                + "Watching to log rest and restless spells for the "
+                + "report at the end. Say \"Gus\" to talk to GUS "
+                + "yourself.")
+    }
+
+    /// The cadence timer, ticking at the mode's pace
+    /// (v0.90.4): Demo checks every few seconds so its
+    /// 15-second lines land, Rest barely wakes. The
+    /// tick reads the mode fresh each round, and a
+    /// mode change restarts the timer outright, so
+    /// switching to Demo mid-session is felt at once
+    /// instead of after a Rest-length sleep.
+    private func startDogTimer() {
         dogTimerTask?.cancel()
         dogTimerTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
-                guard let self, self.phase == .live,
+                guard let self else { return }
+                let tick = self.dogCadenceMode.tickSeconds
+                try? await Task.sleep(
+                    nanoseconds: UInt64(tick * 1_000_000_000))
+                guard !Task.isCancelled, self.phase == .live,
                       self.dogSessionActive else { return }
                 self.dogCadenceTick()
             }
         }
-        appendPhotoEntry(
-            imageData: nil,
-            note: "Dog Companion session — quiet company, a few words "
-                + "minutes apart, nothing while sleeping. Turn on "
-                + "Watching to log rest and restless spells for the "
-                + "report at the end. Say \"Gus\" to talk to GUS "
-                + "yourself.")
+    }
+
+    /// Pick a cadence mode from the call screen's bar
+    /// (v0.90.4). Persists, and mid-session it lands
+    /// immediately: the timer retimes and one cadence
+    /// check runs now, so Demo starts demonstrating
+    /// instead of waiting out the old quiet interval's
+    /// remainder. No restart, the vision pick's own
+    /// discipline.
+    func setDogCadenceMode(_ mode: DogCompanion.CadenceMode) {
+        dogCadenceMode = mode
+        DogCompanion.CadenceMode.current = mode
+        if dogSessionActive, phase == .live {
+            startDogTimer()
+            dogCadenceTick()
+        }
     }
 
     /// One cadence check: speak only when the state and
@@ -2170,7 +2207,8 @@ final class CallSession: NSObject, ObservableObject {
             Date().timeIntervalSince($0)
         } ?? .infinity
         guard DogCompanion.shouldSpeak(
-            state: dogLastState, secondsSinceLastSpoke: since)
+            state: dogLastState, mode: dogCadenceMode,
+            secondsSinceLastSpoke: since)
         else { return }
         let lines = (dogLastState == .distressed
                      || dogLastState == .restless)

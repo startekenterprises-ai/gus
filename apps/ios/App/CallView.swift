@@ -1057,6 +1057,10 @@ struct CallView: View {
                 // without scrolling.
                 modeMenu
                 visionModeRow
+                if call.dogSessionActive
+                    || LocalBrain.activeStarter?.id == DogCompanion.personaID {
+                    dogCadenceRow
+                }
                 if call.watchOn {
                     if call.callMode == .onDevice {
                         watchQualityRow
@@ -1140,6 +1144,32 @@ struct CallView: View {
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    /// Dog cadence modes (v0.90.4): Demo / Medium /
+    /// Rest-Night — how much company the Dog Companion
+    /// gives, in the vision modes' own segmented shape,
+    /// shown only while that persona is on. The pick
+    /// persists and lands mid-session: Demo is for
+    /// showing and testing while the dog is awake,
+    /// Rest for the overnight crate. Sleep is silence
+    /// in all three.
+    private var dogCadenceRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Dog companion cadence", selection: Binding(
+                get: { call.dogCadenceMode },
+                set: { call.setDogCadenceMode($0) }
+            )) {
+                ForEach(DogCompanion.CadenceMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            Text(call.dogCadenceMode.blurb)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

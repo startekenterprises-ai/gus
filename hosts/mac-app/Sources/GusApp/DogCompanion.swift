@@ -46,6 +46,71 @@ enum DogCompanion {
     /// The persona starter's stable id, both shelves.
     static let personaID = "dog-companion"
 
+    /// How much company, as three choices (v0.90.4,
+    /// the operator's direction — the same three-pick
+    /// shape as Look/Listen/Pin and Quick/Balanced/
+    /// Detailed): the v0.89.1 cadence is right for a
+    /// dog alone all afternoon and far too slow to
+    /// demo or test while he is awake, and overnight
+    /// even that is more voice than a sleeping house
+    /// wants. Demo speaks often enough to show the
+    /// behavior in a minute; Medium is the shipped
+    /// cadence; Rest is barely-there presence. Sleep
+    /// is silence in every mode — that rule is not a
+    /// setting.
+    enum CadenceMode: String, CaseIterable, Identifiable {
+        case demo
+        case medium
+        case rest
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .demo: return "Demo"
+            case .medium: return "Medium"
+            case .rest: return "Rest / Night"
+            }
+        }
+
+        /// The pick's plain-words promise, under the
+        /// segmented control on both apps.
+        var blurb: String {
+            switch self {
+            case .demo:
+                return "Demo: a gentle line about every 15 seconds while awake — for showing and testing. Still nothing while sleeping."
+            case .medium:
+                return "Medium: a gentle line about every 90 seconds while awake, rarer at rest, nothing while sleeping."
+            case .rest:
+                return "Rest / Night: barely-there presence — a line every several minutes, nothing while sleeping."
+            }
+        }
+
+        static let defaultsKey = "gus.dog.cadenceMode"
+
+        /// The persisted pick; Medium until chosen.
+        static var current: CadenceMode {
+            get {
+                CadenceMode(
+                    rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? ""
+                ) ?? .medium
+            }
+            set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
+        }
+
+        /// How often the session timer checks the
+        /// cadence: fine enough that Demo's 15-second
+        /// lines actually land, coarse enough that a
+        /// Rest night costs almost no wake-ups.
+        var tickSeconds: TimeInterval {
+            switch self {
+            case .demo: return 5
+            case .medium: return 15
+            case .rest: return 60
+            }
+        }
+    }
+
     /// What a look (or a heard sound) says the dog is
     /// doing. Deliberately coarse: a snapshot can show
     /// posture, not feelings, and the report must not
@@ -131,33 +196,67 @@ enum DogCompanion {
     }
 
     /// How long the companion stays quiet in each state
-    /// before one more short line may be spoken. Sleep
-    /// is infinite: never wake the dog to keep it
+    /// before one more short line may be spoken, per
+    /// cadence mode (v0.90.4). Sleep is infinite in
+    /// every mode: never wake the dog to keep it
     /// company. Distress earns a sooner line, still
-    /// throttled — a voice every few seconds is
-    /// stimulation, not soothing.
-    static func quietSeconds(for state: DogState) -> TimeInterval {
+    /// throttled — even Demo keeps ten seconds of
+    /// quiet between soothing lines, because a voice
+    /// every few seconds is stimulation, not soothing.
+    static func quietSeconds(for state: DogState,
+                             mode: CadenceMode) -> TimeInterval {
         switch state {
         case .sleeping, .notVisible: return .infinity
-        // v0.89.1 (Glenn's field tune): v0.89.0's
-        // five-to-eight-minute silences read as
-        // "then nothing" — company the dog cannot
-        // hear is not company. Awake earns a line
-        // about every ninety seconds, resting a
-        // rarer one, sleep still none.
-        case .distressed: return 60
-        case .restless: return 90
-        case .awakeCalm, .unknown: return 90
-        case .resting: return 240
+        case .distressed, .restless, .awakeCalm, .unknown, .resting:
+            break
+        }
+        switch mode {
+        case .demo:
+            switch state {
+            case .distressed: return 10
+            case .restless: return 12
+            case .awakeCalm, .unknown: return 15
+            case .resting: return 45
+            case .sleeping, .notVisible: return .infinity
+            }
+        case .medium:
+            // The v0.89.1 field tune: v0.89.0's
+            // five-to-eight-minute silences read as
+            // "then nothing" — company the dog cannot
+            // hear is not company. Awake earns a line
+            // about every ninety seconds, resting a
+            // rarer one, sleep still none.
+            switch state {
+            case .distressed: return 60
+            case .restless: return 90
+            case .awakeCalm, .unknown: return 90
+            case .resting: return 240
+            case .sleeping, .notVisible: return .infinity
+            }
+        case .rest:
+            switch state {
+            case .distressed: return 120
+            case .restless: return 240
+            case .awakeCalm, .unknown: return 480
+            case .resting: return 720
+            case .sleeping, .notVisible: return .infinity
+            }
         }
     }
 
+    /// The Medium cadence, for callers with no mode in
+    /// hand.
+    static func quietSeconds(for state: DogState) -> TimeInterval {
+        quietSeconds(for: state, mode: .medium)
+    }
+
     /// Whether a line may be spoken now: the state
-    /// allows it and the quiet interval has passed
-    /// since the last spoken line.
+    /// allows it and the mode's quiet interval has
+    /// passed since the last spoken line.
     static func shouldSpeak(state: DogState,
+                            mode: CadenceMode = .medium,
                             secondsSinceLastSpoke: TimeInterval) -> Bool {
-        secondsSinceLastSpoke >= quietSeconds(for: state)
+        secondsSinceLastSpoke >= quietSeconds(for: state, mode: mode)
     }
 
     /// The greeting, the moment the session starts:
@@ -325,8 +424,8 @@ enum DogCompanion {
         lines.append(
             linesSpoken == 0
                 ? "No lines were spoken — silence the whole session."
-                : "\(linesSpoken) short line\(linesSpoken == 1 ? "" : "s") spoken, "
-                    + "minutes apart, none while sleeping.")
+                : "\(linesSpoken) short line\(linesSpoken == 1 ? "" : "s") "
+                    + "spoken, none while sleeping.")
         return lines.joined(separator: "\n")
     }
 }
