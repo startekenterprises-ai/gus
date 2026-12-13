@@ -18,6 +18,7 @@
     "@gus/front-door": "0.0.1",
     "@gus/telegram": "0.0.1",
     "@gus/voice": "0.0.1",
+    "@gus/phone": "0.0.1",
     "@gus/kokoro-local": "0.0.1",
     "@gus/panel": "0.0.1"
   }

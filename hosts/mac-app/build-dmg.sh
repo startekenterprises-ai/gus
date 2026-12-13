@@ -177,6 +177,9 @@ cp "$REPO_DIR/packages/channels/telegram/package.json" "$PAYLOAD/packages/channe
 mkdir -p "$PAYLOAD/packages/channels/voice"
 cp -R "$REPO_DIR/packages/channels/voice/dist" "$PAYLOAD/packages/channels/voice/dist"
 cp "$REPO_DIR/packages/channels/voice/package.json" "$PAYLOAD/packages/channels/voice/package.json"
+mkdir -p "$PAYLOAD/packages/channels/phone"
+cp -R "$REPO_DIR/packages/channels/phone/dist" "$PAYLOAD/packages/channels/phone/dist"
+cp "$REPO_DIR/packages/channels/phone/package.json" "$PAYLOAD/packages/channels/phone/package.json"
 
 # Workspace-internal module resolution inside the bundle: Node finds
 # @gus/* through these relative symlinks, exactly like the repo's
@@ -187,6 +190,7 @@ for pkg in shared gate vault egress front-door panel control-plane runtime kokor
 done
 ln -s "../../packages/channels/telegram" "$PAYLOAD/node_modules/@gus/telegram"
 ln -s "../../packages/channels/voice" "$PAYLOAD/node_modules/@gus/voice"
+ln -s "../../packages/channels/phone" "$PAYLOAD/node_modules/@gus/phone"
 
 # Bundled Kokoro engine deps (v0.17.2): @gus/kokoro-local is the
 # one package with third-party runtime dependencies (kokoro-js →

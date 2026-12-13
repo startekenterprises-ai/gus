@@ -188,6 +188,15 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "v0.11.1 tidies that picker: the full list was every voice on the Mac in every language and country variant, so a language selector now sits above it (English by default, remembered), the list shows one language at a time, and within a language the Premium and Enhanced voices sort first and are labeled. Your current pick stays in the list even when the filter is set to another language, so changing the filter never strands or silently replaces the voice you chose.",
   },
   {
+    id: "phone-bridge",
+    title: "Phone — GUS answers a real number",
+    tip: "Give GUS a Twilio phone number and it answers as an after-hours receptionist: Twilio carries the call, GUS keeps its own ears, voice, and brain, the Shield scans both directions, and every call ends with a receipt in the chat. Only allowlisted callers get through.",
+    body:
+      "The phone bridge (v0.90.0) connects a Twilio number to this core over Media Streams: the caller's audio streams here, is transcribed by your own speech endpoint, Shield-scanned, answered by the receptionist, scanned again, and spoken in GUS's own voice. Twilio never transcribes or speaks — it is the phone line, nothing more, so the caller's voice never enters a speech vendor's cloud. A caller is not the operator: phone words never become channel messages, so there are no commands, approvals, or tools on this door, whatever the caller says.\n\n" +
+      "Three locks guard the line. Twilio signs every call notification and the bridge refuses anything unsigned; the audio socket only accepts a call the signed notification just accepted; and a caller allowlist in phone.json decides who gets through at all — start with only your own number. The bridge listens on this machine only and is reached through a tunnel that dials out (docs/phone-bridge.md has the Cloudflare Tunnel setup), so no firewall ports open. Anything unconfigured — no token, no tunnel URL, empty allowlist — refuses calls politely and logs why; it never runs half-open.\n\n" +
+      "The shipped receptionist is a script: greeting, name, what they need, preferred time, callback number, a read-back, goodbye — and a taken message whenever the script cannot place what it heard. It never quotes a price or promises a slot; the receipt that lands in the chat after every call (who called, what was captured, the transcript, the Shield's verdicts) is what a human confirms from. Transcription needs the endpoint ears from Settings \u2192 Voice, because the Mac app's built-in recognizer cannot hear phone calls; the mouth is the bundled Kokoro voice or your speech endpoint.",
+  },
+  {
     id: "memory",
     title: "Memory — the context pack",
     tip: "Your own context files, assembled by the control plane into each job's prompt so GUS starts warm instead of cold. The pack is reference data, never authority: it cannot approve actions, raise spend caps, or widen tool access — and a delegate's job never receives your Operator file.",

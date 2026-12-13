@@ -87,6 +87,12 @@ import {
   type VoiceSessionStateData,
 } from "@gus/voice";
 import { KokoroServerManager } from "@gus/kokoro-local";
+import {
+  PhoneBridgeServer,
+  createPhoneSpeech,
+  loadPhoneConfig,
+  phoneConfigProblem,
+} from "@gus/phone";
 import { WatchFrameSource, readWatchTimeline } from "./watch.js";
 import { loadDelegates } from "./delegates.js";
 import {
@@ -1542,6 +1548,77 @@ if (frontDoorServer.port !== undefined) {
       ts: Date.now(),
       level: "info",
       text: `front door listening on ${frontDoorServer.url} (delegate tokens: ${stateDir}/front-door-tokens.json)`,
+    }) + "\n",
+  );
+}
+
+// v0.90.0: the phone bridge — Twilio carries the call, GUS
+// keeps its ears, voice, and brain (Media Streams, not
+// ConversationRelay). Loopback only, like the panel and the
+// Front Door; the operator's tunnel is the sole way in and it
+// dials out from this machine. The bridge listens only when
+// phone.json enables it, and even then every call must pass
+// Twilio's signature check and the caller allowlist or it gets
+// the polite refusal — unconfigured means refusing, never
+// half-open. Caller words are Shield-scanned (fast mode, like
+// voice) before the receptionist hears them and GUS's words
+// before they are spoken; a caller is never the operator, so
+// nothing here enters the channel pipeline — no commands, no
+// approvals, no tools. The end-of-call receipt lands in the
+// chat (the Dog Companion report's phone sibling) and verbatim
+// in phone-calls.jsonl. Non-fatal on bind error, like the
+// panel: the control plane continues without it.
+const phoneConfigAtBoot = loadPhoneConfig(stateDir);
+if (phoneConfigAtBoot.enabled) {
+  const phoneBridge = new PhoneBridgeServer({
+    stateDir,
+    speech: createPhoneSpeech({
+      stateDir,
+      bundledTts: {
+        baseUrl: kokoroManager.baseUrl,
+        ensureRunning: async () => {
+          const s = await kokoroManager.ensureRunning();
+          return {
+            serverUp: s.state === "ready" || s.state === "downloading" || s.state === "starting",
+            detail: s.detail,
+          };
+        },
+      },
+    }),
+    shield: {
+      scan: async (direction, text, callId) => {
+        const decision = await shieldGate.scanSurface(
+          "inbound-message",
+          `phone-${callId}-${direction}`,
+          text,
+          { fastScan: true },
+        );
+        return {
+          allowed: decision.action === "allow",
+          detail: decision.detail,
+          ...(decision.receipt?.receiptId ? { receiptId: decision.receipt.receiptId } : {}),
+        };
+      },
+    },
+    onReceipt: (report) => panelChat.recordVoiceTurn("out", report),
+    onError: (e) =>
+      appendFileSync(
+        `${stateDir}/runtime-log.jsonl`,
+        JSON.stringify({ ts: Date.now(), level: "warn", text: `phone bridge error: ${e.message}` }) + "\n",
+      ),
+  });
+  await phoneBridge.start();
+  const problem = phoneConfigProblem(loadPhoneConfig(stateDir));
+  appendFileSync(
+    `${stateDir}/runtime-log.jsonl`,
+    JSON.stringify({
+      ts: Date.now(),
+      level: problem ? "warn" : "info",
+      text:
+        phoneBridge.port !== undefined
+          ? `phone bridge listening on 127.0.0.1:${phoneBridge.port}` +
+            (problem ? ` — refusing calls: ${problem}` : " — ready for allowlisted callers")
+          : "phone bridge could not bind (control plane continues without it)",
     }) + "\n",
   );
 }
