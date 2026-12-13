@@ -162,15 +162,27 @@ final class DesktopModel: ObservableObject {
     /// v0.82.0 (Vision modes): what the eyes are FOR —
     /// Look / Listen / Pin a task (VisionModes.swift,
     /// mirrored byte-for-byte with the iPhone; Glenn's
-    /// no-drift ruling). The Mac has no camera pipeline,
-    /// so here the mode is shared state plus steering:
-    /// a pinned task frames the Core brain's turns
-    /// (composedPersonaContext) until it is unpinned,
-    /// and the camera itself stays the iPhone's.
-    /// Persisted across calls under the same defaults
-    /// keys the iPhone writes; the call screen's
-    /// control bar carries the three buttons.
+    /// no-drift ruling). Through v0.90.6 the Mac had
+    /// no camera pipeline, so here the mode was shared
+    /// state plus steering and the camera stayed the
+    /// iPhone's; v0.90.7 gives the Mac its own camera
+    /// (below), and the modes steer its frames exactly
+    /// as they steer the phone's. Persisted across
+    /// calls under the same defaults keys the iPhone
+    /// writes; the call screen's control bar carries
+    /// the three buttons.
     @Published var visionMode: VisionMode = VisionMode.current
+    /// v0.90.7 (the Mac camera): this Mac's camera —
+    /// built-in, external, or Continuity — run by
+    /// MacCameraController and surfaced on the call
+    /// stage as the self-view PiP (or the eye
+    /// reflections). It runs only inside a call and
+    /// only when the operator turns it on; the sampler
+    /// below posts its latest frame to the session's
+    /// eyes on the iPhone's baseline beat, and
+    /// teardownVoice stops it with the call, always.
+    let camera = MacCameraController()
+    private var cameraSamplerTimer: Timer?
     /// The active persona's pin (v0.86.0): one per
     /// persona, shared with chat and call alike —
     /// refreshed when the persona pick changes.
@@ -489,6 +501,12 @@ final class DesktopModel: ObservableObject {
             }
             self.section = .settings
         }
+        // v0.90.7: the camera's starts and stops reach
+        // the core from here — the controller knows the
+        // hardware, this model knows the session.
+        camera.onStateChange = { [weak self] on in
+            self?.cameraStateChanged(on)
+        }
     }
 
     deinit {
@@ -624,11 +642,11 @@ final class DesktopModel: ObservableObject {
     /// Mac's plumbing. One derivation, so every door
     /// that submits a context (a typed turn, a call's
     /// start, the mid-call sync below) steers the same
-    /// way and none can drift. The Mac holds no camera
-    /// observation to ground with, so the steering is
-    /// the pinned task alone; Look and Listen add
-    /// nothing here, and an unpinned General turn still
-    /// submits no field at all.
+    /// way and none can drift. The steering is the
+    /// pinned task alone — camera frames ground turns
+    /// through the session's eyes (the watch routes),
+    /// not through this field — and an unpinned
+    /// General turn still submits no field at all.
     func composedPersonaContext() -> String? {
         let steering = visionMode.steeringInstruction(
             task: pinnedTask, latestObservation: nil)
@@ -1848,6 +1866,15 @@ final class DesktopModel: ObservableObject {
                         // below still runs for the next
                         // sentence.
                     } else if !replay, let id = self.voiceSessionId {
+                        // v0.90.7: a finished turn refreshes
+                        // the session's eyes first — the
+                        // fresh grab as the operator
+                        // finished speaking, the iPhone's
+                        // turn-refresh — so the answer is
+                        // grounded in the room as it is
+                        // now, not as the sampler last saw
+                        // it. No-op with the camera off.
+                        self.uploadCameraFrame(turnRefresh: true)
                         self.client.postVoiceSessionTranscript(sessionId: id, text: textToPost) { _ in }
                     }
                     // Restart for the next sentence: cancel drops
@@ -2015,10 +2042,65 @@ final class DesktopModel: ObservableObject {
         }
     }
 
+    // MARK: The Mac camera (v0.90.7)
+
+    /// The camera started or stopped: tell the core,
+    /// and run (or stop) the frame sampler. The core
+    /// knows this camera as "front" — the face-camera
+    /// slot the watch routes have always carried —
+    /// whichever physical camera the operator picked.
+    /// Outside a call there is no session to tell; the
+    /// toggle lives on the call screen, so that world
+    /// is only a call ending under a running camera,
+    /// which teardownVoice already handles.
+    private func cameraStateChanged(_ on: Bool) {
+        cameraSamplerTimer?.invalidate()
+        cameraSamplerTimer = nil
+        guard let id = voiceSessionId else { return }
+        client.voiceSessionWatch(
+            sessionId: id, on: on,
+            cameras: on ? ["front"] : []) { _ in }
+        guard on else { return }
+        // The first frame as soon as the capture has
+        // one to give (conversion takes a beat), then
+        // the iPhone's baseline beat: a fresh frame
+        // every 12 s while watching.
+        Timer.scheduledTimer(withTimeInterval: 0.75, repeats: false) { [weak self] _ in
+            self?.uploadCameraFrame(turnRefresh: false)
+        }
+        cameraSamplerTimer = Timer.scheduledTimer(
+            withTimeInterval: 12, repeats: true) { [weak self] _ in
+            self?.uploadCameraFrame(turnRefresh: false)
+        }
+    }
+
+    /// Send the camera's latest frame to the core as
+    /// the session's eyes. Fire-and-forget by design,
+    /// the iPhone's rule: a frame that fails to land
+    /// is superseded by the next one seconds later,
+    /// and the core refuses frames for a call that has
+    /// ended — neither is worth words on the call
+    /// screen. Encoded in memory; nothing is written
+    /// to any file.
+    private func uploadCameraFrame(turnRefresh: Bool) {
+        guard camera.isOn, voiceInCall, let id = voiceSessionId,
+              let encoded = camera.encodeLatestFrame()
+        else { return }
+        client.voiceSessionWatchFrame(
+            sessionId: id, camera: "front",
+            image: encoded.data, hash: encoded.hash,
+            turnRefresh: turnRefresh) { _ in }
+    }
+
     /// Close the local call: timers off, tap removed, engine
     /// stopped, player cut. sendEnd also hangs up in the control
     /// plane (exactly once — the session id is gone afterwards).
     private func teardownVoice(sendEnd: Bool) {
+        // v0.90.7: the camera never outlives its call —
+        // stopped first, while the session id still
+        // stands, so the core is told to drop the eyes
+        // it holds.
+        camera.turnOff()
         if sendEnd, let id = voiceSessionId {
             client.endVoiceSession(sessionId: id) { _ in }
         }

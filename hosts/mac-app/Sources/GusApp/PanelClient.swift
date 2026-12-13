@@ -772,6 +772,31 @@ final class PanelClient {
                 as: PanelActionResult.self, completion: completion)
     }
 
+    /// Watch mode (v0.90.7 on the Mac; the routes are
+    /// the iPhone's since v0.37.0): the per-call camera
+    /// toggle. Turning it on names the cameras about to
+    /// stream — this Mac's one camera rides as "front";
+    /// turning it off drops the frames the core holds.
+    /// The toggle carries no image data.
+    func voiceSessionWatch(sessionId: String, on: Bool, cameras: [String], completion: @escaping (Result<PanelActionResult, Error>) -> Void) {
+        perform(request(path: "/api/voice/session/watch", method: "POST", jsonBody: ["sessionId": sessionId, "on": on, "cameras": cameras]),
+                as: PanelActionResult.self, completion: completion)
+    }
+
+    /// One Watch frame: the camera's latest view — a
+    /// small JPEG (long edge ≤768, q0.4), its perceptual
+    /// hash, and whether it is a turn refresh. The core
+    /// holds frames in memory only.
+    func voiceSessionWatchFrame(sessionId: String, camera: String, image: Data, hash: String, turnRefresh: Bool, completion: @escaping (Result<PanelActionResult, Error>) -> Void) {
+        perform(request(path: "/api/voice/session/watch-frame", method: "POST", jsonBody: [
+            "sessionId": sessionId,
+            "camera": camera,
+            "image": ["mediaType": "image/jpeg", "data": image.base64EncodedString()],
+            "hash": hash,
+            "turnRefresh": turnRefresh,
+        ]), as: PanelActionResult.self, completion: completion)
+    }
+
     // MARK: Voice tests (v0.9.9)
 
     /// Test Connection: probe the endpoint the Settings form

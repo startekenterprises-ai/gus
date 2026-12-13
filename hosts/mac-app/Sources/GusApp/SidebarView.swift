@@ -423,13 +423,12 @@ struct IdentityTabView: View {
                 .help("Show the persona as a living 3D character during voice calls in Chat — lips, blinking, a full body on a click. Bring your own model or a photo persona from \"Make me an avatar…\".")
             // v0.83.0: no-avatar mode — the stage
             // collapses and the transcript takes the
-            // window. Honest about the difference:
-            // on the iPhone the camera fills the
-            // stage instead; this Mac has no camera
-            // pipeline.
+            // window; with the camera on (v0.90.7)
+            // the camera fills the stage instead,
+            // the iPhone's shape.
             Toggle("Hide avatar in calls", isOn: $avatarHidden)
                 .controlSize(.small)
-                .help("Hide the avatar during voice calls in Chat — portrait and 3D alike — so the transcript and controls take the window. Clicking the stage smaller and smaller reaches the same place, and a row on the call screen brings him back. On the iPhone, hiding the avatar lets the camera fill the stage; this Mac has no camera pipeline.")
+                .help("Hide the avatar during voice calls in Chat — portrait and 3D alike — so the transcript and controls take the window. Clicking the stage smaller and smaller reaches the same place, and a row on the call screen brings him back. With the camera on, hiding the avatar lets the camera fill the stage, here and on the iPhone alike.")
             // v0.84.0: hide transcript — fold the chat
             // transcript while a call is live so the
             // stage takes the window.

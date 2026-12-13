@@ -79,6 +79,17 @@ struct VoiceCallButton: View {
 /// endpoints as every other surface.
 struct ChatView: View {
     @ObservedObject var model: DesktopModel
+    /// The Mac camera (v0.90.7), observed directly so
+    /// the stage itself can grow when the camera fills
+    /// it (no-avatar) — an overlay alone cannot resize
+    /// its parent.
+    @ObservedObject private var camera: MacCameraController
+
+    init(model: DesktopModel) {
+        self.model = model
+        _camera = ObservedObject(wrappedValue: model.camera)
+    }
+
     @FocusState private var composerFocused: Bool
     /// The live-status strip's visibility — one UserDefaults
     /// switch (default ON: security-first, the record is the
@@ -98,10 +109,28 @@ struct ChatView: View {
     /// words the iPhone carries (each app keeps its
     /// own defaults). Hidden, the stage collapses to
     /// a bring-him-back row and the transcript takes
-    /// the window; this Mac has no camera pipeline,
-    /// so unlike the phone there is no picture to
-    /// maximize — the copy says so.
+    /// the window — unless the camera is on (v0.90.7),
+    /// when the camera fills the stage the way the
+    /// phone's does.
     @AppStorage("gus.avatar.hidden") private var avatarHidden = false
+    /// Eye reflection (v0.90.5 on the phone, parity
+    /// v0.90.7): the camera window moves into the
+    /// avatar's pupils — two small circular reflections
+    /// over his eyes. An OPTION, off by default; off
+    /// is the PiP exactly as before. The pair drags
+    /// together to sit on the actual eyes and clicks
+    /// larger/smaller, the PiP's own gestures; like the
+    /// PiP's, the offsets are session state, not
+    /// persisted. The toggle itself persists, under
+    /// the phone's key.
+    @AppStorage("gus.camera.eyeReflection") private var eyeReflection = false
+    @State private var eyeOffset: CGSize = .zero
+    @State private var eyeLarge = false
+    /// The self-view PiP's place and size (v0.90.7) —
+    /// drag to move, click to pop larger, the phone's
+    /// gestures. Session state like the stage size.
+    @State private var pipOffset: CGSize = .zero
+    @State private var pipLarge = false
     /// v0.84.0: hide transcript in calls — the same key
     /// and words the iPhone carries. While a call is
     /// live the chat transcript folds to a slim row and
@@ -881,22 +910,27 @@ struct ChatView: View {
     /// Glenn's field verdict on v0.80.1 was that the
     /// avatar sat too small beside everything else, so
     /// on the Mac the portrait takes a ~300pt stage of
-    /// its own (the Mac has no camera view to shrink
-    /// into a corner; the transcript below is the
-    /// other half of the screen). Clicking the stage
-    /// cycles large ⇄ thumbnail. Under the Identity
-    /// tab's 3D switch the VRM stage stands here
-    /// instead of the portrait, in the same large
-    /// frame — its own click still flips head ⇄ full
-    /// body exactly as v0.79.0 shipped it, so the
-    /// shrink door there is the small corner button
-    /// rather than a second meaning on the same click.
-    /// The Mac stage stays portrait-first on Glenn's
-    /// iMac (the WebGL verdict, closed 2026-12-08);
-    /// nothing here reopens that.
+    /// its own. Clicking the stage cycles large ⇄
+    /// thumbnail. Under the Identity tab's 3D switch
+    /// the VRM stage stands here instead of the
+    /// portrait, in the same large frame — its own
+    /// click still flips head ⇄ full body exactly as
+    /// v0.79.0 shipped it, so the shrink door there is
+    /// the small corner button rather than a second
+    /// meaning on the same click. The Mac stage stays
+    /// portrait-first on Glenn's iMac (the WebGL
+    /// verdict, closed 2026-12-08); nothing here
+    /// reopens that. Since v0.90.7 the camera rides
+    /// over the stage — self-view PiP, eye reflections,
+    /// or the full stage when the avatar is hidden —
+    /// the phone's three shapes, in the overlay below.
     private var callStage: some View {
         Group {
-            if avatarHidden {
+            if avatarHidden && camera.isOn {
+                // The camera fills the stage (overlay
+                // below); this holds its height open.
+                Color.clear.frame(height: 300)
+            } else if avatarHidden {
                 callStageHiddenRow
             } else if vrmAvatar {
                 callVRMStage
@@ -905,6 +939,17 @@ struct ChatView: View {
             } else {
                 callPortraitStageLarge
             }
+        }
+        .overlay {
+            MacCameraStageOverlay(
+                camera: model.camera,
+                avatarHidden: $avatarHidden,
+                eyeReflection: $eyeReflection,
+                eyeOffset: $eyeOffset,
+                eyeLarge: $eyeLarge,
+                pipOffset: $pipOffset,
+                pipLarge: $pipLarge,
+                personaName: model.activePersonaDisplayName)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -1059,11 +1104,10 @@ struct ChatView: View {
 
     /// No-avatar on the Mac (v0.83.0): the stage
     /// collapses to this row and the transcript and
-    /// controls take the window — clean, and honest:
-    /// this Mac has no camera pipeline, so there is
-    /// no picture to maximize the way the phone's
-    /// camera does. The row is the way back, always
-    /// on screen while the avatar is hidden.
+    /// controls take the window. Since v0.90.7, with
+    /// the camera on the camera fills the stage over
+    /// this row instead, the phone's shape; the row
+    /// is the way back whenever the camera is off.
     private var callStageHiddenRow: some View {
         Button {
             withAnimation(.easeInOut(duration: 0.25)) {
@@ -1078,7 +1122,7 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Avatar hidden")
                         .font(.headline)
-                    Text("On the call — click to bring \(model.activePersonaDisplayName) back. This Mac has no camera to fill the stage; the camera is the iPhone's.")
+                    Text("On the call — click to bring \(model.activePersonaDisplayName) back. Turn the camera on in the call controls and it fills this stage instead.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -1123,8 +1167,9 @@ struct ChatView: View {
     /// carries the shared vision controls themselves
     /// (visionModeRow) — the same three words the
     /// iPhone's bar carries, steering the Core brain
-    /// from here, with the honest note that the camera
-    /// is the iPhone's.
+    /// from here. v0.90.7: the expanded bar also
+    /// carries this Mac's camera — on/off, the device
+    /// picker, and the eye-reflection switch.
     private var callControlBar: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -1158,6 +1203,10 @@ struct ChatView: View {
                     Text(callBrainLine)
                         .font(.caption)
                         .foregroundColor(.secondary)
+                    MacCameraControlRow(
+                        camera: model.camera,
+                        eyeReflection: $eyeReflection,
+                        avatarHidden: avatarHidden)
                     visionModeRow
                     // v0.84.0: the two fold-away switches,
                     // the iPhone bar's pair — avatar and
@@ -1167,7 +1216,7 @@ struct ChatView: View {
                         .controlSize(.small)
                     Toggle("Hide transcript — stage takes the window", isOn: $transcriptHidden)
                         .controlSize(.small)
-                    Text("Vision modes here steer the Core brain on this Mac — a pinned task frames every turn until you unpin. This Mac has no camera pipeline; the camera itself is the iPhone's, where Look and Listen watch through it.")
+                    Text("Vision modes steer the Core brain on this Mac — a pinned task frames every turn until you unpin. With the camera on, Look and Listen watch through this Mac's camera; frames are snapshots in memory only, never saved, and the camera stops when the call ends.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -1194,10 +1243,10 @@ struct ChatView: View {
     /// The pin bar (v0.86.0): the active persona's
     /// pinned task in plain chat, not only in a call
     /// — tap to edit, Unpin beside it. No pin, a slim
-    /// door offers one. The Mac has no camera
-    /// pipeline, so there is no capture-flash toggle
-    /// here: that switch lives on the iPhone, where
-    /// the camera is.
+    /// door offers one. There is no capture-flash toggle
+    /// here: that switch still lives on the iPhone
+    /// only; the Mac camera (v0.90.7) pulses no border
+    /// yet.
     @ViewBuilder
     private var pinBar: some View {
         if !model.pinnedTask.isEmpty {
@@ -1404,5 +1453,308 @@ struct ApprovalCardView: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(Color.orange.opacity(0.35), lineWidth: 1)
         )
+    }
+}
+
+// MARK: The Mac camera on stage (v0.90.7)
+
+/// The camera's three shapes over the call stage, the
+/// phone's: the self-view PiP in a corner (drag to
+/// move, click to pop larger), the eye reflections
+/// over the avatar's pupils when that option is on
+/// (PiP gone, controls bottom-left, the phone's
+/// arrangement), and the full stage when the avatar
+/// is hidden — reflection only makes sense with eyes
+/// on stage, so no-avatar falls back to the full
+/// camera untouched and the operator is never left
+/// without a self-view. Renders nothing while the
+/// camera is off.
+struct MacCameraStageOverlay: View {
+    @ObservedObject var camera: MacCameraController
+    @Binding var avatarHidden: Bool
+    @Binding var eyeReflection: Bool
+    @Binding var eyeOffset: CGSize
+    @Binding var eyeLarge: Bool
+    @Binding var pipOffset: CGSize
+    @Binding var pipLarge: Bool
+    let personaName: String
+
+    private var eyeReflectionActive: Bool {
+        eyeReflection && camera.isOn && !avatarHidden
+    }
+
+    var body: some View {
+        if camera.isOn {
+            if avatarHidden {
+                fullStageCamera
+            } else if eyeReflectionActive {
+                ZStack {
+                    eyeReflectionPair
+                    VStack {
+                        Spacer()
+                        HStack {
+                            cameraControlsRow
+                            Spacer()
+                        }
+                    }
+                }
+            } else {
+                VStack {
+                    HStack {
+                        Spacer()
+                        cameraPiP
+                    }
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    /// No-avatar with the camera on: the camera takes
+    /// the stage, the phone's edge-to-edge shape at
+    /// the Mac stage's height, with the way back to
+    /// the avatar floating over it.
+    private var fullStageCamera: some View {
+        MacCameraPreviewView(camera: camera)
+            .frame(maxWidth: .infinity)
+            .frame(height: 300)
+            .background(Color.black)
+            .cornerRadius(16)
+            .clipped()
+            .overlay(alignment: .bottomLeading) {
+                HStack(spacing: 6) {
+                    cameraControlsRow
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            avatarHidden = false
+                        }
+                    } label: {
+                        Label("Show \(personaName)",
+                              systemImage: "person.crop.circle")
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.black.opacity(0.55)))
+                            .foregroundColor(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .gusHandCursor()
+                    .help("Bring the avatar back to the stage")
+                }
+                .padding(8)
+            }
+            .accessibilityLabel("Your camera, filling the stage")
+    }
+
+    /// The self-view picture-in-picture: the preview in
+    /// a corner tile the operator can drag around the
+    /// stage and click to pop larger (and back), the
+    /// phone's sizes and gestures. The eye and
+    /// camera-off controls float on the picture,
+    /// always in reach while Watching.
+    private var cameraPiP: some View {
+        MacCameraPreviewView(camera: camera)
+            .frame(width: pipLarge ? 232 : 148,
+                   height: pipLarge ? 164 : 104)
+            .background(Color.black)
+            .cornerRadius(12)
+            .clipped()
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.white.opacity(0.35), lineWidth: 1)
+            }
+            .overlay(alignment: .bottomLeading) {
+                cameraControlsRow
+                    .padding(6)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { pipLarge.toggle() }
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        pipOffset = CGSize(
+                            width: min(max(value.translation.width, -420), 24),
+                            height: min(max(value.translation.height, -8), 200))
+                    }
+            )
+            .offset(pipOffset)
+            .accessibilityLabel("Your camera — drag to move, click to resize")
+    }
+
+    /// The controls that float on the camera: eye
+    /// reflection (only with eyes on stage) and camera
+    /// off — small circles over the picture, the
+    /// phone's watch-controls language.
+    private var cameraControlsRow: some View {
+        HStack(spacing: 6) {
+            if !avatarHidden {
+                cameraMiniButton(
+                    title: "Eye reflection",
+                    systemImage: "eye",
+                    filled: eyeReflection
+                ) {
+                    eyeReflection.toggle()
+                }
+            }
+            cameraMiniButton(
+                title: "Camera off",
+                systemImage: "video.slash.fill",
+                filled: false
+            ) {
+                camera.turnOff()
+            }
+        }
+    }
+
+    private func cameraMiniButton(
+        title: String, systemImage: String, filled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(
+                    filled ? GusTheme.gold : Color.black.opacity(0.55)))
+                .foregroundColor(.white)
+        }
+        .buttonStyle(.plain)
+        .gusHandCursor()
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    /// The pupil reflections: two circles of the camera
+    /// riding where the avatar's eyes sit in the
+    /// ~300pt stage framing — upper center, symmetric
+    /// — with a light ring and a gloss so they read as
+    /// a reflection in an eye, not two small TVs. Drag
+    /// moves the pair together, spacing preserved;
+    /// click pops them larger and back, the PiP's
+    /// gestures. The frames are the capture's latest
+    /// stills, refreshed a few times a second — a
+    /// reflection shimmers, it does not need to be live
+    /// video, and the one preview surface stays the
+    /// PiP's. The phone's proportions, against the Mac
+    /// stage's 300.
+    private var eyeReflectionPair: some View {
+        let stageSide: CGFloat = 300
+        let diameter = stageSide * (eyeLarge ? 0.24 : 0.16)
+        return HStack(spacing: stageSide * 0.20) {
+            eyeReflectionCircle(diameter: diameter)
+            eyeReflectionCircle(diameter: diameter)
+        }
+        .offset(x: eyeOffset.width,
+                y: -stageSide * 0.16 + eyeOffset.height)
+        .contentShape(Rectangle())
+        .onTapGesture { eyeLarge.toggle() }
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    eyeOffset = CGSize(
+                        width: min(max(value.translation.width, -140), 140),
+                        height: min(max(value.translation.height, -120), 160))
+                }
+        )
+        .accessibilityLabel("Your reflection in the avatar's eyes — drag to align with his eyes, click to resize")
+    }
+
+    private func eyeReflectionCircle(diameter: CGFloat) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.15)) { _ in
+            Group {
+                if let image = camera.eyeReflectionImage() {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        // A reflection flips: the feed
+                        // mirrors, as the preview layer
+                        // mirrors it.
+                        .scaleEffect(x: -1, y: 1)
+                } else {
+                    Color.black.opacity(0.85)
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .clipShape(Circle())
+            .opacity(0.92)
+            .overlay {
+                Circle()
+                    .stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+            }
+            .overlay {
+                // The gloss: a soft light fall from the
+                // top of the eye, so the circle sits IN
+                // the pupil rather than on the face.
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.28),
+                                     Color.white.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .center))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+/// The camera's door in the call control bar: on/off,
+/// the device picker when this Mac has more than one
+/// camera, the eye-reflection switch, and — when the
+/// camera can't run — the reason in plain words with
+/// the way to the Camera privacy pane. The toggle the
+/// phone calls Watching, in the bar the Mac already
+/// folds away.
+struct MacCameraControlRow: View {
+    @ObservedObject var camera: MacCameraController
+    @Binding var eyeReflection: Bool
+    let avatarHidden: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Toggle("Camera — GUS can see through this Mac's camera", isOn: Binding(
+                    get: { camera.isOn },
+                    set: { on in
+                        if on { camera.turnOn() } else { camera.turnOff() }
+                    }))
+                    .controlSize(.small)
+                    .help("Watching, on this Mac: snapshots from the camera ground the call — Look narrates them, Listen keeps them silent. Frames live in memory only, are never saved, and the camera stops when the call ends.")
+                if camera.devices.count > 1 {
+                    Picker("Camera", selection: Binding(
+                        get: { camera.selectedDeviceID ?? "" },
+                        set: { camera.selectDevice($0.isEmpty ? nil : $0) })) {
+                        Text("System default").tag("")
+                        ForEach(camera.devices) { device in
+                            Text(device.name).tag(device.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(maxWidth: 220)
+                    .help("Which camera GUS watches through — built-in, plugged in, or your iPhone's Continuity Camera. The pick is remembered.")
+                }
+            }
+            if !avatarHidden {
+                Toggle("Eye reflection — your camera window in the avatar's pupils", isOn: $eyeReflection)
+                    .controlSize(.small)
+                    .help("Off, your camera sits in its corner picture. On, it becomes two small circular reflections in the avatar's eyes, like seeing yourself in a real person's eyes — drag the pair to line up with his eyes, click to resize. Takes effect while the camera is on.")
+            }
+            if let problem = camera.problem {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Button("Open Camera settings") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .controlSize(.small)
+                    .gusHandCursor()
+                }
+            }
+        }
+        .onAppear { camera.refreshDevices() }
     }
 }

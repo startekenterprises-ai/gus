@@ -49,26 +49,31 @@ test("the control bar collapses, default collapsed, honest about vision", () => 
   assert.match(chatView, /@State private var callControlsExpanded = false/);
   assert.match(chatView, /private var callControlBar: some View/);
   assert.match(chatView, /Core — this Mac · tap for call controls/);
-  // No invented camera: the Mac has no camera pipeline,
-  // and the bar says the shared vision modes are what
-  // brings those controls here.
-  assert.match(chatView, /no camera pipeline/);
+  // v0.90.7: the Mac has a camera pipeline now — the
+  // bar carries its door (MacCameraControlRow) beside
+  // the shared vision modes.
+  assert.match(chatView, /MacCameraControlRow\(/);
 });
 
 // v0.83.0 — no-avatar parity: same switch, same
-// minimizing cycle, honest copy (no camera here).
+// minimizing cycle. v0.90.7: with the camera on, the
+// camera fills the stage over the hidden row.
 const sidebarView = read("hosts/mac-app/Sources/GusApp/SidebarView.swift");
 
 test("no-avatar: settings switch, cycle to hidden, honest row back", () => {
   assert.match(chatView, /@AppStorage\("gus\.avatar\.hidden"\) private var avatarHidden = false/);
   assert.match(sidebarView, /Toggle\("Hide avatar in calls", isOn: \$avatarHidden\)/);
-  assert.match(chatView, /if avatarHidden \{\s+callStageHiddenRow/);
+  // v0.90.7: avatar hidden + camera on holds the
+  // stage open for the full-stage camera; camera off
+  // keeps the bring-him-back row.
+  assert.match(chatView, /if avatarHidden && camera\.isOn \{/);
+  assert.match(chatView, /\} else if avatarHidden \{\s+callStageHiddenRow/);
   assert.match(chatView, /private var callStageHiddenRow: some View/);
   // Thumbnail click hides; hidden row brings him back.
   assert.match(chatView, /callStageThumbnail = false\s+avatarHidden = true/);
   assert.match(chatView, /avatarHidden = false\s+callStageThumbnail = false/);
-  // No invented camera: the hidden row says why the
-  // Mac stage does not fill with a picture.
+  // The hidden row points at the camera door; with
+  // the camera on, the overlay fills the stage.
   const row = chatView.slice(chatView.indexOf("private var callStageHiddenRow"));
-  assert.match(row, /no camera to fill the stage/);
+  assert.match(row, /Turn the camera on in the call controls and it fills this stage/);
 });
