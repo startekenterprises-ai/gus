@@ -307,6 +307,7 @@ final class CallSession: NSObject, ObservableObject {
     // brain improvising at the dog.
     private var dogSessionActive = false
     private var dogName: String?
+    private var dogNames: [String] = []
     private var dogSessionStartedAt: Date?
     private var dogEntries: [DogCompanion.Entry] = []
     private var dogLastState: DogCompanion.DogState = .unknown
@@ -682,7 +683,8 @@ final class CallSession: NSObject, ObservableObject {
         // one ("Speak only to Fred…").
         dogSessionActive =
             LocalBrain.activeStarter?.id == DogCompanion.personaID
-        dogName = DogCompanion.dogName(fromPin: pinnedTask)
+        dogNames = DogCompanion.dogNames(fromPin: pinnedTask)
+        dogName = dogNames.first
         dogSessionStartedAt = nil
         dogEntries = []
         dogLastState = .unknown
@@ -2136,8 +2138,9 @@ final class CallSession: NSObject, ObservableObject {
     /// honest no-looks report.
     private func beginDogSession() {
         dogSessionStartedAt = Date()
-        if dogName == nil {
-            dogName = DogCompanion.dogName(fromPin: pinnedTask)
+        if dogNames.isEmpty {
+            dogNames = DogCompanion.dogNames(fromPin: pinnedTask)
+            dogName = dogNames.first
         }
         speakDogLine(DogCompanion.greetingLine(dogName: dogName))
         dogTimerTask?.cancel()
@@ -2171,8 +2174,8 @@ final class CallSession: NSObject, ObservableObject {
         else { return }
         let lines = (dogLastState == .distressed
                      || dogLastState == .restless)
-            ? DogCompanion.soothingLines(dogName: dogName)
-            : DogCompanion.presenceLines(dogName: dogName)
+            ? DogCompanion.soothingLines(dogNames: dogNames)
+            : DogCompanion.presenceLines(dogNames: dogNames)
         speakDogLine(lines[dogLineRotation % lines.count])
         dogLineRotation += 1
     }

@@ -1191,7 +1191,7 @@ struct CallView: View {
                     Divider()
                     Text("Or pick one of these")
                         .font(.headline)
-                    ForEach(VisionMode.pinExamples, id: \.self) { example in
+                    ForEach(VisionMode.pinExamples(forPersonaID: LocalBrain.activeMemoryPersonaID), id: \.self) { example in
                         Button {
                             pinFocused = false
                             call.pinVisionTask(example, transcript: nil)

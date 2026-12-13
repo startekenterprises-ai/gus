@@ -139,10 +139,16 @@ enum DogCompanion {
     static func quietSeconds(for state: DogState) -> TimeInterval {
         switch state {
         case .sleeping, .notVisible: return .infinity
-        case .distressed: return 120
-        case .restless: return 180
-        case .awakeCalm, .unknown: return 300
-        case .resting: return 480
+        // v0.89.1 (Glenn's field tune): v0.89.0's
+        // five-to-eight-minute silences read as
+        // "then nothing" — company the dog cannot
+        // hear is not company. Awake earns a line
+        // about every ninety seconds, resting a
+        // rarer one, sleep still none.
+        case .distressed: return 60
+        case .restless: return 90
+        case .awakeCalm, .unknown: return 90
+        case .resting: return 240
         }
     }
 
@@ -163,67 +169,115 @@ enum DogCompanion {
         return "Hi. Good dog. Rest now."
     }
 
-    /// The presence lines, rotated: company in a few
-    /// words. No trigger words, no promises, no
-    /// questions — pinned by test.
-    static func presenceLines(dogName: String?) -> [String] {
-        if let dogName, !dogName.isEmpty {
-            return [
-                "Good dog, \(dogName). Rest.",
-                "I'm here, \(dogName). Sleep now.",
-                "Shhh. Good dog.",
-                "Rest now, \(dogName).",
-            ]
+    /// The presence lines, rotated (v0.89.1: a wider
+    /// rotation, gently entertaining — Glenn's field
+    /// note was that the same few words over and over
+    /// is not company either). Every name the operator
+    /// pinned takes its turn in the templates, so Fred
+    /// hears Fred, Freddy, and Frederick the way his
+    /// people actually call him. No trigger words, no
+    /// promises, no questions — pinned by test.
+    static func presenceLines(dogNames: [String]) -> [String] {
+        let names = dogNames.isEmpty ? [""] : dogNames
+        var lines: [String] = []
+        for name in names {
+            if name.isEmpty {
+                lines += [
+                    "Good doggy. Rest.",
+                    "Who's a good dog. You are.",
+                    "Sweet dog. Easy now.",
+                    "There's my good dog.",
+                    "Easy. Easy. Good dog.",
+                    "I'm right here. Rest.",
+                ]
+            } else {
+                lines += [
+                    "Good doggy, \(name).",
+                    "Who's a good dog. \(name) is.",
+                    "Sweet \(name). Rest.",
+                    "There's my \(name).",
+                    "\(name), \(name). Good dog.",
+                    "Easy, \(name). Easy.",
+                    "I'm right here, \(name).",
+                    "Good boy, \(name). Sleepy boy.",
+                ]
+            }
         }
-        return [
-            "Good dog. Rest.",
-            "I'm here. Sleep now.",
-            "Shhh. Good dog.",
-            "Rest now.",
-        ]
+        return lines
     }
 
     /// The soothing lines for a restless or barking
     /// dog: the same calm, a touch firmer, still few
     /// words and then quiet.
-    static func soothingLines(dogName: String?) -> [String] {
-        if let dogName, !dogName.isEmpty {
-            return [
-                "Shhh, \(dogName). Rest now.",
-                "Good dog, \(dogName). Settle.",
-                "I'm here, \(dogName). Shhh.",
-            ]
+    static func soothingLines(dogNames: [String]) -> [String] {
+        let names = dogNames.isEmpty ? [""] : dogNames
+        var lines: [String] = []
+        for name in names {
+            if name.isEmpty {
+                lines += [
+                    "Shhh. Rest now.",
+                    "Good dog. Settle.",
+                    "I'm here. Shhh.",
+                    "Easy now. Easy.",
+                ]
+            } else {
+                lines += [
+                    "Shhh, \(name). Rest now.",
+                    "Good dog, \(name). Settle.",
+                    "I'm here, \(name). Shhh.",
+                    "Easy, \(name). Easy now.",
+                ]
+            }
         }
-        return [
-            "Shhh. Rest now.",
-            "Good dog. Settle.",
-            "I'm here. Shhh.",
-        ]
+        return lines
     }
 
-    /// The dog's name from the operator's pinned task,
-    /// when the pin names one ("Speak only to Fred…",
-    /// "talk to Dino", "keep Wilma company"). A name
-    /// the dog knows is worth more than any sentence;
-    /// a wrong guess is worse than none, so only these
-    /// explicit shapes count, and the name must read
-    /// like a name (capitalized, letters only).
-    static func dogName(fromPin pin: String) -> String? {
+    /// The dog's names from the operator's pinned
+    /// task (v0.89.1): the name and every nickname the
+    /// pin lists — "Speak only to Fred, Freddy,
+    /// Frederick — keep him calm company" — because a
+    /// dog settles to the names his people use. Only
+    /// explicit shapes count ("speak to …", "talk
+    /// to …", "keep … company", "nicknames: …"), each
+    /// name capitalized letters; a wrong guess is
+    /// worse than none. The owner's own name is
+    /// deliberately NOT harvested: hearing it with
+    /// nobody home is likelier to wind the dog up
+    /// than settle him.
+    static func dogNames(fromPin pin: String) -> [String] {
         let markers = ["speak only to ", "talk only to ",
-                       "speak to ", "talk to ", "keep "]
+                       "speak to ", "talk to ",
+                       "nicknames: ", "nickname: ", "keep "]
         let lowered = pin.lowercased()
         for marker in markers {
             guard let range = lowered.range(of: marker) else { continue }
             let rest = String(pin[range.upperBound...])
-            let word = rest.split(whereSeparator: { !$0.isLetter })
-                .first.map(String.init) ?? ""
-            guard word.count >= 2,
-                  let first = word.first, first.isUppercase,
-                  word.lowercased() != "company"
-            else { continue }
-            return word
+            var names: [String] = []
+            for chunk in rest.split(separator: ",") {
+                let words = chunk.split(whereSeparator: { !$0.isLetter })
+                guard let first = words.first else { break }
+                let word = String(first)
+                let stopWords = ["company", "calm", "him", "her",
+                                 "the", "and", "in", "while"]
+                if stopWords.contains(word.lowercased()) { break }
+                guard word.count >= 2,
+                      let head = word.first, head.isUppercase
+                else { break }
+                if !names.contains(word) { names.append(word) }
+                // A chunk with more words after the name
+                // ("Frederick — keep him calm") ends the
+                // list; a bare name chunk continues it.
+                if words.count > 1 { break }
+            }
+            if !names.isEmpty { return names }
         }
-        return nil
+        return []
+    }
+
+    /// The first pinned name, for the greeting and
+    /// the report.
+    static func dogName(fromPin pin: String) -> String? {
+        dogNames(fromPin: pin).first
     }
 
     /// The owner's end-of-session report, composed from

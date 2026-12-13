@@ -75,7 +75,9 @@ test("canned lines carry no trigger words and no questions", () => {
     iosDog.indexOf("static func greetingLine"),
     iosDog.indexOf("static func dogName"),
   );
-  const spoken = [...linesBlock.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const spoken = [...linesBlock.replace(/""/g, "").matchAll(/"([^"]+)"/g)]
+    .map((m) => m[1].replace(/\\\([^)]*\)/g, ""))
+    .filter((l) => /[A-Za-z]{3}/.test(l));
   assert.ok(spoken.length >= 8, "the line lists are present");
   const triggers = [
     "play", "walk", "outside", "door", "leash", "ball",
@@ -151,7 +153,17 @@ test("call wiring: looks logged not narrated, room sounds unanswered, report on 
     "the report joins the chat record",
   );
   assert.ok(
-    call.includes("DogCompanion.dogName(fromPin: pinnedTask)"),
-    "the dog's name is read from the operator's pin",
+    call.includes("DogCompanion.dogNames(fromPin: pinnedTask)"),
+    "the dog's names are read from the operator's pin",
   );
+});
+
+test("v0.89.1 tune: awake cadence, nickname rotation, per-persona pin examples", () => {
+  assert.ok(iosDog.includes("case .awakeCalm, .unknown: return 90"));
+  assert.ok(iosDog.includes("case .resting: return 240"));
+  assert.ok(iosDog.includes("static func dogNames(fromPin pin: String)"));
+  assert.ok(iosDog.includes("Good doggy,"));
+  const modes = read("apps/ios/Shared/VisionModes.swift");
+  assert.ok(modes.includes("pinExamples(forPersonaID"));
+  assert.ok(modes.includes("Fred, Freddy, Frederick"));
 });

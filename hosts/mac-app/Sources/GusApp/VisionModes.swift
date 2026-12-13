@@ -143,6 +143,24 @@ enum VisionMode: String, CaseIterable, Identifiable {
         "Help me shop for Christmas presents",
     ]
 
+    /// Pin examples for the ACTIVE persona (v0.89.1):
+    /// the Dog Companion's sheet leads with dog pins —
+    /// the name-and-nicknames shape its session reads —
+    /// because the generic list taught the wrong job
+    /// (Glenn's field report: "watch my dog and play
+    /// with him" is exactly what a crate session must
+    /// never do).
+    static func pinExamples(forPersonaID personaID: String) -> [String] {
+        if personaID == "dog-companion" {
+            return [
+                "Speak only to Fred, Freddy, Frederick — keep him calm company in his crate",
+                "Speak only to Dino — calm company, let him sleep",
+                "Speak only to Wilma — gentle words, long quiet pauses",
+            ] + pinExamples
+        }
+        return pinExamples
+    }
+
     /// Whether ambient observations are spoken aloud in
     /// this mode. Listen keeps them silent (they ground
     /// answers instead); Look and Pinned speak up.
