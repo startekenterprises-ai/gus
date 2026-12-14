@@ -89,7 +89,7 @@ test("chat page and display board: turns, name tag, message, captions", () => {
   assert.match(view, /struct WatchChatView: View/);
   assert.match(view, /No wrist chats yet/);
   assert.match(view, /struct WatchDisplayBoardView: View/);
-  for (const mode of ['case nameTag = "Name tag"', 'case message = "Message"', 'case captions = "Captions"']) {
+  for (const mode of ['case nameTag = "Name"', 'case message = "Msg"', 'case captions = "Caps"']) {
     assert.ok(view.includes(mode), mode);
   }
   // Captions are the last reply, big.
@@ -206,11 +206,11 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
   assert.match(mac, /GUS is now a communicator: full-screen persona, Call \/ Chat \/ Mic/);
 });
 
-test("version 0.92.9 in every spot (bumped)", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.9"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.9/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.9"/);
+test("version 0.92.10 in every spot (bumped)", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.10"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.10/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.10"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.9;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.10;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

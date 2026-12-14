@@ -139,7 +139,7 @@ test("most open smarter: the Advanced order and the Devil's default", () => {
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
     ["brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
-    "Most open Smarter rides under Advanced since v0.90.8, still downloadable (Most open text brain joined it v0.92.9)",
+    "Most open Smarter rides under Advanced since v0.90.8, still downloadable (Most open text brain joined it v0.92.10)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,

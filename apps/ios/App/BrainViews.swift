@@ -131,9 +131,16 @@ struct BrainRowView: View {
                         Button("Use this brain") { library.useBrain(entry) }
                     }
                 }
+                if entry.id == GUSModelManifest.brainVision.id {
+                    Text("Downloads once, stays on this iPhone.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
                 HStack {
                     Button("Verify again") { library.verify(entry) }
-                    Button("Delete", role: .destructive) { library.delete(entry) }
+                    if entry.id != GUSModelManifest.brainVision.id {
+                        Button("Delete", role: .destructive) { library.delete(entry) }
+                    }
                 }
                 .font(.callout)
             case .failed(let message):
@@ -169,7 +176,7 @@ struct SmarterVisionCard: View {
             Text(GUSModelManifest.SmarterVision.modelLabel)
                 .font(.caption2)
                 .foregroundColor(.secondary)
-            Text("Not downloaded · \(GUSModelManifest.SmarterVision.sizeText) — not offered on iPhone yet: it needs more memory than a phone gives one brain. It runs on the Mac (requires download there); Smartest (text only) below is the larger brain this iPhone can hold.")
+            Text("Not downloaded · \(GUSModelManifest.SmarterVision.sizeText) — Mac only for now; too big for iPhone memory.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

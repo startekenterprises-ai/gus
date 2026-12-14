@@ -36,7 +36,7 @@ test("labels: the four Basics names, honest about vision", () => {
   assert.ok(names.includes("Smartest (text only)"));
   assert.ok(swiftManifest.includes('static let plainName = "Smarter vision"'),
     "the bigger vision brain is Smarter vision");
-  // v0.92.9: the uncensored vision brain IS catalogued —
+  // v0.92.10: the uncensored vision brain IS catalogued —
   // its card may say vision because it carries a projector;
   // text-only uncensored entries still say text only.
   for (const d of manifest.downloads) {

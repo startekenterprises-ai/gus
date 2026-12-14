@@ -22,7 +22,7 @@ import Foundation
 //     first-launch download because it chats AND sees —
 //     Smarter (the bigger vision model; its card below
 //     explains why the iPhone does not offer it yet), and
-//     Smarter uncensored vision (v0.92.9). The older brains
+//     Smarter uncensored vision (v0.92.10). The older brains
 //     (the text-only Standard and Smarter, Most open
 //     Smarter, the Open brain) stay downloadable and
 //     usable under Advanced — nothing already downloaded
@@ -130,7 +130,7 @@ struct ModelDownloadEntry: Equatable {
     /// memory must see them together too.
     var totalBytes: Int64 { bytes + (projector?.bytes ?? 0) }
 
-    /// Vision-capable (v0.92.9): an entry sees photos
+    /// Vision-capable (v0.92.10): an entry sees photos
     /// exactly when it carries a projector pair — Everyday
     /// vision and Smarter uncensored vision today. Every
     /// photo/Watching gate asks THIS, never a hard-coded
@@ -257,7 +257,7 @@ enum GUSModelManifest {
     )
 
 
-    /// Smarter uncensored vision (v0.92.9, Glenn's label
+    /// Smarter uncensored vision (v0.92.10, Glenn's label
     /// verbatim): huihui-ai's abliterated Qwen3-VL-4B-
     /// Instruct — refusal direction removed, vision kept —
     /// in mradermacher's GGUF conversion at Q4_K_M, paired
@@ -595,9 +595,79 @@ enum ActiveBrain {
 enum ModelStore {
     static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let dir = base.appendingPathComponent("GUSModels", isDirectory: true)
+        var dir = base.appendingPathComponent("GUSModels", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // Re-downloadable, so keep multi-GB brains out of
+        // iCloud backup — but Application Support is never
+        // purgeable, so they stay until the person deletes
+        // them (v0.92.10, Glenn: downloads once, persists).
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
         return dir
+    }
+
+    /// Adopt model files left in purgeable/legacy spots
+    /// (Caches, Documents, tmp) by older builds or an
+    /// interrupted landing: move any file whose name and
+    /// pinned size match a manifest entry into Application
+    /// Support, so an update rediscovers it instead of
+    /// asking for a multi-GB redownload (v0.92.10).
+    static func adoptLegacyDownloads() {
+        let fm = FileManager.default
+        let legacyBases = [
+            fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
+            fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+            fm.temporaryDirectory,
+        ].compactMap { $0 }
+        for entry in GUSModelManifest.downloads {
+            var legs = [(entry.fileName, entry.bytes)]
+            if let projector = entry.projector {
+                legs.append((projector.fileName, projector.bytes))
+            }
+            for (fileName, bytes) in legs
+            where !filePresent(fileName: fileName, bytes: bytes) {
+                for base in legacyBases {
+                    for candidate in [
+                        base.appendingPathComponent("GUSModels").appendingPathComponent(fileName),
+                        base.appendingPathComponent(fileName),
+                    ] {
+                        guard let attrs = try? fm.attributesOfItem(atPath: candidate.path),
+                              (attrs[.size] as? NSNumber)?.int64Value == bytes
+                        else { continue }
+                        let dest = directory.appendingPathComponent(fileName)
+                        try? fm.removeItem(at: dest)
+                        if (try? fm.moveItem(at: candidate, to: dest)) != nil { break }
+                    }
+                    if filePresent(fileName: fileName, bytes: bytes) { break }
+                }
+            }
+        }
+    }
+
+    /// On-disk health, derived from the files themselves
+    /// (v0.92.10): ready, never downloaded, or damaged —
+    /// a partial file or half a pair. Damaged is said out
+    /// loud with a repair path, never silently shown as
+    /// "not downloaded" after a multi-GB download.
+    enum Health: Equatable { case ready, missing, damaged(String) }
+
+    static func health(of entry: ModelDownloadEntry) -> Health {
+        func leg(_ fileName: String, _ bytes: Int64) -> Int {
+            let url = directory.appendingPathComponent(fileName)
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  let size = (attrs[.size] as? NSNumber)?.int64Value
+            else { return 0 } // absent
+            return size == bytes ? 2 : 1 // whole : partial
+        }
+        let main = leg(entry.fileName, entry.bytes)
+        let proj = entry.projector.map { leg($0.fileName, $0.bytes) } ?? 2
+        if main == 2 && proj == 2 { return .ready }
+        if main == 0 && proj == (entry.projector == nil ? 2 : 0) { return .missing }
+        if main == 1 || proj == 1 {
+            return .damaged("Part of this brain's download is damaged or incomplete. Tap Try again — only the missing part downloads.")
+        }
+        return .damaged("Half of this brain is on this iPhone and half is missing. Tap Try again — only the missing part downloads.")
     }
 
     static func fileURL(for entry: ModelDownloadEntry) -> URL {

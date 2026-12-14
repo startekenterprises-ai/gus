@@ -50,7 +50,7 @@ test("lineup: Basics is Everyday + Smarter uncensored vision downloadable, Smart
   assert.deepEqual(
     basics[1].split(",").map((s) => s.trim()),
     ["brainVision", "brainUncensoredVision", "brainSmarter"],
-    "Everyday vision, Smarter uncensored vision, and Smartest are the downloadable Basics brains (v0.92.9)",
+    "Everyday vision, Smarter uncensored vision, and Smartest are the downloadable Basics brains (v0.92.10)",
   );
   const advanced = swiftManifest.match(
     /static let advancedEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -108,7 +108,7 @@ test("lineup: Smarter 7B names verified, pins honestly pending, no fake download
     "the 7B pair exceeds the BrainFit cap on a 12 GB phone");
   const card = brainViews.slice(brainViews.indexOf("struct SmarterVisionCard"));
   assert.ok(card.includes("Not downloaded"), "the card states its state");
-  assert.ok(card.includes("not offered on iPhone yet"), "and why, in plain words");
+  assert.ok(card.includes("Mac only for now"), "and why, in plain words");
   assert.ok(!card.slice(0, card.indexOf("/// The first-launch")).includes('Button("Download")'),
     "the Smarter card offers no download it cannot honor");
 });

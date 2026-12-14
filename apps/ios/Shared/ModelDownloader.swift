@@ -233,6 +233,7 @@ final class ModelLibrary: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        ModelStore.adoptLegacyDownloads()
         records = Self.loadRecords()
         let config = URLSessionConfiguration.background(withIdentifier: Self.backgroundSessionIdentifier)
         config.waitsForConnectivity = true
@@ -346,9 +347,17 @@ final class ModelLibrary: NSObject, ObservableObject {
     }
 
     func state(of entry: ModelDownloadEntry) -> EntryState {
-        guard entry.projector != nil else {
-            return states[entry.id] ?? .notDownloaded
+        let stored = states[entry.id] ?? .notDownloaded
+        if case .downloading = stored { return stored }
+        if stored == .verifying { return stored }
+        if case .failed = stored { return stored }
+        // Disk truth wins over any stored flag (v0.92.10):
+        // a partial file or half a pair is a repair, said
+        // plainly — never a silent "not downloaded".
+        if case .damaged(let message) = ModelStore.health(of: entry) {
+            return .failed(message)
         }
+        guard entry.projector != nil else { return stored }
         // A pair's shown state is derived from its two leg
         // states (states[] only ever holds LEG truth: the
         // model leg under the entry's id, the projector leg
@@ -602,6 +611,10 @@ final class ModelLibrary: NSObject, ObservableObject {
     }
 
     func delete(_ entry: ModelDownloadEntry) {
+        // Everyday vision is the undeletable default
+        // (v0.92.10, Glenn): downloads once, stays, always
+        // works. Every other brain stays deletable.
+        guard entry.id != GUSModelManifest.brainVision.id else { return }
         if activeTasks[entry.id] != nil || activeTasks[entry.projectorLegID] != nil {
             cancelDownload(entry)
         }

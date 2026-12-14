@@ -1,5 +1,5 @@
 /**
- * v0.92.9: Smarter uncensored vision — Glenn's label
+ * v0.92.10: Smarter uncensored vision — Glenn's label
  * verbatim replaces the text-only Most open Basics card
  * with huihui-ai's abliterated Qwen3-VL-4B (mradermacher
  * GGUF, Q4_K_M + Q8_0 projector, Apache-2.0). Pins read
@@ -82,11 +82,11 @@ test("arch evidence recorded honestly, no load claim", () => {
   assert.ok(swift.includes("field-test gate"));
 });
 
-test("version 0.92.9 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.9"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.9/);
-  assert.equal((read("site-facts.json").match(/0\.92\.9/g) ?? []).length, 2);
+test("version 0.92.10 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.10"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.10/);
+  assert.equal((read("site-facts.json").match(/0\.92\.10/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.9/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.10/g) ?? []).length, 8);
 });

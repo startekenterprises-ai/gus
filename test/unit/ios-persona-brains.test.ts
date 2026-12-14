@@ -116,7 +116,7 @@ test("renames: the descriptions carry the lineup's facts", () => {
   assert.ok(smarter.includes("larger"), "Smarter says larger");
   assert.ok(
     byVar.get("brainAggressive")!.plainDescription.includes("uncensored"),
-    "Most open is the uncensored text brain under Advanced (v0.92.9)",
+    "Most open is the uncensored text brain under Advanced (v0.92.10)",
   );
   assert.ok(
     byVar.get("brainVision")!.plainDescription.includes("chats with you and can see"),

@@ -222,7 +222,7 @@ enum VisionRouting {
     /// Nil when the turn may look; otherwise the reason
     /// it may not, in the order a person would check
     /// them: the switch, the pair, the pick.
-    /// The seeing brain in use (v0.92.9): the persona's
+    /// The seeing brain in use (v0.92.10): the persona's
     /// own brain or the app-wide pick, whichever door
     /// resolves to an entry that carries a projector pair
     /// AND has it on disk — Everyday vision, or Smarter

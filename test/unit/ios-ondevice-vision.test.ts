@@ -362,7 +362,7 @@ test("routing: two doors to active, behind the switch and the pair (v0.60.0)", (
   );
   assert.ok(routing.includes("VisionSettings.enabled"), "factor 1: the kill switch");
   assert.ok(routing.includes("entry.canSeePhotos, ModelStore.isPresent(entry)"),
-    "factor 2: a seeing pair is fully on disk (v0.92.9: any projector brain)");
+    "factor 2: a seeing pair is fully on disk (v0.92.10: any projector brain)");
   // The two doors, persona first, then the app-wide pick
   // the Settings library's "Use this brain" writes — the
   // door v0.57.0's per-persona-only reading had welded
@@ -482,7 +482,7 @@ test("the vision turn guards on the pair itself, not a persona (v0.60.0)", () =>
     chatView.indexOf("/// Shield on the way out"),
   );
   assert.ok(turn.includes("VisionRouting.activeVisionEntry() ?? GUSModelManifest.brainVision"),
-    "the turn's subject is the seeing entry in use (v0.92.9)");
+    "the turn's subject is the seeing entry in use (v0.92.10)");
   assert.ok(turn.includes("ModelStore.isPresent(entry)"),
     "the guard is the pair's own presence");
   assert.ok(!turn.includes("resolved(forPersonaID"),

@@ -31,15 +31,26 @@ struct WatchCommunicatorView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             avatar
+            // Name + status ride a top scrim, off the face
+            // (v0.92.10, Glenn's screenshot: text sat across
+            // the avatar's mouth).
+            VStack(spacing: 0) {
+                VStack(spacing: 1) {
+                    Text(persona.name).font(.headline)
+                    Text(model.errorLine ?? model.phase.label)
+                        .font(.caption2)
+                        .foregroundStyle(model.errorLine == nil ? Color.white.opacity(0.85) : Color.orange)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 18)
+                .padding(.bottom, 10)
+                .background(LinearGradient(
+                    colors: [.black.opacity(0.65), .clear],
+                    startPoint: .top, endPoint: .bottom))
+                Spacer()
+            }
             VStack(spacing: 2) {
-                Text(persona.name)
-                    .font(.headline)
-                    .shadow(color: .black.opacity(0.7), radius: 3)
-                Text(model.errorLine ?? model.phase.label)
-                    .font(.caption2)
-                    .foregroundStyle(model.errorLine == nil ? Color.secondary : Color.orange)
-                    .multilineTextAlignment(.center)
-                    .shadow(color: .black.opacity(0.7), radius: 3)
                 if model.phase == .listening {
                     // No live transcript on the wrist —
                     // Speech does not exist on watchOS.
@@ -76,7 +87,12 @@ struct WatchCommunicatorView: View {
                 }
                 buttons
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 12)
             .padding(.bottom, 2)
+            .background(LinearGradient(
+                colors: [.clear, .black.opacity(0.65)],
+                startPoint: .top, endPoint: .bottom))
         }
         .ignoresSafeArea(edges: .bottom)
         .gesture(
@@ -286,9 +302,9 @@ struct WatchDisplayBoardView: View {
     @ObservedObject var model: WatchCommunicatorModel
 
     enum Mode: String, CaseIterable, Identifiable {
-        case nameTag = "Name tag"
-        case message = "Message"
-        case captions = "Captions"
+        case nameTag = "Name"
+        case message = "Msg"
+        case captions = "Caps"
         var id: String { rawValue }
     }
 
@@ -306,6 +322,8 @@ struct WatchDisplayBoardView: View {
                 ForEach(Mode.allCases) { option in
                     Button(option.rawValue) { mode = option }
                         .font(.caption2)
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.vertical, 4)
                         .padding(.horizontal, 6)
                         .background(
