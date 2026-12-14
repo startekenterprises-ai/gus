@@ -252,6 +252,12 @@ struct CallView: View {
     /// control's menu — the system route picker, hosted on
     /// its own sheet now that the Devices circle is gone.
     @State private var showRouteDevices = false
+    /// The mid-call voice switcher sheet (v0.91.3): the
+    /// top capsule's Voice button opens the catalog over
+    /// the live call; picking a voice switches it in
+    /// place (CallSession.switchVoice) and closes the
+    /// sheet — the call underneath never pauses.
+    @State private var showVoiceSwitcher = false
 
     init(autoStart: Bool = false, firstLaunch: Bool = false) {
         self.autoStart = autoStart
@@ -436,6 +442,12 @@ struct CallView: View {
             // own (see routeDevicesSheet).
             .sheet(isPresented: $showRouteDevices) {
                 routeDevicesSheet
+            }
+            // The mid-call voice switcher (v0.91.3): the
+            // catalog over the live call (see
+            // voiceSwitcherSheet).
+            .sheet(isPresented: $showVoiceSwitcher) {
+                voiceSwitcherSheet
             }
             // The in-call camera (v0.36.0): the SYSTEM
             // camera, full-screen, one photo per presentation
@@ -1058,6 +1070,14 @@ struct CallView: View {
             if let notice = call.speechNotice {
                 statusNotice(notice)
             }
+            // The voice-switch confirmation in words
+            // (v0.91.3), beside the other notices: the
+            // spoken "How's this one?" only sounds when
+            // the call is idle, so the words always land
+            // here — and in the transcript and chat.
+            if let note = call.voiceSwitchNote {
+                statusNotice(note)
+            }
             if let notice = call.watchNotice {
                 statusNotice(notice)
             }
@@ -1464,8 +1484,9 @@ struct CallView: View {
 
     /// The call-state controls at the TOP of the screen
     /// (v0.50.0, Glenn's direction; floating capsule since
-    /// v0.50.1): Speaker, Mute, End — the three controls
-    /// that say what state the CALL is in, in the same
+    /// v0.50.1): Speaker, Mute, Voice (v0.91.3), End —
+    /// the controls that say what state the CALL is in,
+    /// in the same
     /// places in every view (the capsule lives in
     /// callContent, above headerSection, so the Live Vision
     /// header layout can't move it). Through v0.49.0 these
@@ -1480,7 +1501,7 @@ struct CallView: View {
     /// are muted, and End is always the red one.
     ///
     /// The capsule (v0.50.1) is one translucent capsule
-    /// holding the three controls, rendered as
+    /// holding the controls, rendered as
     /// callContent's first element. Its top spacing is
     /// NOT the container's safe area (v0.52.1 — see the
     /// header note: v0.50.1 trusted that negotiation and
@@ -1503,6 +1524,22 @@ struct CallView: View {
                 filled: call.isMuted,
                 fillColor: .orange
             ) { call.setMuted(!call.isMuted) }
+
+            // Voice (v0.91.3): switch the speaking voice
+            // without ending the call. It lives in this
+            // capsule — always in view, never inside the
+            // collapsible bar — because a mid-call control
+            // that hides is a control that isn't there
+            // when the conversation wants it. The sheet
+            // names the current voice; the button's
+            // accessibility label carries it too.
+            CallControlButton(
+                title: "Voice",
+                systemImage: "waveform",
+                filled: false,
+                fillColor: .accentColor
+            ) { showVoiceSwitcher = true }
+            .accessibilityLabel("Voice — now \(KokoroVoice.selected.displayName). Tap to switch voice mid-call; the call keeps going.")
 
             CallControlButton(
                 title: "End",
@@ -1638,6 +1675,74 @@ struct CallView: View {
                 }
             }
         }
+    }
+
+    /// The mid-call voice switcher (v0.91.3): the whole
+    /// catalog over the live call, grouped under its one
+    /// source — every voice here is on-device Kokoro on
+    /// this iPhone (v0.91.2's labeling; there is no
+    /// system or external voice in this list) — with the
+    /// current voice checkmarked and badged (your pick,
+    /// the shipped voice, or the default). Tapping a
+    /// voice switches it in place through
+    /// CallSession.switchVoice and closes the sheet:
+    /// the call keeps going, the pick is saved as this
+    /// persona's voice, and the next sentence speaks in
+    /// it. There is no Hear button here — previews never
+    /// talk over a call (VoiceChoiceRow's own rule), and
+    /// switching IS the audition: talk back and hear it.
+    /// Tapping the current voice just closes the sheet.
+    private var voiceSwitcherSheet: some View {
+        let persona = LocalBrain.activeStarter
+        let current = KokoroVoice.selected
+        return NavigationStack {
+            List {
+                Section {
+                    ForEach(KokoroVoice.all) { voice in
+                        VoiceChoiceRow(
+                            voice: voice,
+                            selected: current.id == voice.id,
+                            previewLine: persona?.previewLine
+                                ?? "Hi, I'm Gus. How's this voice?",
+                            badge: current.id == voice.id
+                                ? voiceSwitcherBadge(persona)
+                                : nil
+                        ) {
+                            if voice.id != current.id {
+                                call.switchVoice(to: voice)
+                            }
+                            showVoiceSwitcher = false
+                        }
+                    }
+                } header: {
+                    Text("On-device Kokoro · this iPhone")
+                } footer: {
+                    Text(persona.map {
+                        "Picking a voice switches \($0.name) to it right now, mid-call, and saves it as \($0.name)'s own voice. The call, the persona, and the camera keep going exactly as they are — just talk back to hear it."
+                    } ?? "Picking a voice switches GUS to it right now, mid-call, and saves it as the default voice. The call and the camera keep going exactly as they are — just talk back to hear it.")
+                }
+            }
+            .navigationTitle(persona.map { "Voice for \($0.name)" } ?? "Voice")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showVoiceSwitcher = false }
+                }
+            }
+        }
+    }
+
+    /// Whose pick the current voice is, for the
+    /// switcher row's badge (v0.91.3): the persona
+    /// card's own words (v0.91.2), or the default when
+    /// no persona is on.
+    private func voiceSwitcherBadge(
+        _ persona: PersonaStarter?
+    ) -> String {
+        guard let persona else { return "default voice" }
+        return PersonaVoiceAssignment.voiceID(
+            forPersona: persona.id) != nil
+            ? "your pick" : "shipped voice"
     }
 
     /// The bottom dock (v0.50.0): exactly two targets,

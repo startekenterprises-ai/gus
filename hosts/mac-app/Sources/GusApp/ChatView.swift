@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// THE Call button — one view, one source of truth, and the
@@ -169,6 +170,13 @@ struct ChatView: View {
     /// Session state; the pin itself persists in the
     /// model, never here.
     @State private var showPinSheet = false
+    /// The mid-call voice switcher sheet (v0.91.3): the
+    /// call strip's Voice button opens the speaking
+    /// engine's voices over the live call; picking one
+    /// switches it in place (DesktopModel
+    /// .switchCallVoice) and closes the sheet — the
+    /// call underneath never pauses.
+    @State private var showVoiceSwitcher = false
     @State private var pinDraft = ""
     /// The pin sheet's field focus (v0.85.0): Esc (the
     /// Cancel shortcut) or a click away resigns it.
@@ -295,12 +303,21 @@ struct ChatView: View {
                 // call that just ended closes with it —
                 // its words belong to a live call screen.
                 showPinSheet = false
+                // Same for the voice switcher (v0.91.3):
+                // its picks belong to the live call.
+                showVoiceSwitcher = false
             }
         }
         // v0.82.0: the pin-a-task sheet, presented from
         // the vision row's Pin segment (see pinSheet).
         .sheet(isPresented: $showPinSheet) {
             pinSheet
+        }
+        // The mid-call voice switcher (v0.91.3): the
+        // speaking engine's voices over the live call
+        // (see voiceSwitcherSheet).
+        .sheet(isPresented: $showVoiceSwitcher) {
+            voiceSwitcherSheet
         }
         // v0.9.7: the speech-settings prompt — when built-in
         // listening is walled off by macOS, the call surface
@@ -858,6 +875,28 @@ struct ChatView: View {
                 if let shieldMode = model.voiceShieldMode {
                     shieldChip(shieldMode)
                 }
+                // v0.91.3: Voice beside Mute — switch the
+                // speaking voice without ending the call.
+                // It lives in this strip, always in view
+                // while a call is open, never inside the
+                // collapsible control bar: a mid-call
+                // control that hides is a control that
+                // isn't there when the conversation wants
+                // it. The label carries the current voice,
+                // so the strip always names who is
+                // speaking.
+                Button {
+                    showVoiceSwitcher = true
+                } label: {
+                    Label("Voice: \(model.callVoiceDisplayName)",
+                          systemImage: "waveform")
+                        .font(.headline)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .gusHandCursor()
+                .help("Switch voice mid-call — now \(model.callVoiceDisplayName). The call, the persona, and the camera keep going; the pick is saved and the next sentence speaks in it.")
                 // v0.9.9: the prominent Mute lives here, in the
                 // strip that only exists while a call is open —
                 // big, labeled, and impossible to miss mid-call.
@@ -1405,6 +1444,200 @@ struct ChatView: View {
         guard !pinDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         model.pinVisionTask(pinDraft)
         showPinSheet = false
+    }
+
+    /// The mid-call voice switcher (v0.91.3): the
+    /// voices of the engine actually speaking this
+    /// call, grouped under their source (v0.91.2's
+    /// labels), the current one checkmarked. Picking
+    /// one switches it in place through DesktopModel
+    /// .switchCallVoice and closes the sheet — the
+    /// call keeps going, the pick is saved (as this
+    /// persona's voice under a Kokoro engine; as this
+    /// Mac's built-in voice under system speech), and
+    /// the next sentence speaks in it. Just talk back
+    /// to hear it. The other engines' voices are named
+    /// in the footer, not listed as picks: choosing
+    /// one could not change what this call sounds
+    /// like, and a switcher must never offer a switch
+    /// that switches nothing audible. Changing the
+    /// ENGINE stays in Settings → Voice.
+    private var voiceSwitcherSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(model.activePersona.map {
+                    "Voice for \($0.name)"
+                } ?? "Voice")
+                    .font(.headline)
+                Text("Now: \(model.callVoiceDisplayName) · \(voiceSwitcherSourceLabel)")
+                    .font(.callout)
+                    .fontWeight(.semibold)
+                Text("Picking a voice switches to it right now, mid-call, and saves the pick. The call, the persona, and the camera keep going exactly as they are.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                Text(voiceSwitcherSourceLabel)
+                    .font(.headline)
+                if model.callVoiceEngine == "local" {
+                    systemVoiceRows
+                } else {
+                    kokoroVoiceRows
+                }
+                Divider()
+                Text(voiceSwitcherFooter)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Done") { showVoiceSwitcher = false }
+                        .buttonStyle(.bordered)
+                        .keyboardShortcut(.cancelAction)
+                        .gusHandCursor()
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 420, height: 560)
+    }
+
+    /// The speaking engine's source, in v0.91.2's
+    /// words — the switcher list's group heading.
+    private var voiceSwitcherSourceLabel: String {
+        switch model.callVoiceEngine {
+        case "local": return "System voices — this Mac"
+        case "bundled": return "On-device Kokoro · this Mac"
+        case "endpoint": return "Kokoro · external speech endpoint"
+        default: return "Kokoro voice"
+        }
+    }
+
+    /// The other sources, named honestly under the
+    /// list (v0.91.3): what this call is NOT speaking
+    /// with, and where that choice lives.
+    private var voiceSwitcherFooter: String {
+        if model.callVoiceEngine == "local" {
+            let personaVoice = model.activePersona.map {
+                " \($0.name)'s own Kokoro voice (\(MacKokoroVoices.displayName(for: $0.assignedVoiceID))) is saved and untouched — it speaks again when a Kokoro engine does."
+            } ?? ""
+            return "This call speaks with this Mac's system voices, which belong to the Mac, not to a persona.\(personaVoice) To speak with Kokoro voices instead — on this Mac or through your external endpoint — switch the speech engine in Settings → Voice."
+        }
+        return "These are Kokoro voices. This Mac's system voices are the other engine — switch the speech engine in Settings → Voice to speak with those. A custom endpoint voice can still be typed there; picking a voice here replaces it."
+    }
+
+    /// The Kokoro catalog rows (v0.91.3): name, source,
+    /// checkmark on the current voice, your-pick /
+    /// shipped badge for a persona — the Identity
+    /// card's own facts, at call time.
+    private var kokoroVoiceRows: some View {
+        let persona = model.activePersona
+        let currentID = persona?.assignedVoiceID
+            ?? model.voiceSettings?.ttsVoice ?? ""
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(MacKokoroVoices.all) { voice in
+                Button {
+                    if voice.id != currentID {
+                        model.switchCallVoice(
+                            kokoroVoiceID: voice.id)
+                    }
+                    showVoiceSwitcher = false
+                } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(voice.displayName)
+                                .foregroundColor(.primary)
+                            Text(kokoroRowSource(
+                                voice: voice,
+                                persona: persona,
+                                currentID: currentID))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if voice.id == currentID {
+                            Image(systemName: "checkmark")
+                                .foregroundColor(.accentColor)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .gusHandCursor()
+            }
+        }
+    }
+
+    private func kokoroRowSource(
+        voice: MacKokoroVoice,
+        persona: MacPersonaStarter?,
+        currentID: String
+    ) -> String {
+        let source = MacKokoroVoices.sourceLabel(
+            engine: model.callVoiceEngine)
+        guard voice.id == currentID else { return source }
+        guard let persona else {
+            return "\(source) · default voice"
+        }
+        return MacPersonaVoiceAssignment.voiceID(
+            forPersona: persona.id) != nil
+            ? "\(source) · your pick"
+            : "\(source) · shipped voice"
+    }
+
+    /// The system-voice rows (v0.91.3): this Mac's
+    /// default first, then the installed English
+    /// voices best-first — the Settings picker's own
+    /// list (pickerVoices), with the saved pick kept
+    /// in it even from another language.
+    private var systemVoiceRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            systemVoiceRow(
+                id: "",
+                name: "This Mac's default voice",
+                detail: "System voice · this Mac")
+            ForEach(
+                DesktopModel.pickerVoices(
+                    forLanguage: "en",
+                    selectedId: model.localTtsVoiceId),
+                id: \.identifier
+            ) { voice in
+                systemVoiceRow(
+                    id: voice.identifier,
+                    name: DesktopModel.speechVoiceLabel(voice),
+                    detail: "System voice · \(voice.language)")
+            }
+        }
+    }
+
+    private func systemVoiceRow(
+        id: String, name: String, detail: String
+    ) -> some View {
+        Button {
+            if id != model.localTtsVoiceId {
+                model.switchCallVoice(systemVoiceID: id)
+            }
+            showVoiceSwitcher = false
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .foregroundColor(.primary)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer(minLength: 0)
+                if id == model.localTtsVoiceId {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .gusHandCursor()
     }
 
     private static func callClock(_ ms: Double) -> String {

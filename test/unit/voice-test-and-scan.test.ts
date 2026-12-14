@@ -329,8 +329,8 @@ function stubBackend(rec: Record<string, unknown>, wired: boolean): PanelBackend
         detail: "Reachable in 42 ms.",
       };
     };
-    backend.voiceTestSpeech = async (baseUrl, model, voice) => {
-      rec.testSpeech = { baseUrl, model, voice };
+    backend.voiceTestSpeech = async (baseUrl, model, voice, text) => {
+      rec.testSpeech = { baseUrl, model, voice, text };
       return {
         ok: true,
         detail: "Synthesized.",
@@ -378,7 +378,21 @@ test("panel routes (v0.9.9): test-connection and test-speech carry the form's cu
     const speechBody = (await speech.json()) as { ok: boolean; audioBase64?: string };
     assert.equal(speechBody.ok, true);
     assert.ok(speechBody.audioBase64, "the synthesized test sentence came back as audio");
-    assert.deepEqual(rec.testSpeech, { baseUrl: "http://192.0.2.10:8880/v1", model: "kokoro", voice: "af_heart" });
+    assert.deepEqual(rec.testSpeech, { baseUrl: "http://192.0.2.10:8880/v1", model: "kokoro", voice: "af_heart", text: undefined });
+
+    // v0.91.3: the mid-call voice confirmation rides the
+    // same door with its own short line, in the new voice.
+    const confirm = await fetch(`${base}/api/voice/test-speech`, {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({ baseUrl: "http://192.0.2.10:8880/v1", model: "kokoro", voice: "am_puck", text: "How's this one?" }),
+    });
+    assert.equal(confirm.status, 200);
+    assert.deepEqual(
+      rec.testSpeech,
+      { baseUrl: "http://192.0.2.10:8880/v1", model: "kokoro", voice: "am_puck", text: "How's this one?" },
+      "the confirmation line reaches the backend verbatim, with the new voice",
+    );
 
     const save = await fetch(`${base}/api/voice/settings`, {
       method: "POST",

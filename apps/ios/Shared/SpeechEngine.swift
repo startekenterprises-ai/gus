@@ -108,6 +108,16 @@ protocol SpeechEngine: AnyObject {
     /// never prepared — the session scans first, exactly as
     /// it always has.
     func prepare(_ text: String)
+    /// Drop the synthesize-ahead lineup WITHOUT touching
+    /// the sentence playing or synthesizing now (v0.91.3,
+    /// mid-call voice switching): lined-up samples were
+    /// made in the voice that was current when they were
+    /// prepared, so a switch discards them and the session
+    /// re-lines the same sentences up in the new voice.
+    /// The current utterance finishes cleanly in the voice
+    /// it started in — a switch never cuts a sentence in
+    /// half, and never overlaps the next one over it.
+    func discardPreparedSpeech()
     /// Prove the call's playback graph before the first
     /// sentence, and settle which graph this call speaks
     /// through (v0.29.1 — see KokoroPlayer.primeCallAudio
@@ -239,6 +249,28 @@ final class KokoroSpeechEngine: SpeechEngine {
         }
         preparedLineup.append((text: text, task: task))
         lock.unlock()
+    }
+
+    /// The voice-switch discard (v0.91.3 — see the
+    /// protocol note): the lineup's tasks are cancelled
+    /// and its entries dropped, so no sample synthesized
+    /// in the old voice can be consumed by a later
+    /// speak(). The generation, the pending finish, the
+    /// in-flight synthesis, and the player are all
+    /// untouched — the sentence being spoken finishes in
+    /// the voice it started in, and its exactly-once
+    /// callback still fires. A cancelled lineup task
+    /// that was queued behind the runtime's synthesis
+    /// gate may still run its synthesis when its turn
+    /// comes (the gate has no cancellation, the same
+    /// shape barge-in already lives with); its samples
+    /// are simply never read.
+    func discardPreparedSpeech() {
+        lock.lock()
+        let staleLineup = preparedLineup
+        preparedLineup = []
+        lock.unlock()
+        for entry in staleLineup { entry.task.cancel() }
     }
 
     func speak(_ text: String, onFinished: @escaping () -> Void) {
@@ -377,6 +409,9 @@ final class StudioVoiceEngine: SpeechEngine {
     /// starts and there is nothing to prepare ahead.
     var onPlaybackStarted: (() -> Void)?
     func prepare(_ text: String) {}
+    /// Nothing is ever lined up, so a voice switch has
+    /// no prepared speech to discard.
+    func discardPreparedSpeech() {}
     /// Nothing plays in this build, so there is no playback
     /// graph to prime.
     func primeCallAudio() {}

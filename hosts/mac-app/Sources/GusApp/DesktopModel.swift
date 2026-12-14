@@ -689,15 +689,184 @@ final class DesktopModel: ObservableObject {
     /// applied to voice.json in the same beat — a live
     /// call speaks it from the next segment the core
     /// synthesizes.
-    func setPersonaVoice(_ voiceID: String?, for starter: MacPersonaStarter) {
+    func setPersonaVoice(_ voiceID: String?, for starter: MacPersonaStarter,
+                         noticeOverride: String? = nil) {
         MacPersonaVoiceAssignment.setVoiceID(voiceID, forPersona: starter.id)
         personaVoiceTick += 1
         if activePersona?.id == starter.id {
-            setTtsVoice(starter.assignedVoiceID)
+            setTtsVoice(starter.assignedVoiceID,
+                        noticeOverride: noticeOverride)
         }
-        notice = voiceID == nil
+        notice = noticeOverride ?? (voiceID == nil
             ? "\(starter.name)'s voice: back to the shipped \(MacKokoroVoices.displayName(for: starter.voiceID))."
-            : "\(starter.name)'s voice: \(MacKokoroVoices.displayName(for: starter.assignedVoiceID))."
+            : "\(starter.name)'s voice: \(MacKokoroVoices.displayName(for: starter.assignedVoiceID)).")
+    }
+
+    // MARK: Mid-call voice switching (v0.91.3)
+
+    /// The engine actually speaking this call, as the
+    /// core resolved it at session start ("local" =
+    /// this Mac's system voices; "bundled" = Kokoro on
+    /// this Mac; "endpoint" = the external speech
+    /// endpoint). The call stage's Voice sheet groups
+    /// its list by this source, because these are the
+    /// voices that can take over the next sentence —
+    /// a list for an engine that isn't speaking would
+    /// switch nothing audible.
+    var callVoiceEngine: String { voiceTtsMode }
+
+    /// The voice speaking right now, in words, for the
+    /// Voice button and the sheet's Now line: the
+    /// system voice's name under built-in speech, else
+    /// the active persona's assigned Kokoro voice (or
+    /// the default on file for General — a custom
+    /// endpoint voice names itself, never a catalog
+    /// name it isn't).
+    var callVoiceDisplayName: String {
+        if voiceTtsMode == "local" {
+            return Self.localSpeechVoice()?.name
+                ?? "This Mac's default voice"
+        }
+        if let persona = activePersona {
+            return MacKokoroVoices.displayName(
+                for: persona.assignedVoiceID)
+        }
+        let current = voiceSettings?.ttsVoice ?? ""
+        return current.isEmpty
+            ? "Default voice"
+            : MacKokoroVoices.displayName(for: current)
+    }
+
+    /// Switch the Kokoro voice mid-call (v0.91.3): the
+    /// pick persists as the active persona's own voice
+    /// in the existing store (gus.voice.persona.<id>,
+    /// the Identity card's door) and is applied to
+    /// voice.json in the same beat, so the core
+    /// synthesizes the next segment in it; for General
+    /// it persists as the default voice in voice.json.
+    /// The call, the session, the persona, the mic,
+    /// and the camera are untouched — nothing here
+    /// ends, resets, or re-frames anything. Audio
+    /// already synthesized and queued finishes in the
+    /// voice it was made in (cutting it would delete
+    /// reply words); the next synthesized segment
+    /// carries the new voice. The notice is the visual
+    /// confirmation and survives the settings save's
+    /// own reply (noticeOverride); when the call is
+    /// idle, the new voice also says "How's this
+    /// one?" — see speakVoiceSwitchConfirmation.
+    func switchCallVoice(kokoroVoiceID voiceID: String) {
+        guard voiceInCall else { return }
+        let name = MacKokoroVoices.displayName(for: voiceID)
+        let source = MacKokoroVoices.sourceLabel(
+            engine: voiceTtsMode)
+        if let persona = activePersona {
+            let note = "Voice switched to \(name) · \(source)"
+                + " — saved as \(persona.name)'s voice. "
+                + "The call keeps going; the next sentence "
+                + "speaks in it."
+            setPersonaVoice(voiceID, for: persona,
+                            noticeOverride: note)
+        } else {
+            let note = "Voice switched to \(name) · \(source)"
+                + " — saved as the default voice. "
+                + "The call keeps going; the next sentence "
+                + "speaks in it."
+            setTtsVoice(voiceID, noticeOverride: note)
+            notice = note
+        }
+        speakVoiceSwitchConfirmation(kokoroVoiceID: voiceID)
+    }
+
+    /// Switch the system voice mid-call (v0.91.3),
+    /// when built-in speech is the mouth: the pick
+    /// persists in the existing store
+    /// (gus.localTtsVoiceId, Settings → Voice's own
+    /// key) and the synthesizer reads it at each
+    /// utterance, so queued sentences speak in the new
+    /// voice and only the sentence already sounding
+    /// finishes in the old one. System voices are this
+    /// Mac's, not per-persona — the persona's Kokoro
+    /// voice is untouched and returns when a Kokoro
+    /// engine speaks. The notice says exactly that.
+    func switchCallVoice(systemVoiceID voiceID: String) {
+        guard voiceInCall else { return }
+        setLocalTtsVoice(voiceID)
+        let name = voiceID.isEmpty
+            ? "This Mac's default voice"
+            : (AVSpeechSynthesisVoice(identifier: voiceID)?.name
+                ?? "System voice")
+        notice = "Voice switched to \(name) · System voice"
+            + " — this Mac's built-in voice, saved for "
+            + "built-in speech. The call keeps going; "
+            + "the next sentence speaks in it."
+        speakVoiceSwitchConfirmation(kokoroVoiceID: nil)
+    }
+
+    /// The spoken confirmation (v0.91.3): one short
+    /// line in the NEW voice, only when the call is
+    /// idle — listening, nothing speaking or queued —
+    /// so it never interrupts or interleaves an answer
+    /// in progress (mid-answer, the next sentence
+    /// already carries the new voice, and the notice
+    /// is the confirmation). The Dog Companion gets no
+    /// spoken line: its company lines simply use the
+    /// new voice from the next one. Built-in speech
+    /// queues the line on the call's own speech queue
+    /// (the pin read-back's door, echo gate and all);
+    /// a Kokoro engine synthesizes it through the
+    /// test-speech route in the new voice and plays it
+    /// through the call's playback queue, in order
+    /// behind nothing — idle means the queue is empty.
+    /// A confirmation that can't be synthesized says
+    /// so in the notice, with the switch itself
+    /// already standing.
+    private func speakVoiceSwitchConfirmation(
+        kokoroVoiceID: String?
+    ) {
+        guard voiceInCall,
+              voicePhase == "listening",
+              voiceSpeakQueue.isEmpty,
+              voicePlayQueue.isEmpty,
+              !voiceSynthesizer.isSpeaking,
+              voicePlayer?.isPlaying != true,
+              activePersona?.id != DogCompanion.personaID
+        else { return }
+        let line = "How's this one?"
+        if voiceTtsMode == "local" {
+            voiceSpeakQueue.append(line)
+            advanceVoiceSpeech()
+            return
+        }
+        guard let voiceID = kokoroVoiceID,
+              let settings = voiceSettings else { return }
+        let bundled = voiceTtsMode == "bundled"
+        let baseUrl = bundled
+            ? (settings.bundled?.baseUrl ?? "")
+            : settings.ttsBaseUrl
+        guard !baseUrl.isEmpty else { return }
+        client.testVoiceSpeech(
+            baseUrl: baseUrl,
+            model: bundled ? "kokoro" : settings.ttsModel,
+            voice: voiceID,
+            text: line
+        ) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, self.voiceInCall else { return }
+                switch result {
+                case .success(let r):
+                    if r.ok, let b64 = r.audioBase64,
+                       let data = Data(base64Encoded: b64) {
+                        self.voicePlayQueue.append(data)
+                        self.advanceVoicePlayback()
+                    } else {
+                        self.notice = "Voice switched — the spoken confirmation couldn't play: \(r.detail) Just talk back to hear the new voice."
+                    }
+                case .failure(let e):
+                    self.notice = "Voice switched — the spoken confirmation couldn't play: \(e.localizedDescription) Just talk back to hear the new voice."
+                }
+            }
+        }
     }
 
     /// Post the current composed context to a live call's
@@ -2877,10 +3046,17 @@ final class DesktopModel: ObservableObject {
     /// unless sent true), so a partial post here would
     /// silently unconfigure the channel. One voice.json, one
     /// endpoint, two editors — never a second store.
-    func setTtsVoice(_ voice: String) {
+    func setTtsVoice(_ voice: String, noticeOverride: String? = nil) {
         guard let current = voiceSettings else { return }
         let trimmed = voice.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != current.ttsVoice else { return }
+        guard !trimmed.isEmpty, trimmed != current.ttsVoice else {
+            // Already the voice on file: nothing to save,
+            // but a caller with words of its own (the
+            // mid-call switcher, v0.91.3) still gets its
+            // confirmation shown.
+            if let noticeOverride { notice = noticeOverride }
+            return
+        }
         client.post("/api/voice/settings", jsonBody: [
             "enabled": current.enabled,
             "bargeIn": current.bargeIn ?? true,
@@ -2897,7 +3073,11 @@ final class DesktopModel: ObservableObject {
                 guard let self else { return }
                 switch result {
                 case .success(let r):
-                    self.notice = r.detail
+                    // A caller's own confirmation (the
+                    // mid-call switcher, v0.91.3) outranks
+                    // the save's generic detail; a failure
+                    // still names itself either way.
+                    self.notice = noticeOverride ?? r.detail
                 case .failure(let e):
                     self.notice = "Could not reach the panel: \(e.localizedDescription)"
                 }

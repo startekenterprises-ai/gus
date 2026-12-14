@@ -474,6 +474,23 @@ final class CallSession: NSObject, ObservableObject {
     /// of a first call waits for it — there is no fallback
     /// voice to borrow in the meantime).
     @Published private(set) var speechNotice: String?
+    /// The voice this call is speaking with (v0.91.3,
+    /// mid-call voice switching): seeded from the live
+    /// pick at call start and moved by switchVoice(to:)
+    /// in the same beat the pick itself moves, so the
+    /// call screen's Voice button and switcher sheet
+    /// redraw on the new voice at once. The pick store
+    /// (KokoroVoice.selected) stays the truth synthesis
+    /// reads; this is its published mirror for the UI.
+    @Published private(set) var currentVoiceID: String =
+        KokoroVoice.selected.id
+    /// The last mid-call voice switch, in words
+    /// (v0.91.3): shown in the status block as the
+    /// visual confirmation, and the same words land in
+    /// the transcript panel and the text chat (see
+    /// switchVoice). Nil until a switch happens this
+    /// call; reset at call start with the other notes.
+    @Published private(set) var voiceSwitchNote: String?
     /// A user turn Shield quarantined (v0.15.7): held before
     /// the brain ever saw it, waiting on the operator's
     /// one-time override or drop on the call screen. While a
@@ -756,6 +773,12 @@ final class CallSession: NSObject, ObservableObject {
             Task { @MainActor in self?.prepareNextLocalSentence() }
         }
         speechNotice = nil
+        // The voice mirror (v0.91.3) re-seeds from the
+        // live pick — a persona picked since the last
+        // call moved it — and last call's switch note
+        // does not ride into this one.
+        currentVoiceID = KokoroVoice.selected.id
+        voiceSwitchNote = nil
         // Kokoro prepares itself: warm-up starts on its own
         // when the signed-in shell opens, and a call that
         // arrives before it finishes kicks it here. There is
@@ -2215,6 +2238,103 @@ final class CallSession: NSObject, ObservableObject {
         if dogSessionActive, phase == .live {
             startDogTimer()
             dogCadenceTick()
+        }
+    }
+
+    /// Switch the voice mid-call (v0.91.3): the call
+    /// screen's Voice button opens the catalog; picking
+    /// one lands HERE, and the call never drops, the
+    /// persona and session never reset, and the mic,
+    /// Watching, and camera state are untouched — this
+    /// method writes voice stores and re-lines speech,
+    /// nothing else. The pick persists as the active
+    /// persona's own voice in the existing store
+    /// (gus.voice.persona.<id>, the Personas tab's card
+    /// writing through the same door); with no persona
+    /// on, it persists as the default voice
+    /// (gus.voice.kokoroVoice). Either way the live pick
+    /// (KokoroVoice.selected) moves in the same beat,
+    /// which is the value synthesis reads at each
+    /// sentence — so the next utterance speaks in the
+    /// new voice, on both transports (a Core call's
+    /// text segments are spoken by this phone's engine
+    /// too).
+    ///
+    /// Synthesis already in flight is handled cleanly:
+    /// the sentence playing or synthesizing finishes in
+    /// the voice it started in (never cut, never
+    /// overlapped), while the synthesize-ahead lineup —
+    /// samples already made in the OLD voice for
+    /// sentences not yet spoken — is discarded and the
+    /// same sentences re-lined in the new voice, so no
+    /// queued sentence comes out in the voice just
+    /// left. The session's Shield verdicts for those
+    /// sentences stand (preparedLineup is not touched);
+    /// only the engine's samples are remade.
+    ///
+    /// Confirmation: the switch is noted in words in
+    /// the status block, the transcript panel, and the
+    /// text chat (incognito records nothing, the same
+    /// gate every call record keeps) — and when the
+    /// call is idle on-device, the new voice says so
+    /// itself, one short canned line through the
+    /// ordinary pump ("How's this one?"), so testing
+    /// the voice is just talking back. Mid-answer there
+    /// is no spoken line: the answer in progress is
+    /// never interrupted or interleaved, and its next
+    /// sentence already carries the new voice. A Dog
+    /// Companion session gets no spoken line either —
+    /// the dog's canned company simply uses the new
+    /// voice from its next line, and the session's
+    /// cadence, timer, and report are untouched. A
+    /// Core call gets the words only: its segments
+    /// arrive on the core's schedule, and a locally
+    /// spoken line could land over one.
+    func switchVoice(to voice: KokoroVoice) {
+        guard phase == .live, voice.id != KokoroVoice.selected.id
+        else { return }
+        let persona = LocalBrain.activeStarter
+        if let persona {
+            PersonaVoiceAssignment.setVoiceID(
+                voice.id, forPersona: persona.id)
+        }
+        KokoroVoice.selected = voice
+        currentVoiceID = voice.id
+        // Remake the lined-up samples in the new voice
+        // (see above): discard first, then re-line the
+        // same unblocked sentences in the same order.
+        // The live pick already moved, so the fresh
+        // preparations synthesize with it.
+        speaker.discardPreparedSpeech()
+        for entry in preparedLineup where !entry.blocked {
+            speaker.prepare(entry.text)
+        }
+        let savedAs = persona.map {
+            "saved as \($0.name)'s voice"
+        } ?? "saved as the default voice"
+        let note = "Voice switched to \(voice.displayName)"
+            + " · \(voice.sourceLabel) — \(savedAs). "
+            + "The call keeps going; the next sentence "
+            + "speaks in it."
+        voiceSwitchNote = note
+        appendPhotoEntry(imageData: nil, note: note)
+        if !IncognitoMode.shared.isOn {
+            _ = ChatHistoryStore.shared.appendLocal(
+                direction: "out", text: note)
+        }
+        VoiceFailureLog.shared.recordInfo(
+            "Voice switched mid-call to \(voice.id) (\(savedAs)).")
+        // Idle, honestly: listening, nothing speaking,
+        // no generation still streaming sentences into
+        // the queue. (A finished answer's task object
+        // lingers non-nil, so it is not the idle signal;
+        // the canned-turn door already stops a settled
+        // brain harmlessly for dog and Watch lines.)
+        if transport == .local, !dogSessionActive,
+           corePhase == "listening", !gusSpeaking,
+           localGenerationDone, localSentenceQueue.isEmpty {
+            speakCannedLocalTurn(
+                transcript: nil, canned: "How's this one?")
         }
     }
 

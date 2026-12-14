@@ -1026,8 +1026,13 @@ export interface PanelBackend {
   /** v0.9.9: the endpoint half of Test mic and speaker —
    *  synthesize ONE short test sentence with the current form's
    *  TTS values (unsaved) and return the audio for playback.
-   *  Optional on the backend, same rule as above. */
-  voiceTestSpeech?(baseUrl: string, model: string, voice: string): Promise<PanelVoiceTestSpeechData>;
+   *  Optional on the backend, same rule as above. v0.91.3: an
+   *  optional short `text` replaces the test sentence — the
+   *  mid-call voice switcher's spoken confirmation ("How's
+   *  this one?") rides this same door in the NEW voice, so
+   *  the confirmation is synthesized exactly the way the
+   *  call's next segment will be. The backend bounds it. */
+  voiceTestSpeech?(baseUrl: string, model: string, voice: string, text?: string): Promise<PanelVoiceTestSpeechData>;
   /** v0.9: one push-to-talk exchange. The audio becomes a
    *  transcript, the transcript becomes a NORMAL job through the
    *  channel pipeline (the voice channel adapter — secret-guard,

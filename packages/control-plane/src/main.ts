@@ -1662,16 +1662,24 @@ const panelBackend: PanelBackend = {
   // the test sentence with the form's current (unsaved) TTS
   // values and hand the audio back for playback. A failure is
   // the service's own error text, never a silent no-op.
-  voiceTestSpeech: async (baseUrl, model, voice) => {
+  voiceTestSpeech: async (baseUrl, model, voice, text) => {
     const url = baseUrl.trim().replace(/\/+$/, "");
     if (!/^https?:\/\/\S+$/.test(url)) {
       return { ok: false, detail: "That doesn't look like an endpoint URL — nothing was synthesized." };
     }
+    // v0.91.3: a caller-supplied line (the mid-call voice
+    // switcher's "How's this one?") replaces the test
+    // sentence — bounded hard, one short line only, so this
+    // door can never become a general synthesize-anything
+    // route. Empty after trimming: the test sentence, as
+    // every pre-v0.91.3 caller expects.
+    const line = (text ?? "").trim().slice(0, 120)
+      || "This is the GUS speaker test. If you can hear me, your speech endpoint works.";
     try {
       const { audio, contentType } = await synthesize(
         fetch,
         { baseUrl: url, model: model.trim() || "kokoro", voice: voice.trim() || "af_heart" },
-        "This is the GUS speaker test. If you can hear me, your speech endpoint works.",
+        line,
       );
       return {
         ok: true,

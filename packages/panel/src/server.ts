@@ -422,6 +422,10 @@ export class PanelServer {
         typeof body.baseUrl === "string" ? body.baseUrl : "",
         typeof body.model === "string" ? body.model : "",
         typeof body.voice === "string" ? body.voice : "",
+        // v0.91.3: the mid-call voice confirmation's line.
+        // Absent or not a string: the backend speaks its
+        // standing test sentence, exactly as before.
+        typeof body.text === "string" ? body.text : undefined,
       );
       return json(result.ok ? 200 : 400, result);
     }

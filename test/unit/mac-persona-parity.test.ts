@@ -204,7 +204,10 @@ test("pick and voice: a pick applies prompt + voice; previews use test-speech", 
   assert.ok(macModel.includes("MacPersona.savedPrompt = starter?.prompt"));
   assert.ok(macModel.includes("func previewPersonaVoice(_ starter: MacPersonaStarter)"));
   assert.ok(macModel.includes("client.testVoiceSpeech("));
-  assert.ok(macModel.includes("func setPersonaVoice(_ voiceID: String?, for starter: MacPersonaStarter)"));
+  // v0.91.3: noticeOverride lets the mid-call switcher's
+  // confirmation outrank the settings save's generic reply.
+  assert.ok(macModel.includes("func setPersonaVoice(_ voiceID: String?, for starter: MacPersonaStarter,"));
+  assert.ok(macModel.includes("noticeOverride: String? = nil"));
 });
 
 test("surfaces: strip in Chat, block in Identity, name in the call strip", () => {

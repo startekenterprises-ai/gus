@@ -837,9 +837,15 @@ final class PanelClient {
 
     /// Test mic and speaker, endpoint half: synthesize one
     /// test sentence with the form's current TTS values and
-    /// return the audio for playback.
-    func testVoiceSpeech(baseUrl: String, model: String, voice: String, completion: @escaping (Result<PanelVoiceTestSpeech, Error>) -> Void) {
-        perform(request(path: "/api/voice/test-speech", method: "POST", jsonBody: ["baseUrl": baseUrl, "model": model, "voice": voice]),
+    /// return the audio for playback. v0.91.3: an optional
+    /// short line replaces the test sentence — the mid-call
+    /// voice switcher's spoken confirmation in the new
+    /// voice, synthesized exactly the way the call's next
+    /// segment will be.
+    func testVoiceSpeech(baseUrl: String, model: String, voice: String, text: String? = nil, completion: @escaping (Result<PanelVoiceTestSpeech, Error>) -> Void) {
+        var body: [String: Any] = ["baseUrl": baseUrl, "model": model, "voice": voice]
+        if let text { body["text"] = text }
+        perform(request(path: "/api/voice/test-speech", method: "POST", jsonBody: body),
                 as: PanelVoiceTestSpeech.self, completion: completion)
     }
 
