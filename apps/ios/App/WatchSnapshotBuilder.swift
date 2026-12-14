@@ -77,8 +77,11 @@ final class WatchSnapshotBuilder: ObservableObject {
         // not up to a minute later.
         let player = MPMusicPlayerController.systemMusicPlayer
         player.beginGeneratingPlaybackNotifications()
-        for name in [MPMusicPlayerController.nowPlayingItemDidChangeNotification,
-                     MPMusicPlayerController.playbackStateDidChangeNotification] {
+        // Real MediaPlayer names (v0.92.18 archive fix):
+        // these are Notification.Name constants, not
+        // members of MPMusicPlayerController.
+        for name in [Notification.Name.MPMusicPlayerControllerNowPlayingItemDidChange,
+                     Notification.Name.MPMusicPlayerControllerPlaybackStateDidChange] {
             NotificationCenter.default.addObserver(
                 forName: name, object: player, queue: .main
             ) { [weak self] _ in

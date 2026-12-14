@@ -1,5 +1,5 @@
 /**
- * v0.92.17: the model brain plugged into the Twilio phone
+ * v0.92.18: the model brain plugged into the Twilio phone
  * bridge — the receptionist stops being only a script.
  *
  * What is pinned here, all with a fake model (no phone, no
@@ -434,12 +434,12 @@ test("receipt: structured booking request, owner to confirm", () => {
   assert.match(report, /script receptionist took over/);
 });
 
-test("version 0.92.17 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.17"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.17/);
-  assert.match(read("site-facts.json"), /0\.92\.17/);
+test("version 0.92.18 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.18"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.18/);
+  assert.match(read("site-facts.json"), /0\.92\.18/);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.17/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.18/g) ?? []).length, 8);
 });
 
 test("watch: no watchOS-unavailable speaker override (archive regression)", () => {

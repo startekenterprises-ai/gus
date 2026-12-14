@@ -1,5 +1,5 @@
 /**
- * v0.92.17: Glenn's watch field report — board pills
+ * v0.92.18: Glenn's watch field report — board pills
  * overflowed, Song mode claimed nothing playing during
  * Apple Music, wrist volume low and crown indicator
  * inverted, stale call blocked double-tap, imported
@@ -30,7 +30,7 @@ test("now playing: system player, state rides snapshot, live refresh", () => {
   assert.match(builder, /MPMusicPlayerController\.systemMusicPlayer/);
   assert.ok(!builder.includes("MPNowPlayingInfoCenter.default"));
   assert.match(builder, /beginGeneratingPlaybackNotifications/);
-  assert.match(builder, /nowPlayingItemDidChangeNotification/);
+  assert.match(builder, /MPMusicPlayerControllerNowPlayingItemDidChange/);
   assert.match(builder, /"off"/); assert.match(builder, /"denied"/);
   assert.match(read("apps/ios/WatchShared/WatchSnapshot.swift"),
     /nowPlayingState/);
@@ -97,11 +97,11 @@ test("brain pull-down in call bar and chat header", () => {
   assert.match(read("apps/ios/App/ChatView.swift"), /BrainPullDown\(\)/);
 });
 
-test("version 0.92.17 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.17"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.17/);
-  assert.equal((read("site-facts.json").match(/0\.92\.17/g) ?? []).length, 2);
+test("version 0.92.18 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.18"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.18/);
+  assert.equal((read("site-facts.json").match(/0\.92\.18/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.17/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.18/g) ?? []).length, 8);
 });
