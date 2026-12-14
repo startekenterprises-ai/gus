@@ -439,6 +439,12 @@ struct WatchDisplayBoardView: View {
         .onDisappear { model.boardDisappeared() }
     }
 
+    // @ViewBuilder (v0.92.14): the image branch ends in
+    // an accessibility modifier and the text branch is
+    // its own opaque view — without the builder the two
+    // branches have mismatching types and the archive
+    // fails. Same pattern as boardImage below.
+    @ViewBuilder
     private var fullScreenBoard: some View {
         if mode == .image, let data = model.boardImageData,
            let image = UIImage(data: data) {
