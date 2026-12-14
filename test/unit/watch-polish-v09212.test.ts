@@ -110,13 +110,13 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.92.12 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.12"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.12/);
-  assert.equal((read("site-facts.json").match(/0\.92\.12/g) ?? []).length, 2);
+test("version 0.92.13 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.13"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.13/);
+  assert.equal((read("site-facts.json").match(/0\.92\.13/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.12/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.13/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
@@ -161,7 +161,7 @@ test("double-tap and long-press start a call on avatar and board, gated by toggl
   assert.match(view, /\.onLongPressGesture\(minimumDuration: 0\.6\) \{\s*\n\s*if model\.longPressCall, !model\.callActive/);
   assert.match(view, /TapGesture\(count: 2\)\.onEnded/);
   assert.match(view, /LongPressGesture\(minimumDuration: 0\.6\)\.onEnded/);
-  assert.match(read("apps/ios/Watch/GUSWatchApp.swift"), /WatchDisplayBoardView\(model: communicator, startCall:/);
+  assert.match(read("apps/ios/Watch/GUSWatchApp.swift"), /WatchDisplayBoardView\(\s*\n\s*model: communicator,/);
 });
 
 test("chirp is synthesized in code, no audio asset, mic opens after it", () => {

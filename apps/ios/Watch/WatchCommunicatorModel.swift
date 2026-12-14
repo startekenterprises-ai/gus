@@ -91,6 +91,21 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     @Published var chirpOnCallStart: Bool {
         didSet { groupDefaults?.set(chirpOnCallStart, forKey: WatchLink.chirpDefaultsKey) }
     }
+    /// Launch-into-call (v0.92.13), persisted on the
+    /// wrist, default off: opening GUS starts the
+    /// call immediately (the Siri "open GUS" route).
+    @Published var launchIntoCall: Bool {
+        didSet { groupDefaults?.set(launchIntoCall, forKey: WatchLink.launchIntoCallDefaultsKey) }
+    }
+    /// Call playback volume 0…1 (v0.92.13): the crown
+    /// turns this during a call instead of paging.
+    /// watchOS gives apps no system-volume control, so
+    /// this is the reply player's own volume — Kokoro
+    /// sentences, the chirp, and the fallback voice.
+    @Published private(set) var callVolume: Float = 1
+    /// When the crown last turned, so the view can
+    /// show the volume pill briefly and let it fade.
+    @Published private(set) var volumeChangedAt: Date?
     private var chirpPlayer: AVAudioPlayer?
     private var boardSession: WKExtendedRuntimeSession?
     /// Raised when a call leg finishes speaking and the
@@ -146,6 +161,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         doubleTapCall = defaults?.object(forKey: WatchLink.doubleTapCallDefaultsKey) as? Bool ?? true
         longPressCall = defaults?.object(forKey: WatchLink.longPressCallDefaultsKey) as? Bool ?? false
         chirpOnCallStart = defaults?.object(forKey: WatchLink.chirpDefaultsKey) as? Bool ?? true
+        launchIntoCall = defaults?.object(forKey: WatchLink.launchIntoCallDefaultsKey) as? Bool ?? false
         super.init()
         synthesizer.delegate = self
         if let data = groupDefaults?.data(forKey: WatchLink.turnsDefaultsKey),
@@ -265,6 +281,19 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
+    /// Crown volume (v0.92.13, Glenn's field report:
+    /// mid-call the crown paged avatar → messages →
+    /// board → status instead of turning the sound).
+    /// During a call the app locks paging and the
+    /// crown lands here; the change applies to the
+    /// sentence playing now and every one after.
+    func setCallVolume(_ volume: Float) {
+        callVolume = min(1, max(0, volume))
+        audioPlayer?.volume = callVolume
+        chirpPlayer?.volume = callVolume
+        volumeChangedAt = Date()
+    }
+
     /// Call mode (v0.92.6): the wrist records — speak
     /// naturally, a ~1.2 s pause ends the segment and
     /// the audio rides to the iPhone, which transcribes
@@ -322,6 +351,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         try? AVAudioSession.sharedInstance().setActive(true)
         chirpPlayer = try? AVAudioPlayer(data: wav)
+        chirpPlayer?.volume = callVolume
         chirpPlayer?.play()
     }
 
@@ -563,6 +593,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             try AVAudioSession.sharedInstance().setActive(true)
             let player = try AVAudioPlayer(contentsOf: url)
             player.delegate = self
+            player.volume = callVolume
             player.isMeteringEnabled = true
             audioPlayer = player
             fallbackTimer?.invalidate()
@@ -604,6 +635,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         phase = .speaking
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.volume = callVolume
         synthesizer.speak(utterance)
     }
 

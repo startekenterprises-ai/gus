@@ -1,4 +1,5 @@
 import Foundation
+import MediaPlayer
 
 /// Builds the Watch snapshot (v0.25.0) and keeps it fresh
 /// while the app is alive: on launch, on every sign-in state
@@ -68,6 +69,19 @@ final class WatchSnapshotBuilder: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor [weak self] in self?.refreshNow() }
         }
+    }
+
+    /// The Apple Music track playing now, or nil —
+    /// off, ungranted, paused, or another app's music
+    /// all read the same honest nil.
+    private static func nowPlaying() -> (title: String, artist: String?)? {
+        guard UserDefaults.standard.bool(forKey: "gus.watch.nowPlayingEnabled"),
+              MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
+        let player = MPMusicPlayerController.systemMusicPlayer
+        guard player.playbackState == .playing,
+              let item = player.nowPlayingItem,
+              let title = item.title, !title.isEmpty else { return nil }
+        return (title, item.artist)
     }
 
     func refreshNow() {
@@ -158,7 +172,15 @@ final class WatchSnapshotBuilder: ObservableObject {
             },
             activePersonaID: LocalBrain.activeStarter?.id,
             boardName: UserDefaults.standard.string(forKey: "gus.watch.boardName") ?? "",
-            boardMessage: UserDefaults.standard.string(forKey: "gus.watch.boardMessage") ?? "")
+            boardMessage: UserDefaults.standard.string(forKey: "gus.watch.boardMessage") ?? "",
+            // Now Playing (v0.92.13): Apple Music track
+            // as text for the board's Song mode, only
+            // when the operator turned it on and granted
+            // Music access. iOS exposes the system music
+            // player (Apple Music) and nothing else —
+            // other apps' playback stays theirs.
+            nowPlayingTitle: Self.nowPlaying()?.title,
+            nowPlayingArtist: Self.nowPlaying()?.artist)
         WatchBridge.shared.publish(snapshot)
         // Imported-avatar portrait for the wrist
         // (v0.92.3): captured from the stage on this

@@ -53,6 +53,12 @@ extension WatchLink {
     static let doubleTapCallDefaultsKey = "gus.watch.doubleTapCall"
     static let longPressCallDefaultsKey = "gus.watch.longPressCall"
     static let chirpDefaultsKey = "gus.watch.chirpOnCallStart"
+    /// Launch-into-call (v0.92.13), kept on the wrist,
+    /// default off: opening GUS starts a voice call at
+    /// once — the Siri "open GUS" route for a chest-worn
+    /// communicator, where hunting for Call is the effort
+    /// being removed.
+    static let launchIntoCallDefaultsKey = "gus.watch.launchIntoCall"
 
     /// Streaming extras (v0.92.3): reply audio and the
     /// imported-avatar portrait ride WatchConnectivity

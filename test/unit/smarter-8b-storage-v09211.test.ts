@@ -190,11 +190,11 @@ test("watch icon: 41/45/49mm home sizes present, icon named, build gate loud", (
     "build refuses to ship a placeholder watch icon");
 });
 
-test("version 0.92.12 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.12"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.12/);
-  assert.equal((read("site-facts.json").match(/0\.92\.12/g) ?? []).length, 2);
+test("version 0.92.13 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.13"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.13/);
+  assert.equal((read("site-facts.json").match(/0\.92\.13/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.12/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.13/g) ?? []).length, 8);
 });

@@ -22,6 +22,11 @@ struct WatchCommunicatorView: View {
     @State private var draft = ""
     @FocusState private var draftFocused: Bool
     @State private var pulse = false
+    /// Crown-as-volume (v0.92.13): while a call runs
+    /// the crown turns this instead of paging (the app
+    /// locks the page TabView away mid-call).
+    @State private var crownVolume = 1.0
+    @FocusState private var crownFocused: Bool
 
     private var shelf: [WatchPersona] { model.shelf(from: snapshot) }
     private var persona: WatchPersona {
@@ -85,6 +90,24 @@ struct WatchCommunicatorView: View {
                         .padding(.horizontal, 6)
                         .shadow(color: .black.opacity(0.8), radius: 3)
                 }
+                if model.callActive, let changed = model.volumeChangedAt,
+                   Date().timeIntervalSince(changed) < 2 {
+                    // Volume indicator (v0.92.13): shown
+                    // for two seconds after the crown
+                    // turns, then gone — a call screen,
+                    // not a mixer.
+                    HStack(spacing: 4) {
+                        Image(systemName: model.callVolume == 0
+                            ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        Text("\(Int(model.callVolume * 100))%")
+                    }
+                    .font(.caption2)
+                    .fontWeight(.bold)
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 8)
+                    .background(Capsule().fill(Color.black.opacity(0.7)))
+                }
                 if model.muted {
                     Text("Muted")
                         .font(.caption2)
@@ -104,6 +127,22 @@ struct WatchCommunicatorView: View {
                 startPoint: .top, endPoint: .bottom))
         }
         .ignoresSafeArea(edges: .bottom)
+        // Crown volume (v0.92.13): focused only while
+        // a call runs, so outside a call the crown
+        // pages as before and inside one it is volume.
+        .focusable(model.callActive)
+        .focused($crownFocused)
+        .digitalCrownRotation(
+            $crownVolume, from: 0, through: 1, by: 0.05,
+            sensitivity: .medium, isContinuous: false,
+            isHapticFeedbackEnabled: true)
+        .onChange(of: crownVolume) { _, value in
+            if model.callActive { model.setCallVolume(Float(value)) }
+        }
+        .onChange(of: model.callActive) { _, active in
+            crownVolume = Double(model.callVolume)
+            crownFocused = active
+        }
         .gesture(
             DragGesture(minimumDistance: 30)
                 .onEnded { value in
@@ -356,6 +395,9 @@ struct WatchChatView: View {
 /// iPhone (Settings → Watch face) or dictated here.
 struct WatchDisplayBoardView: View {
     @ObservedObject var model: WatchCommunicatorModel
+    /// The phone's snapshot carries Now Playing
+    /// (v0.92.13) for the board's Song mode.
+    var snapshot: WatchSnapshot? = nil
     /// Double-tap / long-press on the board starts a
     /// call (v0.92.12, toggles in Watch Settings): the
     /// app switches to the communicator page and the
@@ -367,6 +409,7 @@ struct WatchDisplayBoardView: View {
         case message = "Msg"
         case captions = "Caps"
         case image = "Img"
+        case nowPlaying = "Song"
         var id: String { rawValue }
     }
 
@@ -495,7 +538,7 @@ struct WatchDisplayBoardView: View {
             }
             .padding(.horizontal, 4)
 
-            if mode != .captions && mode != .image {
+            if mode != .captions && mode != .image && mode != .nowPlaying {
                 Button("Edit") {
                     draft = mode == .nameTag ? model.board.nameTag : model.board.message
                     editing = true
@@ -591,6 +634,18 @@ struct WatchDisplayBoardView: View {
             return model.turns.last?.replyText ?? "Captions appear after a reply"
         case .image:
             return "Board image"
+        case .nowPlaying:
+            // Text only, never artwork (v0.92.13).
+            // Apple Music is the only source iOS
+            // shares; anything else honestly reads
+            // as nothing playing.
+            guard let title = snapshot?.nowPlayingTitle, !title.isEmpty else {
+                return "Nothing playing in Apple Music"
+            }
+            if let artist = snapshot?.nowPlayingArtist, !artist.isEmpty {
+                return "\(title) — \(artist)"
+            }
+            return title
         }
     }
 
@@ -600,6 +655,7 @@ struct WatchDisplayBoardView: View {
         case .message: return .title3
         case .captions: return .headline
         case .image: return .headline
+        case .nowPlaying: return .title3
         }
     }
 
@@ -631,7 +687,8 @@ struct WatchSettingsView: View {
                 Toggle("Long-press to call", isOn: $model.longPressCall)
                 Toggle("Chirp when a call starts", isOn: $model.chirpOnCallStart)
                 Toggle("Board keep showing", isOn: $model.boardAlwaysOn)
-                Text("Double-tap or long-press the avatar or the display board to start a call. The chirp is a short tone when the line opens. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it.")
+                Toggle("Start call on open", isOn: $model.launchIntoCall)
+                Text("Double-tap or long-press the avatar or the display board to start a call. The chirp is a short tone when the line opens. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

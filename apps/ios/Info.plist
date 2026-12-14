@@ -95,6 +95,8 @@
 		GUS puts a watch-face wallpaper in, it never reads the
 		library back.
 	-->
+	<key>NSAppleMusicUsageDescription</key>
+	<string>GUS reads the Apple Music track playing on this iPhone — title and artist as text only, no artwork — to show it on your Watch display board when you turn that on in Settings. iOS shares Apple Music only; other apps' music stays theirs.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>GUS saves a watch-face image to your Photos when you tap Save, so you can pick it in the Watch app's Face Gallery. GUS only adds the image you chose; it never reads your photo library.</string>
 	<!--

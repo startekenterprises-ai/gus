@@ -1,5 +1,6 @@
 import Photos
 import PhotosUI
+import MediaPlayer
 import SwiftUI
 
 /// Watch face pack (v0.91.9, recentered v0.92.1).
@@ -51,6 +52,12 @@ struct WatchFaceSection: View {
     /// its own; a change here wins when it arrives.
     @AppStorage("gus.watch.boardName") private var boardName = ""
     @AppStorage("gus.watch.boardMessage") private var boardMessage = ""
+    /// Board Song mode (v0.92.13): send the Apple
+    /// Music track to the wrist as text. Off until
+    /// turned on here; turning it on asks iOS for
+    /// Music access, the only door iOS opens.
+    @AppStorage("gus.watch.nowPlayingEnabled") private var nowPlayingEnabled = false
+    @State private var nowPlayingNote: String?
     /// The display board's image (v0.92.12): the
     /// operator's photo/logo for the wrist sign's Img
     /// mode. Downscaled JPEG kept here; the snapshot
@@ -126,6 +133,22 @@ struct WatchFaceSection: View {
                 Button("Remove display board image", role: .destructive) {
                     saveBoardImage(nil)
                 }
+            }
+            Toggle("Display board — show Apple Music song", isOn: $nowPlayingEnabled)
+                .onChange(of: nowPlayingEnabled) { _, on in
+                    guard on else { nowPlayingNote = nil; return }
+                    MPMediaLibrary.requestAuthorization { status in
+                        Task { @MainActor in
+                            nowPlayingNote = status == .authorized
+                                ? "The Watch board's Song mode shows the track as text — no artwork. Apple Music only: iOS does not share other apps' music with GUS."
+                                : "Music access was not granted, so Song mode will say nothing is playing. Allow it in iPhone Settings → Privacy → Media & Apple Music."
+                        }
+                    }
+                }
+            if let nowPlayingNote {
+                Text(nowPlayingNote)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             if let boardImageNote {
                 Text(boardImageNote)

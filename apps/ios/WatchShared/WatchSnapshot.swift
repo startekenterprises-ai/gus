@@ -122,6 +122,16 @@ struct WatchSnapshot: Codable, Sendable {
     /// board stands.
     let boardName: String
     let boardMessage: String
+    /// Now Playing for the display board (v0.92.13):
+    /// the Apple Music track on the iPhone, title and
+    /// artist as text only — never artwork. Nil when
+    /// nothing is playing, when the operator has not
+    /// turned it on (Settings → Watch face), or when
+    /// iOS will not share it: the system music player
+    /// is Apple Music only, and other apps' playback
+    /// is not exposed to GUS at all.
+    let nowPlayingTitle: String?
+    let nowPlayingArtist: String?
 
     /// How many highlights ride a snapshot — a wrist shows
     /// a handful, not a history.
@@ -159,5 +169,7 @@ extension WatchSnapshot {
         activePersonaID = try c.decodeIfPresent(String.self, forKey: .activePersonaID)
         boardName = try c.decodeIfPresent(String.self, forKey: .boardName) ?? ""
         boardMessage = try c.decodeIfPresent(String.self, forKey: .boardMessage) ?? ""
+        nowPlayingTitle = try c.decodeIfPresent(String.self, forKey: .nowPlayingTitle)
+        nowPlayingArtist = try c.decodeIfPresent(String.self, forKey: .nowPlayingArtist)
     }
 }
