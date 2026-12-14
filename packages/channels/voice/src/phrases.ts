@@ -19,11 +19,20 @@
  *     a confirm: it is the most ambiguous word in speech. The
  *     read-back the operator heard names the phrases that count.
  *   - DENY phrases become /deny <id>, likewise.
+ *   - END-CALL phrases (v0.91.5) are the polite hang-up: GUS
+ *     says a brief goodbye and ends the call through the same
+ *     path the End Call button takes. Distinct from KILL —
+ *     hanging up trips no switch and cancels no job. Bare
+ *     "bye" / "goodbye" are deliberately NOT end-call phrases:
+ *     people and TVs say them to each other in the room GUS is
+ *     listening in, so a farewell must address Gus by name, and
+ *     only explicit hang-up phrasing counts without the name.
  *   - EVERYTHING else, while an approval is parked, resolves
  *     nothing: ambiguous = no. The operator is told a clear answer
  *     is still needed and nothing has run.
  *
- * With nothing parked, an utterance that is not a kill phrase is
+ * With nothing parked, an utterance that is not a kill or
+ * end-call phrase is
  * simply the job text — a confirm phrase with nothing to confirm
  * is just words, exactly as a typed "approve" with no id is just a
  * chat message in the host.
@@ -33,6 +42,7 @@ export type VoicePhrase =
   | { kind: "kill" }
   | { kind: "confirm" }
   | { kind: "deny" }
+  | { kind: "end-call" }
   | { kind: "utterance" };
 
 /** Lowercase, drop punctuation, collapse whitespace — the only
@@ -71,11 +81,32 @@ const DENY_PHRASES = new Set([
   "no do not",
 ]);
 
+/** The spoken hang-up (v0.91.5), normalized forms. Mirrored
+ *  verbatim in the iOS on-device classifier
+ *  (apps/ios/Shared/SpokenHangUp.swift); a pin test keeps the
+ *  two lists identical. No bare "bye"/"goodbye" — see header. */
+export const END_CALL_PHRASES = [
+  "hang up",
+  "gus hang up",
+  "hang up gus",
+  "end call",
+  "end the call",
+  "gus end the call",
+  "goodbye gus",
+  "bye gus",
+  "thats all gus",
+  "that s all gus",
+  "talk later gus",
+] as const;
+
+const END_CALL_SET = new Set<string>(END_CALL_PHRASES);
+
 export function classifyTranscript(text: string): VoicePhrase {
   const n = normalizeTranscript(text);
   if (KILL_PHRASES.has(n)) return { kind: "kill" };
   if (CONFIRM_PHRASES.has(n)) return { kind: "confirm" };
   if (DENY_PHRASES.has(n)) return { kind: "deny" };
+  if (END_CALL_SET.has(n)) return { kind: "end-call" };
   return { kind: "utterance" };
 }
 

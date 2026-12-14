@@ -454,7 +454,7 @@ struct PanelVoiceSessionHearing: Decodable {
 /// call runs: phase (listening | thinking | speaking | ended),
 /// the transcript so far, the last turn's latency, and after an
 /// ending the endedReason (operator | idle-timeout |
-/// max-length | kill-phrase | disabled).
+/// max-length | kill-phrase | spoken-request | disabled).
 struct PanelVoiceSession: Decodable {
     var ok: Bool
     var detail: String

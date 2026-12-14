@@ -155,7 +155,7 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   assert.ok(callSession.includes("avatarActionSeq += 1"), "each ask rises the sequence");
   const spoken = callSession.slice(
     callSession.indexOf("private func dispatchSpokenFinal"),
-    callSession.indexOf("private func dispatchSpokenFinal") + 200,
+    callSession.indexOf("private func dispatchSpokenFinal") + 1200, // v0.91.5: dog hang-up guard rides first
   );
   assert.ok(spoken.includes("noteAvatarAction(in: text)"), "spoken finals are scanned");
   const typed = callSession.slice(

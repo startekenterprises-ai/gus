@@ -277,7 +277,7 @@ export interface VoiceSessionTurn {
    *  every operator turn. */
   watch?: boolean;
   /** The VoiceCallResult kind, verbatim (reply | pending |
-   *  stopped | approval-resolved | awaiting-confirmation |
+   *  stopped | ended | approval-resolved | awaiting-confirmation |
    *  unavailable). */
   kind: string;
   detail: string;
@@ -301,6 +301,9 @@ export interface VoiceSessionTurn {
 
 export type VoiceSessionEndReason =
   | "operator"
+  /** v0.91.5: the operator said a hang-up phrase; GUS said
+   *  goodbye and ended the call itself. */
+  | "spoken-request"
   | "idle-timeout"
   | "max-length"
   | "kill-phrase"
@@ -510,6 +513,14 @@ interface ActiveSession {
    *  on the phone. Absent (older phone) the call is exactly a
    *  pre-0.40.0 call. */
   personaContext?: string;
+  /** v0.91.5: a spoken ending is armed — the goodbye (or
+   *  the kill confirmation) is queued and the session
+   *  finishes once the app has fetched it and had a beat
+   *  to play it, or at the deadline if it never fetches.
+   *  Finishing the instant the segment queued dropped it
+   *  unfetched: the words were recorded, never heard. */
+  pendingEnd?: { reason: VoiceSessionEndReason; deadline: number };
+  pendingEndTimer?: ReturnType<typeof setTimeout>;
 }
 
 const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
@@ -685,6 +696,7 @@ export class VoiceSessionService {
   private vadThreshold?: number;
   private probeTimeoutMs: number;
   private fillerDelayMs: number;
+  private endGraceMs: number;
   private bundledTts?: BundledTtsResolver;
   /** v0.84.0: the chat-transcript recorder the control plane
    *  injects (PanelChatAdapter.recordVoiceTurn) — this
@@ -726,6 +738,10 @@ export class VoiceSessionService {
       vadThreshold?: number;
       probeTimeoutMs?: number;
       fillerDelayMs?: number;
+      /** v0.91.5: grace between the app fetching the final
+       *  goodbye segment and the session finishing, so the
+       *  words play before teardown. Tests shrink it. */
+      endGraceMs?: number;
       /** v0.17.2: the bundled-Kokoro resolver (see
        *  BundledTtsResolver). Absent in surfaces that can't
        *  supervise the bundled engine — a bundled pick there
@@ -748,6 +764,7 @@ export class VoiceSessionService {
     this.vadThreshold = opts?.vadThreshold;
     this.probeTimeoutMs = opts?.probeTimeoutMs ?? 2_500;
     this.fillerDelayMs = opts?.fillerDelayMs ?? DEFAULT_FILLER_DELAY_MS;
+    this.endGraceMs = opts?.endGraceMs ?? 1_200;
     this.bundledTts = opts?.bundledTts;
     this.onTurnRecorded = opts?.onTurnRecorded;
     this.approvals = approvals;
@@ -1659,6 +1676,12 @@ export class VoiceSessionService {
     const seg = session.segments.find((s) => s.seq > afterSeq);
     if (!seg) return { ok: true, detail: "Nothing to say right now." };
     seg.fetched = true;
+    // v0.91.5: the closing words are in the app's hands —
+    // once nothing unfetched remains, the armed ending
+    // finishes after a short grace so they actually play.
+    if (session.pendingEnd && !session.segments.some((x) => !x.fetched)) {
+      this.schedulePendingEnd(session);
+    }
     return {
       ok: true,
       detail: "Segment ready.",
@@ -1689,6 +1712,10 @@ export class VoiceSessionService {
       return { ok: true, detail: "Barge-in is off in Settings → Voice — the reply was left speaking." };
     }
     this.cutSpeech(session, "the operator talked over it");
+    // v0.91.5: talking over the goodbye ends the call now —
+    // the operator already asked for the ending; there is
+    // nothing left to protect by waiting out the grace.
+    if (session.pendingEnd) this.finish(session, session.pendingEnd.reason);
     return { ok: true, detail: "Speech cut — the reply's remaining sentences were dropped unsaid. Nothing else was stopped." };
   }
 
@@ -1751,6 +1778,13 @@ export class VoiceSessionService {
   tick(): void {
     const session = this.session;
     if (!session) return;
+    // v0.91.5: an armed spoken ending whose closing words
+    // were never fetched still ends the call at its
+    // deadline — a vanished app must not hold a live mic.
+    if (session.pendingEnd && this.now() >= session.pendingEnd.deadline) {
+      this.finish(session, session.pendingEnd.reason);
+      return;
+    }
     const now = this.now();
     if (now - session.startedAt >= this.maxSessionMs) {
       this.finish(session, "max-length");
@@ -2078,11 +2112,16 @@ export class VoiceSessionService {
       });
     }
 
-    if (result.kind === "stopped") {
+    if (result.kind === "stopped" || result.kind === "ended") {
       // The kill phrase ran /stop through the normal path in
-      // processTranscript; the call itself ends once the
-      // confirmation has been spoken.
-      this.finish(session, "kill-phrase");
+      // processTranscript; a spoken hang-up (v0.91.5) ran
+      // nothing at all. Either way the call ends once the
+      // closing words have been fetched and heard — armed
+      // here, finished by nextAudio/tick (armPendingEnd).
+      this.armPendingEnd(
+        session,
+        result.kind === "stopped" ? "kill-phrase" : "spoken-request",
+      );
     }
   }
 
@@ -2348,8 +2387,33 @@ export class VoiceSessionService {
     return "listening";
   }
 
+  /** v0.91.5: arm a spoken ending. The deadline is the
+   *  backstop for an app that never fetches the closing
+   *  segment; the normal path is nextAudio noticing the
+   *  fetch and scheduling the finish after the grace. If
+   *  nothing is left unfetched already (synthesis failed,
+   *  no segment queued), schedule at once. */
+  private armPendingEnd(session: ActiveSession, reason: VoiceSessionEndReason): void {
+    session.pendingEnd = { reason, deadline: this.now() + 5_000 };
+    if (!session.segments.some((x) => !x.fetched)) {
+      this.schedulePendingEnd(session);
+    }
+  }
+
+  private schedulePendingEnd(session: ActiveSession): void {
+    if (!session.pendingEnd || session.pendingEndTimer) return;
+    const reason = session.pendingEnd.reason;
+    session.pendingEndTimer = setTimeout(() => {
+      if (this.session === session) this.finish(session, reason);
+    }, this.endGraceMs);
+    session.pendingEndTimer.unref?.();
+  }
+
   private finish(session: ActiveSession, reason: VoiceSessionEndReason): VoiceSessionStateData {
     if (session.timer) clearInterval(session.timer);
+    if (session.pendingEndTimer) clearTimeout(session.pendingEndTimer);
+    session.pendingEnd = undefined;
+    session.pendingEndTimer = undefined;
     session.speechGen++;
     session.speechAbort?.abort();
     if (this.session === session) this.session = undefined;
@@ -2366,6 +2430,8 @@ export class VoiceSessionService {
     const detail =
       reason === "operator"
         ? "Call ended by the operator."
+        : reason === "spoken-request"
+          ? "Call ended by spoken request — the operator asked GUS to hang up."
         : reason === "idle-timeout"
           ? `Call ended: ${Math.round(this.idleTimeoutMs / 60_000)} minutes of silence — a live mic doesn't stay open on a quiet room.`
           : reason === "max-length"

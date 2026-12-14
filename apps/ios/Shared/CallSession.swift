@@ -544,6 +544,11 @@ final class CallSession: NSObject, ObservableObject {
     private var localGenerationDone = true
     private var localCompletedReply: String?
     private var localTurnCounter = 0
+    /// Spoken hang-up (v0.91.5): the local turn whose
+    /// goodbye, once the pump has spoken it, ends the
+    /// call through endCall() — the End Call button's
+    /// own path, dog report included.
+    private var endAfterGoodbyeTurnID: Int?
     // Synthesize-ahead lineup (v0.17.1; two deep since
     // v0.17.4): the Shield verdicts for the next sentences
     // in the local queue, scanned early — while an earlier
@@ -3211,6 +3216,21 @@ final class CallSession: NSObject, ObservableObject {
     /// the Watch frame refreshed before the transcript
     /// goes up, and the core Shield-scans server-side.
     private func dispatchSpokenFinal(_ text: String) {
+        // Spoken hang-up (v0.91.5), Dog Companion guard: the
+        // session runs unattended beside a crate, so only a
+        // Gus-addressed farewell ends it. A bare "hang up"
+        // is room sound — the television — logged and met
+        // with silence, never dispatched to the core (whose
+        // classifier would end the call on it). An addressed
+        // farewell falls through: on-device answerLocally
+        // says goodbye and ends; on the core the voice
+        // channel does, and the poll's endCall() delivers
+        // the dog report either way.
+        if dogSessionActive, SpokenHangUp.isHangUp(text),
+           !SpokenHangUp.isAddressedHangUp(text) {
+            noteDogHeard(text)
+            return
+        }
         noteAvatarAction(in: text)
         if transport == .local {
             answerLocally(text)
@@ -3458,6 +3478,19 @@ final class CallSession: NSObject, ObservableObject {
             return
         }
         guard phase == .live else { return }
+        // Spoken hang-up (v0.91.5): exact phrases only
+        // (SpokenHangUp), answered with a brief goodbye
+        // and the End Call button's own ending — no brain
+        // turn, no kill switch. In a dog session only a
+        // Gus-addressed farewell counts (dispatch already
+        // filtered the bare forms; this is the same rule
+        // for turns that arrive here held).
+        if SpokenHangUp.isHangUp(text),
+           !dogSessionActive || SpokenHangUp.isAddressedHangUp(text) {
+            speakCannedLocalTurn(transcript: text, canned: "Goodbye.")
+            endAfterGoodbyeTurnID = localTurnCounter
+            return
+        }
         // v0.81.0: the brain a look dropped is reloaded
         // HERE, never treated as a reason to drop the
         // turn. Through v0.80.1 this guarded on
@@ -3808,6 +3841,14 @@ final class CallSession: NSObject, ObservableObject {
                 self.recordCallTurnsInChat()
             }
             self.corePhase = "listening"
+            // Spoken hang-up (v0.91.5): the goodbye has
+            // been spoken — now the call ends, through
+            // endCall() exactly as the button ends it
+            // (finishDogSession's report included).
+            if self.endAfterGoodbyeTurnID == turnID {
+                self.endAfterGoodbyeTurnID = nil
+                self.endCall()
+            }
         }
     }
 

@@ -432,7 +432,7 @@ export interface PanelVoiceWatchData {
 /** v0.9.1: the live call's state — what the app polls while a
  *  call runs. Phase is listening | thinking | speaking | ended;
  *  an inactive state carries endedReason (operator |
- *  idle-timeout | max-length | kill-phrase | disabled) when the
+ *  idle-timeout | max-length | kill-phrase | spoken-request | disabled) when the
  *  call ended on its own or was ended. */
 export interface PanelVoiceSessionData {
   ok: boolean;

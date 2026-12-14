@@ -403,6 +403,7 @@ async function sessionRig(opts?: {
   idleTimeoutMs?: number;
   maxSessionMs?: number;
   fillerDelayMs?: number;
+  endGraceMs?: number;
 }): Promise<SessionRig> {
   const dir = mkdtempSync(join(tmpdir(), "gus-voice-session-"));
   if (opts?.enableVoice !== false) {
@@ -480,6 +481,7 @@ async function sessionRig(opts?: {
     idleTimeoutMs: opts?.idleTimeoutMs,
     maxSessionMs: opts?.maxSessionMs,
     fillerDelayMs: opts?.fillerDelayMs,
+    endGraceMs: opts?.endGraceMs ?? 5,
     onTurnRecorded: (direction, text, photos) => {
       recorded.push({ direction, text, ...(photos ? { photos } : {}) });
     },
@@ -1291,10 +1293,41 @@ test("session: the kill phrase trips the kill switch and ends the call", async (
 
   assert.equal(r.governor.isKilled(), true, "the same flag a typed /stop sets");
   assert.equal(r.pushed.length, 0, "a kill phrase never becomes a job");
+  // v0.91.5: the closing words are fetchable before the
+  // session finishes — finishing at queue time dropped
+  // them unfetched, recorded but never heard.
+  let seg = r.sessions.nextAudio(id, 0);
+  while (seg.seq !== undefined) seg = r.sessions.nextAudio(id, seg.seq);
+  await until(() => !r.sessions.state(id).active, "the call to finish after the grace");
   const state = r.sessions.state(id);
   assert.equal(state.active, false, "the call is over");
   assert.equal(state.endedReason, "kill-phrase");
   assert.equal(state.turns[0].kind, "stopped");
+});
+
+test("session: a spoken hang-up says goodbye and ends by spoken request (v0.91.5)", async () => {
+  const r = await sessionRig({ transcripts: ["hang up"] });
+  const id = await startCall(r);
+  say(r, id);
+  await r.sessions.drain();
+
+  assert.equal(r.governor.isKilled(), false, "hanging up trips no switch");
+  assert.equal(r.pushed.length, 0, "a hang-up never becomes a job");
+  // The goodbye segment is there to fetch and play before
+  // the session finishes (the End Call path, spoken).
+  const texts: string[] = [];
+  let seg = r.sessions.nextAudio(id, 0);
+  while (seg.seq !== undefined) {
+    if (seg.audioBase64) texts.push(Buffer.from(seg.audioBase64, "base64").toString("utf8"));
+    if (seg.text) texts.push(seg.text);
+    seg = r.sessions.nextAudio(id, seg.seq);
+  }
+  assert.ok(texts.some((t) => t.includes("Goodbye")), `goodbye spoken, got: ${texts.join(" | ")}`);
+  await until(() => !r.sessions.state(id).active, "the call to finish after the grace");
+  const state = r.sessions.state(id);
+  assert.equal(state.endedReason, "spoken-request");
+  assert.match(state.detail, /ended by spoken request/);
+  assert.equal(state.turns[0].kind, "ended");
 });
 
 // ---------------------------------------------------------------- the clock

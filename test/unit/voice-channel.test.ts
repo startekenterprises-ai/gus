@@ -180,9 +180,22 @@ test("voice phrases: exact-match speech acts; a plain 'yes' is NOT a confirm", (
   for (const t of ["stop", "GUS stop", "gus stop!", "stop now"]) {
     assert.equal(classifyTranscript(t).kind, "kill", t);
   }
+  // Spoken hang-up (v0.91.5): exact phrases only.
+  for (const t of [
+    "hang up", "Gus, hang up.", "hang up Gus", "end call", "end the call",
+    "Gus end the call", "Goodbye, Gus!", "bye Gus", "that's all, Gus",
+    "thats all gus", "talk later Gus",
+  ]) {
+    assert.equal(classifyTranscript(t).kind, "end-call", t);
+  }
   // Ambiguity stays an ordinary utterance — and while a park is
   // waiting, the service treats an utterance as no answer at all.
-  for (const t of ["yes", "yeah do it", "yes do it later", "confirm the meeting", "stop by the store", "hello gus"]) {
+  for (const t of ["yes", "yeah do it", "yes do it later", "confirm the meeting", "stop by the store", "hello gus",
+    // Bare farewells and longer sentences containing a
+    // hang-up phrase are room sound / conversation, never
+    // a hang-up (v0.91.5) — the TV must not end the call.
+    "bye", "goodbye", "bye everyone", "don't hang up", "hang up the picture",
+    "he said hang up", "goodbye gus and thanks", "end the call later"]) {
     assert.equal(classifyTranscript(t).kind, "utterance", t);
   }
 });
@@ -475,6 +488,17 @@ test("voice: the kill phrase runs the existing /stop path (Governor kill switch)
   assert.equal(r.governor.isKilled(), true, "the kill switch itself flipped — the same flag /stop sets");
   assert.match(result.replyText ?? "", /Stopped/);
   assert.equal(r.pushed.length, 0, "a kill phrase never becomes a job");
+});
+
+test("voice: a spoken hang-up says goodbye, submits nothing, trips no switch (v0.91.5)", async () => {
+  const r = await rig({ transcript: "Goodbye, Gus." });
+  const result = await r.service.handleAudio(AUDIO, "audio/wav");
+  assert.equal(result.ok, true);
+  assert.equal(result.kind, "ended");
+  assert.equal(result.replyText, "Goodbye.");
+  assert.match(result.detail, /ended by spoken request/);
+  assert.equal(r.governor.isKilled(), false, "hanging up is not the kill switch");
+  assert.equal(r.pushed.length, 0, "a hang-up never becomes a job");
 });
 
 test("voice: STT failure is loud and sends nothing to GUS", async () => {

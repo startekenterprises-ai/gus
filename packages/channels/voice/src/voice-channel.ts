@@ -80,6 +80,10 @@ export type VoiceCallKind =
   | "pending"
   /** The utterance was a kill phrase; /stop ran. */
   | "stopped"
+  /** The utterance was a spoken hang-up (v0.91.5): a brief
+   *  goodbye is spoken and the session ends itself — the
+   *  polite End Call, no kill switch, no job cancelled. */
+  | "ended"
   /** The utterance resolved the parked approval. */
   | "approval-resolved"
   /** An approval is parked and the utterance was not a clear
@@ -417,6 +421,21 @@ export class VoiceCallService {
         detail: "Kill phrase heard — the stop command ran through the channel's normal /stop path.",
         transcript,
         replyText: reply?.text ?? "Stopped. Kill switch is ON — say resume from any channel when you want me back.",
+      };
+    }
+
+    if (phrase.kind === "end-call") {
+      // The polite hang-up (v0.91.5). Nothing is submitted —
+      // no job, no command — and a parked approval stays
+      // parked (hanging up resolves nothing). The session
+      // layer speaks this goodbye, then ends the call
+      // through the End Call button's own finish path.
+      return {
+        ok: true,
+        kind: "ended",
+        detail: "Call ended by spoken request — the operator asked GUS to hang up.",
+        transcript,
+        replyText: "Goodbye.",
       };
     }
 
