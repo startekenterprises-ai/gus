@@ -20,14 +20,26 @@
 	bundle resource and collides with the processed
 	plist.
 
-	The one key: self-care extended runtime, for the
-	display board's keep-showing toggle. A frontmost
+	The keys: self-care extended runtime, for the
+	display board's keep-showing toggle (a frontmost
 	session keeps GUS the front app while the board is
 	shown; it does not and cannot force the screen
-	bright — watchOS owns dimming.
+	bright — watchOS owns dimming), and
+	CFBundleIconName (v0.92.15): the
+	INFOPLIST_KEY_CFBundleIconName build setting is
+	silently dropped the same way WKBackgroundModes
+	was — the exported Watch app's Info.plist carried
+	no icon name even though the compiled catalog
+	(Assets.car) reached the bundle, and build-ipa.sh
+	refused to ship. Naming AppIcon here, in the
+	merge base, is what lands it in the bundle; the
+	ASSETCATALOG_COMPILER_APPICON_NAME setting stays
+	so actool compiles that catalog entry.
 -->
 <plist version="1.0">
 <dict>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>self-care</string>
