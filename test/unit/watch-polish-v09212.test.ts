@@ -110,13 +110,13 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.92.18 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.18"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.18/);
-  assert.equal((read("site-facts.json").match(/0\.92\.18/g) ?? []).length, 2);
+test("version 0.92.19 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.19"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.19/);
+  assert.equal((read("site-facts.json").match(/0\.92\.19/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.18/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.19/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
@@ -150,14 +150,14 @@ test("tap-to-talk toggles: defaults double-tap on, long-press off, chirp on; per
   assert.match(view, /struct WatchSettingsView/);
   assert.match(view, /Toggle\("Double-tap to call", isOn: \$model\.doubleTapCall\)/);
   assert.match(view, /Toggle\("Long-press to call", isOn: \$model\.longPressCall\)/);
-  assert.match(view, /Toggle\("Chirp when a call starts", isOn: \$model\.chirpOnCallStart\)/);
+  assert.match(view, /Toggle\("Call tones", isOn: \$model\.chirpOnCallStart\)/);
   assert.match(read("apps/ios/Watch/GUSWatchApp.swift"), /WatchSettingsView\(model: communicator\)/);
   // Crown long-press is Siri's, said plainly, never claimed.
   assert.match(view, /Holding the Digital Crown is Siri's/);
 });
 
 test("double-tap and long-press start a call on avatar and board, gated by toggles", () => {
-  assert.match(view, /\.onTapGesture\(count: 2\) \{\s*\n\s*if model\.doubleTapCall, !model\.callActive/);
+  assert.match(view, /\.onTapGesture\(count: 2\) \{/); assert.match(view, /else if model\.doubleTapCall \{/);
   assert.match(view, /\.onLongPressGesture\(minimumDuration: 0\.6\) \{\s*\n\s*if model\.longPressCall, !model\.callActive/);
   assert.match(view, /TapGesture\(count: 2\)\.onEnded/);
   assert.match(view, /LongPressGesture\(minimumDuration: 0\.6\)\.onEnded/);
@@ -166,8 +166,8 @@ test("double-tap and long-press start a call on avatar and board, gated by toggl
 
 test("chirp is synthesized in code, no audio asset, mic opens after it", () => {
   assert.match(model, /private func playChirp\(\)/);
-  assert.match(model, /880\.0 : 1_320\.0/, "two-tone sweep");
+  assert.match(model, /playTones\(\[1_500, 2_200\]\)/, "call tones");
   assert.match(model, /AVAudioPlayer\(data: wav\)/);
-  assert.match(model, /no audio asset, nothing copyrighted/);
+  assert.match(model, /Synthesized in code, no asset,/);
   assert.match(model, /if chirpOnCallStart \{/);
 });

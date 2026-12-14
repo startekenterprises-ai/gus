@@ -780,6 +780,7 @@ final class CallSession: NSObject, ObservableObject {
 
     func startCall() {
         guard phase == .idle || phase == .ended else { return }
+        CallTones.playOpen()
         phase = .connecting
         observeAudioLifecycle()
         errorText = nil
@@ -1391,6 +1392,7 @@ final class CallSession: NSObject, ObservableObject {
 
     func endCall() {
         guard phase == .live || phase == .connecting else { return }
+        CallTones.playClose()
         // The owner's report lands before teardown
         // (v0.89.0): chat keeps it, the call screen
         // notes it, incognito keeps neither.

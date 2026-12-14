@@ -122,7 +122,7 @@ test("restore clears order + hidden only — never the assignment keys", () => {
 });
 
 test("Settings: the Persona order section — drag, swipe-to-hide, bring back, restore", () => {
-  assert.match(settings, /Text\("Persona order"\)/);
+  assert.match(settings, /Text\("General — persona order"\)/);
   assert.match(settings, /ForEach\(personaShelf\.visibleShelf\)/);
   assert.match(settings, /\.onMove \{ source, destination in/);
   assert.match(settings, /personaShelf\.moveVisible\(/);

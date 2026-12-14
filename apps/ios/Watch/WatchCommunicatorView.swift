@@ -29,13 +29,13 @@ struct WatchCommunicatorView: View {
     /// Crown-as-volume (v0.92.13): while a call runs
     /// the crown turns this instead of paging (the app
     /// locks the page TabView away mid-call).
-    /// Inverted crown storage (v0.92.16, Glenn's field
-    /// report): binding the crown straight to volume
-    /// moved the system indicator DOWN while scrolling
-    /// up raised the volume — opposite every other app.
-    /// The crown turns this raw value; volume is its
-    /// mirror, so scroll up = indicator up = louder.
-    @State private var crownRaw = 0.0
+    /// Crown storage (v0.92.19, Glenn's field report:
+    /// the v0.92.16 inversion overshot — scroll down
+    /// raised the volume). Direct mapping, his words:
+    /// scroll up = volume up and the bar goes up;
+    /// scroll down = volume down; clamped at both
+    /// ends by the rotation range itself.
+    @State private var crownRaw = 1.0
     @FocusState private var crownFocused: Bool
 
     private var shelf: [WatchPersona] { model.shelf(from: snapshot) }
@@ -46,30 +46,6 @@ struct WatchCommunicatorView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             avatar
-            // X close (v0.92.16): always reachable, ends
-            // and resets any live or stale session and
-            // returns to the board — a leftover call can
-            // no longer block double-tap-to-talk.
-            VStack {
-                HStack {
-                    Button {
-                        model.resetSession()
-                        closeToBoard()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption).fontWeight(.bold)
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(Color.black.opacity(0.55)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close — end the session and return to the display board")
-                    Spacer()
-                }
-                Spacer()
-            }
-            .padding(.top, 16)
-            .padding(.leading, 4)
             // Name + status ride a top scrim, off the face
             // (v0.92.10, Glenn's screenshot: text sat across
             // the avatar's mouth).
@@ -89,6 +65,7 @@ struct WatchCommunicatorView: View {
                     startPoint: .top, endPoint: .bottom))
                 Spacer()
             }
+            .allowsHitTesting(false)
             VStack(spacing: 2) {
                 if model.phase == .listening {
                     // No live transcript on the wrist —
@@ -133,6 +110,14 @@ struct WatchCommunicatorView: View {
                     HStack(spacing: 4) {
                         Image(systemName: model.callVolume == 0
                             ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        // Bar fills UPWARD with volume
+                        // (v0.92.19): scroll up, bar up.
+                        ZStack(alignment: .bottom) {
+                            Capsule().fill(Color.white.opacity(0.3))
+                                .frame(width: 5, height: 22)
+                            Capsule().fill(Color.white)
+                                .frame(width: 5, height: 22 * CGFloat(model.callVolume))
+                        }
                         Text("\(Int(model.callVolume * 100))%")
                     }
                     .font(.caption2)
@@ -159,6 +144,34 @@ struct WatchCommunicatorView: View {
             .background(LinearGradient(
                 colors: [.clear, .black.opacity(0.65)],
                 startPoint: .top, endPoint: .bottom))
+            // X close (v0.92.16; fixed v0.92.19, Glenn:
+            // "x to close is not working"). It sat UNDER
+            // the name scrim in the ZStack, and the
+            // scrim's full-width gradient ate every tap.
+            // Now it is the TOPMOST layer with a 36pt
+            // hit target, and the scrim below ignores
+            // hits entirely.
+            VStack {
+                HStack {
+                    Button {
+                        model.resetSession()
+                        closeToBoard()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption).fontWeight(.bold)
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(Color.black.opacity(0.55)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close — end the session and return to the display board")
+                    Spacer()
+                }
+                Spacer()
+            }
+            .padding(.top, 14)
+            .padding(.leading, 2)
         }
         .ignoresSafeArea(edges: .bottom)
         // Crown volume (v0.92.13): focused only while
@@ -171,10 +184,10 @@ struct WatchCommunicatorView: View {
             sensitivity: .medium, isContinuous: false,
             isHapticFeedbackEnabled: true)
         .onChange(of: crownRaw) { _, value in
-            if model.callActive { model.setCallVolume(Float(1 - value)) }
+            if model.callActive { model.setCallVolume(Float(value)) }
         }
         .onChange(of: model.callActive) { _, active in
-            crownRaw = 1 - Double(model.callVolume)
+            crownRaw = Double(model.callVolume)
             crownFocused = active
         }
         .gesture(
@@ -260,7 +273,14 @@ struct WatchCommunicatorView: View {
             // Settings. Crown long-press is Siri's —
             // Apple reserves it, so it is not offered.
             .onTapGesture(count: 2) {
-                if model.doubleTapCall, !model.callActive {
+                if model.callActive {
+                    // Double-tap ends (v0.92.19): Glenn
+                    // asked single-tap-to-end; single tap
+                    // is barge-in, and an accidental brush
+                    // ending a call is worse than one
+                    // extra tap. End/X buttons also end.
+                    model.endCall()
+                } else if model.doubleTapCall {
                     model.startCall(to: persona)
                 }
             }
@@ -460,6 +480,13 @@ struct WatchDisplayBoardView: View {
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var draft = ""
     @FocusState private var draftFocused: Bool
+    /// Delayed single tap (v0.92.19, Glenn): single tap
+    /// on the board is the mode switcher (Name →
+    /// Message → Captions → Image → Song), double tap
+    /// goes to the voice call. The single tap waits a
+    /// beat so a double tap can cancel it — both
+    /// firing would switch mode AND start a call.
+    @State private var pendingSingleTap: DispatchWorkItem?
 
     var body: some View {
         Group {
@@ -491,7 +518,7 @@ struct WatchDisplayBoardView: View {
             }
             .ignoresSafeArea()
             .contentShape(Rectangle())
-            .onTapGesture { fullScreen = false }
+            .onTapGesture { boardSingleTap { fullScreen = false } }
             .simultaneousGesture(boardCallGestures)
             .accessibilityLabel("Board image. Tap to show the controls again.")
         } else {
@@ -508,7 +535,7 @@ struct WatchDisplayBoardView: View {
                 .padding(.horizontal, 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture { fullScreen = false }
+                .onTapGesture { boardSingleTap { fullScreen = false } }
                 .ignoresSafeArea()
                 .accessibilityLabel("\(boardText). Tap to show the controls again.")
             .foregroundStyle(boardForeground)
@@ -521,6 +548,8 @@ struct WatchDisplayBoardView: View {
     private var boardCallGestures: some Gesture {
         SimultaneousGesture(
             TapGesture(count: 2).onEnded {
+                pendingSingleTap?.cancel()
+                pendingSingleTap = nil
                 if model.doubleTapCall, !model.callActive { startCall() }
             },
             LongPressGesture(minimumDuration: 0.6).onEnded { _ in
@@ -555,6 +584,11 @@ struct WatchDisplayBoardView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Next board mode")
+                    Button { fullScreen = true } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Full screen board")
                 }
                 HStack(spacing: 4) {
                     ForEach(Mode.allCases) { option in
@@ -565,7 +599,7 @@ struct WatchDisplayBoardView: View {
                             .frame(width: 5, height: 5)
                     }
                 }
-                Text("Swipe for Name · Message · Captions · Image · Song")
+                Text("Tap to switch · double-tap to call")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -636,6 +670,14 @@ struct WatchDisplayBoardView: View {
         }
     }
 
+    /// Single tap, delayed so double-tap-to-call wins.
+    private func boardSingleTap(_ action: @escaping () -> Void) {
+        pendingSingleTap?.cancel()
+        let work = DispatchWorkItem { action() }
+        pendingSingleTap = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
     private func stepMode(by delta: Int) {
         let all = Mode.allCases
         guard let index = all.firstIndex(of: mode) else { return }
@@ -652,9 +694,9 @@ struct WatchDisplayBoardView: View {
             .foregroundStyle(boardForeground)
             .opacity(boardOpacity)
             .contentShape(Rectangle())
-            .onTapGesture { fullScreen = true }
+            .onTapGesture { boardSingleTap { stepMode(by: 1) } }
             .simultaneousGesture(boardCallGestures)
-            .accessibilityLabel("\(boardText). Tap for full screen.")
+            .accessibilityLabel("\(boardText). Tap to switch board mode. Double-tap to call.")
     }
 
     /// The synced photo/logo (v0.92.12), full-bleed
@@ -671,16 +713,16 @@ struct WatchDisplayBoardView: View {
                 .frame(height: 150)
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture { fullScreen = true }
+                .onTapGesture { boardSingleTap { stepMode(by: 1) } }
                 .simultaneousGesture(boardCallGestures)
-                .accessibilityLabel("Board image. Tap for full screen.")
+                .accessibilityLabel("Board image. Tap to switch board mode. Double-tap to call.")
         } else {
             Text("Pick a board image on iPhone: Settings → Watch face")
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 4)
                 .contentShape(Rectangle())
-                .onTapGesture { fullScreen = true }
+                .onTapGesture { boardSingleTap { stepMode(by: 1) } }
                 .simultaneousGesture(boardCallGestures)
         }
     }
@@ -771,10 +813,10 @@ struct WatchSettingsView: View {
                     .font(.headline)
                 Toggle("Double-tap to call", isOn: $model.doubleTapCall)
                 Toggle("Long-press to call", isOn: $model.longPressCall)
-                Toggle("Chirp when a call starts", isOn: $model.chirpOnCallStart)
+                Toggle("Call tones", isOn: $model.chirpOnCallStart)
                 Toggle("Board keep showing", isOn: $model.boardAlwaysOn)
                 Toggle("Start call on open", isOn: $model.launchIntoCall)
-                Text("Double-tap or long-press the avatar or the display board to start a call. The chirp is a short tone when the line opens. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
+                Text("Double-tap or long-press the avatar or the display board to start a call. Call tones: two tones (1500 then 2200 Hz) when a call opens, one low tone (700 Hz) when it closes — same on iPhone and Mac. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

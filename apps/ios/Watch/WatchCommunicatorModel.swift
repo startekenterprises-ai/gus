@@ -329,20 +329,28 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
-    /// The call-start chirp (v0.92.12): a short
-    /// synthesized two-tone sweep generated in code —
-    /// no audio asset, nothing copyrighted. It says
-    /// "the line is open" the way a communicator
-    /// should, and the toggle can silence it.
-    private func playChirp() {
+    /// Call tones (v0.92.19, Glenn's spec, same on
+    /// watch, iPhone, and Mac): opening a voice call
+    /// plays two tones back to back, once each —
+    /// 1500 Hz then 2200 Hz; closing plays a single
+    /// 700 Hz tone. Synthesized in code, no asset,
+    /// nothing copyrighted; the toggle silences both.
+    private func playChirp() { playTones([1_500, 2_200]) }
+
+    private func playCloseTone() { playTones([700]) }
+
+    private func playTones(_ frequencies: [Double]) {
         let sampleRate = 22_050
-        let seconds = 0.18
+        let toneSeconds = 0.12
+        let seconds = toneSeconds * Double(frequencies.count)
         let frames = Int(Double(sampleRate) * seconds)
         var samples = Data(capacity: frames * 2)
         for frame in 0..<frames {
             let t = Double(frame) / Double(sampleRate)
-            let frequency = t < seconds / 2 ? 880.0 : 1_320.0
-            let envelope = sin(.pi * Double(frame) / Double(frames))
+            let index = min(frequencies.count - 1, Int(t / toneSeconds))
+            let frequency = frequencies[index]
+            let toneFrame = frame % Int(Double(sampleRate) * toneSeconds)
+            let envelope = sin(.pi * Double(toneFrame) / (Double(sampleRate) * toneSeconds))
             let value = Int16(sin(2 * .pi * frequency * t) * envelope * 0.35 * 32_767)
             withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
         }
@@ -385,7 +393,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     }
 
     func endCall() {
+        let wasActive = callActive
         callActive = false
+        if wasActive, chirpOnCallStart { playCloseTone() }
         muted = false
         needsDictation = false
         recorder.stop()

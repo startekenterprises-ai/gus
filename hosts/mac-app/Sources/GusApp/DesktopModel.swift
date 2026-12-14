@@ -1333,6 +1333,7 @@ final class DesktopModel: ObservableObject {
     /// second, before any session exists.
     func startVoiceCall() {
         guard !voiceInCall, !voiceCallStarting else { return }
+        playCallTones([1_500, 2_200])
         // One microphone, one sitter: a dictation sitting ends
         // before the call's preflight takes the input.
         if dictating { stopComposerDictation() }
@@ -1544,8 +1545,53 @@ final class DesktopModel: ObservableObject {
     /// close the microphone locally, in that order.
     func endVoiceCall() {
         guard voiceInCall else { return }
+        playCallTones([700])
         teardownVoice(sendEnd: true)
         notice = "Call ended."
+    }
+
+
+    /// Call tones (v0.92.19, Glenn's spec — same on
+    /// Mac, iPhone, and Watch): opening a voice call
+    /// plays 1500 Hz then 2200 Hz back to back, once
+    /// each; closing plays a single 700 Hz tone.
+    /// Synthesized in code; the Settings toggle
+    /// (gus.call.tones, default on) silences both.
+    private var callTonePlayer: AVAudioPlayer?
+    private func playCallTones(_ frequencies: [Double]) {
+        guard UserDefaults.standard.object(forKey: "gus.call.tones") as? Bool ?? true
+        else { return }
+        let sampleRate = 22_050
+        let toneSeconds = 0.12
+        let frames = Int(Double(sampleRate) * toneSeconds) * frequencies.count
+        var samples = Data(capacity: frames * 2)
+        for frame in 0..<frames {
+            let t = Double(frame) / Double(sampleRate)
+            let index = min(frequencies.count - 1, Int(t / toneSeconds))
+            let toneFrame = frame % Int(Double(sampleRate) * toneSeconds)
+            let envelope = sin(.pi * Double(toneFrame)
+                / (Double(sampleRate) * toneSeconds))
+            let value = Int16(sin(2 * .pi * frequencies[index] * t)
+                * envelope * 0.35 * 32_767)
+            withUnsafeBytes(of: value.littleEndian) {
+                samples.append(contentsOf: $0)
+            }
+        }
+        var wav = Data()
+        func append32(_ value: UInt32) {
+            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+        }
+        func append16(_ value: UInt16) {
+            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+        }
+        wav.append(Data("RIFF".utf8)); append32(UInt32(36 + samples.count))
+        wav.append(Data("WAVEfmt ".utf8)); append32(16); append16(1); append16(1)
+        append32(UInt32(sampleRate)); append32(UInt32(sampleRate * 2))
+        append16(2); append16(16)
+        wav.append(Data("data".utf8)); append32(UInt32(samples.count))
+        wav.append(samples)
+        callTonePlayer = try? AVAudioPlayer(data: wav)
+        callTonePlayer?.play()
     }
 
     /// The Mute button (v0.9.8), mid-call only. Muting is

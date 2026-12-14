@@ -4,91 +4,119 @@
       "filename": "AppIcon-24x24@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "24x24"
+      "size": "24x24",
+      "role": "notificationCenter",
+      "subtype": "38mm"
     },
     {
       "filename": "AppIcon-27.5x27.5@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "27.5x27.5"
+      "size": "27.5x27.5",
+      "role": "notificationCenter",
+      "subtype": "42mm"
     },
     {
       "filename": "AppIcon-29x29@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "29x29"
+      "size": "29x29",
+      "role": "companionSettings"
     },
     {
       "filename": "AppIcon-29x29@3x.png",
       "idiom": "watch",
       "scale": "3x",
-      "size": "29x29"
+      "size": "29x29",
+      "role": "companionSettings"
     },
     {
       "filename": "AppIcon-40x40@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "40x40"
+      "size": "40x40",
+      "role": "appLauncher",
+      "subtype": "38mm"
     },
     {
       "filename": "AppIcon-44x44@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "44x44"
+      "size": "44x44",
+      "role": "appLauncher",
+      "subtype": "40mm"
     },
     {
       "filename": "AppIcon-46x46@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "46x46"
+      "size": "46x46",
+      "role": "appLauncher",
+      "subtype": "41mm"
     },
     {
       "filename": "AppIcon-50x50@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "50x50"
+      "size": "50x50",
+      "role": "appLauncher",
+      "subtype": "44mm"
     },
     {
       "filename": "AppIcon-51x51@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "51x51"
+      "size": "51x51",
+      "role": "appLauncher",
+      "subtype": "45mm"
     },
     {
       "filename": "AppIcon-54x54@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "54x54"
+      "size": "54x54",
+      "role": "appLauncher",
+      "subtype": "49mm"
     },
     {
       "filename": "AppIcon-86x86@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "86x86"
+      "size": "86x86",
+      "role": "quickLook",
+      "subtype": "38mm"
     },
     {
       "filename": "AppIcon-98x98@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "98x98"
+      "size": "98x98",
+      "role": "quickLook",
+      "subtype": "42mm"
     },
     {
       "filename": "AppIcon-108x108@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "108x108"
+      "size": "108x108",
+      "role": "quickLook",
+      "subtype": "44mm"
     },
     {
       "filename": "AppIcon-117x117@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "117x117"
+      "size": "117x117",
+      "role": "quickLook",
+      "subtype": "45mm"
     },
     {
       "filename": "AppIcon-129x129@2x.png",
       "idiom": "watch",
       "scale": "2x",
-      "size": "129x129"
+      "size": "129x129",
+      "role": "quickLook",
+      "subtype": "49mm"
     },
     {
       "filename": "AppIcon-1024.png",

@@ -890,11 +890,11 @@ struct PersonaPickerView: View {
                 applyBrainPick(entryID: pick.entryID, personaID: pick.personaID, shippedBrainID: pick.shippedBrainID)
                 pendingBrainPick = nil
             }
-            Button("Keep the Everyday vision brain", role: .cancel) {
+            Button("Keep the seeing brain", role: .cancel) {
                 pendingBrainPick = nil
             }
         } message: { pick in
-            Text("\(pick.personaName) can see photos with the Everyday vision brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
+            Text("\(pick.personaName) can see photos with the current brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
         }
     }
 
@@ -908,9 +908,19 @@ struct PersonaPickerView: View {
     /// is the Vision brain and its pair is on the phone.
     private func pickBrain(entryID: String?, plainName: String, starter: PersonaStarter) {
         let current = cardBrainID ?? starter.assignedBrainID
-        let vision = GUSModelManifest.brainVision
         let landsOn = entryID ?? starter.assignedBrainID
-        if current == vision.id, landsOn != vision.id, ModelStore.isPresent(vision) {
+        // Warn only when sight is actually LOST
+        // (v0.92.19, Glenn: switching to the downloaded
+        // Smarter uncensored vision — a seeing brain —
+        // popped "photos will turn off"). Leaving
+        // Everyday for another seeing brain keeps
+        // sight; leaving for a text-only or
+        // not-downloaded brain loses it.
+        let currentSees = GUSModelManifest.entry(id: current)
+            .map { $0.canSeePhotos && ModelStore.isPresent($0) } == true
+        let targetSees = GUSModelManifest.entry(id: landsOn)
+            .map { $0.canSeePhotos && ModelStore.isPresent($0) } == true
+        if currentSees, !targetSees {
             pendingBrainPick = PendingBrainPick(
                 entryID: entryID, plainName: plainName,
                 personaID: starter.id, personaName: starter.name,

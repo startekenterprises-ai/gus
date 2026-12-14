@@ -263,6 +263,14 @@ for WATCH_PORTRAIT_B64 in "$PROJECT_DIR"/Watch/Assets.xcassets/Avatar*.imageset/
     || fail "decoding the Watch portrait ($WATCH_PORTRAIT_B64) failed."
 done
 
+# v0.92.19: watch icon entries need role (+ subtype) or
+# actool calls every file an "unassigned child" and
+# compiles an icon-less catalog while the build stays
+# green — Glenn's placeholder target, three builds running.
+# Demand the assignments before archiving.
+WATCH_ICON_ROLES=$(grep -c '"role"' "$PROJECT_DIR/Watch/Assets.xcassets/AppIcon.appiconset/Contents.json" || true)
+[ "$WATCH_ICON_ROLES" -ge 15 ] || fail "the Watch AppIcon Contents.json has $WATCH_ICON_ROLES role assignments (want 15) — actool would compile an icon-less catalog and the wrist would show the placeholder. Refusing to archive."
+
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
 # -skipMacroValidation: LLM.swift ships a swift-syntax macro target
@@ -324,7 +332,13 @@ WATCH_CAR_BYTES=$(stat -f %z "$WATCH_IN_IPA/Assets.car")
 [ "$WATCH_CAR_BYTES" -ge 102400 ] || fail "the Watch Assets.car is $WATCH_CAR_BYTES bytes — implausibly small for the icon set plus portraits; refusing to ship a placeholder watch icon."
 plutil -extract CFBundleIconName raw -o - "$WATCH_IN_IPA/Info.plist" 2>/dev/null | grep -qx "AppIcon" \
   || fail "the exported Watch app's Info.plist does not name AppIcon in CFBundleIconName — the icon wiring did not reach the bundle."
-echo "build-ipa: watch icon verified in the exported .ipa — Assets.car ($WATCH_CAR_BYTES bytes) + CFBundleIconName=AppIcon."
+# v0.92.19: Assets.car existing is not enough — demand
+# actual AppIcon renditions inside it. assetutil lists
+# every rendition; an icon-less catalog (unassigned
+# children) has none and fails here by name.
+xcrun assetutil --info "$WATCH_IN_IPA/Assets.car" 2>/dev/null | grep -q '"Name" : "AppIcon"' \
+  || fail "the exported Watch Assets.car carries no AppIcon renditions — actool compiled the catalog without the icon (unassigned children). Refusing to ship a placeholder watch icon."
+echo "build-ipa: watch icon verified in the exported .ipa — Assets.car ($WATCH_CAR_BYTES bytes) with AppIcon renditions + CFBundleIconName=AppIcon."
 
 # --- 5. emit the pair ---------------------------------------------------
 mkdir -p "$OUT_DIR"

@@ -174,7 +174,7 @@ test("vision clarity: a sight-losing pick is held for its warning", () => {
   assert.ok(picker.includes("private func pickBrain(entryID: String?, plainName: String, starter: PersonaStarter)"),
     "every pick runs through the one path");
   const pick = section(picker, "private func pickBrain", "private func applyBrainPick");
-  assert.ok(pick.includes("current == vision.id, landsOn != vision.id, ModelStore.isPresent(vision)"),
+  assert.ok(pick.includes("if currentSees, !targetSees"),
     "the hold fires only while sight is actually on and the pick lands off Vision");
   assert.ok(pick.includes("pendingBrainPick = PendingBrainPick("),
     "the pick is held, not applied");
@@ -183,7 +183,7 @@ test("vision clarity: a sight-losing pick is held for its warning", () => {
     "the warning names what is about to be lost");
   assert.ok(card.includes('"Use \\(pick.plainName) anyway"'),
     "applying takes the operator's explicit word");
-  assert.ok(card.includes('"Keep the Everyday vision brain"'),
+  assert.ok(card.includes('"Keep the seeing brain"'),
     "and keeping sight is the cancel");
   assert.ok(card.includes("pickBrain(entryID: nil,"),
     "the reset row runs through the same held path");

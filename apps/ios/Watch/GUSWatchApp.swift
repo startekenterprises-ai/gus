@@ -57,14 +57,22 @@ struct GUSWatchApp: App {
             .onChange(of: snapshotModel.snapshot?.generatedAt) { _, _ in
                 communicator.applyPhoneBoard(from: snapshotModel.snapshot)
             }
-            // Complication taps (v0.92.1): Talk to Gus lands
-            // on the communicator ready to talk — dictation
-            // opens; GUS status lands on the status page.
+            // Complication taps (v0.92.1; fixed v0.92.19,
+            // Glenn: Talk landed on the text/dictation
+            // screen). Talk to Gus lands on the voice
+            // call screen, and auto-starts the call when
+            // start-call-on-open is enabled; GUS status
+            // lands on the status page.
             .onOpenURL { url in
                 switch url.host {
                 case "talk":
                     page = 0
-                    communicator.needsDictation = true
+                    if communicator.launchIntoCall, !communicator.callActive {
+                        let shelf = communicator.shelf(from: snapshotModel.snapshot)
+                        communicator.startCall(
+                            to: communicator.selectedPersona(
+                                in: shelf, snapshot: snapshotModel.snapshot))
+                    }
                 case "status":
                     page = 3
                 default:

@@ -1,5 +1,5 @@
 /**
- * v0.92.18: Watch icon name lands in the exported bundle.
+ * v0.92.19: Watch icon name lands in the exported bundle.
  *
  * The archive/export succeeded and the compiled icon
  * catalog reached the Watch app, but build-ipa.sh
@@ -46,11 +46,11 @@ test("build-ipa verification stays strict", () => {
   assert.ok(buildIpa.includes("does not name AppIcon in CFBundleIconName"));
 });
 
-test("version 0.92.18 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.18"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.18/);
-  assert.equal((read("site-facts.json").match(/0\.92\.18/g) ?? []).length, 2);
+test("version 0.92.19 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.19"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.19/);
+  assert.equal((read("site-facts.json").match(/0\.92\.19/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.18/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.19/g) ?? []).length, 8);
 });

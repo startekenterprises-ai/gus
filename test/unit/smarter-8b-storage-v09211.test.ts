@@ -155,9 +155,9 @@ test("watch avatar: centered both axes, portraits too, no stretch at capture", (
 test("watch display board: tap text for full screen, tap again returns", () => {
   const board = watch.slice(watch.indexOf("struct WatchDisplayBoardView"));
   assert.ok(board.includes("@State private var fullScreen = false"));
-  assert.ok(board.includes(".onTapGesture { fullScreen = true }"),
+  assert.ok(board.includes("Button { fullScreen = true }"),
     "tap the big text (any mode: it renders boardText)");
-  assert.ok(board.includes(".onTapGesture { fullScreen = false }"),
+  assert.ok(board.includes("boardSingleTap { fullScreen = false }"),
     "tap again brings the controls back");
   const full = board.slice(board.indexOf("if fullScreen {"), board.indexOf("private var board"));
   assert.ok(full.includes("Text(boardText)"));
@@ -190,11 +190,11 @@ test("watch icon: 41/45/49mm home sizes present, icon named, build gate loud", (
     "build refuses to ship a placeholder watch icon");
 });
 
-test("version 0.92.18 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.18"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.18/);
-  assert.equal((read("site-facts.json").match(/0\.92\.18/g) ?? []).length, 2);
+test("version 0.92.19 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.19"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.19/);
+  assert.equal((read("site-facts.json").match(/0\.92\.19/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.18/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.19/g) ?? []).length, 8);
 });

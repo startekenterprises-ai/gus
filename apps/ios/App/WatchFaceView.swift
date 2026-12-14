@@ -156,9 +156,9 @@ struct WatchFaceSection: View {
                     .foregroundColor(.secondary)
             }
         } header: {
-            Text("Watch face")
+            Text("Devices & Data — watch face")
         } footer: {
-            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call records on the wrist — speak naturally, a short pause sends the recording to this iPhone to become words, and the reply speaks back sentence by sentence in the persona's own Kokoro voice from this iPhone (the Watch system voice, labeled, only if Kokoro is unavailable); tap the avatar to interrupt. Chat shows recent wrist exchanges, and the mic button is Mute — tap to stop listening, tap again to resume. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. If you imported your own avatar, its portrait syncs to the wrist for Gus — your own file, personal-use license, to be replaced with a licensed avatar before App Store distribution. Swipe up for the display board — name tag, message, live captions, or your image full-screen; set its words and image above (they reach the wrist within a minute) or dictate the words on the Watch. Tap the board text or image for full screen; Keep showing holds it front and full-contrast (watchOS still dims on its own schedule).")
+            Text("No app can add a watch face or its complications automatically — Apple offers no such API, so Save to Photos plus the Watch app steps below are the whole route, for GUS and every face app. Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call records on the wrist — speak naturally, a short pause sends the recording to this iPhone to become words, and the reply speaks back sentence by sentence in the persona's own Kokoro voice from this iPhone (the Watch system voice, labeled, only if Kokoro is unavailable); tap the avatar to interrupt. Chat shows recent wrist exchanges, and the mic button is Mute — tap to stop listening, tap again to resume. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. If you imported your own avatar, its portrait syncs to the wrist for Gus — your own file, personal-use license, to be replaced with a licensed avatar before App Store distribution. Swipe up for the display board — name tag, message, live captions, or your image full-screen; set its words and image above (they reach the wrist within a minute) or dictate the words on the Watch. Tap the board text or image for full screen; Keep showing holds it front and full-contrast (watchOS still dims on its own schedule).")
         }
         .photosPicker(isPresented: $boardImagePicker, selection: $boardImageItem,
                       matching: .images, photoLibrary: .shared())
@@ -227,6 +227,17 @@ extension WatchFaceSection {
 /// Full preview with the Save to Photos door. Add-only
 /// authorization: GUS can put a face in, never read the
 /// library back.
+extension WatchFacePreview {
+    /// Bounded fresh render of a face image for Photos.
+    fileprivate static func renderedFace(_ source: UIImage) -> UIImage? {
+        let size = CGSize(width: 800, height: 1000)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { _ in
+            source.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
 struct WatchFacePreview: View {
     let face: WatchFace
     var onSaved: (String) -> Void
@@ -280,8 +291,15 @@ struct WatchFacePreview: View {
     }
 
     private func save() {
-        guard let image = UIImage(named: face.imageName) else {
-            note = "That face image is missing from the app — nothing was saved."
+        // Render a fresh, downscaled copy first
+        // (v0.92.19, Glenn: export crashed the app).
+        // Handing Photos a catalog image directly can
+        // carry a huge backing store; a rendered
+        // 800x1000 copy is bounded and always has a
+        // CGImage. Any failure is a note, not a crash.
+        guard let source = UIImage(named: face.imageName),
+              let image = Self.renderedFace(source) else {
+            note = "That face image couldn't be prepared — nothing was saved."
             return
         }
         saving = true

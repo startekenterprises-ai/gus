@@ -94,6 +94,20 @@ struct SettingsView: View {
     /// one the shelf's order and hidden list only.
     @State private var confirmRestoreShelf = false
     @State private var shelfRestored = false
+    /// Settings search (v0.92.19, Glenn: crowded —
+    /// mimic the Mac shelves and make them findable).
+    /// Shelves: Protection / Brain & Models /
+    /// Communications / Voice / Devices & Data /
+    /// General. Searching filters whole shelves by
+    /// keyword; empty search shows everything.
+    @State private var settingsQuery = ""
+    @AppStorage("gus.call.tones") private var callTones = true
+
+    private func shelfMatches(_ keywords: String) -> Bool {
+        let query = settingsQuery
+            .trimmingCharacters(in: .whitespaces).lowercased()
+        return query.isEmpty || keywords.contains(query)
+    }
 
     var body: some View {
         NavigationStack {
@@ -207,10 +221,11 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
-                    Text("Connection & Mode")
+                    Text("Communications — connection & mode")
                 } footer: {
                     Text("On-device is the default: the call's brain and voice run on this iPhone and work with no network at all. Core mode hands the call to your GUS core — the workshop, with tools and the big model — exactly as before.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("communications connection core mode call hang token tailscale")))
 
                 // v0.22.0: persona starters — beginnings, not
                 // locks. A starter fills the prompt field; the
@@ -256,10 +271,11 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Persona starters")
+                    Text("General — persona starters")
                 } footer: {
                     Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("general persona starters prompt")))
 
                 // v0.69.0: the shelf, arranged — the
                 // operator's own order for the picker, and
@@ -316,7 +332,7 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 } header: {
-                    Text("Persona order")
+                    Text("General — persona order")
                 } footer: {
                     Text("Tap Edit, then drag to arrange the shelf the picker shows. Swipe a persona away to hide it — hiding keeps its words and memories, and anyone hidden can be brought back above. Gus always stays: he is the fallback. Restore default personas undoes the order and the hiding, and nothing else.")
                 }
@@ -332,6 +348,7 @@ struct SettingsView: View {
                 } message: {
                     Text("The shelf goes back to its shipped order and every hidden persona returns. Your own personas, their words, and every other setting are not touched.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("general persona order shelf hide")))
 
                 Section {
                     // v0.91.2 (voice clarity): this section
@@ -347,6 +364,10 @@ struct SettingsView: View {
                     // option is Studio Voice, not set up
                     // yet, and picking it still speaks with
                     // Kokoro until it is.
+                    Toggle("Call tones", isOn: $callTones)
+                    Text("Two tones (1500 then 2200 Hz) when a voice call opens, one low tone (700 Hz) when it closes — same on Watch and Mac.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text("This is the default voice — GUS's own voice, and the fallback for a persona without a voice of its own. Each persona below carries its own voice and uses that instead; change a persona's voice inside the Personas tab, not here.")
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -579,10 +600,11 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
-                    Text("Voice — default (main GUS voice)")
+                    Text("Voice")
                 } footer: {
                     Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. Three voices sit up front; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("voice kokoro avatar face tones speed call")))
 
                 Section {
                     // v0.90.8: the Basics lineup — four
@@ -648,6 +670,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you would rather have more smartness than sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("brain models download vision smarter uncensored everyday")))
 
                 Section {
                     Toggle("Agent Shield", isOn: $shieldEnabled)
@@ -721,6 +744,7 @@ struct SettingsView: View {
                 } message: {
                     Text("Every chat message on this iPhone is deleted now, and the deletion reaches your Mac on the next sync — the messages are removed there too, not just hidden. Shield security receipts are not chat content and are kept: they're your audit trail. This cannot be undone.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("protection shield security delete history data devices")))
 
                 Section {
                     Button(role: .destructive) {
@@ -731,6 +755,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Signs this install out of the GUS identity (the core ends its session). The connection above stays, so signing back in is one step.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("general sign out account")))
 
                 // v0.59.0: Restore all settings — the one
                 // door back to shipped for every per-persona
@@ -768,6 +793,7 @@ struct SettingsView: View {
                 } message: {
                     Text("Every persona goes back to its shipped voice, brain, and answer style. Your chats, persona memories, downloaded brains, and your own personas are not touched — and neither is anything else in Settings.")
                 }
+                .modifier(ShelfFilter(show: shelfMatches("general restore reset settings")))
 
                 // v0.22.0: About — "which version is this
                 // phone running?" had no answer anywhere in
@@ -786,9 +812,13 @@ struct SettingsView: View {
                 // to Photos from here (WatchFaceView.swift
                 // carries the honest shape of the feature).
                 WatchFaceSection()
+                    .modifier(ShelfFilter(show: shelfMatches("devices data watch face board song image")))
 
                 AboutSection()
+                    .modifier(ShelfFilter(show: shelfMatches("general about version build")))
             }
+            .searchable(text: $settingsQuery,
+                        prompt: "Search settings — brain, voice, watch…")
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             // v0.69.0: the Edit button is the Persona order
@@ -996,7 +1026,7 @@ struct AboutSection: View {
             }
             .padding(.vertical, 2)
         } header: {
-            Text("About")
+            Text("General — about")
         } footer: {
             VStack(spacing: 10) {
                 Text("The voice lines are the call path's own record — formats, route, and any playback failure with its error — kept so a silent call can say why. The download lines are the download path's own breadcrumbs — downloaded, verifying, verified, registered, ready — kept so a stopped download can say where. The vision lines are the photo path's own breadcrumbs — attempt, routed, refused, answered — kept so an unanswered photo can say why.")
@@ -1012,5 +1042,14 @@ struct AboutSection: View {
             downloadLogLines = DownloadTrail.recentLines(limit: 12)
             visionLogLines = VisionTrail.recentLines(limit: 12)
         }
+    }
+}
+
+/// Shelf filter (v0.92.19): a Settings shelf shows
+/// only while the search matches its keywords.
+struct ShelfFilter: ViewModifier {
+    let show: Bool
+    func body(content: Content) -> some View {
+        if show { content }
     }
 }
