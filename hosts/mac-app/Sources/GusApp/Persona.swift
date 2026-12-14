@@ -535,6 +535,15 @@ enum MacPersona {
 struct MacKokoroVoice: Identifiable, Equatable {
     let id: String
     let displayName: String
+
+    /// Where this voice comes from (v0.91.2, voice
+    /// clarity): a catalog voice is always Kokoro —
+    /// spoken by the built-in Kokoro on this Mac, or by
+    /// your external speech endpoint when that engine is
+    /// picked. It is never a macOS system voice; those
+    /// are the separate Built-in speech list in
+    /// Settings → Voice, labeled as system voices there.
+    var sourceLabel: String { "Kokoro voice" }
 }
 
 /// The Kokoro voice catalog, Mac mirror of the iPhone's
@@ -559,6 +568,18 @@ enum MacKokoroVoices {
 
     static func displayName(for id: String) -> String {
         all.first { $0.id == id }?.displayName ?? id
+    }
+
+    /// The source line for the engine actually picked
+    /// (v0.91.2): the same Kokoro voice is on this Mac
+    /// under Built-in Kokoro and external under an
+    /// endpoint, and the label says which.
+    static func sourceLabel(engine: String) -> String {
+        switch engine {
+        case "bundled": return "On-device Kokoro · this Mac"
+        case "endpoint": return "Kokoro · external speech endpoint"
+        default: return "Kokoro voice (needs Built-in Kokoro or an endpoint)"
+        }
     }
 }
 

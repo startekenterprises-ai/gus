@@ -902,9 +902,9 @@ struct PhotoPersonaView: View {
                 .foregroundColor(.secondary)
             TextField("Name — e.g. Grandma Rose", text: $name)
                 .textFieldStyle(.roundedBorder)
-            Picker("Voice", selection: $voiceID) {
+            Picker("Voice for this persona", selection: $voiceID) {
                 ForEach(MacKokoroVoices.all, id: \.id) { voice in
-                    Text(voice.displayName).tag(voice.id)
+                    Text("\(voice.displayName) · \(voice.sourceLabel)").tag(voice.id)
                 }
             }
             .pickerStyle(.menu)

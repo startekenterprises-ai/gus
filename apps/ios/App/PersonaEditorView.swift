@@ -276,12 +276,25 @@ struct PersonaEditorView: View {
 
     private var voicePicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Voice")
+            Text("Voice for this persona")
                 .font(.callout)
                 .fontWeight(.semibold)
-            Text("Tap the play button to hear a voice say the persona's line before you choose it.")
+            Text("This persona's own voice, set here — no trip to Settings. Every voice is on-device Kokoro on this iPhone. Tap Hear to hear a voice say the persona's line before you choose it; the default voice in Settings is only for GUS himself and personas without a voice of their own.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            Text("Now: \(KokoroVoice.displayName(for: voiceID)) · On-device Kokoro")
+                .font(.caption)
+                .fontWeight(.semibold)
+            if let status = preview.statusMessage {
+                Text(status)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            if let error = preview.lastError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundColor(.orange)
+            }
             ForEach(KokoroVoice.all) { voice in
                 VoiceChoiceRow(
                     voice: voice,

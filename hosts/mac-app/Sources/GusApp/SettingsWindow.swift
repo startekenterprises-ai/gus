@@ -867,16 +867,16 @@ final class SettingsModel: ObservableObject {
     /// synthesis request already carries — the picker is a new
     /// door onto the existing setting, not a new store.
     static let kokoroVoiceCatalog: [KokoroVoiceOption] = [
-        KokoroVoiceOption(id: "af_heart", label: "Heart — female (default)"),
-        KokoroVoiceOption(id: "af_bella", label: "Bella — female"),
-        KokoroVoiceOption(id: "af_nicole", label: "Nicole — female"),
-        KokoroVoiceOption(id: "am_michael", label: "Michael — male"),
-        KokoroVoiceOption(id: "am_fenrir", label: "Fenrir — male"),
-        KokoroVoiceOption(id: "am_puck", label: "Puck — male"),
-        KokoroVoiceOption(id: "am_onyx", label: "Onyx — male"),
-        KokoroVoiceOption(id: "am_santa", label: "Santa — male"),
-        KokoroVoiceOption(id: "bf_emma", label: "Emma — British female"),
-        KokoroVoiceOption(id: "bm_george", label: "George — British male"),
+        KokoroVoiceOption(id: "af_heart", label: "Heart — female · Kokoro"),
+        KokoroVoiceOption(id: "af_bella", label: "Bella — female · Kokoro"),
+        KokoroVoiceOption(id: "af_nicole", label: "Nicole — female · Kokoro"),
+        KokoroVoiceOption(id: "am_michael", label: "Michael — male · Kokoro"),
+        KokoroVoiceOption(id: "am_fenrir", label: "Fenrir — male · Kokoro"),
+        KokoroVoiceOption(id: "am_puck", label: "Puck — male · Kokoro"),
+        KokoroVoiceOption(id: "am_onyx", label: "Onyx — male · Kokoro"),
+        KokoroVoiceOption(id: "am_santa", label: "Santa — male · Kokoro"),
+        KokoroVoiceOption(id: "bf_emma", label: "Emma — British female · Kokoro"),
+        KokoroVoiceOption(id: "bm_george", label: "George — British male · Kokoro"),
     ]
 
     /// The picker's options: the catalog, plus the value on
@@ -888,7 +888,7 @@ final class SettingsModel: ObservableObject {
         var options = kokoroVoiceCatalog
         let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, !options.contains(where: { $0.id == trimmed }) {
-            options.append(KokoroVoiceOption(id: trimmed, label: "\(trimmed) (custom)"))
+            options.append(KokoroVoiceOption(id: trimmed, label: "\(trimmed) (custom · external endpoint voice)"))
         }
         return options
     }
@@ -911,7 +911,7 @@ final class SettingsModel: ObservableObject {
             if let known = kokoroVoiceCatalog.first(where: { $0.id == trimmed }) {
                 options.append(known)
             } else {
-                options.append(KokoroVoiceOption(id: trimmed, label: "\(trimmed) (custom)"))
+                options.append(KokoroVoiceOption(id: trimmed, label: "\(trimmed) (custom · external endpoint voice)"))
             }
         }
         return options
@@ -947,7 +947,7 @@ final class SettingsModel: ObservableObject {
         utterance.voice = Self.localSpeechVoice()
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         voiceTestSynthesizer.speak(utterance)
-        voiceTestSpeakerResult = "Playing the test sentence with the selected built-in voice — listen for it."
+        voiceTestSpeakerResult = "Playing the test sentence with the selected system voice (this Mac) — listen for it."
     }
 
     /// The speaker half: built-in speaks with the same
@@ -959,13 +959,19 @@ final class SettingsModel: ObservableObject {
     /// above) — before, it hard-coded the en-US default, so the
     /// test could pass in a voice the call would never use…
     /// (and, the picker not existing, vice versa).
+    /// The front door's Hear/Test button (v0.91.2): the
+    /// default voice, auditioned where it is picked —
+    /// the same speaker test Advanced carries, no longer
+    /// buried there for the Kokoro engines.
+    func testDefaultVoice() { runVoiceSpeakerTest() }
+
     private func runVoiceSpeakerTest() {
         if voiceTtsEngine == "local" {
             let utterance = AVSpeechUtterance(string: "This is the GUS speaker test. If you can hear me, your built-in speech works.")
             utterance.voice = Self.localSpeechVoice()
             utterance.rate = AVSpeechUtteranceDefaultSpeechRate
             voiceTestSynthesizer.speak(utterance)
-            voiceTestSpeakerResult = "Playing the test sentence with the built-in voice — listen for it."
+            voiceTestSpeakerResult = "Playing the test sentence with the system voice (this Mac) — listen for it."
             return
         }
         // v0.17.2: with Built-in Kokoro picked, the test asks
@@ -991,11 +997,23 @@ final class SettingsModel: ObservableObject {
                 switch result {
                 case .success(let r):
                     if r.ok, let b64 = r.audioBase64, let data = Data(base64Encoded: b64) {
-                        self.voiceTestPlayer = try? AVAudioPlayer(data: data)
-                        self.voiceTestPlayer?.play()
-                        self.voiceTestSpeakerResult = bundled
-                            ? "Playing the test sentence from built-in Kokoro — listen for it."
-                            : "Playing the test sentence from the endpoint — listen for it."
+                        // No silent failure (v0.91.2): a
+                        // player that would not build or
+                        // start says so, instead of
+                        // reporting "Playing…" into silence.
+                        do {
+                            let player = try AVAudioPlayer(data: data)
+                            self.voiceTestPlayer = player
+                            if player.play() {
+                                self.voiceTestSpeakerResult = bundled
+                                    ? "Playing the test sentence from on-device Kokoro (this Mac) — listen for it."
+                                    : "Playing the test sentence from the external speech endpoint — listen for it."
+                            } else {
+                                self.voiceTestSpeakerResult = "Speaker test couldn't play: the Mac's audio player wouldn't start — check the output device and volume, then try again."
+                            }
+                        } catch {
+                            self.voiceTestSpeakerResult = "Speaker test couldn't play: \(error.localizedDescription)"
+                        }
                     } else {
                         self.voiceTestSpeakerResult = "Speaker test failed: \(r.detail)"
                     }

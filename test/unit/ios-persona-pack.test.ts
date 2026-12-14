@@ -494,7 +494,10 @@ test("previews: real synthesis in a named voice, its own player, never in a call
   assert.ok(kokoroTTS.includes("private let player = KokoroPlayer()"));
   // The call-live guard lives in both the player and the
   // button, and CallSession keeps the flag.
-  assert.ok(kokoroTTS.includes("guard !CallSession.isAnyCallLive else { return }"));
+  // v0.91.2: the refusal is no longer silent — it
+  // states why in lastError instead of bare-returning.
+  assert.ok(kokoroTTS.includes("guard !CallSession.isAnyCallLive else {"));
+  assert.ok(kokoroTTS.includes("Voice previews wait until the call ends"));
   assert.ok(callSession.includes("static private(set) var isAnyCallLive = false"));
   assert.ok(callSession.includes("Self.isAnyCallLive = true"));
   assert.ok(callSession.includes("Self.isAnyCallLive = false"));

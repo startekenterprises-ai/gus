@@ -844,7 +844,19 @@ final class DesktopModel: ObservableObject {
     /// voice to preview — the Mac's system voices are not
     /// persona voices, and faking one would audition the
     /// wrong mouth.
+    /// Preview a NAMED voice for a persona (v0.91.2):
+    /// the persona card's per-voice Hear buttons audition
+    /// a voice without assigning it — hearing and picking
+    /// stay separate acts, as on the iPhone.
+    func previewPersonaVoice(_ starter: MacPersonaStarter, voiceID: String) {
+        previewPersonaVoice(starter, voiceOverride: voiceID)
+    }
+
     func previewPersonaVoice(_ starter: MacPersonaStarter) {
+        previewPersonaVoice(starter, voiceOverride: nil)
+    }
+
+    private func previewPersonaVoice(_ starter: MacPersonaStarter, voiceOverride: String?) {
         guard !voiceInCall else {
             notice = "The preview waits until the call ends — it won't talk over a call."
             return
@@ -866,7 +878,7 @@ final class DesktopModel: ObservableObject {
                 : "The speech endpoint has no address on file — set one in Settings → Voice first."
             return
         }
-        let voice = starter.assignedVoiceID
+        let voice = voiceOverride ?? starter.assignedVoiceID
         notice = "Asking \(bundled ? "built-in Kokoro" : "the speech endpoint") for \(starter.name)'s line…"
         client.testVoiceSpeech(
             baseUrl: baseUrl,
@@ -878,9 +890,21 @@ final class DesktopModel: ObservableObject {
                 switch result {
                 case .success(let r):
                     if r.ok, let b64 = r.audioBase64, let data = Data(base64Encoded: b64) {
-                        self.personaPreviewPlayer = try? AVAudioPlayer(data: data)
-                        self.personaPreviewPlayer?.play()
-                        self.notice = "Playing \(starter.name)'s line in \(MacKokoroVoices.displayName(for: voice)) — listen for it."
+                        // No silent failure (v0.91.2):
+                        // through v0.91.1 a player that
+                        // would not build or would not
+                        // start still reported "Playing…".
+                        do {
+                            let player = try AVAudioPlayer(data: data)
+                            self.personaPreviewPlayer = player
+                            if player.play() {
+                                self.notice = "Playing \(starter.name)'s line in \(MacKokoroVoices.displayName(for: voice)) (\(MacKokoroVoices.sourceLabel(engine: engine))) — listen for it."
+                            } else {
+                                self.notice = "Preview couldn't play: the Mac's audio player wouldn't start — check the output device and volume, then try again."
+                            }
+                        } catch {
+                            self.notice = "Preview couldn't play: \(error.localizedDescription)"
+                        }
                     } else {
                         self.notice = "Preview failed: \(r.detail)"
                     }

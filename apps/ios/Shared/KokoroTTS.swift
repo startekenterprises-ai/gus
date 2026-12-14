@@ -71,6 +71,23 @@ struct KokoroVoice: Identifiable, Equatable, Hashable {
         displayName.components(separatedBy: " ").first ?? displayName
     }
 
+    /// Where this voice comes from (v0.91.2, voice
+    /// clarity): every catalog voice is the same source —
+    /// Kokoro running on this iPhone. There is no system
+    /// (Apple) voice and no external/cloud voice in the
+    /// catalog; Studio Voice is a separate, not-yet-set-up
+    /// opt-in (SpeechEngine.swift) and never appears as a
+    /// catalog row. Rows show this under the name so
+    /// internal vs external is never a guess.
+    var sourceLabel: String { "On-device Kokoro · this iPhone" }
+
+    /// The catalog name for an id, or the id itself when
+    /// it names no catalog voice (a listing must never
+    /// invent a name).
+    static func displayName(for id: String) -> String {
+        all.first(where: { $0.id == id })?.displayName ?? id
+    }
+
     static let all: [KokoroVoice] = [
         KokoroVoice(id: "af_heart", displayName: "Heart — female"),
         KokoroVoice(id: "af_bella", displayName: "Bella — female"),
@@ -1282,6 +1299,13 @@ final class VoicePreviewPlayer: ObservableObject {
     /// The last preview failure, in words, for the host
     /// view to show under its list. Cleared on the next try.
     @Published private(set) var lastError: String?
+    /// What the preview is doing right now, in words
+    /// (v0.91.2): preparing (a first listen can mean a
+    /// voice-pack fetch, and a cold engine a long model
+    /// download — a bare spinner read as "the button
+    /// doesn't work"), then playing. Host views show it
+    /// beside the list, above the rows, where it is seen.
+    @Published private(set) var statusMessage: String?
 
     private let player = KokoroPlayer()
     private var task: Task<Void, Never>?
@@ -1295,31 +1319,60 @@ final class VoicePreviewPlayer: ObservableObject {
             stop()
             return
         }
-        guard !CallSession.isAnyCallLive else { return }
+        guard !CallSession.isAnyCallLive else {
+            // Never a silent refusal (v0.91.2): if this
+            // door is reached during a call, it says why.
+            lastError = "Voice previews wait until the call ends — they never talk over a call."
+            return
+        }
         stop()
         lastError = nil
         activeVoiceID = voice.id
         isPreparing = true
+        statusMessage = "Preparing \(voice.shortName)'s voice — a first listen can take a moment while the voice is fetched…"
+        // A failed engine gets a fresh warm-up on the
+        // preview tap itself (v0.91.2): through v0.91.1 a
+        // preview after a warm-up failure threw the stored
+        // failure at once, and the only retry lived in
+        // Settings → About — the button looked dead.
+        if case .failed = KokoroRuntime.shared.state {
+            KokoroRuntime.shared.warmUp()
+        }
         generation += 1
         let gen = generation
         task = Task { [weak self] in
             guard let self else { return }
             do {
+                // Plain playback for a few spoken words,
+                // set up BEFORE synthesis (v0.91.2) and
+                // with real throws: through v0.91.1 this
+                // ran after synthesis behind try?, so a
+                // session that would not activate (an
+                // interruption, a route left in the
+                // earpiece by a finished call) failed
+                // silently and the preview simply made no
+                // sound. .playback also plays through the
+                // silent switch; the speaker override
+                // undoes an earpiece route a call left
+                // behind. No call is live (checked above),
+                // and a call that starts later
+                // reconfigures the session for itself.
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .default)
+                try session.setActive(true)
+                try? session.overrideOutputAudioPort(.speaker)
                 let result = try await KokoroRuntime.shared.synthesize(line, voice: voice.id)
                 guard gen == self.generation else { return }
-                // Plain playback for a few spoken words.
-                // No call is live (checked above), and a
-                // call that starts later reconfigures the
-                // session for itself from the ground up.
-                let session = AVAudioSession.sharedInstance()
-                try? session.setCategory(.playback, mode: .default)
-                try? session.setActive(true)
-                self.publish { self.isPreparing = false }
+                self.publish {
+                    self.isPreparing = false
+                    self.statusMessage = "Playing \(voice.shortName) — if you can't hear it, check the volume and the output route."
+                }
                 try self.player.playSamples(result.samples, sampleRate: result.sampleRate) { [weak self] in
                     guard let self, gen == self.generation else { return }
                     self.publish {
                         self.activeVoiceID = nil
                         self.isPreparing = false
+                        self.statusMessage = nil
                     }
                 }
             } catch {
@@ -1328,7 +1381,8 @@ final class VoicePreviewPlayer: ObservableObject {
                 self.publish {
                     self.activeVoiceID = nil
                     self.isPreparing = false
-                    self.lastError = "That voice couldn't speak just now: \(error.localizedDescription)"
+                    self.statusMessage = nil
+                    self.lastError = "That voice couldn't speak just now: \(error.localizedDescription) Tap Hear to try again."
                 }
             }
         }
@@ -1346,6 +1400,7 @@ final class VoicePreviewPlayer: ObservableObject {
             publish {
                 self.activeVoiceID = nil
                 self.isPreparing = false
+                self.statusMessage = nil
             }
         }
     }

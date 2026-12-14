@@ -281,7 +281,7 @@ struct PersonaBlockView: View {
                     dogCadenceCard
                 }
             } else {
-                Text("General speaks with the voice chosen in Settings → Voice — picking a persona applies that persona's own voice there.")
+                Text("General speaks with the default voice chosen in Settings → Voice — picking a persona applies that persona's own voice instead, set in its voice card here.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -302,18 +302,28 @@ struct PersonaBlockView: View {
     }
 
     private func voiceCard(_ starter: MacPersonaStarter) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        // Reading the tick makes the card re-render when
+        // an assignment lands (the store is defaults,
+        // not observable state).
+        _ = model.personaVoiceTick
+        let engine = model.voiceSettings?.ttsEngine ?? "local"
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text("\(starter.name)'s voice")
                     .font(.callout)
                 Picker("", selection: voiceSelection(starter)) {
                     ForEach(MacKokoroVoices.all) { voice in
-                        Text(voice.displayName).tag(voice.id)
+                        Text("\(voice.displayName) · \(voice.sourceLabel)").tag(voice.id)
                     }
                 }
                 .frame(maxWidth: 220)
-                .help("The Kokoro voice \(starter.name) speaks with on this Mac — saved per persona, and applied to the spoken voice now, since \(starter.name) is the persona on.")
+                .help("The Kokoro voice \(starter.name) speaks with — saved per persona here, no trip to Settings, and applied to the spoken voice now, since \(starter.name) is the persona on. The default voice in Settings → Voice is for General GUS and personas without a voice of their own.")
             }
+            // The current assignment, stated (v0.91.2):
+            // which voice, from where, whose pick.
+            Text("Now: \(MacKokoroVoices.displayName(for: starter.assignedVoiceID)) · \(MacKokoroVoices.sourceLabel(engine: engine)) · \(MacPersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil ? "your pick for \(starter.name)" : "\(starter.name)'s shipped voice")")
+                .font(.caption)
+                .fontWeight(.semibold)
             HStack(spacing: 8) {
                 Button("Preview voice") { model.previewPersonaVoice(starter) }
                     .help("Hear \(starter.name)'s line in this voice, through the Kokoro speech engine — no call needed. While a call is open the preview waits, rather than talking over it.")
@@ -323,9 +333,40 @@ struct PersonaBlockView: View {
                 }
             }
             .controlSize(.small)
-            Text("Voice previews speak through the Kokoro engine chosen in Settings → Voice (Built-in Kokoro or your endpoint). The pick takes effect for the next spoken sentence.")
+            Text("Voice previews speak through the Kokoro engine chosen in Settings → Voice (Built-in Kokoro on this Mac, or your external endpoint). The pick takes effect for the next spoken sentence.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            // Hear before you pick, per voice (v0.91.2 —
+            // the iPhone voice card's rows at sidebar
+            // width): Hear auditions a voice in this
+            // persona's line WITHOUT assigning it; Use
+            // makes it this persona's own voice.
+            DisclosureGroup("Hear every voice") {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(MacKokoroVoices.all) { voice in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(voice.displayName)
+                                    .font(.callout)
+                                Text(MacKokoroVoices.sourceLabel(engine: engine))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            if starter.assignedVoiceID == voice.id {
+                                Image(systemName: "checkmark")
+                                    .foregroundColor(.accentColor)
+                            }
+                            Button("Hear") { model.previewPersonaVoice(starter, voiceID: voice.id) }
+                                .help("Hear \(starter.name)'s line in \(voice.displayName) — audition only, nothing is assigned.")
+                            Button("Use") { model.setPersonaVoice(voice.id, for: starter) }
+                                .help("Make \(voice.displayName) \(starter.name)'s own voice.")
+                        }
+                    }
+                }
+                .controlSize(.small)
+            }
+            .font(.callout)
         }
     }
 

@@ -697,7 +697,7 @@ struct SettingsVoiceView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingsPaneTitle(text: "Voice")
+            SettingsPaneTitle(text: "Voice — default (main GUS voice)")
             if let s = model.status {
                 SettingsRow(title: "Voice channel",
                             value: s.settings.voice.enabled
@@ -705,7 +705,7 @@ struct SettingsVoiceView: View {
                                 : "Off",
                             help: model.help("voice-call"))
             }
-            Text("Talk to GUS from the chat window's Call button — a live call, not a recording. This pane is the one front door for voice, shaped like the iPhone's Settings: pick an engine and a voice and the pick saves itself. The endpoint fields, the tests, and the call-behavior switches live under Advanced at the bottom.")
+            Text("Talk to GUS from the chat window's Call button — a live call, not a recording. This pane sets the DEFAULT voice: General GUS's own voice, and the fallback for a persona without a voice of its own. Each persona carries its own voice (shipped, or your pick in the Identity tab's voice card) and uses that instead — who overrides, and with what, is listed under the pickers. Every voice is labeled with its source: system voices live on this Mac, Kokoro runs on this Mac or on your external endpoint, and nothing here is a cloud voice unless you point the endpoint at one.")
                 .font(.callout)
                 .foregroundColor(.secondary)
             // v0.20.0: the switch saves on flip — the same
@@ -724,8 +724,8 @@ struct SettingsVoiceView: View {
             Text("Transcription — the ears")
                 .font(.headline)
             Picker("Transcription (STT)", selection: $model.voiceSttEngine) {
-                Text("Built-in").tag("local")
-                Text("Endpoint").tag("endpoint")
+                Text("Built-in — this Mac").tag("local")
+                Text("External endpoint").tag("endpoint")
             }
             .pickerStyle(.segmented)
             // v0.17.5: engine picks save on select (the model's
@@ -734,18 +734,18 @@ struct SettingsVoiceView: View {
             // call the moment it's made; there is no unsaved
             // engine state to test against by mistake.
             .onChange(of: model.voiceSttEngine) { _ in model.saveVoiceOnEngineChange() }
-            Text("Speech — the voice GUS speaks with")
+            Text("Speech — the default voice GUS speaks with")
                 .font(.headline)
             Picker("Speech (TTS)", selection: $model.voiceTtsEngine) {
-                Text("Built-in").tag("local")
-                Text("Endpoint").tag("endpoint")
+                Text("System voices — this Mac").tag("local")
+                Text("External endpoint").tag("endpoint")
                 // v0.17.2: the bundled Kokoro engine — the
                 // real Kokoro model running on this Mac under
                 // GUS's own supervision; no server to run, no
                 // endpoint to keep reachable. Opt-in: picking
                 // it starts the engine (and the one-time model
                 // download); every other engine is untouched.
-                Text("Built-in Kokoro").tag("bundled")
+                Text("Kokoro — on this Mac").tag("bundled")
             }
             .pickerStyle(.segmented)
             .onAppear { model.refreshVoiceSettings() }
@@ -772,7 +772,7 @@ struct SettingsVoiceView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
-            Text("Built-in speech lives in the app on this Mac — nothing to install, run, or keep reachable. Endpoint speech uses the services under Advanced below; if one doesn't answer when a call starts, that call uses built-in voice instead and says so — the setting itself is never changed for you.")
+            Text("System voices are the macOS voices installed on this Mac. Kokoro on this Mac is GUS's own voice model, bundled and supervised — nothing to install or keep reachable. An external endpoint is a speech service you run (its address lives under Advanced); if it doesn't answer when a call starts, that call uses a system voice instead and says so — the setting itself is never changed for you.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             if model.voiceTtsEngine == "local" {
@@ -801,10 +801,10 @@ struct SettingsVoiceView: View {
                     .frame(maxWidth: 300)
                 }
                 HStack {
-                    Text("Built-in voice")
+                    Text("Default voice")
                         .frame(width: 90, alignment: .leading)
                     Picker("", selection: $localTtsVoiceId) {
-                        Text("Mac default voice").tag("")
+                        Text("Mac default system voice · this Mac").tag("")
                         ForEach(SettingsModel.pickerVoices(forLanguage: voiceLanguageSelection.wrappedValue, selectedId: localTtsVoiceId), id: \.identifier) { voice in
                             Text(localVoiceLabel(voice)).tag(voice.identifier)
                         }
@@ -812,7 +812,7 @@ struct SettingsVoiceView: View {
                     .frame(maxWidth: 300)
                     Button("Test voice") { model.testLocalVoice() }
                 }
-                Text("The voices installed on this Mac for the chosen language (download more in System Settings → Accessibility → Spoken Content). Test voice speaks one sentence with the selected voice; Test mic and speaker under Advanced below runs the full check — mic level, this voice, and the dictation trial.")
+                Text("System voices installed on this Mac for the chosen language (download more in System Settings → Accessibility → Spoken Content). This is the default voice — General GUS speaks with it; personas use their own Kokoro voices from the Identity tab. Test voice speaks one sentence with the selected voice.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -834,7 +834,7 @@ struct SettingsVoiceView: View {
                 // under Built-in speech the built-in voice
                 // picker above is the voice choice instead.
                 HStack {
-                    Text("Voice")
+                    Text("Default voice")
                         .frame(width: 90, alignment: .leading)
                     Picker("", selection: $model.voiceTtsVoice) {
                         ForEach(SettingsModel.kokoroVoiceCuratedOptions(current: model.voiceTtsVoice)) { option in
@@ -842,11 +842,47 @@ struct SettingsVoiceView: View {
                         }
                     }
                     .frame(maxWidth: 300)
+                    // Hear the default where it is picked
+                    // (v0.91.2) — through v0.91.1 the
+                    // Kokoro test lived only under
+                    // Advanced, so the front door had a
+                    // picker with no way to listen.
+                    Button("Hear") { model.testDefaultVoice() }
+                        .help("Speak a test sentence in the default voice, through the engine picked above.")
                 }
-                Text("Three voices up front — Heart, Emma (British), and Michael (male) — the same simple level the iPhone shows; the full set of eight is under Advanced below. The pick takes effect on the next call; Save under Advanced writes it with the rest of the form.")
+                if let r = model.voiceTestSpeakerResult {
+                    Text(r)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Text("Three Kokoro voices up front — Heart, Emma (British), and Michael (male) — the same simple level the iPhone shows; the full set of ten is under Advanced below. Source: \(MacKokoroVoices.sourceLabel(engine: model.voiceTtsEngine)). This default is General GUS's voice; personas use their own (listed below). The pick takes effect on the next call; Save under Advanced writes it with the rest of the form.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+            // Who overrides the default (v0.91.2): every
+            // persona with a voice of its own, named with
+            // that voice, its source, and whether it is
+            // your pick or the shipped one. Read fresh
+            // from the assignment store; nothing here
+            // changes any assignment — that door is the
+            // Identity tab's voice card.
+            DisclosureGroup("Personas with their own voice") {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(MacPersona.allStarters) { starter in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(starter.name) — \(MacKokoroVoices.displayName(for: starter.assignedVoiceID))")
+                                .font(.callout)
+                            Text("\(MacKokoroVoices.sourceLabel(engine: model.voiceTtsEngine)) · \(MacPersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil ? "your pick" : "shipped voice")")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    Text("Change any of these in the Identity tab — pick the persona and use its voice card, Hear buttons included. A persona with no voice of its own would use the default above.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .font(.callout)
             Divider()
             // v0.20.0: Advanced — the plumbing behind one
             // clearly-marked door: the endpoint fields, the
@@ -876,7 +912,7 @@ struct SettingsVoiceView: View {
                             }
                             .frame(maxWidth: 300)
                         }
-                        Text("The full set of eight Kokoro voices. Same pick as the front door's three — Save below writes it with the rest of the form.")
+                        Text("The full set of ten Kokoro voices. Same default pick as the front door's three — Save below writes it with the rest of the form.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -1034,10 +1070,13 @@ struct SettingsVoiceView: View {
     /// stranded) also names its language.
     private func localVoiceLabel(_ voice: AVSpeechSynthesisVoice) -> String {
         let label = SettingsModel.speechVoiceLabel(voice)
+        // The source on every row (v0.91.2): these are
+        // macOS system voices on this Mac, never Kokoro
+        // and never external.
         if DesktopModel.primaryLanguage(of: voice) != voiceLanguageSelection.wrappedValue {
-            return "\(label) (\(voice.language))"
+            return "\(label) (\(voice.language)) · System voice"
         }
-        return label
+        return "\(label) · System voice"
     }
 }
 

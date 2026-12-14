@@ -508,14 +508,36 @@ struct PersonaPickerView: View {
             Text("Voice for \(starter.name)")
                 .font(.callout)
                 .fontWeight(.semibold)
-            Text("Hear a voice before you choose it — the play button speaks \(starter.name)'s line in that voice. A first listen may take a moment while the voice is fetched.")
+            Text("Hear a voice before you choose it — the Hear button speaks \(starter.name)'s line in that voice. A first listen may take a moment while the voice is fetched. Every voice here is on-device Kokoro on this iPhone; there is no external voice in this list. Picking one here sets \(starter.name)'s own voice — the default in Settings is only for GUS himself and personas without a voice of their own.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            // The current assignment, stated (v0.91.2):
+            // which voice, from where, and whether it is
+            // the operator's pick or the shipped one.
+            Text("Now: \(KokoroVoice.displayName(for: current)) · On-device Kokoro · \(PersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil ? "your pick for \(starter.name)" : "\(starter.name)'s shipped voice")")
+                .font(.caption)
+                .fontWeight(.semibold)
+            // Preview state where it is seen (v0.91.2):
+            // above the rows, not under ten of them.
+            if let status = preview.statusMessage {
+                Text(status)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            if let error = preview.lastError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundColor(.orange)
+            }
             ForEach(KokoroVoice.all) { voice in
                 VoiceChoiceRow(
                     voice: voice,
                     selected: current == voice.id,
-                    previewLine: starter.previewLine
+                    previewLine: starter.previewLine,
+                    badge: current == voice.id
+                        ? (PersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil
+                            ? "your pick" : "shipped voice")
+                        : nil
                 ) {
                     PersonaVoiceAssignment.setVoiceID(voice.id, forPersona: starter.id)
                     cardVoiceID = voice.id
@@ -531,11 +553,6 @@ struct PersonaPickerView: View {
                     }
                 }
                 .font(.callout)
-            }
-            if let error = preview.lastError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundColor(.orange)
             }
         }
         .padding(12)
@@ -1126,14 +1143,35 @@ struct VoiceChoiceRow: View {
     let voice: KokoroVoice
     let selected: Bool
     let previewLine: String
+    /// "Your pick" / "Shipped voice" / "Default" when the
+    /// host wants the assignment named on the row itself
+    /// (v0.91.2); nil shows no badge.
+    let badge: String?
     let onSelect: () -> Void
+
+    init(voice: KokoroVoice, selected: Bool, previewLine: String,
+         badge: String? = nil, onSelect: @escaping () -> Void) {
+        self.voice = voice
+        self.selected = selected
+        self.previewLine = previewLine
+        self.badge = badge
+        self.onSelect = onSelect
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             Button(action: onSelect) {
                 HStack {
-                    Text(voice.displayName)
-                        .foregroundColor(.primary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(voice.displayName)
+                            .foregroundColor(.primary)
+                        // The source under every voice
+                        // (v0.91.2): internal vs external
+                        // is stated, never guessed.
+                        Text(badge.map { "\(voice.sourceLabel) · \($0)" } ?? voice.sourceLabel)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                     Spacer()
                     if selected {
                         Image(systemName: "checkmark")
@@ -1161,22 +1199,31 @@ struct VoicePreviewButton: View {
 
     var body: some View {
         if !CallSession.isAnyCallLive {
+            // A labeled, full-size button (v0.91.2):
+            // through v0.91.1 this was a small icon
+            // beside a row-wide select button, so a tap
+            // meant for the preview often landed on the
+            // row and merely selected the voice — the
+            // test button read as broken. "Hear" says
+            // what it does and is big enough to hit.
             Button {
                 preview.toggle(voice: voice, line: line)
             } label: {
                 if preview.activeVoiceID == voice.id {
                     if preview.isPreparing {
-                        ProgressView()
+                        HStack(spacing: 6) {
+                            ProgressView()
+                            Text("Preparing…")
+                        }
                     } else {
-                        Image(systemName: "stop.circle.fill")
-                            .font(.title3)
+                        Label("Stop", systemImage: "stop.circle.fill")
                     }
                 } else {
-                    Image(systemName: "play.circle")
-                        .font(.title3)
+                    Label("Hear", systemImage: "play.circle")
                 }
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
             .accessibilityLabel(
                 preview.activeVoiceID == voice.id
                     ? "Stop the preview"

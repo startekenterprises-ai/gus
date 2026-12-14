@@ -37,8 +37,8 @@ enum SpeechEngineKind: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .kokoro: return "Kokoro — on this iPhone"
-        case .studioVoice: return "Studio Voice — cloud, paid (opt-in)"
+        case .kokoro: return "On-device Kokoro — runs on this iPhone"
+        case .studioVoice: return "Studio Voice — external cloud, paid (not set up yet)"
         }
     }
 

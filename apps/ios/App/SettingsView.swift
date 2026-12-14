@@ -309,7 +309,26 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Voice", selection: $engineKind) {
+                    // v0.91.2 (voice clarity): this section
+                    // is the DEFAULT voice — main GUS's own
+                    // voice, and the fallback for any
+                    // persona without a voice of its own.
+                    // Personas carry their own voices
+                    // (shipped, or your pick in the Personas
+                    // tab) and use those instead; who
+                    // overrides, and with what, is listed
+                    // below. Every catalog voice is
+                    // on-device Kokoro; the only external
+                    // option is Studio Voice, not set up
+                    // yet, and picking it still speaks with
+                    // Kokoro until it is.
+                    Text("This is the default voice — GUS's own voice, and the fallback for a persona without a voice of its own. Each persona below carries its own voice and uses that instead; change a persona's voice inside the Personas tab, not here.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("Default now: \(kokoroVoice.displayName) · On-device Kokoro · this iPhone")
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                    Picker("Voice source", selection: $engineKind) {
                         ForEach(SpeechEngineKind.allCases) { kind in
                             Text(kind.displayName).tag(kind)
                         }
@@ -333,11 +352,28 @@ struct SettingsView: View {
                     // learning how it sounds mid-call. Tapping
                     // a row is the pick, exactly as the
                     // pickers' selection was.
+                    // Preview state above the rows
+                    // (v0.91.2), where the tap happened —
+                    // through v0.91.1 a failure printed
+                    // under the All voices disclosure,
+                    // off-screen, so the Hear button
+                    // looked dead.
+                    if let status = preview.statusMessage {
+                        Text(status)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    if let error = preview.lastError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                    }
                     ForEach(KokoroVoice.simpleOptions(current: kokoroVoice)) { voice in
                         VoiceChoiceRow(
                             voice: voice,
                             selected: kokoroVoice == voice,
-                            previewLine: voicePreviewLine(voice)
+                            previewLine: voicePreviewLine(voice),
+                            badge: kokoroVoice == voice ? "default voice" : nil
                         ) {
                             kokoroVoice = voice
                             KokoroVoice.selected = voice
@@ -348,17 +384,13 @@ struct SettingsView: View {
                             VoiceChoiceRow(
                                 voice: voice,
                                 selected: kokoroVoice == voice,
-                                previewLine: voicePreviewLine(voice)
+                                previewLine: voicePreviewLine(voice),
+                                badge: kokoroVoice == voice ? "default voice" : nil
                             ) {
                                 kokoroVoice = voice
                                 KokoroVoice.selected = voice
                             }
                         }
-                    }
-                    if let error = preview.lastError {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundColor(.orange)
                     }
                     // v0.42.0: the speed pick (KokoroSpeed),
                     // beside the voice it modifies — one
@@ -371,6 +403,28 @@ struct SettingsView: View {
                     }
                     .onChange(of: kokoroSpeed) { newValue in
                         KokoroSpeed.selected = newValue
+                    }
+                    // Who overrides the default (v0.91.2):
+                    // every persona with a voice of its
+                    // own, named with that voice and
+                    // whether it is your pick or the
+                    // shipped one. Read fresh from the
+                    // assignment store on every render, so
+                    // a pick made in the Personas tab is
+                    // the pick listed here; nothing here
+                    // changes any assignment.
+                    DisclosureGroup("Personas with their own voice") {
+                        ForEach(LocalBrain.allPersonas) { starter in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(starter.name) — \(KokoroVoice.displayName(for: starter.assignedVoiceID))")
+                                Text("On-device Kokoro · \(PersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil ? "your pick" : "shipped voice")")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        Text("Change any of these in the Personas tab — open the persona and use its voice card. A persona with no voice of its own would use the default above.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                     }
                     // v0.20.0: the stock avatar pair — the
                     // face on the call screen, riding in the
@@ -500,9 +554,9 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
-                    Text("Voice")
+                    Text("Voice — default (main GUS voice)")
                 } footer: {
-                    Text("Kokoro is GUS's voice — it runs on this iPhone and prepares itself automatically when the app opens. There is no setup tap and no fallback voice behind it. Three voices sit up front; the full set is under All voices. The play button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched. Each persona can also carry its own voice (Personas tab). Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call. Studio Voice is a future cloud opt-in — off until you configure it.")
+                    Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. Three voices sit up front; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
                 }
 
                 Section {
