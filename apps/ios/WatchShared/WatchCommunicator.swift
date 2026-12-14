@@ -34,6 +34,25 @@ extension WatchLink {
     static let turnsDefaultsKey = "gus.watch.turns"
     static let displayBoardDefaultsKey = "gus.watch.displayBoard"
     static let personaPickDefaultsKey = "gus.watch.personaPick"
+    /// Display-board keep-showing toggle (v0.92.12),
+    /// kept on the wrist, default off.
+    static let boardAlwaysOnDefaultsKey = "gus.watch.boardAlwaysOn"
+    /// Display-board image (v0.92.12): the operator's
+    /// photo/logo, picked on the iPhone and synced as a
+    /// file transfer like the avatar portrait. Empty
+    /// data at a newer revision means removed.
+    static let boardImageFileKind = "boardImage"
+    static let boardImageDefaultsKey = "gus.watch.boardImage"
+    static let boardImageRevisionKey = "gus.watch.boardImageRevision"
+    /// Tap-to-talk options (v0.92.12), kept on the
+    /// wrist: double-tap / long-press the display to
+    /// start a call, and a short chirp when a call
+    /// starts. Defaults: double-tap on, long-press
+    /// off, chirp on. (Crown long-press is Siri's —
+    /// Apple reserves it; no app can claim it.)
+    static let doubleTapCallDefaultsKey = "gus.watch.doubleTapCall"
+    static let longPressCallDefaultsKey = "gus.watch.longPressCall"
+    static let chirpDefaultsKey = "gus.watch.chirpOnCallStart"
 
     /// Streaming extras (v0.92.3): reply audio and the
     /// imported-avatar portrait ride WatchConnectivity

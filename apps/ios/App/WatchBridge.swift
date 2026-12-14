@@ -115,6 +115,28 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         UserDefaults.standard.set(revision, forKey: sentKey)
     }
 
+    /// Sync the display-board image to the wrist
+    /// (v0.92.12) when its revision moves: the
+    /// operator's own photo/logo, picked in Settings,
+    /// downscaled on this phone, sent device-to-device
+    /// at runtime — never bundled. Nil data at a newer
+    /// revision removes it on the wrist.
+    func syncBoardImage(revision: Int, jpeg: Data?) {
+        let sentKey = "gus.watch.boardImageSentRevision"
+        guard UserDefaults.standard.integer(forKey: sentKey) != revision,
+              WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gus-board-image.jpg")
+        guard (try? (jpeg ?? Data()).write(to: url, options: .atomic)) != nil else { return }
+        session.transferFile(url, metadata: [
+            WatchLink.fileKindKey: WatchLink.boardImageFileKind,
+            WatchLink.revisionKey: revision,
+        ])
+        UserDefaults.standard.set(revision, forKey: sentKey)
+    }
+
     // MARK: WCSessionDelegate
 
     /// A resolution request from the Watch (v0.27.0). The

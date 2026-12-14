@@ -31,7 +31,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         /// The state in plain words, under the avatar.
         var label: String {
             switch self {
-            case .idle: return "Tap the mic and talk"
+            case .idle: return "Tap Call and talk"
             case .listening: return "Listening…"
             case .thinking: return "Thinking…"
             case .speaking: return "Speaking…"
@@ -53,6 +53,46 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// until End. An honest loop, not a streaming call —
     /// the phase label always says which leg it is on.
     @Published private(set) var callActive = false
+    /// Mute (v0.92.12, Glenn): the mic button is a
+    /// mute toggle now, not push-to-talk. Muted stops
+    /// the recorder outright — nothing is captured,
+    /// nothing rides to the phone — and unmuting
+    /// resumes listening in a live call. It can be
+    /// set before a call, too: the call then starts
+    /// muted and stays that way until unmuted.
+    @Published private(set) var muted = false
+    /// Display-board keep-showing (v0.92.12): persisted
+    /// on the wrist, default off. See boardAppeared().
+    @Published var boardAlwaysOn: Bool {
+        didSet {
+            groupDefaults?.set(boardAlwaysOn, forKey: WatchLink.boardAlwaysOnDefaultsKey)
+            if boardAlwaysOn {
+                if boardVisible { startBoardSession() }
+            } else {
+                stopBoardSession()
+            }
+        }
+    }
+    /// Plain words when watchOS would not keep the
+    /// board session — never a silent no-op.
+    @Published private(set) var boardSessionNote: String?
+    private var boardVisible = false
+    /// The synced display-board image (v0.92.12).
+    @Published private(set) var boardImageData: Data?
+    /// Tap-to-talk options (v0.92.12), persisted on
+    /// the wrist. Defaults: double-tap on, long-press
+    /// off, chirp on — usage will tell which survive.
+    @Published var doubleTapCall: Bool {
+        didSet { groupDefaults?.set(doubleTapCall, forKey: WatchLink.doubleTapCallDefaultsKey) }
+    }
+    @Published var longPressCall: Bool {
+        didSet { groupDefaults?.set(longPressCall, forKey: WatchLink.longPressCallDefaultsKey) }
+    }
+    @Published var chirpOnCallStart: Bool {
+        didSet { groupDefaults?.set(chirpOnCallStart, forKey: WatchLink.chirpDefaultsKey) }
+    }
+    private var chirpPlayer: AVAudioPlayer?
+    private var boardSession: WKExtendedRuntimeSession?
     /// Raised when a call leg finishes speaking and the
     /// next dictation should open; the view observes and
     /// clears it. The model never presents UI itself.
@@ -100,6 +140,12 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     override init() {
         selectedPersonaID = UserDefaults(suiteName: WatchLink.appGroup)?
             .string(forKey: WatchLink.personaPickDefaultsKey) ?? "gus"
+        boardAlwaysOn = UserDefaults(suiteName: WatchLink.appGroup)?
+            .bool(forKey: WatchLink.boardAlwaysOnDefaultsKey) ?? false
+        let defaults = UserDefaults(suiteName: WatchLink.appGroup)
+        doubleTapCall = defaults?.object(forKey: WatchLink.doubleTapCallDefaultsKey) as? Bool ?? true
+        longPressCall = defaults?.object(forKey: WatchLink.longPressCallDefaultsKey) as? Bool ?? false
+        chirpOnCallStart = defaults?.object(forKey: WatchLink.chirpDefaultsKey) as? Bool ?? true
         super.init()
         synthesizer.delegate = self
         if let data = groupDefaults?.data(forKey: WatchLink.turnsDefaultsKey),
@@ -112,12 +158,14 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
         customAvatarData = groupDefaults?.data(
             forKey: WatchLink.customAvatarDefaultsKey)
+        boardImageData = groupDefaults?.data(
+            forKey: WatchLink.boardImageDefaultsKey)
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.listeningLevel = level }
         }
         recorder.onUtteranceAudio = { [weak self] url in
             Task { @MainActor in
-                guard let self, let persona = self.callPersona else { return }
+                guard let self, !self.muted, let persona = self.callPersona else { return }
                 self.listeningLevel = 0
                 self.sendAudio(url, to: persona)
             }
@@ -194,6 +242,29 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
+    /// The status line under the persona's name: the
+    /// phase in plain words, or Muted while muted —
+    /// a muted wrist never claims to be listening.
+    var statusLabel: String {
+        if muted && callActive { return "Muted — tap the mic to talk" }
+        return phase.label
+    }
+
+    /// Flip mute (v0.92.12). Muting stops recording
+    /// at once and drops the level meter; unmuting
+    /// in a live, idle call resumes listening.
+    func toggleMute() {
+        muted.toggle()
+        WKInterfaceDevice.current().play(.click)
+        if muted {
+            recorder.stop()
+            listeningLevel = 0
+            if phase == .listening { phase = .idle }
+        } else if callActive && phase == .idle {
+            beginListening()
+        }
+    }
+
     /// Call mode (v0.92.6): the wrist records — speak
     /// naturally, a ~1.2 s pause ends the segment and
     /// the audio rides to the iPhone, which transcribes
@@ -206,11 +277,57 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         callActive = true
         callPersona = persona
         errorLine = nil
-        beginListening()
+        if chirpOnCallStart {
+            playChirp()
+            // Let the chirp finish before the mic opens,
+            // so the wrist doesn't record its own hello.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.beginListening()
+            }
+        } else {
+            beginListening()
+        }
+    }
+
+    /// The call-start chirp (v0.92.12): a short
+    /// synthesized two-tone sweep generated in code —
+    /// no audio asset, nothing copyrighted. It says
+    /// "the line is open" the way a communicator
+    /// should, and the toggle can silence it.
+    private func playChirp() {
+        let sampleRate = 22_050
+        let seconds = 0.18
+        let frames = Int(Double(sampleRate) * seconds)
+        var samples = Data(capacity: frames * 2)
+        for frame in 0..<frames {
+            let t = Double(frame) / Double(sampleRate)
+            let frequency = t < seconds / 2 ? 880.0 : 1_320.0
+            let envelope = sin(.pi * Double(frame) / Double(frames))
+            let value = Int16(sin(2 * .pi * frequency * t) * envelope * 0.35 * 32_767)
+            withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
+        }
+        var wav = Data()
+        func append32(_ value: UInt32) {
+            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+        }
+        func append16(_ value: UInt16) {
+            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+        }
+        wav.append(Data("RIFF".utf8)); append32(UInt32(36 + samples.count))
+        wav.append(Data("WAVEfmt ".utf8)); append32(16); append16(1); append16(1)
+        append32(UInt32(sampleRate)); append32(UInt32(sampleRate * 2))
+        append16(2); append16(16)
+        wav.append(Data("data".utf8)); append32(UInt32(samples.count))
+        wav.append(samples)
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        chirpPlayer = try? AVAudioPlayer(data: wav)
+        chirpPlayer?.play()
     }
 
     func endCall() {
         callActive = false
+        muted = false
         needsDictation = false
         recorder.stop()
         stopPlayback()
@@ -220,7 +337,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     }
 
     private func beginListening() {
-        guard callActive else { return }
+        guard callActive, !muted else { return }
         if recordingAvailable {
             phase = .listening
             listeningLevel = 0
@@ -346,6 +463,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     private func fail(_ line: String) {
         errorLine = line
         callActive = false
+        muted = false
         recorder.stop()
         needsDictation = false
         phase = .idle
@@ -408,6 +526,20 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
                     groupDefaults?.set(
                         revision, forKey: WatchLink.customAvatarRevisionKey)
                 }
+            }
+            return
+        }
+        if kind == WatchLink.boardImageFileKind {
+            let data = (try? Data(contentsOf: url)) ?? Data()
+            boardImageData = data.isEmpty ? nil : data
+            if data.isEmpty {
+                groupDefaults?.removeObject(forKey: WatchLink.boardImageDefaultsKey)
+            } else {
+                groupDefaults?.set(data, forKey: WatchLink.boardImageDefaultsKey)
+            }
+            if let revision = info[WatchLink.revisionKey] as? Int {
+                groupDefaults?.set(
+                    revision, forKey: WatchLink.boardImageRevisionKey)
             }
             return
         }
@@ -505,9 +637,84 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
+    /// Keep-showing (v0.92.12, Glenn's jewelry case):
+    /// while the board is on screen and the toggle is
+    /// on, a frontmost extended-runtime session keeps
+    /// GUS the front app so the board is simply there
+    /// on wrist-raise instead of relaunching. Honest
+    /// limit, said in the toggle's own copy: watchOS
+    /// owns the screen — no app can force it bright
+    /// or stop the wrist-down dim; the session keeps
+    /// the board frontmost (self-care sessions run up
+    /// to 10 minutes and renew while shown), and the
+    /// view holds full contrast in the dimmed state.
+    /// It uses more battery; default off.
+    func boardAppeared() {
+        boardVisible = true
+        if boardAlwaysOn { startBoardSession() }
+    }
+
+    func boardDisappeared() {
+        boardVisible = false
+        stopBoardSession()
+    }
+
+    private func startBoardSession() {
+        guard boardSession == nil else { return }
+        let session = WKExtendedRuntimeSession()
+        session.delegate = self
+        boardSession = session
+        boardSessionNote = nil
+        session.start()
+    }
+
+    private func stopBoardSession() {
+        boardSession?.invalidate()
+        boardSession = nil
+    }
+
     private func persistBoard() {
         if let data = try? JSONEncoder().encode(board) {
             groupDefaults?.set(data, forKey: WatchLink.displayBoardDefaultsKey)
+        }
+    }
+}
+
+// MARK: - Board keep-showing session
+
+extension WatchCommunicatorModel: WKExtendedRuntimeSessionDelegate {
+    nonisolated func extendedRuntimeSessionDidStart(
+        _ extendedRuntimeSession: WKExtendedRuntimeSession
+    ) {
+        Task { @MainActor in self.boardSessionNote = nil }
+    }
+
+    nonisolated func extendedRuntimeSessionWillExpire(
+        _ extendedRuntimeSession: WKExtendedRuntimeSession
+    ) {
+        // Renew before the limit lands, while the board
+        // is still shown and the toggle still on.
+        Task { @MainActor in
+            guard self.boardAlwaysOn, self.boardVisible,
+                  self.boardSession === extendedRuntimeSession else { return }
+            self.boardSession = nil
+            self.startBoardSession()
+            extendedRuntimeSession.invalidate()
+        }
+    }
+
+    nonisolated func extendedRuntimeSession(
+        _ extendedRuntimeSession: WKExtendedRuntimeSession,
+        didInvalidateWith reason: WKExtendedRuntimeSessionInvalidationReason,
+        error: Error?
+    ) {
+        Task { @MainActor in
+            guard self.boardSession === extendedRuntimeSession else { return }
+            self.boardSession = nil
+            if self.boardAlwaysOn && self.boardVisible && reason != .none {
+                self.boardSessionNote =
+                    "watchOS ended keep-showing — the board still works, it just dims on the usual schedule."
+            }
         }
     }
 }

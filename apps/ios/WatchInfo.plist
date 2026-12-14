@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	GUS Watch app — merge-base Info.plist (v0.92.12).
+
+	The Watch target generates its Info.plist from build
+	settings (GENERATE_INFOPLIST_FILE = YES); with
+	INFOPLIST_FILE also set, Xcode merges this file's
+	keys into the generated plist. That merge is the
+	only route for WKBackgroundModes: an
+	INFOPLIST_KEY_WKBackgroundModes build setting is
+	silently dropped (array keys are not on Xcode's
+	generated list).
+
+	Like every plist in this project, this file lives
+	at apps/ios/, OUTSIDE every file-system-synchronized
+	group (the Watch/ group holds only Swift and
+	assets) — the v0.17.3 lesson: a physical plist
+	inside a synchronized group is also copied as a
+	bundle resource and collides with the processed
+	plist.
+
+	The one key: self-care extended runtime, for the
+	display board's keep-showing toggle. A frontmost
+	session keeps GUS the front app while the board is
+	shown; it does not and cannot force the screen
+	bright — watchOS owns dimming.
+-->
+<plist version="1.0">
+<dict>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>self-care</string>
+	</array>
+</dict>
+</plist>

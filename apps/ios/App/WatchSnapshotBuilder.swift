@@ -163,6 +163,14 @@ final class WatchSnapshotBuilder: ObservableObject {
         // Imported-avatar portrait for the wrist
         // (v0.92.3): captured from the stage on this
         // phone, synced when its revision moves.
+        // Display-board image (v0.92.12): picked in
+        // Settings → Watch face, synced when its
+        // revision moves (removal included).
+        WatchBridge.shared.syncBoardImage(
+            revision: UserDefaults.standard.integer(
+                forKey: "gus.watch.boardImageRevision"),
+            jpeg: UserDefaults.standard.data(
+                forKey: "gus.watch.boardImageJPEG"))
         if CustomAvatarStore.shared.isActive,
            let portrait = CustomAvatarStore.shared.watchPortraitJPEG() {
             WatchBridge.shared.syncCustomAvatarPortrait(

@@ -4,7 +4,7 @@ import UIKit
 /// The wrist communicator (v0.92.2), Muse-pattern and
 /// kicked up a notch: the persona's portrait fills the
 /// screen, three round buttons ride the bottom — Call,
-/// Chat, Mic — and where Muse has one assistant, the
+/// Chat, Mute — and where Muse has one assistant, the
 /// whole GUS shelf is a swipe away. The time stays where
 /// watchOS puts it (top-right); nothing here fights it.
 ///
@@ -37,7 +37,7 @@ struct WatchCommunicatorView: View {
             VStack(spacing: 0) {
                 VStack(spacing: 1) {
                     Text(persona.name).font(.headline)
-                    Text(model.errorLine ?? model.phase.label)
+                    Text(model.errorLine ?? model.statusLabel)
                         .font(.caption2)
                         .foregroundStyle(model.errorLine == nil ? Color.white.opacity(0.85) : Color.orange)
                         .multilineTextAlignment(.center)
@@ -84,6 +84,15 @@ struct WatchCommunicatorView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 6)
                         .shadow(color: .black.opacity(0.8), radius: 3)
+                }
+                if model.muted {
+                    Text("Muted")
+                        .font(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                        .padding(.vertical, 2)
+                        .padding(.horizontal, 8)
+                        .background(Capsule().fill(Color.red.opacity(0.85)))
                 }
                 buttons
             }
@@ -172,6 +181,21 @@ struct WatchCommunicatorView: View {
                 y: (pulse ? 1.04 : 1.0) * (1 + model.jawLevel * 0.03),
                 anchor: .center)
             .onTapGesture { model.bargeIn() }
+            // Tap-to-talk options (v0.92.12): double-tap
+            // and/or long-press the display to start a
+            // call, each its own toggle in Watch
+            // Settings. Crown long-press is Siri's —
+            // Apple reserves it, so it is not offered.
+            .onTapGesture(count: 2) {
+                if model.doubleTapCall, !model.callActive {
+                    model.startCall(to: persona)
+                }
+            }
+            .onLongPressGesture(minimumDuration: 0.6) {
+                if model.longPressCall, !model.callActive {
+                    model.startCall(to: persona)
+                }
+            }
             .animation(
                 pulse
                     ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true)
@@ -182,6 +206,10 @@ struct WatchCommunicatorView: View {
     }
 
     private var buttons: some View {
+        // Centered exactly (v0.92.12, Glenn's field
+        // report: the row sat slightly off-center) —
+        // the row takes the full width and centers its
+        // three buttons in it, whatever rides above.
         HStack(spacing: 14) {
             if model.callActive {
                 roundButton(systemName: "phone.down.fill", tint: .red, label: "End call") {
@@ -195,10 +223,19 @@ struct WatchCommunicatorView: View {
             roundButton(systemName: "bubble.left.fill", tint: .blue, label: "Chat") {
                 openChat()
             }
-            roundButton(systemName: "mic.fill", tint: .orange, label: "Talk") {
-                openDictation()
+            // Mute toggle (v0.92.12, Glenn): the mic
+            // button mutes instead of push-to-talk —
+            // slash + red + the Muted pill while muted,
+            // tap again to resume listening.
+            roundButton(
+                systemName: model.muted ? "mic.slash.fill" : "mic.fill",
+                tint: model.muted ? .red : .orange,
+                label: model.muted ? "Unmute" : "Mute"
+            ) {
+                model.toggleMute()
             }
         }
+        .frame(maxWidth: .infinity, alignment: .center)
         .padding(.top, 4)
     }
 
@@ -272,7 +309,7 @@ struct WatchChatView: View {
             VStack(spacing: 4) {
                 Text("No wrist chats yet")
                     .font(.headline)
-                Text("Tap the mic on the communicator and say something.")
+                Text("Tap Call on the communicator and say something.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -319,11 +356,17 @@ struct WatchChatView: View {
 /// iPhone (Settings → Watch face) or dictated here.
 struct WatchDisplayBoardView: View {
     @ObservedObject var model: WatchCommunicatorModel
+    /// Double-tap / long-press on the board starts a
+    /// call (v0.92.12, toggles in Watch Settings): the
+    /// app switches to the communicator page and the
+    /// call begins there.
+    var startCall: () -> Void = {}
 
     enum Mode: String, CaseIterable, Identifiable {
         case nameTag = "Name"
         case message = "Msg"
         case captions = "Caps"
+        case image = "Img"
         var id: String { rawValue }
     }
 
@@ -334,12 +377,47 @@ struct WatchDisplayBoardView: View {
     /// return. Works in every mode (Name / Msg / Caps).
     @State private var fullScreen = false
     @State private var editing = false
+    /// Wrist-down dimmed state (v0.92.12): with
+    /// keep-showing on, the board holds full contrast
+    /// through the dim instead of fading with it.
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var draft = ""
     @FocusState private var draftFocused: Bool
 
     var body: some View {
-        if fullScreen {
-            Text(boardText)
+        Group {
+            if fullScreen {
+                fullScreenBoard
+            } else {
+                board
+            }
+        }
+        .onAppear { model.boardAppeared() }
+        .onDisappear { model.boardDisappeared() }
+    }
+
+    private var fullScreenBoard: some View {
+        if mode == .image, let data = model.boardImageData,
+           let image = UIImage(data: data) {
+            GeometryReader { geo in
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+            }
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture { fullScreen = false }
+            .simultaneousGesture(boardCallGestures)
+            .accessibilityLabel("Board image. Tap to show the controls again.")
+        } else {
+            fullScreenText
+        }
+    }
+
+    private var fullScreenText: some View {
+        Text(boardText)
                 .font(boardFont)
                 .fontWeight(.bold)
                 .multilineTextAlignment(.center)
@@ -350,9 +428,21 @@ struct WatchDisplayBoardView: View {
                 .onTapGesture { fullScreen = false }
                 .ignoresSafeArea()
                 .accessibilityLabel("\(boardText). Tap to show the controls again.")
-        } else {
-            board
-        }
+            .foregroundStyle(boardForeground)
+            .opacity(boardOpacity)
+            .simultaneousGesture(boardCallGestures)
+    }
+
+    /// Tap-to-talk on the board (v0.92.12): the same
+    /// toggles as the communicator display.
+    private var boardCallGestures: some Gesture {
+        SimultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                if model.doubleTapCall, !model.callActive { startCall() }
+            },
+            LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                if model.longPressCall, !model.callActive { startCall() }
+            })
     }
 
     private var board: some View {
@@ -380,18 +470,32 @@ struct WatchDisplayBoardView: View {
             }
 
             Spacer()
-            Text(boardText)
-                .font(boardFont)
-                .fontWeight(.bold)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.4)
-                .padding(.horizontal, 4)
-                .contentShape(Rectangle())
-                .onTapGesture { fullScreen = true }
-                .accessibilityLabel("\(boardText). Tap for full screen.")
+            if mode == .image {
+                boardImage
+            } else {
+                boardCenterText
+            }
             Spacer()
 
-            if mode != .captions {
+            // Keep-showing (v0.92.12): the jewelry case.
+            // Honest copy — watchOS owns brightness.
+            VStack(spacing: 2) {
+                Toggle("Keep showing", isOn: $model.boardAlwaysOn)
+                    .font(.caption2)
+                Text("Keeps the board front and full-contrast. watchOS still dims the screen on its own schedule — no app can force it bright. Uses more battery.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if let note = model.boardSessionNote {
+                    Text(note)
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            if mode != .captions && mode != .image {
                 Button("Edit") {
                     draft = mode == .nameTag ? model.board.nameTag : model.board.message
                     editing = true
@@ -419,6 +523,60 @@ struct WatchDisplayBoardView: View {
         }
     }
 
+    private var boardCenterText: some View {
+        Text(boardText)
+            .font(boardFont)
+            .fontWeight(.bold)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.4)
+            .padding(.horizontal, 4)
+            .foregroundStyle(boardForeground)
+            .opacity(boardOpacity)
+            .contentShape(Rectangle())
+            .onTapGesture { fullScreen = true }
+            .simultaneousGesture(boardCallGestures)
+            .accessibilityLabel("\(boardText). Tap for full screen.")
+    }
+
+    /// The synced photo/logo (v0.92.12), full-bleed
+    /// in the board's center; tap for true full
+    /// screen. No image yet says where to pick one.
+    @ViewBuilder
+    private var boardImage: some View {
+        if let data = model.boardImageData,
+           let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(maxWidth: .infinity)
+                .frame(height: 150)
+                .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture { fullScreen = true }
+                .simultaneousGesture(boardCallGestures)
+                .accessibilityLabel("Board image. Tap for full screen.")
+        } else {
+            Text("Pick a board image on iPhone: Settings → Watch face")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle())
+                .onTapGesture { fullScreen = true }
+                .simultaneousGesture(boardCallGestures)
+        }
+    }
+
+    /// Full contrast while keep-showing is on, even
+    /// in the wrist-down dim; otherwise the board
+    /// fades politely with the system.
+    private var boardForeground: Color {
+        model.boardAlwaysOn ? .white : .primary
+    }
+
+    private var boardOpacity: Double {
+        luminanceReduced && !model.boardAlwaysOn ? 0.8 : 1
+    }
+
     private var boardText: String {
         switch mode {
         case .nameTag:
@@ -431,6 +589,8 @@ struct WatchDisplayBoardView: View {
                 : model.board.message
         case .captions:
             return model.turns.last?.replyText ?? "Captions appear after a reply"
+        case .image:
+            return "Board image"
         }
     }
 
@@ -439,6 +599,7 @@ struct WatchDisplayBoardView: View {
         case .nameTag: return .title
         case .message: return .title3
         case .captions: return .headline
+        case .image: return .headline
         }
     }
 
@@ -450,5 +611,31 @@ struct WatchDisplayBoardView: View {
             model.setBoard(message: text)
         }
         editing = false
+    }
+}
+
+/// Watch Settings (v0.92.12): the jewelry/communicator
+/// options, each a toggle kept on the wrist — usage
+/// will tell which survive. Crown long-press is not
+/// offered: Apple reserves it for Siri, and no app
+/// can claim it, said here rather than implied away.
+struct WatchSettingsView: View {
+    @ObservedObject var model: WatchCommunicatorModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Settings")
+                    .font(.headline)
+                Toggle("Double-tap to call", isOn: $model.doubleTapCall)
+                Toggle("Long-press to call", isOn: $model.longPressCall)
+                Toggle("Chirp when a call starts", isOn: $model.chirpOnCallStart)
+                Toggle("Board keep showing", isOn: $model.boardAlwaysOn)
+                Text("Double-tap or long-press the avatar or the display board to start a call. The chirp is a short tone when the line opens. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 4)
+        }
     }
 }

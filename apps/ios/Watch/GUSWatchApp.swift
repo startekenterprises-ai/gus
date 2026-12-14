@@ -29,10 +29,18 @@ struct GUSWatchApp: App {
                     .tag(0)
                 WatchChatView(model: communicator)
                     .tag(1)
-                WatchDisplayBoardView(model: communicator)
+                WatchDisplayBoardView(model: communicator, startCall: {
+                    page = 0
+                    let shelf = communicator.shelf(from: snapshotModel.snapshot)
+                    communicator.startCall(
+                        to: communicator.selectedPersona(
+                            in: shelf, snapshot: snapshotModel.snapshot))
+                })
                     .tag(2)
                 WatchRootView(model: snapshotModel)
                     .tag(3)
+                WatchSettingsView(model: communicator)
+                    .tag(4)
             }
             .tabViewStyle(.verticalPage)
             .onChange(of: snapshotModel.snapshot?.generatedAt) { _, _ in

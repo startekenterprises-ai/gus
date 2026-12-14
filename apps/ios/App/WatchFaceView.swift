@@ -1,4 +1,5 @@
 import Photos
+import PhotosUI
 import SwiftUI
 
 /// Watch face pack (v0.91.9, recentered v0.92.1).
@@ -50,6 +51,15 @@ struct WatchFaceSection: View {
     /// its own; a change here wins when it arrives.
     @AppStorage("gus.watch.boardName") private var boardName = ""
     @AppStorage("gus.watch.boardMessage") private var boardMessage = ""
+    /// The display board's image (v0.92.12): the
+    /// operator's photo/logo for the wrist sign's Img
+    /// mode. Downscaled JPEG kept here; the snapshot
+    /// builder syncs it to the Watch by revision.
+    @State private var boardImagePicker = false
+    @State private var boardImageItem: PhotosPickerItem?
+    @State private var boardImageNote: String?
+    @State private var boardImageRevision =
+        UserDefaults.standard.integer(forKey: "gus.watch.boardImageRevision")
 
     var body: some View {
         Section {
@@ -90,16 +100,104 @@ struct WatchFaceSection: View {
             // name tag and message for the wrist sign.
             TextField("Display board — name tag", text: $boardName)
             TextField("Display board — message", text: $boardMessage)
+            // Display-board image (v0.92.12): a photo or
+            // logo for the wrist sign's Img mode.
+            if let data = UserDefaults.standard.data(forKey: "gus.watch.boardImageJPEG"),
+               let image = UIImage(data: data) {
+                HStack(spacing: 12) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 56, height: 56)
+                        .clipped()
+                        .cornerRadius(12)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Display board image")
+                        Text("Shows full-screen in the Watch board's Img mode.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            Button("Display board image — pick photo or logo") {
+                boardImagePicker = true
+            }
+            if UserDefaults.standard.data(forKey: "gus.watch.boardImageJPEG") != nil {
+                Button("Remove display board image", role: .destructive) {
+                    saveBoardImage(nil)
+                }
+            }
+            if let boardImageNote {
+                Text(boardImageNote)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         } header: {
             Text("Watch face")
         } footer: {
-            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call records on the wrist — speak naturally, a short pause sends the recording to this iPhone to become words, and the reply speaks back sentence by sentence in the persona's own Kokoro voice from this iPhone (the Watch system voice, labeled, only if Kokoro is unavailable); tap the avatar to interrupt. Chat shows recent wrist exchanges, Mic takes one utterance. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. If you imported your own avatar, its portrait syncs to the wrist for Gus — your own file, personal-use license, to be replaced with a licensed avatar before App Store distribution. Swipe up for the display board — name tag, message, or live captions; set its words above (they reach the wrist within a minute) or dictate them on the Watch.")
+            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call records on the wrist — speak naturally, a short pause sends the recording to this iPhone to become words, and the reply speaks back sentence by sentence in the persona's own Kokoro voice from this iPhone (the Watch system voice, labeled, only if Kokoro is unavailable); tap the avatar to interrupt. Chat shows recent wrist exchanges, and the mic button is Mute — tap to stop listening, tap again to resume. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. If you imported your own avatar, its portrait syncs to the wrist for Gus — your own file, personal-use license, to be replaced with a licensed avatar before App Store distribution. Swipe up for the display board — name tag, message, live captions, or your image full-screen; set its words and image above (they reach the wrist within a minute) or dictate the words on the Watch. Tap the board text or image for full screen; Keep showing holds it front and full-contrast (watchOS still dims on its own schedule).")
+        }
+        .photosPicker(isPresented: $boardImagePicker, selection: $boardImageItem,
+                      matching: .images, photoLibrary: .shared())
+        .onChange(of: boardImageItem) { _, item in
+            guard let item else { return }
+            Task {
+                let raw = try? await item.loadTransferable(type: Data.self)
+                await MainActor.run {
+                    if let raw, let jpeg = Self.boardJPEG(from: raw) {
+                        saveBoardImage(jpeg)
+                    } else {
+                        boardImageNote = "That image couldn't be read — nothing was changed."
+                    }
+                    boardImageItem = nil
+                }
+            }
         }
         .sheet(item: $preview) { face in
             WatchFacePreview(face: face) { note in
                 saveNote = note
             }
         }
+    }
+}
+
+extension WatchFaceSection {
+    /// Keep or clear the board image and sync it to
+    /// the wrist at once (the builder also re-syncs on
+    /// its refresh, by revision).
+    fileprivate func saveBoardImage(_ jpeg: Data?) {
+        if let jpeg {
+            UserDefaults.standard.set(jpeg, forKey: "gus.watch.boardImageJPEG")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "gus.watch.boardImageJPEG")
+        }
+        boardImageRevision += 1
+        UserDefaults.standard.set(
+            boardImageRevision, forKey: "gus.watch.boardImageRevision")
+        WatchBridge.shared.syncBoardImage(revision: boardImageRevision, jpeg: jpeg)
+        boardImageNote = jpeg == nil
+            ? "Board image removed — the wrist clears it on sync."
+            : "Board image saved — it reaches the wrist within a minute, in the board's Img mode."
+    }
+
+    /// Downscale a picked photo/logo to wrist size:
+    /// long edge capped at 800 px, JPEG. A pick that
+    /// won't decode returns nil and changes nothing.
+    fileprivate static func boardJPEG(from raw: Data) -> Data? {
+        guard let image = UIImage(data: raw) else { return nil }
+        let maxEdge: CGFloat = 800
+        let longest = max(image.size.width, image.size.height)
+        var out = image
+        if longest > maxEdge {
+            let scale = maxEdge / longest
+            let size = CGSize(width: image.size.width * scale,
+                              height: image.size.height * scale)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            out = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+        }
+        return out.jpegData(compressionQuality: 0.8)
     }
 }
 
