@@ -41,9 +41,9 @@ final class WatchSnapshotBuilder: ObservableObject {
         // the persona brain route; it reads the same
         // session state this builder was handed.
         WatchCommunicatorHandler.shared.stateProvider = stateProvider
-        WatchBridge.shared.utteranceHandler = { text, personaID in
+        WatchBridge.shared.utteranceHandler = { text, personaID, exchangeID in
             await WatchCommunicatorHandler.shared.answer(
-                text: text, personaID: personaID)
+                text: text, personaID: personaID, exchangeID: exchangeID)
         }
         WatchBridge.shared.approvalResolver = { [weak self] id, approve in
             guard let self else {
@@ -156,5 +156,13 @@ final class WatchSnapshotBuilder: ObservableObject {
             boardName: UserDefaults.standard.string(forKey: "gus.watch.boardName") ?? "",
             boardMessage: UserDefaults.standard.string(forKey: "gus.watch.boardMessage") ?? "")
         WatchBridge.shared.publish(snapshot)
+        // Imported-avatar portrait for the wrist
+        // (v0.92.3): captured from the stage on this
+        // phone, synced when its revision moves.
+        if CustomAvatarStore.shared.isActive,
+           let portrait = CustomAvatarStore.shared.watchPortraitJPEG() {
+            WatchBridge.shared.syncCustomAvatarPortrait(
+                revision: CustomAvatarStore.shared.revision, jpeg: portrait)
+        }
     }
 }

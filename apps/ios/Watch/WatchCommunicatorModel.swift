@@ -1,4 +1,5 @@
 import AVFoundation
+import Speech
 import Foundation
 import WatchConnectivity
 import WatchKit
@@ -57,6 +58,37 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// next dictation should open; the view observes and
     /// clears it. The model never presents UI itself.
     @Published var needsDictation = false
+    /// Live partial transcript while streaming (v0.92.3):
+    /// the words as the wrist hears them, before the
+    /// pause that sends them.
+    @Published private(set) var partialTranscript = ""
+    /// Which voice is speaking, honestly (v0.92.3): the
+    /// persona's Kokoro voice from the phone, or the
+    /// Watch system voice when Kokoro was unavailable
+    /// or too slow — never a silent substitution.
+    @Published private(set) var voiceLabel: String?
+    /// Speaking level 0…1 for the portrait's jaw pulse
+    /// (v0.92.3): amplitude-driven, viseme-lite. True
+    /// lip-sync needs a rigged model on the wrist,
+    /// which is later work, said plainly.
+    @Published private(set) var jawLevel: Double = 0
+    /// The operator's imported-avatar portrait, synced
+    /// from the phone at runtime (v0.92.3) — their own
+    /// file, personal-use license, never bundled.
+    /// Replace with a licensed avatar before App Store
+    /// distribution.
+    @Published private(set) var customAvatarData: Data?
+    private var callPersona: WatchPersona?
+    private var streaming = WatchSpeechStreamer()
+    private var streamingAvailable = true
+    private var currentExchangeID: String?
+    private var fallbackExchangeID: String?
+    private var audioQueue: [Int: URL] = [:]
+    private var audioNextSequence = 0
+    private var audioTotal = 0
+    private var audioPlayer: AVAudioPlayer?
+    private var fallbackTimer: Timer?
+    private var meterTimer: Timer?
 
     private let synthesizer = AVSpeechSynthesizer()
     private var groupDefaults: UserDefaults? {
@@ -75,6 +107,35 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         if let data = groupDefaults?.data(forKey: WatchLink.displayBoardDefaultsKey),
            let saved = try? JSONDecoder().decode(WatchDisplayBoard.self, from: data) {
             board = saved
+        }
+        customAvatarData = groupDefaults?.data(
+            forKey: WatchLink.customAvatarDefaultsKey)
+        streaming.onPartial = { [weak self] text in
+            Task { @MainActor in self?.partialTranscript = text }
+        }
+        streaming.onUtterance = { [weak self] text in
+            Task { @MainActor in
+                guard let self, let persona = self.callPersona else { return }
+                self.partialTranscript = ""
+                self.send(text, to: persona)
+            }
+        }
+        streaming.onUnavailable = { [weak self] words in
+            Task { @MainActor in
+                guard let self else { return }
+                self.streamingAvailable = false
+                self.errorLine = words
+                self.phase = .idle
+                // Fall back to the dictation sheet — the
+                // call continues the v0.92.2 way.
+                if self.callActive { self.needsDictation = true }
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: .gusWatchFileReceived, object: nil, queue: .main
+        ) { [weak self] note in
+            let info = note.userInfo ?? [:]
+            Task { @MainActor in self?.handleReceivedFile(info) }
         }
     }
 
@@ -124,17 +185,52 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
-    func startCall() {
+    /// Call mode (v0.92.3): streaming recognition —
+    /// speak naturally, a ~1.2 s pause sends the
+    /// utterance, the reply streams back sentence by
+    /// sentence in the persona's Kokoro voice, and
+    /// listening resumes. If speech recognition is
+    /// denied or unavailable, the dictation sheet loop
+    /// takes over and says why.
+    func startCall(to persona: WatchPersona) {
         callActive = true
+        callPersona = persona
         errorLine = nil
-        needsDictation = true
+        beginListening()
     }
 
     func endCall() {
         callActive = false
         needsDictation = false
+        streaming.stop()
+        stopPlayback()
         synthesizer.stopSpeaking(at: .immediate)
+        partialTranscript = ""
         phase = .idle
+    }
+
+    private func beginListening() {
+        guard callActive else { return }
+        if streamingAvailable {
+            phase = .listening
+            partialTranscript = ""
+            streaming.start()
+        } else {
+            needsDictation = true
+        }
+    }
+
+    /// Barge-in (v0.92.3): tap the avatar while it
+    /// speaks and playback stops; in a call, listening
+    /// resumes at once.
+    func bargeIn() {
+        guard phase == .speaking else { return }
+        stopPlayback()
+        synthesizer.stopSpeaking(at: .immediate)
+        fallbackTimer?.invalidate()
+        if let currentExchangeID { fallbackExchangeID = currentExchangeID }
+        phase = .idle
+        if callActive { beginListening() }
     }
 
     /// Send one utterance to the iPhone and speak what
@@ -148,13 +244,19 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
         errorLine = nil
         phase = .thinking
+        let exchangeID = UUID().uuidString
+        currentExchangeID = exchangeID
+        audioQueue = [:]
+        audioNextSequence = 0
+        audioTotal = 0
         let session = WCSession.default
         guard WCSession.isSupported(), session.activationState == .activated else {
             fail("iPhone unreachable — open GUS on iPhone.")
             return
         }
         let message: [String: Any] = [
-            WatchLink.utteranceKey: ["text": text, "personaID": persona.id],
+            WatchLink.utteranceKey: ["text": text, "personaID": persona.id,
+                                     WatchLink.exchangeIDKey: exchangeID],
         ]
         session.sendMessage(message, replyHandler: { [weak self] reply in
             let ok = reply["ok"] as? Bool ?? false
@@ -166,7 +268,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
                     self.recordTurn(
                         persona: persona, userText: text, replyText: replyText)
                     WKInterfaceDevice.current().play(.success)
-                    self.speak(replyText)
+                    self.awaitPersonaVoice(
+                        replyText: replyText, personaName: persona.name,
+                        exchangeID: exchangeID)
                 } else {
                     self.fail(detail ?? "GUS didn't reply to that.")
                 }
@@ -181,6 +285,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     private func fail(_ line: String) {
         errorLine = line
         callActive = false
+        streaming.stop()
         needsDictation = false
         phase = .idle
         WKInterfaceDevice.current().play(.failure)
@@ -199,10 +304,109 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
-    /// Speak the reply on the wrist. The watch's own
-    /// system voice for v1 — the persona's Kokoro voice
-    /// lives on the phone, and streaming it here is a
-    /// later upgrade, not a silent substitution.
+    /// Wait briefly for the persona's Kokoro voice from
+    /// the phone (v0.92.3): sentence audio rides file
+    /// transfers behind the text reply. If the first
+    /// sentence hasn't started within ~4 s — Kokoro
+    /// unavailable or slow — the Watch system voice
+    /// speaks instead and the label says so; late audio
+    /// for that exchange is ignored, never doubled.
+    private func awaitPersonaVoice(
+        replyText: String, personaName: String, exchangeID: String
+    ) {
+        phase = .speaking
+        voiceLabel = "Waiting for \(personaName)'s voice…"
+        fallbackTimer?.invalidate()
+        fallbackTimer = Timer.scheduledTimer(
+            withTimeInterval: 4, repeats: false
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self,
+                      self.currentExchangeID == exchangeID,
+                      self.audioPlayer == nil,
+                      self.phase == .speaking else { return }
+                self.fallbackExchangeID = exchangeID
+                self.voiceLabel = "Watch system voice — persona voice unavailable"
+                self.speak(replyText)
+            }
+        }
+        playNextAudioIfReady()
+    }
+
+    /// A file landed from the phone (v0.92.3): reply
+    /// audio queues by sentence sequence; the imported
+    /// portrait replaces the kept copy.
+    private func handleReceivedFile(_ info: [AnyHashable: Any]) {
+        guard let kind = info[WatchLink.fileKindKey] as? String,
+              let url = info["url"] as? URL else { return }
+        if kind == WatchLink.avatarFileKind {
+            if let data = try? Data(contentsOf: url) {
+                customAvatarData = data
+                groupDefaults?.set(data, forKey: WatchLink.customAvatarDefaultsKey)
+                if let revision = info[WatchLink.revisionKey] as? Int {
+                    groupDefaults?.set(
+                        revision, forKey: WatchLink.customAvatarRevisionKey)
+                }
+            }
+            return
+        }
+        guard kind == WatchLink.audioFileKind,
+              let exchangeID = info[WatchLink.exchangeIDKey] as? String,
+              exchangeID == currentExchangeID,
+              exchangeID != fallbackExchangeID,
+              let sequence = info[WatchLink.sequenceKey] as? Int
+        else { return }
+        audioTotal = info[WatchLink.totalKey] as? Int ?? audioTotal
+        audioQueue[sequence] = url
+        playNextAudioIfReady()
+    }
+
+    private func playNextAudioIfReady() {
+        guard audioPlayer == nil,
+              let url = audioQueue.removeValue(forKey: audioNextSequence)
+        else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.isMeteringEnabled = true
+            audioPlayer = player
+            fallbackTimer?.invalidate()
+            voiceLabel = "Persona voice from your iPhone"
+            phase = .speaking
+            player.play()
+            startMetering()
+        } catch {
+            audioNextSequence += 1
+            playNextAudioIfReady()
+        }
+    }
+
+    private func startMetering() {
+        meterTimer?.invalidate()
+        meterTimer = Timer.scheduledTimer(
+            withTimeInterval: 0.08, repeats: true
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let player = self.audioPlayer else { return }
+                player.updateMeters()
+                let power = player.averagePower(forChannel: 0)
+                self.jawLevel = min(1, max(0, Double((power + 50) / 50)))
+            }
+        }
+    }
+
+    private func stopPlayback() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+        audioQueue = [:]
+        meterTimer?.invalidate()
+        jawLevel = 0
+    }
+
+    /// The fallback voice: the Watch's own system voice,
+    /// labeled as such whenever it speaks.
     private func speak(_ text: String) {
         phase = .speaking
         let utterance = AVSpeechUtterance(string: text)
@@ -267,9 +471,156 @@ extension WatchCommunicatorModel: AVSpeechSynthesizerDelegate {
     private func speechEnded() {
         guard phase == .speaking else { return }
         phase = .idle
+        jawLevel = 0
         // In a call, the next leg is listening again.
         if callActive {
-            needsDictation = true
+            beginListening()
         }
+    }
+}
+
+
+extension Notification.Name {
+    /// A file transfer from the iPhone landed on the
+    /// wrist (v0.92.3); userInfo carries kind + copied
+    /// file URL + metadata. Posted by the snapshot
+    /// model, which owns the session delegate.
+    static let gusWatchFileReceived =
+        Notification.Name("gus.watch.fileReceived")
+}
+
+extension WatchCommunicatorModel: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(
+        _ player: AVAudioPlayer, successfully flag: Bool
+    ) {
+        Task { @MainActor in
+            self.audioPlayer = nil
+            self.meterTimer?.invalidate()
+            self.jawLevel = 0
+            self.audioNextSequence += 1
+            if self.audioQueue[self.audioNextSequence] != nil {
+                self.playNextAudioIfReady()
+            } else if self.audioTotal > 0,
+                      self.audioNextSequence >= self.audioTotal {
+                self.phase = .idle
+                if self.callActive { self.beginListening() }
+            }
+            // Otherwise the next sentence is still in
+            // flight; its arrival restarts playback.
+        }
+    }
+}
+
+/// Continuous wrist recognition for Call mode
+/// (v0.92.3): SFSpeechRecognizer over the watch mic,
+/// live partials, and a ~1.2 s silence that ends the
+/// utterance and sends it — no dictation sheet, no
+/// Done tap. Denied authorization or an unavailable
+/// recognizer reports in plain words and the model
+/// falls back to the sheet.
+final class WatchSpeechStreamer {
+    var onPartial: ((String) -> Void)?
+    var onUtterance: ((String) -> Void)?
+    var onUnavailable: ((String) -> Void)?
+
+    private let engine = AVAudioEngine()
+    private var recognizer: SFSpeechRecognizer?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var silenceTimer: Timer?
+    private var latest = ""
+    private var running = false
+
+    func start() {
+        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard status == .authorized else {
+                    self.onUnavailable?(
+                        "Speech recognition is off for GUS on this Watch — using dictation instead. Allow it in Watch Settings → Privacy to stream.")
+                    return
+                }
+                self.begin()
+            }
+        }
+    }
+
+    private func begin() {
+        stop()
+        recognizer = SFSpeechRecognizer(locale: Locale.current)
+        guard let recognizer, recognizer.isAvailable else {
+            onUnavailable?(
+                "Speech recognition isn't available right now — using dictation instead.")
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .default)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            self.request = request
+            latest = ""
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) {
+                [weak self] buffer, _ in
+                self?.request?.append(buffer)
+            }
+            engine.prepare()
+            try engine.start()
+            running = true
+            task = recognizer.recognitionTask(with: request) {
+                [weak self] result, error in
+                guard let self else { return }
+                if let result {
+                    let text = result.bestTranscription.formattedString
+                    DispatchQueue.main.async {
+                        self.latest = text
+                        self.onPartial?(text)
+                        self.armSilenceTimer()
+                        if result.isFinal { self.finish() }
+                    }
+                }
+                if error != nil {
+                    DispatchQueue.main.async {
+                        if !self.latest.isEmpty { self.finish() }
+                    }
+                }
+            }
+        } catch {
+            onUnavailable?(
+                "The Watch microphone couldn't start — using dictation instead.")
+        }
+    }
+
+    private func armSilenceTimer() {
+        silenceTimer?.invalidate()
+        guard !latest.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        silenceTimer = Timer.scheduledTimer(
+            withTimeInterval: 1.2, repeats: false
+        ) { [weak self] _ in
+            self?.finish()
+        }
+    }
+
+    private func finish() {
+        let text = latest.trimmingCharacters(in: .whitespacesAndNewlines)
+        stop()
+        if !text.isEmpty { onUtterance?(text) }
+    }
+
+    func stop() {
+        silenceTimer?.invalidate()
+        if running {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            running = false
+        }
+        request?.endAudio()
+        task?.cancel()
+        request = nil
+        task = nil
+        latest = ""
     }
 }

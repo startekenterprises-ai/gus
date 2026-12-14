@@ -34,6 +34,33 @@ extension WatchLink {
     static let turnsDefaultsKey = "gus.watch.turns"
     static let displayBoardDefaultsKey = "gus.watch.displayBoard"
     static let personaPickDefaultsKey = "gus.watch.personaPick"
+
+    /// Streaming extras (v0.92.3): reply audio and the
+    /// imported-avatar portrait ride WatchConnectivity
+    /// FILE transfers (queued, reliable, bigger than a
+    /// live message should carry), told apart by the
+    /// "kind" in each transfer's metadata. Audio chunks
+    /// carry the exchange id the wrist minted for its
+    /// utterance plus their sentence sequence, so the
+    /// wrist can queue them in order and ignore audio
+    /// for an exchange it already fell back from.
+    static let fileKindKey = "gusWatchFileKind"
+    static let audioFileKind = "replyAudio"
+    static let avatarFileKind = "customAvatarPortrait"
+    static let exchangeIDKey = "exchangeID"
+    static let sequenceKey = "sequence"
+    static let totalKey = "total"
+    static let revisionKey = "revision"
+
+    /// App-group key for the synced imported-avatar
+    /// portrait (v0.92.3): JPEG data, downscaled on the
+    /// phone. The operator's own imported file, synced
+    /// at runtime between their own devices — never
+    /// bundled, never committed. Personal-use license:
+    /// replace with a licensed avatar before any App
+    /// Store distribution.
+    static let customAvatarDefaultsKey = "gus.watch.customAvatarPortrait"
+    static let customAvatarRevisionKey = "gus.watch.customAvatarRevision"
 }
 
 /// One persona on the wrist shelf (v0.92.2): identity and

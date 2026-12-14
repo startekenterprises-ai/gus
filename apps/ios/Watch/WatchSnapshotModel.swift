@@ -142,4 +142,25 @@ extension WatchSnapshotModel: WCSessionDelegate {
         guard let data = applicationContext[WatchLink.contextKey] as? Data else { return }
         Task { @MainActor in self.apply(data) }
     }
+
+    /// Reply audio and the imported-avatar portrait
+    /// arrive as file transfers (v0.92.3). The system
+    /// deletes the delivered file when this returns, so
+    /// copy it first, then hand kind + copy + metadata
+    /// to the communicator model by notification.
+    nonisolated func session(
+        _ session: WCSession,
+        didReceive file: WCSessionFile
+    ) {
+        let metadata = file.metadata ?? [:]
+        let copy = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(file.fileURL.pathExtension)
+        guard (try? FileManager.default.copyItem(
+            at: file.fileURL, to: copy)) != nil else { return }
+        var info: [AnyHashable: Any] = metadata
+        info["url"] = copy
+        NotificationCenter.default.post(
+            name: .gusWatchFileReceived, object: nil, userInfo: info)
+    }
 }

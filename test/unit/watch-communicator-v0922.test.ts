@@ -66,7 +66,7 @@ test("communicator model: utterance message, speech, haptics, call loop", () => 
     assert.ok(model.includes(label), label);
   }
   // Live message to the phone under the shared key.
-  assert.match(model, /WatchLink\.utteranceKey: \["text": text, "personaID": persona\.id\]/);
+  assert.match(model, /WatchLink\.utteranceKey: \["text": text, "personaID": persona\.id,/);
   assert.match(model, /session\.sendMessage\(message, replyHandler:/);
   // Plain-words unreachable error, no silent queue.
   assert.match(model, /iPhone unreachable — open GUS on iPhone\./);
@@ -74,8 +74,9 @@ test("communicator model: utterance message, speech, haptics, call loop", () => 
   assert.match(model, /AVSpeechSynthesizer\(\)/);
   assert.match(model, /synthesizer\.speak\(utterance\)/);
   assert.match(model, /WKInterfaceDevice\.current\(\)\.play\(\.success\)/);
-  // Call loop: speech ending reopens dictation.
-  assert.match(model, /if callActive \{\n            needsDictation = true/);
+  // Call loop: speech ending resumes listening
+  // (streaming since v0.92.3, dictation fallback).
+  assert.match(model, /beginListening\(\)/);
   // Kept state persists in the app group.
   assert.match(model, /UserDefaults\(suiteName: WatchLink\.appGroup\)/);
   assert.match(model, /WatchLink\.turnsDefaultsKey/);
@@ -205,11 +206,11 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
   assert.match(mac, /GUS is now a communicator: full-screen persona, Call \/ Chat \/ Mic/);
 });
 
-test("version 0.92.2 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.2"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.2/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.2"/);
+test("version 0.92.3 in every spot (bumped)", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.3"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.3/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.3"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.2;/g) ?? []).length, 8);
-  assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.1;/);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.3;/g) ?? []).length, 8);
+  assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

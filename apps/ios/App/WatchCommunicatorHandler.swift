@@ -49,14 +49,15 @@ final class WatchCommunicatorHandler {
     /// Answer one wrist utterance. Returns the persona's
     /// post-Shield words, or plain words for why not.
     func answer(
-        text: String, personaID: String
+        text: String, personaID: String, exchangeID: String = ""
     ) async -> (ok: Bool, reply: String, personaName: String, detail: String) {
         // Serialize behind any exchange already running.
         let previous = chain
         var result: (ok: Bool, reply: String, personaName: String, detail: String)?
         let task = Task { @MainActor in
             await previous?.value
-            result = await self.runExchange(text: text, personaID: personaID)
+            result = await self.runExchange(
+                text: text, personaID: personaID, exchangeID: exchangeID)
         }
         chain = task
         await task.value
@@ -64,7 +65,7 @@ final class WatchCommunicatorHandler {
     }
 
     private func runExchange(
-        text: String, personaID: String
+        text: String, personaID: String, exchangeID: String
     ) async -> (ok: Bool, reply: String, personaName: String, detail: String) {
         let persona = LocalBrain.starter(id: personaID)
             ?? LocalBrain.activeStarter
@@ -150,6 +151,19 @@ final class WatchCommunicatorHandler {
         }
         if !incognito, !replyAlreadyRecorded {
             store.appendLocal(direction: "out", text: shown)
+        }
+        // Persona Kokoro voice for the wrist (v0.92.3):
+        // the reply is already Shield-scanned above —
+        // synthesis only ever speaks post-Shield words.
+        // Sentences synthesize and transfer one by one
+        // so the wrist starts speaking on the first,
+        // not after the last. Fire-and-forget beside
+        // the text reply; the wrist's labeled system
+        // voice covers any failure here.
+        if !exchangeID.isEmpty {
+            let voiceID = persona?.assignedVoiceID ?? KokoroVoice.selected.id
+            Task { await self.sendKokoroAudio(
+                reply: shown, voiceID: voiceID, exchangeID: exchangeID) }
         }
         return (true, shown, personaName, "")
     }
@@ -249,5 +263,82 @@ final class WatchCommunicatorHandler {
         }
         throw ExchangeFailure(words:
             "Your core is still working on that — the reply will land in the phone chat when it finishes.")
+    }
+}
+
+
+extension WatchCommunicatorHandler {
+    /// Split a reply into speakable sentences (v0.92.3)
+    /// — terminal punctuation ends one; a trailing
+    /// fragment still speaks.
+    static func sentences(in text: String) -> [String] {
+        var out: [String] = []
+        var current = ""
+        for character in text {
+            current.append(character)
+            if ".!?…".contains(character) {
+                let sentence = current.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                if !sentence.isEmpty { out.append(sentence) }
+                current = ""
+            }
+        }
+        let tail = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !tail.isEmpty { out.append(tail) }
+        return out.isEmpty ? [text] : out
+    }
+
+    /// Synthesize each sentence in the persona's Kokoro
+    /// voice and transfer it to the wrist in order.
+    /// A synthesis failure stops the stream quietly —
+    /// the wrist's fallback label tells the truth.
+    private func sendKokoroAudio(
+        reply: String, voiceID: String, exchangeID: String
+    ) async {
+        let sentences = Self.sentences(in: reply)
+        for (index, sentence) in sentences.enumerated() {
+            do {
+                let audio = try await KokoroRuntime.shared.synthesize(
+                    sentence, voice: voiceID)
+                let wav = Self.wavData(
+                    samples: audio.samples, sampleRate: audio.sampleRate)
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent(
+                        "gus-reply-\(exchangeID)-\(index).wav")
+                try wav.write(to: url, options: .atomic)
+                WatchBridge.shared.transferReplyAudio(
+                    fileURL: url, exchangeID: exchangeID,
+                    sequence: index, total: sentences.count)
+            } catch {
+                return
+            }
+        }
+    }
+
+    /// 16-bit PCM mono WAV around Kokoro's float
+    /// samples — the plainest container AVAudioPlayer
+    /// on the wrist opens without argument.
+    static func wavData(samples: [Float], sampleRate: Double) -> Data {
+        var data = Data()
+        let rate = UInt32(sampleRate)
+        let byteCount = UInt32(samples.count * 2)
+        func append(_ string: String) { data.append(Data(string.utf8)) }
+        func append32(_ value: UInt32) {
+            var little = value.littleEndian
+            withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
+        }
+        func append16(_ value: UInt16) {
+            var little = value.littleEndian
+            withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
+        }
+        append("RIFF"); append32(36 + byteCount); append("WAVE")
+        append("fmt "); append32(16); append16(1); append16(1)
+        append32(rate); append32(rate * 2); append16(2); append16(16)
+        append("data"); append32(byteCount)
+        for sample in samples {
+            let clamped = min(1, max(-1, sample))
+            append16(UInt16(bitPattern: Int16(clamped * 32767)))
+        }
+        return data
     }
 }

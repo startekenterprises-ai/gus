@@ -33,7 +33,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// approval resolver. The bridge carries words both
     /// ways and decides nothing: the handler runs the
     /// Shield gate and the persona brain route.
-    var utteranceHandler: (@MainActor (String, String) async
+    var utteranceHandler: (@MainActor (String, String, String) async
         -> (ok: Bool, reply: String, personaName: String, detail: String))?
 
     private override init() { super.init() }
@@ -61,6 +61,48 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         // isn't installed — a normal state, not an error
         // worth surfacing.
         try? session.updateApplicationContext([WatchLink.contextKey: data])
+    }
+
+    /// Send one reply-audio sentence to the wrist
+    /// (v0.92.3): a file transfer, queued and reliable,
+    /// metadata carrying exchange + sequence so the
+    /// wrist queues sentences in order. Best-effort —
+    /// the wrist falls back to its system voice with a
+    /// label if audio never lands.
+    func transferReplyAudio(
+        fileURL: URL, exchangeID: String, sequence: Int, total: Int
+    ) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        session.transferFile(fileURL, metadata: [
+            WatchLink.fileKindKey: WatchLink.audioFileKind,
+            WatchLink.exchangeIDKey: exchangeID,
+            WatchLink.sequenceKey: sequence,
+            WatchLink.totalKey: total,
+        ])
+    }
+
+    /// Sync the imported-avatar portrait to the wrist
+    /// (v0.92.3) when its revision moves: the operator's
+    /// own imported file, captured on this phone and
+    /// sent device-to-device at runtime — never
+    /// bundled. Personal-use license; replace with a
+    /// licensed avatar before App Store distribution.
+    func syncCustomAvatarPortrait(revision: Int, jpeg: Data) {
+        let sentKey = "gus.watch.avatarPortraitSentRevision"
+        guard UserDefaults.standard.integer(forKey: sentKey) != revision,
+              WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gus-custom-avatar.jpg")
+        guard (try? jpeg.write(to: url, options: .atomic)) != nil else { return }
+        session.transferFile(url, metadata: [
+            WatchLink.fileKindKey: WatchLink.avatarFileKind,
+            WatchLink.revisionKey: revision,
+        ])
+        UserDefaults.standard.set(revision, forKey: sentKey)
     }
 
     // MARK: WCSessionDelegate
@@ -95,7 +137,8 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                 return
             }
             Task { @MainActor in
-                let result = await utteranceHandler(text, personaID)
+                let exchangeID = payload[WatchLink.exchangeIDKey] as? String ?? ""
+                let result = await utteranceHandler(text, personaID, exchangeID)
                 replyHandler([
                     "ok": result.ok, "reply": result.reply,
                     "personaName": result.personaName, "detail": result.detail,

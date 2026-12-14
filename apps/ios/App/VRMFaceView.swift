@@ -357,6 +357,7 @@ private struct VRMStageWebView: UIViewRepresentable {
             let body = message.body as? String ?? ""
             if body == "ready" {
                 ready = true
+                captureWatchPortraitIfCustom()
                 // A fresh page starts from rest: forget the
                 // last-sent state so the next update re-sends.
                 lastViseme = nil
@@ -366,6 +367,26 @@ private struct VRMStageWebView: UIViewRepresentable {
                 lastActionSeq = 0
             } else if body.hasPrefix("error") {
                 bridge.failed = true
+            }
+        }
+
+        /// Imported-avatar wrist portrait (v0.92.3):
+        /// when the operator's own model is on stage at
+        /// head framing, capture a still for the Watch
+        /// communicator — runtime capture of their own
+        /// file, personal-use license, never bundled.
+        /// Once per stage load, after the first frames
+        /// settle.
+        private func captureWatchPortraitIfCustom() {
+            guard loadedModelFile.hasPrefix("custom.vrm"),
+                  let webView else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                let config = WKSnapshotConfiguration()
+                webView.takeSnapshot(with: config) { image, _ in
+                    if let image {
+                        CustomAvatarStore.shared.saveWatchPortrait(image)
+                    }
+                }
             }
         }
 

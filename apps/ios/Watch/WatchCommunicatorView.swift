@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The wrist communicator (v0.92.2), Muse-pattern and
 /// kicked up a notch: the persona's portrait fills the
@@ -39,6 +40,20 @@ struct WatchCommunicatorView: View {
                     .foregroundStyle(model.errorLine == nil ? Color.secondary : Color.orange)
                     .multilineTextAlignment(.center)
                     .shadow(color: .black.opacity(0.7), radius: 3)
+                if !model.partialTranscript.isEmpty {
+                    Text(model.partialTranscript)
+                        .font(.caption)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 6)
+                        .shadow(color: .black.opacity(0.8), radius: 3)
+                }
+                if let voiceLabel = model.voiceLabel, model.phase == .speaking {
+                    Text(voiceLabel)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .shadow(color: .black.opacity(0.7), radius: 3)
+                }
                 if let last = model.turns.last, model.phase == .speaking || model.phase == .idle {
                     Text(last.replyText)
                         .font(.caption)
@@ -85,13 +100,31 @@ struct WatchCommunicatorView: View {
         }
     }
 
-    /// The portrait, full-bleed. A subtle pulse while
-    /// speaking — presence, not a fake mouth.
+    /// The portrait, full-bleed. Gus wears the
+    /// operator's imported-avatar portrait when it has
+    /// synced from the phone (v0.92.3, runtime sync of
+    /// their own file — personal-use license, replace
+    /// with a licensed avatar before App Store
+    /// distribution); everyone else wears their stock
+    /// portrait. The jaw pulse is amplitude-driven
+    /// (viseme-lite) — true lip-sync needs a rigged
+    /// model on the wrist, later work. Tap while
+    /// speaking to barge in.
     private var avatar: some View {
-        Image(persona.faceImageName)
-            .resizable()
-            .scaledToFill()
-            .scaleEffect(pulse ? 1.04 : 1.0)
+        Group {
+            if persona.id == "gus",
+               let data = model.customAvatarData,
+               let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(persona.faceImageName).resizable().scaledToFill()
+            }
+        }
+            .scaleEffect(
+                x: pulse ? 1.04 : 1.0,
+                y: (pulse ? 1.04 : 1.0) * (1 + model.jawLevel * 0.03),
+                anchor: .bottom)
+            .onTapGesture { model.bargeIn() }
             .animation(
                 pulse
                     ? .easeInOut(duration: 0.7).repeatForever(autoreverses: true)
@@ -109,7 +142,7 @@ struct WatchCommunicatorView: View {
                 }
             } else {
                 roundButton(systemName: "phone.fill", tint: .green, label: "Call") {
-                    model.startCall()
+                    model.startCall(to: persona)
                 }
             }
             roundButton(systemName: "bubble.left.fill", tint: .blue, label: "Chat") {

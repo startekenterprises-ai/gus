@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UIKit
 
 /// Bring your own 3D avatar (v0.87.0): the operator can
 /// import a .vrm model (an Avaturn or VRoid Studio
@@ -143,11 +144,46 @@ final class CustomAvatarStore: ObservableObject {
         return nil
     }
 
+    /// Watch portrait (v0.92.3): a still of the
+    /// imported model captured from the stage on this
+    /// phone, kept beside the model and synced to the
+    /// wrist at runtime. The operator's own imported
+    /// file only — personal-use license, never bundled
+    /// or committed; replace with a licensed avatar
+    /// before App Store distribution.
+    static var watchPortraitURL: URL {
+        fileURL.deletingLastPathComponent()
+            .appendingPathComponent("watch-portrait.jpg")
+    }
+
+    func watchPortraitJPEG() -> Data? {
+        try? Data(contentsOf: Self.watchPortraitURL)
+    }
+
+    /// Save a stage capture as the watch portrait:
+    /// composited on navy (the stage is transparent),
+    /// downscaled to wrist size, JPEG.
+    func saveWatchPortrait(_ image: UIImage) {
+        let side: CGFloat = 416
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: side, height: side))
+        let composed = renderer.image { context in
+            UIColor(red: 0.03, green: 0.07, blue: 0.18, alpha: 1)
+                .setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        if let jpeg = composed.jpegData(compressionQuality: 0.85) {
+            try? jpeg.write(to: Self.watchPortraitURL, options: .atomic)
+        }
+    }
+
     /// Back to the stock pair: delete the copy, clear
     /// the switch, and let the next call wear Seed-san /
     /// the sample model again.
     func removeModel() {
         try? FileManager.default.removeItem(at: Self.fileURL)
+        try? FileManager.default.removeItem(at: Self.watchPortraitURL)
         enabled = false
         UserDefaults.standard.set(false, forKey: Self.enabledKey)
         bumpRevision()
