@@ -96,7 +96,7 @@ test("expanded bar keeps Quick/Balanced/Detailed and their description in view",
   // The room comes from the stage stepping down, the
   // status compacting, and the transcript floor — not
   // from the controls.
-  assert.match(callView, /stageThumb \|\| controlBarExpanded \? 116/);
+  assert.match(callView, /if stageThumb \|\| controlBarExpanded \{ return 116 \}/);
   assert.match(callView, /if stageThumb \|\| controlBarExpanded \{ return 104 \}/);
   assert.match(callView, /controlBarExpanded \? 56 : 120/);
   // The quality row and its one-line description ride

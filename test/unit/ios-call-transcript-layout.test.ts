@@ -88,10 +88,10 @@ test("the stage is dominant, the thumbnail is the operator's choice (v0.81.0)", 
   // v0.84.0: an expanded control bar steps the stage
   // down too, so Quick/Balanced/Detailed clear the fold.
   assert.ok(header.includes("if stageThumb || controlBarExpanded { return 104 }"));
-  const m = header.match(/return inCall \? (\d+) : (\d+)/);
-  assert.ok(m, "stageSide must size by inCall");
-  assert.equal(Number(m[1]), 260);
-  assert.equal(Number(m[2]), 232);
+  // v0.92.0: Face framing is bigger still (344);
+  // Upper keeps the 260/232 the stage opened with.
+  assert.ok(header.includes('case "face": return inCall ? 344 : 308'));
+  assert.ok(header.includes("default: return inCall ? 260 : 232"));
 });
 
 test("notices are capped while a call is live", () => {

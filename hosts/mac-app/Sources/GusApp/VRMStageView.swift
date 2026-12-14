@@ -29,7 +29,7 @@ struct MacVRMStageView: View {
     /// click-to-flip. Nil is the call stage as before.
     var thumbnailSide: CGFloat? = nil
     @StateObject private var bridge = MacVRMStageBridge()
-    @State private var fullBody = false
+    @AppStorage("gus.avatar.framing") private var avatarFraming = "upper"
 
     private var speaking: Bool {
         model.voiceInCall && model.voicePhase == "speaking"
@@ -54,10 +54,24 @@ struct MacVRMStageView: View {
     }
 
     private var stageHeight: CGFloat {
-        thumbnailSide ?? (fullBody ? 340 : 190)
+        if let thumbnailSide { return thumbnailSide }
+        switch avatarFraming {
+        case "face": return 320
+        case "full": return 460
+        default: return 190
+        }
     }
     private var stageWidth: CGFloat {
-        thumbnailSide ?? 190
+        if let thumbnailSide { return thumbnailSide }
+        switch avatarFraming {
+        case "face": return 320
+        case "full": return 248
+        default: return 190
+        }
+    }
+    private func cycleFraming() {
+        avatarFraming = avatarFraming == "face" ? "upper"
+            : avatarFraming == "upper" ? "full" : "face"
     }
 
     var body: some View {
@@ -75,27 +89,26 @@ struct MacVRMStageView: View {
                                        weight: weight,
                                        speaking: speaking,
                                        framing: thumbnailSide == nil
-                                           && fullBody ? "full" : "head",
+                                           ? avatarFraming : "head",
                                        modelFile: modelFile)
                         .frame(width: stageWidth, height: stageHeight)
                 }
                 .frame(width: stageWidth, height: stageHeight)
-                .clipShape(AnyShape(thumbnailSide == nil && fullBody
+                .clipShape(AnyShape(thumbnailSide == nil && avatarFraming != "upper"
                     ? AnyShape(RoundedRectangle(cornerRadius: 24))
                     : AnyShape(Circle())))
                 .overlay {
                     if thumbnailSide == nil {
                         Color.clear
                             .contentShape(Rectangle())
-                            .onTapGesture { fullBody.toggle() }
+                            .onTapGesture { cycleFraming() }
                     }
                 }
-                .animation(.easeInOut(duration: 0.45), value: fullBody)
+                .animation(.easeInOut(duration: 0.45), value: avatarFraming)
             }
         }
         .help(thumbnailSide == nil
-            ? (fullBody ? "Click to return to the headshot."
-                        : "Click for the full-body view.")
+            ? "Click to cycle Face, Upper body, Full body framing."
             : "Your imported avatar")
     }
 

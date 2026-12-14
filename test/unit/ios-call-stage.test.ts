@@ -34,7 +34,7 @@ const bar = callView.slice(
 test("the stage cycles head → full body → thumbnail on tap", () => {
   assert.match(callView, /@State private var stageThumb = false/);
   assert.match(header, /private func cycleStage\(\)/);
-  assert.match(header, /vrmFullBody = true/);
+  assert.match(header, /avatarFraming = "full"/);
   assert.match(header, /stageThumb = true/);
   // Both faces take the same gestures: tap cycles,
   // long-press is the persona door.

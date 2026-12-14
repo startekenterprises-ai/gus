@@ -21,7 +21,7 @@ const help = read("packages/panel/src/help.ts");
 test("toggle exists, persisted, default off, eye icon beside Flip/Both/Torch", () => {
   assert.match(callView, /@AppStorage\("gus\.camera\.eyeReflection"\) private var eyeReflection = false/);
   assert.match(callView, /title: "Eye reflection",\s*\n\s*systemImage: "eye",\s*\n\s*filled: eyeReflection/);
-  assert.match(callView, /eyeReflection\.toggle\(\)/);
+  assert.match(callView, /toggleEyeReflection\(\)/);
 });
 
 test("PiP hides in reflection mode; no-avatar falls back untouched", () => {
@@ -35,8 +35,8 @@ test("two reflection circles, dragged as a pair, tap to resize", () => {
   const pair = callView.slice(callView.indexOf("eyeReflectionPair"));
   assert.equal((pair.match(/eyeReflectionCircle\(diameter: diameter\)/g) ?? []).length, 2);
   assert.match(pair, /DragGesture\(\)/);
-  assert.match(pair, /eyeOffset = CGSize\(/);
-  assert.match(pair, /onTapGesture \{ eyeLarge\.toggle\(\) \}/);
+  assert.match(pair, /setEyeAlignment\(/);
+  assert.match(pair, /MagnificationGesture\(\)/);
   assert.match(callView, /clipShape\(Circle\(\)\)/);
 });
 

@@ -106,8 +106,8 @@ test("eye reflection parity: same key, default off, pair drags, click resizes", 
   const pair = chatView.slice(chatView.indexOf("eyeReflectionPair"));
   assert.equal((pair.match(/eyeReflectionCircle\(diameter: diameter\)/g) ?? []).length, 2);
   assert.match(pair, /DragGesture\(\)/);
-  assert.match(pair, /eyeOffset = CGSize\(/);
-  assert.match(pair, /onTapGesture \{ eyeLarge\.toggle\(\) \}/);
+  assert.match(pair, /setEyeAlignment\(/);
+  assert.match(pair, /eyeAdjustRow/);
   assert.match(chatView, /clipShape\(Circle\(\)\)/);
   // Reflection mirrors the feed; frames from the
   // latest-frame store, no second session.

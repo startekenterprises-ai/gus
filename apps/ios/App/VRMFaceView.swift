@@ -77,10 +77,13 @@ struct VRMFaceView: View {
     @StateObject private var bridge = VRMStageBridge()
 
     private var stageHeight: CGFloat {
-        framing == "full" ? min(side * 1.78, 360) : side
+        // v0.92.0: Full body nearly fills the stage
+        // height (was capped 360, a small figure);
+        // Face/Upper are the square head framings.
+        framing == "full" ? min(side * 1.86, 484) : side
     }
     private var stageWidth: CGFloat {
-        framing == "full" ? stageHeight * 0.56 : side
+        framing == "full" ? stageHeight * 0.54 : side
     }
 
     var body: some View {
@@ -109,7 +112,7 @@ struct VRMFaceView: View {
                         .allowsHitTesting(false)
                 }
                 .frame(width: stageWidth, height: stageHeight)
-                .clipShape(AnyShape(framing == "full"
+                .clipShape(AnyShape(framing == "full" || framing == "face"
                     ? AnyShape(RoundedRectangle(cornerRadius: 28))
                     : AnyShape(Circle())))
                 .animation(.easeInOut(duration: 0.45), value: framing)

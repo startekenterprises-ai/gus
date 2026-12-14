@@ -138,8 +138,21 @@ struct ChatView: View {
     /// persisted. The toggle itself persists, under
     /// the phone's key.
     @AppStorage("gus.camera.eyeReflection") private var eyeReflection = false
-    @State private var eyeOffset: CGSize = .zero
-    @State private var eyeLarge = false
+    /// Avatar framing (v0.92.0): Face / Upper body /
+    /// Full body, the phone's key and words.
+    @AppStorage("gus.avatar.framing") private var avatarFraming = "upper"
+    @State private var framingBeforeEye: String? = nil
+    private func toggleEyeReflection() {
+        if eyeReflection {
+            eyeReflection = false
+            if let prior = framingBeforeEye { avatarFraming = prior }
+            framingBeforeEye = nil
+        } else {
+            framingBeforeEye = avatarFraming
+            avatarFraming = "face"
+            eyeReflection = true
+        }
+    }
     /// The self-view PiP's place and size (v0.90.7) —
     /// drag to move, click to pop larger, the phone's
     /// gestures. Session state like the stage size.
@@ -1158,6 +1171,7 @@ struct ChatView: View {
     /// or the full stage when the avatar is hidden —
     /// the phone's three shapes, in the overlay below.
     private var callStage: some View {
+        VStack(spacing: 8) {
         Group {
             if avatarHidden && camera.isOn {
                 // The camera fills the stage (overlay
@@ -1178,8 +1192,8 @@ struct ChatView: View {
                 camera: model.camera,
                 avatarHidden: $avatarHidden,
                 eyeReflection: $eyeReflection,
-                eyeOffset: $eyeOffset,
-                eyeLarge: $eyeLarge,
+                avatarFraming: $avatarFraming,
+                toggleEye: toggleEyeReflection,
                 pipOffset: $pipOffset,
                 pipLarge: $pipLarge,
                 personaName: model.activePersonaDisplayName)
@@ -1189,6 +1203,17 @@ struct ChatView: View {
         .frame(maxWidth: .infinity,
                alignment: callStageThumbnail ? .leading : .center)
         .background(GusTheme.surfaceMuted.opacity(0.6))
+        if !avatarHidden && !callStageThumbnail {
+            Picker("Avatar framing", selection: $avatarFraming) {
+                Text("Face").tag("face")
+                Text("Upper body").tag("upper")
+                Text("Full body").tag("full")
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 360)
+            .help("Avatar framing — Face, Upper body, or Full body")
+        }
+        }
     }
 
     /// The portrait stage at full size: one big button
@@ -1200,7 +1225,7 @@ struct ChatView: View {
                 callStageThumbnail = true
             }
         } label: {
-            stagePortrait(side: 300, cornerRadius: 24)
+            stagePortrait(side: avatarFraming == "face" ? 340 : avatarFraming == "full" ? 380 : 300, cornerRadius: 24)
                 .contentShape(RoundedRectangle(cornerRadius: 24))
         }
         .buttonStyle(.plain)
@@ -1900,8 +1925,51 @@ struct MacCameraStageOverlay: View {
     @ObservedObject var camera: MacCameraController
     @Binding var avatarHidden: Bool
     @Binding var eyeReflection: Bool
-    @Binding var eyeOffset: CGSize
-    @Binding var eyeLarge: Bool
+    @Binding var avatarFraming: String
+    let toggleEye: () -> Void
+    /// Pupil alignment per framing (v0.92.0), the
+    /// phone's keys and defaults.
+    @AppStorage("gus.eye.face.dx") private var eyeFaceDX = 0.0
+    @AppStorage("gus.eye.face.dy") private var eyeFaceDY = -72.0
+    @AppStorage("gus.eye.face.spacing") private var eyeFaceSpacing = 66.0
+    @AppStorage("gus.eye.face.diameter") private var eyeFaceDiameter = 34.0
+    @AppStorage("gus.eye.upper.dx") private var eyeUpperDX = 0.0
+    @AppStorage("gus.eye.upper.dy") private var eyeUpperDY = -58.0
+    @AppStorage("gus.eye.upper.spacing") private var eyeUpperSpacing = 54.0
+    @AppStorage("gus.eye.upper.diameter") private var eyeUpperDiameter = 28.0
+    @AppStorage("gus.eye.full.dx") private var eyeFullDX = 0.0
+    @AppStorage("gus.eye.full.dy") private var eyeFullDY = -198.0
+    @AppStorage("gus.eye.full.spacing") private var eyeFullSpacing = 20.0
+    @AppStorage("gus.eye.full.diameter") private var eyeFullDiameter = 14.0
+    @State private var eyeDragBase: CGSize? = nil
+    private var eyeDX: Double { avatarFraming == "face" ? eyeFaceDX : avatarFraming == "full" ? eyeFullDX : eyeUpperDX }
+    private var eyeDY: Double { avatarFraming == "face" ? eyeFaceDY : avatarFraming == "full" ? eyeFullDY : eyeUpperDY }
+    private var eyeSpacing: Double { avatarFraming == "face" ? eyeFaceSpacing : avatarFraming == "full" ? eyeFullSpacing : eyeUpperSpacing }
+    private var eyeDiameter: Double { avatarFraming == "face" ? eyeFaceDiameter : avatarFraming == "full" ? eyeFullDiameter : eyeUpperDiameter }
+    private func setEyeAlignment(dx: Double? = nil, dy: Double? = nil,
+                                 spacing: Double? = nil, diameter: Double? = nil) {
+        switch avatarFraming {
+        case "face":
+            if let dx { eyeFaceDX = dx }; if let dy { eyeFaceDY = dy }
+            if let spacing { eyeFaceSpacing = spacing }
+            if let diameter { eyeFaceDiameter = diameter }
+        case "full":
+            if let dx { eyeFullDX = dx }; if let dy { eyeFullDY = dy }
+            if let spacing { eyeFullSpacing = spacing }
+            if let diameter { eyeFullDiameter = diameter }
+        default:
+            if let dx { eyeUpperDX = dx }; if let dy { eyeUpperDY = dy }
+            if let spacing { eyeUpperSpacing = spacing }
+            if let diameter { eyeUpperDiameter = diameter }
+        }
+    }
+    private func resetEyeAlignment() {
+        switch avatarFraming {
+        case "face": setEyeAlignment(dx: 0, dy: -72, spacing: 66, diameter: 34)
+        case "full": setEyeAlignment(dx: 0, dy: -198, spacing: 20, diameter: 14)
+        default: setEyeAlignment(dx: 0, dy: -58, spacing: 54, diameter: 28)
+        }
+    }
     @Binding var pipOffset: CGSize
     @Binding var pipLarge: Bool
     let personaName: String
@@ -1921,6 +1989,7 @@ struct MacCameraStageOverlay: View {
                         Spacer()
                         HStack {
                             cameraControlsRow
+                            eyeAdjustRow
                             Spacer()
                         }
                     }
@@ -2020,7 +2089,7 @@ struct MacCameraStageOverlay: View {
                     systemImage: "eye",
                     filled: eyeReflection
                 ) {
-                    eyeReflection.toggle()
+                    toggleEye()
                 }
             }
             cameraMiniButton(
@@ -2064,26 +2133,56 @@ struct MacCameraStageOverlay: View {
     /// video, and the one preview surface stays the
     /// PiP's. The phone's proportions, against the Mac
     /// stage's 300.
+    private var eyeAdjustRow: some View {
+        HStack(spacing: 10) {
+            Text("Pupils").font(.caption).fontWeight(.semibold)
+            Text("Spacing").font(.caption).foregroundColor(.secondary)
+            Button { setEyeAlignment(spacing: max(8, eyeSpacing - 4)) } label: {
+                Image(systemName: "minus.circle.fill")
+            }.help("Pupil spacing smaller")
+            Button { setEyeAlignment(spacing: min(160, eyeSpacing + 4)) } label: {
+                Image(systemName: "plus.circle.fill")
+            }.help("Pupil spacing larger")
+            Text("Size").font(.caption).foregroundColor(.secondary)
+            Button { setEyeAlignment(diameter: max(8, eyeDiameter - 3)) } label: {
+                Image(systemName: "minus.circle.fill")
+            }.help("Pupil size smaller")
+            Button { setEyeAlignment(diameter: min(72, eyeDiameter + 3)) } label: {
+                Image(systemName: "plus.circle.fill")
+            }.help("Pupil size larger")
+            Button("Reset") { resetEyeAlignment() }
+                .font(.caption).fontWeight(.semibold)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Capsule().fill(Color.black.opacity(0.55)))
+        .foregroundColor(.white)
+    }
+
     private var eyeReflectionPair: some View {
-        let stageSide: CGFloat = 300
-        let diameter = stageSide * (eyeLarge ? 0.24 : 0.16)
-        return HStack(spacing: stageSide * 0.20) {
+        let diameter = CGFloat(eyeDiameter)
+        return HStack(spacing: CGFloat(eyeSpacing)) {
             eyeReflectionCircle(diameter: diameter)
             eyeReflectionCircle(diameter: diameter)
         }
-        .offset(x: eyeOffset.width,
-                y: -stageSide * 0.16 + eyeOffset.height)
+        .frame(width: CGFloat(eyeSpacing) + diameter * 2 + 44,
+               height: diameter + 44)
         .contentShape(Rectangle())
-        .onTapGesture { eyeLarge.toggle() }
-        .gesture(
-            DragGesture()
+        .offset(x: CGFloat(eyeDX), y: CGFloat(eyeDY))
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 2)
                 .onChanged { value in
-                    eyeOffset = CGSize(
-                        width: min(max(value.translation.width, -140), 140),
-                        height: min(max(value.translation.height, -120), 160))
+                    if eyeDragBase == nil {
+                        eyeDragBase = CGSize(width: eyeDX, height: eyeDY)
+                    }
+                    let base = eyeDragBase ?? .zero
+                    setEyeAlignment(
+                        dx: min(max(base.width + value.translation.width, -220), 220),
+                        dy: min(max(base.height + value.translation.height, -280), 240))
                 }
+                .onEnded { _ in eyeDragBase = nil }
         )
-        .accessibilityLabel("Your reflection in the avatar's eyes — drag to align with his eyes, click to resize")
+        .accessibilityLabel("Your reflection in the avatar's eyes — drag to align with his eyes, spacing and size steppers below")
     }
 
     private func eyeReflectionCircle(diameter: CGFloat) -> some View {
