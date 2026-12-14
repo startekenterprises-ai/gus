@@ -65,7 +65,7 @@ test("watch face: iPhone gallery saves to Photos add-only, honest copy", () => {
   assert.match(view, /Apple doesn't allow true third-party watch faces/);
   assert.match(view, /Face Gallery → Photos/);
   assert.match(view, /Tapping the time opening Calendar is Apple's Photos-face behavior/);
-  assert.match(view, /GUS complication comes with the Watch communicator/);
+  assert.match(view, /top and bottom complication slots, choose GUS/);
   // Section wired into Settings, plist key present.
   assert.match(read("apps/ios/App/SettingsView.swift"), /WatchFaceSection\(\)/);
   const plist = read("apps/ios/Info.plist");
@@ -95,5 +95,5 @@ test("watch face: help registry entry carries the honest route", () => {
   assert.match(entry!.body, /Apple doesn't allow true third-party watch faces/);
   assert.match(entry!.body, /Face Gallery → Photos/);
   assert.match(entry!.body, /add-only/);
-  assert.match(entry!.body, /GUS complication comes with the Watch communicator/);
+  assert.match(entry!.body, /Talk to Gus opens GUS on your wrist/);
 });

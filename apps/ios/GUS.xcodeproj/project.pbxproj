@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		BB0000000000000000000013 /* GUSWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000009 /* GUSWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BB0000000000000000000113 /* GUSBroadcast.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000101 /* GUSBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BB0000000000000000000213 /* GUSComplications.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000201 /* GUSComplications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +26,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = BB0000000000000000000103;
 			remoteInfo = GUSBroadcast;
+		};
+		BB0000000000000000000211 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BB0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BB0000000000000000000203;
+			remoteInfo = GUSComplications;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -51,12 +59,24 @@
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB0000000000000000000212 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BB0000000000000000000213 /* GUSComplications.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		BB0000000000000000000008 /* GUS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GUS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000000000000000000009 /* GUSWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GUSWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000000000000000000101 /* GUSBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = GUSBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0000000000000000000201 /* GUSComplications.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = GUSComplications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -85,6 +105,11 @@
 			path = Broadcast;
 			sourceTree = "<group>";
 		};
+		BB0000000000000000000202 /* WatchComplications */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WatchComplications;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -109,6 +134,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB0000000000000000000208 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -120,6 +152,7 @@
 				BB0000000000000000000004 /* Watch */,
 				BB0000000000000000000006 /* WatchShared */,
 				BB0000000000000000000102 /* Broadcast */,
+				BB0000000000000000000202 /* WatchComplications */,
 				BB000000000000000000000B /* Products */,
 			);
 			sourceTree = "<group>";
@@ -130,6 +163,7 @@
 				BB0000000000000000000008 /* GUS.app */,
 				BB0000000000000000000009 /* GUSWatch.app */,
 				BB0000000000000000000101 /* GUSBroadcast.appex */,
+				BB0000000000000000000201 /* GUSComplications.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -176,10 +210,12 @@
 				BB0000000000000000000017 /* Sources */,
 				BB0000000000000000000015 /* Frameworks */,
 				BB0000000000000000000020 /* Resources */,
+				BB0000000000000000000212 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				BB0000000000000000000210 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				BB0000000000000000000004 /* Watch */,
@@ -210,6 +246,27 @@
 			productReference = BB0000000000000000000101 /* GUSBroadcast.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		BB0000000000000000000203 /* GUSComplications */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB0000000000000000000204 /* Build configuration list for PBXNativeTarget "GUSComplications" */;
+			buildPhases = (
+				BB0000000000000000000207 /* Sources */,
+				BB0000000000000000000208 /* Frameworks */,
+				BB0000000000000000000209 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				BB0000000000000000000202 /* WatchComplications */,
+				BB0000000000000000000006 /* WatchShared */,
+			);
+			name = GUSComplications;
+			productName = GUSComplications;
+			productReference = BB0000000000000000000201 /* GUSComplications.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -227,6 +284,9 @@
 						CreatedOnToolsVersion = 26.2;
 					};
 					BB0000000000000000000103 = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					BB0000000000000000000203 = {
 						CreatedOnToolsVersion = 26.2;
 					};
 				};
@@ -254,6 +314,7 @@
 				BB0000000000000000000005 /* GUS */,
 				BB0000000000000000000014 /* GUSWatch */,
 				BB0000000000000000000103 /* GUSBroadcast */,
+				BB0000000000000000000203 /* GUSComplications */,
 			);
 		};
 /* End PBXProject section */
@@ -274,6 +335,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		BB0000000000000000000109 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BB0000000000000000000209 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -304,6 +372,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB0000000000000000000207 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -316,6 +391,11 @@
 			isa = PBXTargetDependency;
 			target = BB0000000000000000000103 /* GUSBroadcast */;
 			targetProxy = BB0000000000000000000111 /* PBXContainerItemProxy */;
+		};
+		BB0000000000000000000210 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BB0000000000000000000203 /* GUSComplications */;
+			targetProxy = BB0000000000000000000211 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -352,7 +432,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.92.0;
+				MARKETING_VERSION = 0.92.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -375,7 +455,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.92.0;
+				MARKETING_VERSION = 0.92.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -399,7 +479,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.92.0;
+				MARKETING_VERSION = 0.92.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.broadcast;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -425,7 +505,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.92.0;
+				MARKETING_VERSION = 0.92.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.broadcast;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -439,6 +519,8 @@
 		BB0000000000000000000035 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = GUSWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 69;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
@@ -446,7 +528,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = GUS;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.startekenterprises.gus;
-				MARKETING_VERSION = 0.92.0;
+				MARKETING_VERSION = 0.92.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -460,6 +542,8 @@
 		BB0000000000000000000036 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = GUSWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 69;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
@@ -467,12 +551,64 @@
 				INFOPLIST_KEY_CFBundleDisplayName = GUS;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.startekenterprises.gus;
-				MARKETING_VERSION = 0.92.0;
+				MARKETING_VERSION = 0.92.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		BB0000000000000000000205 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = GUSComplications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 69;
+				DEVELOPMENT_TEAM = XCRAH44MU2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WatchComplicationsInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.92.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp.complications;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		BB0000000000000000000206 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = GUSComplications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 69;
+				DEVELOPMENT_TEAM = XCRAH44MU2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = WatchComplicationsInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.92.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp.complications;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
@@ -562,6 +698,15 @@
 			buildConfigurations = (
 				BB0000000000000000000105 /* Debug */,
 				BB0000000000000000000106 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BB0000000000000000000204 /* Build configuration list for PBXNativeTarget "GUSComplications" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BB0000000000000000000205 /* Debug */,
+				BB0000000000000000000206 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

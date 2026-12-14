@@ -25,6 +25,21 @@ enum WatchLink {
     /// (the core's own words) — the Watch displays exactly
     /// that answer and nothing it invented.
     static let resolutionKey = "gusWatchApprovalResolution"
+
+    /// The app group the Watch app shares with its
+    /// complication extension (v0.92.1): the Watch app
+    /// mirrors each snapshot's data into the group
+    /// defaults under `snapshotDefaultsKey`, and the
+    /// "GUS status" complication reads it back. The same
+    /// group identifier the iPhone app and its Broadcast
+    /// extension use — on the wrist it is the Watch app's
+    /// and its extension's shared ground.
+    static let appGroup = "group.com.startekenterprises.gus"
+
+    /// The defaults key the mirrored snapshot data rides
+    /// under, in both the Watch app's own defaults and
+    /// the shared app group.
+    static let snapshotDefaultsKey = "gus.watch.lastSnapshot"
 }
 
 /// One parked approval, in plain words for a wrist (v0.27.0):

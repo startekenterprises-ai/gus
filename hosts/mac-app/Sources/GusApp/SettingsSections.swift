@@ -1635,7 +1635,7 @@ struct ProtectionSettingsView: View {
     }
 }
 
-/// Watch face pack (v0.91.9) — Mac parity for the iPhone's
+/// Watch face pack (v0.91.9, recentered v0.92.1) — Mac parity for the iPhone's
 /// Settings gallery. Apple allows no true third-party watch
 /// faces; every face app ships wallpaper for Apple's Photos
 /// face, and so do we. The four images ride the bundle as
@@ -1656,7 +1656,7 @@ struct SettingsWatchFaceView: View {
 
     private let faces: [Face] = [
         Face(id: "gus", title: "Gus",
-             blurb: "Gus himself on deep navy, gold ring, room for the time.",
+             blurb: "Gus himself, centered on deep navy in a gold ring.",
              resource: "WatchFaceGus"),
         Face(id: "shield", title: "Shield & spear",
              blurb: "The Agent-Shield knight's shield and jousting spear.",
@@ -1675,7 +1675,7 @@ struct SettingsWatchFaceView: View {
                 SettingsPaneTitle(text: "Watch face")
                 HelpMark(entry: model.help("watch-face"))
             }
-            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Export a face, get it onto your iPhone (AirDrop or Photos sync), then Watch app → Face Gallery → Photos, pick the image, and add complications — Calendar or Activity sit well; a GUS complication comes with the Watch communicator. The faces are composed time-safe: the date and time corners stay dark navy. On the iPhone, Settings → Watch face saves straight to Photos.")
+            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Export a face, get it onto your iPhone (AirDrop or Photos sync), then Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age. The subjects sit dead-center, raised a touch so Apple's time overlay lands below them. On the iPhone, Settings → Watch face saves straight to Photos.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {

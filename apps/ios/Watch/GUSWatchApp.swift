@@ -18,6 +18,12 @@ struct GUSWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WatchRootView()
+                // Complication taps (v0.92.1) arrive as
+                // guswatch://talk or guswatch://status.
+                // Both simply bring GUS to the front today;
+                // the talk link gains its conversation
+                // when the wrist communicator lands.
+                .onOpenURL { _ in }
         }
     }
 }

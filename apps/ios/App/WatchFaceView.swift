@@ -1,20 +1,20 @@
 import Photos
 import SwiftUI
 
-/// Watch face pack (v0.91.9).
+/// Watch face pack (v0.91.9, recentered v0.92.1).
 ///
 /// The honest shape of this feature: Apple does not allow
 /// true third-party watch faces. Every "watch faces" app in
 /// the store — MobyFox and kin — ships wallpaper images for
 /// Apple's own Photos face. So that is what this is, done
-/// properly: four GUS images composed time-safe (the Photos
-/// face overlays the date top-right and the time
-/// bottom-right, so those corners stay dark navy), saved to
+/// properly: four GUS images with the subject dead-center
+/// (raised a touch so the time Apple overlays bottom-right
+/// lands below the subject, not across it), saved to
 /// Photos with one tap, then picked in the Watch app's Face
 /// Gallery. Tapping the time opening Calendar is Apple's
 /// Photos-face behavior, not something a face app controls.
-/// A GUS complication arrives with the Watch communicator;
-/// until then Calendar or Activity sit well on these.
+/// v0.92.1 adds the GUS complications (Talk to Gus, GUS
+/// status) for the Photos face's top and bottom slots.
 struct WatchFace: Identifiable {
     let id: String
     let title: String
@@ -25,7 +25,7 @@ struct WatchFace: Identifiable {
 
     static let pack: [WatchFace] = [
         WatchFace(id: "gus", title: "Gus",
-                  blurb: "Gus himself on deep navy, gold ring, room for the time.",
+                  blurb: "Gus himself, centered on deep navy in a gold ring.",
                   imageName: "WatchFaceGus"),
         WatchFace(id: "shield", title: "Shield & spear",
                   blurb: "The Agent-Shield knight's shield and jousting spear.",
@@ -83,7 +83,7 @@ struct WatchFaceSection: View {
         } header: {
             Text("Watch face")
         } footer: {
-            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos, pick the image, and add complications (Calendar or Activity sit well; a GUS complication comes with the Watch communicator). Tapping the time opening Calendar is Apple's Photos-face behavior.")
+            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.")
         }
         .sheet(item: $preview) { face in
             WatchFacePreview(face: face) { note in

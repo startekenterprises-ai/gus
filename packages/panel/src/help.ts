@@ -282,10 +282,10 @@ export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "watch-face",
     title: "Watch face",
-    tip: "Four GUS wallpapers for Apple's Photos face — Gus, Shield & spear, Didone G, Dog Companion. Save one to Photos, then Watch app → Face Gallery → Photos puts it on your wrist.",
+    tip: "Four centered GUS wallpapers for Apple's Photos face, plus Talk to Gus and GUS status complications for the top and bottom slots.",
     body:
-      "Apple doesn't allow true third-party watch faces — every face app in the store ships wallpaper images for Apple's own Photos face, and the GUS pack does the same, properly: four images (Gus on deep navy with a gold ring, the Shield & spear emblem, the gold Didone G, and a Dog Companion paw) composed time-safe, so the date and time Apple overlays land on dark navy instead of across a face.\n\n" +
-      "On the iPhone: Settings → Watch face, tap a face, Save to Photos (add-only — GUS puts the image in and never reads your library), then open the Watch app → Face Gallery → Photos, pick the image, and add complications — Calendar or Activity sit well; a GUS complication comes with the Watch communicator. On the Mac: Settings → Watch face exports the image, ready to AirDrop or sync to the iPhone. Tapping the time opening Calendar is Apple's Photos-face behavior, not something any face app controls.",
+      "Apple doesn't allow true third-party watch faces — every face app in the store ships wallpaper images for Apple's own Photos face, and the GUS pack does the same, properly: four images (Gus on deep navy with a gold ring, the Shield & spear emblem, the gold Didone G, and a Dog Companion paw) with the subject dead-center, raised a touch so the time Apple overlays lands below it instead of across it.\n\n" +
+      "On the iPhone: Settings → Watch face, tap a face, Save to Photos (add-only — GUS puts the image in and never reads your library), then open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age (it updates whenever the phone sends the Watch a fresh snapshot). On the Mac: Settings → Watch face exports the image, ready to AirDrop or sync to the iPhone. Tapping the time opening Calendar is Apple's Photos-face behavior, not something any face app controls.",
   },
 ];
 

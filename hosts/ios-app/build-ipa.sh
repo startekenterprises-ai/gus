@@ -239,6 +239,17 @@ for WATCH_FACE in Gus Shield G Dog; do
   fi
 done
 
+# v0.92.1: the Watch app icon (Didone G, same master as
+# the iPhone icon) — every watch size rides as base64
+# text in the Watch target's asset catalog and decodes
+# here into the PNGs actool compiles. Without this the
+# wrist showed the gray placeholder target.
+for WATCH_ICON_B64 in "$PROJECT_DIR"/Watch/Assets.xcassets/AppIcon.appiconset/*.png.b64; do
+  [ -f "$WATCH_ICON_B64" ] || continue
+  base64 -d < "$WATCH_ICON_B64" > "${WATCH_ICON_B64%.b64}" \
+    || fail "decoding the Watch app icon ($WATCH_ICON_B64) failed."
+done
+
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
 # -skipMacroValidation: LLM.swift ships a swift-syntax macro target

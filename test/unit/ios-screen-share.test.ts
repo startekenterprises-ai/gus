@@ -111,7 +111,7 @@ test("pbxproj: the broadcast extension target exists, wired end to end", () => {
   // Its build phases ride the target.
   assert.match(pbxproj, /BB0000000000000000000107 \/\* Sources \*\/,\n\t\t\t\tBB0000000000000000000108 \/\* Frameworks \*\/,\n\t\t\t\tBB0000000000000000000109 \/\* Resources \*\//);
   // The project lists it as a target.
-  assert.match(pbxproj, /targets = \(\n\t\t\t\tBB0000000000000000000005 \/\* GUS \*\/,\n\t\t\t\tBB0000000000000000000014 \/\* GUSWatch \*\/,\n\t\t\t\tBB0000000000000000000103 \/\* GUSBroadcast \*\/,\n\t\t\t\);/);
+  assert.match(pbxproj, /targets = \(\n\t\t\t\tBB0000000000000000000005 \/\* GUS \*\/,\n\t\t\t\tBB0000000000000000000014 \/\* GUSWatch \*\/,\n\t\t\t\tBB0000000000000000000103 \/\* GUSBroadcast \*\/,\n\t\t\t\tBB0000000000000000000203 \/\* GUSComplications \*\/,\n\t\t\t\);/);
   // The app embeds it: copy-files phase (PlugIns, spec 13),
   // its build file, and the target dependency + proxy.
   assert.match(pbxproj, /BB0000000000000000000112 \/\* Embed App Extensions \*\/ = \{\n\t\t\tisa = PBXCopyFilesBuildPhase;/);

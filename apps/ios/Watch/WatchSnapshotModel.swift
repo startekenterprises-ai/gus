@@ -1,5 +1,6 @@
 import Foundation
 import WatchConnectivity
+import WidgetKit
 
 /// The Watch half of the link: receives snapshots from the
 /// iPhone's application context and keeps the latest one.
@@ -28,13 +29,19 @@ final class WatchSnapshotModel: NSObject, ObservableObject {
 
     @Published private(set) var outcomes: [String: ResolutionOutcome] = [:]
 
-    private static let defaultsKey = "gus.watch.lastSnapshot"
+    private static let defaultsKey = WatchLink.snapshotDefaultsKey
 
     override init() {
         super.init()
         if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
            let saved = try? JSONDecoder().decode(WatchSnapshot.self, from: data) {
             snapshot = saved
+            // Mirror the persisted snapshot into the app
+            // group too (v0.92.1): after an update the
+            // complications should show the last known
+            // picture immediately, not wait for the phone
+            // to publish again.
+            Self.mirrorToAppGroup(data)
         }
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -53,6 +60,11 @@ final class WatchSnapshotModel: NSObject, ObservableObject {
         else { return }
         snapshot = decoded
         UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        Self.mirrorToAppGroup(data)
+        // Fresh words for the wrist complications
+        // (v0.92.1) — reload now rather than on their
+        // hourly backstop.
+        WidgetCenter.shared.reloadAllTimelines()
         // Outcomes for approvals the new snapshot no longer
         // lists have done their job — the row is gone, and a
         // kept outcome could only attach yesterday's answer
@@ -60,6 +72,16 @@ final class WatchSnapshotModel: NSObject, ObservableObject {
         // until its answer lands.
         let live = Set(decoded.pendingApprovals.map(\.id))
         outcomes = outcomes.filter { live.contains($0.key) || $0.value == .sending }
+    }
+
+    /// Write the snapshot data where the complication
+    /// extension can read it (v0.92.1). Best-effort: if
+    /// the group container is unavailable the Watch app
+    /// itself is unaffected, and the complication falls
+    /// back to its honest no-snapshot line.
+    private static func mirrorToAppGroup(_ data: Data) {
+        UserDefaults(suiteName: WatchLink.appGroup)?
+            .set(data, forKey: WatchLink.snapshotDefaultsKey)
     }
 
     /// Send a resolution to the iPhone and record the

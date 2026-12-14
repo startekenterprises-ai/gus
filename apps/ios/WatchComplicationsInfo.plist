@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	GUS watch complications — the WidgetKit extension's
+	Info.plist (v0.92.1).
+
+	Like every other plist in this project, this file lives
+	at apps/ios/, OUTSIDE every file-system-synchronized
+	group (the WatchComplications/ group holds only the
+	Swift), and the extension target's INFOPLIST_FILE
+	points here — the v0.17.3 lesson: a physical plist
+	inside a synchronized group is also copied as a bundle
+	resource and collides with the processed plist.
+
+	The NSExtension dict is the documented minimal set for
+	a WidgetKit extension: the widgetkit point identifier.
+	The principal class is the SwiftUI App-extension entry
+	(@main WidgetBundle), which WidgetKit discovers
+	without an NSExtensionPrincipalClass entry.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>GUS</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>XPC!</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+</dict>
+</plist>
