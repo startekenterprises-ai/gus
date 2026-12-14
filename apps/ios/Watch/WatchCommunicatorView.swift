@@ -287,13 +287,25 @@ struct WatchDisplayBoardView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Picker("Board", selection: $mode) {
-                ForEach(Mode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
+            // Segmented style is unavailable on watchOS;
+            // three capsule buttons give the same one-tap
+            // mode switch in a watch-native shape.
+            HStack(spacing: 4) {
+                ForEach(Mode.allCases) { option in
+                    Button(option.rawValue) { mode = option }
+                        .font(.caption2)
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 6)
+                        .background(
+                            Capsule().fill(
+                                mode == option
+                                    ? Color.accentColor
+                                    : Color.gray.opacity(0.3)))
+                        .foregroundStyle(
+                            mode == option ? Color.white : Color.primary)
+                        .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
 
             Spacer()
             Text(boardText)

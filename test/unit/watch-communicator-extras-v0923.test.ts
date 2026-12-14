@@ -1,5 +1,5 @@
 /**
- * v0.92.3: Watch communicator extras — streaming call,
+ * v0.92.4: Watch communicator extras — streaming call,
  * persona Kokoro voice from the phone, imported avatar
  * on the wrist. Glenn: "if streaming is better lets go
  * for it; wrist voice should be persona Kokoro from the
@@ -92,11 +92,11 @@ test("watch usage strings for mic and speech", () => {
   assert.equal((pbxproj.match(/INFOPLIST_KEY_NSSpeechRecognitionUsageDescription/g) ?? []).length, 2);
 });
 
-test("version 0.92.3 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.3"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.3/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.3"/);
+test("version 0.92.4 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.4"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.4/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.4"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.3;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.4;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

@@ -173,7 +173,7 @@ test("watch app icon: Didone G at every watch size, decoded at build", () => {
     );
     assert.ok(entry, `${size}@${scale}x entry`);
     assert.equal(entry.idiom, idiom);
-    const b64 = `${dir}/${entry.filename}.b64`;
+    const b64 = `apps/ios/WatchIconMasters/${entry.filename}.b64`;
     assert.ok(existsSync(join(root, b64)), b64);
     const px = Math.round(parseFloat(size) * scale);
     assert.deepEqual(
@@ -184,7 +184,7 @@ test("watch app icon: Didone G at every watch size, decoded at build", () => {
   }
   // Same Didone G master as the iPhone icon.
   assert.equal(
-    read(`${dir}/AppIcon-1024.png.b64`),
+    read("apps/ios/WatchIconMasters/AppIcon-1024.png.b64"),
     read("apps/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png.b64"),
   );
   // Watch target names the icon; build script decodes the
@@ -195,7 +195,7 @@ test("watch app icon: Didone G at every watch size, decoded at build", () => {
     2,
     "Watch app icon name, Debug+Release",
   );
-  assert.match(read("hosts/ios-app/build-ipa.sh"), /Watch\/Assets\.xcassets\/AppIcon\.appiconset\/\*\.png\.b64/);
+  assert.match(read("hosts/ios-app/build-ipa.sh"), /WatchIconMasters\/\*\.png\.b64/);
   assert.match(read(".gitignore"), /apps\/ios\/Watch\/Assets\.xcassets\/AppIcon\.appiconset\/\*\.png/);
 });
 

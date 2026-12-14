@@ -75,7 +75,7 @@ test("communicator model: utterance message, speech, haptics, call loop", () => 
   assert.match(model, /synthesizer\.speak\(utterance\)/);
   assert.match(model, /WKInterfaceDevice\.current\(\)\.play\(\.success\)/);
   // Call loop: speech ending resumes listening
-  // (streaming since v0.92.3, dictation fallback).
+  // (streaming since v0.92.4, dictation fallback).
   assert.match(model, /beginListening\(\)/);
   // Kept state persists in the app group.
   assert.match(model, /UserDefaults\(suiteName: WatchLink\.appGroup\)/);
@@ -206,11 +206,11 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
   assert.match(mac, /GUS is now a communicator: full-screen persona, Call \/ Chat \/ Mic/);
 });
 
-test("version 0.92.3 in every spot (bumped)", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.3"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.3/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.3"/);
+test("version 0.92.4 in every spot (bumped)", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.4"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.4/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.4"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.3;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.4;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });
