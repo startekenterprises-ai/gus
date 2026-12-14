@@ -111,7 +111,7 @@ test("smarter tier: the Swift manifest embeds the same pins", () => {
   assert.ok(swiftManifest.includes("4_692_673_952"));
   assert.ok(swiftManifest.includes(smarter.fileName));
   assert.ok(
-    swiftManifest.includes("brainSmarter, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"),
+    swiftManifest.includes("brainSmarter, brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"),
     "brainSmarter stands in the downloads list among the older brains (v0.90.8 order)",
   );
 });
@@ -143,11 +143,11 @@ test("smarter tier: the fit math — Q4_K_S fits a 12 GB phone, Q4_K_M does not"
 test("smarter tier: the older Smarter is an Advanced entry over the same library — no tier layer", () => {
   assert.ok(pickerListRegion.length > 0, "the Basics list exists");
   assert.ok(
-    pickerListRegion.includes("[brainVision, brainUncensoredVision, brainSmarter]"),
+    pickerListRegion.includes("[brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter]"),
     "the downloadable Basics cards are the manifest entries themselves (v0.90.8)",
   );
   assert.ok(
-    pickerListRegion.includes("[brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"),
+    pickerListRegion.includes("[brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"),
     "Smartest is a Basics card now (v0.91.7); the rest stand in Advanced",
   );
   assert.ok(
@@ -207,7 +207,7 @@ test("smarter tier: the card rides the existing library machinery", () => {
 
 test("smarter tier: Settings hosts the Basics cards", () => {
   assert.ok(
-    settingsView.includes("SmarterVisionCard()"),
+    settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"),
     "Settings' Brains section is the Basics cards, Smarter among them",
   );
   assert.ok(

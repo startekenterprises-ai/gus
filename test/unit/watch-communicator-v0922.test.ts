@@ -48,7 +48,7 @@ test("communicator home: full-screen avatar, Call/Chat/Mic, shelf swipe", () => 
   assert.match(view, /systemName: "phone\.down\.fill", tint: \.red, label: "End call"/);
   // Avatar fills the screen; pulse while speaking.
   assert.match(view, /Image\(persona\.faceImageName\)/);
-  assert.match(view, /\.scaledToFill\(\)/);
+  assert.match(view, /aspectRatio\(contentMode: \.fill\)/); // centered fill since v0.92.11
   assert.match(view, /pulse \? 1\.04 : 1\.0/);
   // The notch: swipe switches personas along the shelf.
   assert.match(view, /model\.stepPersona\(by: 1, in: shelf, snapshot: snapshot\)/);
@@ -206,11 +206,11 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
   assert.match(mac, /GUS is now a communicator: full-screen persona, Call \/ Chat \/ Mic/);
 });
 
-test("version 0.92.10 in every spot (bumped)", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.10"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.10/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.10"/);
+test("version 0.92.11 in every spot (bumped)", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.11"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.11/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.11"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.10;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.11;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

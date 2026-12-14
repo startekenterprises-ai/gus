@@ -20,20 +20,32 @@ never a guessed model list.
 
 ## The Basics, on the Mac
 
-The same three plain names as the iPhone, the actual model
-in small print:
+The same four plain names as the iPhone, the actual model
+in small print — the model behind a name can differ per
+platform, and the card says which one it is:
 
 | Basics | Ollama tag | MLX id | Size |
 |---|---|---|---|
-| Everyday (chats + sees) | `qwen2.5vl:3b` | `mlx-community/Qwen2.5-VL-3B-Instruct-4bit` | ~3.2 GB |
-| Smarter (chats + sees, bigger) | `qwen2.5vl:7b` | `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` | ~6 GB |
-| Most open (uncensored, text only) | `dolphin3` | `mlx-community/dolphin-2.9.4-llama3.1-8b-4bit` | ~5 GB |
+| Everyday vision (chats + sees) | `qwen2.5vl:3b` | `mlx-community/Qwen2.5-VL-3B-Instruct-4bit` | ~3.2 GB |
+| Smarter vision (chats + sees, bigger) | `qwen2.5vl:7b` | `mlx-community/Qwen2.5-VL-7B-Instruct-4bit` | ~6 GB |
+| Smarter uncensored vision (uncensored; text only on Mac) | `dolphin3` | `mlx-community/dolphin-2.9.4-llama3.1-8b-4bit` | ~5 GB |
+| Smartest (text only) | `llama3.1:8b` | `mlx-community/Meta-Llama-3.1-8B-Instruct-4bit` | ~5 GB |
 
-Most open on the Mac is Dolphin, the well-known uncensored
-line; the iPhone's uncensored Qwen3 has no Ollama/MLX twin,
-and the card says so rather than pretending otherwise. Any
-other model either engine carries can be typed in under
-Advanced.
+On the iPhone, Smarter vision and Smarter uncensored
+vision are Qwen3-VL 8B pairs at IQ3_M (about 4.65 GB each
+with the vision projector — lower precision is what fits
+an 8B on a phone; offered only where the phone's memory
+can hold them). On the Mac, Smarter vision stays the 7B
+above, and Smarter uncensored vision is Dolphin, the
+well-known uncensored line; the iPhone's abliterated
+Qwen3-VL 8B has no Ollama/MLX twin yet, and the card says
+so rather than pretending otherwise. Any other model
+either engine carries can be typed in under Advanced.
+On the iPhone, Settings → Advanced — download other
+models leads with Downloaded brains: every downloaded
+brain with its size and the total space, sortable by size
+or name, deletable except Everyday vision (which always
+stays), with the not-downloaded brains listed below.
 
 ## Ollama (the easy door)
 

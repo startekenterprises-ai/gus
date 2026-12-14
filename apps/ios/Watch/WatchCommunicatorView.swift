@@ -139,19 +139,38 @@ struct WatchCommunicatorView: View {
     /// model on the wrist, later work. Tap while
     /// speaking to barge in.
     private var avatar: some View {
-        Group {
-            if persona.id == "gus",
-               let data = model.customAvatarData,
-               let image = UIImage(data: data) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Image(persona.faceImageName).resizable().scaledToFill()
+        // Centered on both axes (v0.92.11, Glenn's field
+        // report: the imported avatar sat off-center).
+        // The image fills a frame exactly the screen's
+        // size and is clipped to it, so the crop is
+        // centered left-right AND top-bottom — for the
+        // imported still and every persona portrait
+        // alike. Before, an unframed scaledToFill image
+        // in the bottom-aligned ZStack anchored its
+        // overflow to the bottom edge, and the pulse
+        // scaled from the bottom too, dragging the face
+        // off center on both counts.
+        GeometryReader { geo in
+            Group {
+                if persona.id == "gus",
+                   let data = model.customAvatarData,
+                   let image = UIImage(data: data) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Image(persona.faceImageName)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
             .scaleEffect(
                 x: pulse ? 1.04 : 1.0,
                 y: (pulse ? 1.04 : 1.0) * (1 + model.jawLevel * 0.03),
-                anchor: .bottom)
+                anchor: .center)
             .onTapGesture { model.bargeIn() }
             .animation(
                 pulse
@@ -309,11 +328,34 @@ struct WatchDisplayBoardView: View {
     }
 
     @State private var mode: Mode = .nameTag
+    /// Full-screen text (v0.92.11, Glenn): tap the big
+    /// text and the board is ONLY the text — no mode
+    /// pills, no Edit — tap again and the controls
+    /// return. Works in every mode (Name / Msg / Caps).
+    @State private var fullScreen = false
     @State private var editing = false
     @State private var draft = ""
     @FocusState private var draftFocused: Bool
 
     var body: some View {
+        if fullScreen {
+            Text(boardText)
+                .font(boardFont)
+                .fontWeight(.bold)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.4)
+                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { fullScreen = false }
+                .ignoresSafeArea()
+                .accessibilityLabel("\(boardText). Tap to show the controls again.")
+        } else {
+            board
+        }
+    }
+
+    private var board: some View {
         VStack(spacing: 6) {
             // Segmented style is unavailable on watchOS;
             // three capsule buttons give the same one-tap
@@ -344,6 +386,9 @@ struct WatchDisplayBoardView: View {
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.4)
                 .padding(.horizontal, 4)
+                .contentShape(Rectangle())
+                .onTapGesture { fullScreen = true }
+                .accessibilityLabel("\(boardText). Tap for full screen.")
             Spacer()
 
             if mode != .captions {

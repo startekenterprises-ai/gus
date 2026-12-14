@@ -34,8 +34,8 @@ test("labels: the four Basics names, honest about vision", () => {
   assert.ok(names.includes("Smarter uncensored vision"));
   assert.ok(names.includes("Most open (text only)"), "old text brain kept under Advanced");
   assert.ok(names.includes("Smartest (text only)"));
-  assert.ok(swiftManifest.includes('static let plainName = "Smarter vision"'),
-    "the bigger vision brain is Smarter vision");
+  assert.ok(swiftManifest.includes('plainName: "Smarter vision"'),
+    "the bigger vision brain is Smarter vision (a real download since v0.92.11)");
   // v0.92.10: the uncensored vision brain IS catalogued —
   // its card may say vision because it carries a projector;
   // text-only uncensored entries still say text only.
@@ -45,7 +45,7 @@ test("labels: the four Basics names, honest about vision", () => {
         `${d.plainName} does not pretend to see`);
     }
   }
-  assert.ok(help.includes("Smarter uncensored vision is the abliterated Qwen3-VL 4B"),
+  assert.ok(help.includes("Smarter uncensored vision is the abliterated Qwen3-VL 8B"),
     "the help names the uncensored vision brain");
 });
 
@@ -75,8 +75,8 @@ test("labels: no older/techies naming on main surfaces", () => {
 test("lineup: four Basics cards in order on iPhone and Mac", () => {
   const order = [
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)"),
-    settingsView.indexOf("SmarterVisionCard()"),
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)"),
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"),
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterUncensoredVision)"),
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
   ];
   assert.ok(order.every((i) => i >= 0), "all four cards stand in Settings");
@@ -98,9 +98,9 @@ test("persona picker: the four lineup brains, not just downloaded ones", () => {
     personaPicker.indexOf("private func brainCard"),
     personaPicker.indexOf("private func pickBrain"));
   assert.ok(card.includes("GUSModelManifest.brainVision"), "Everyday vision row");
-  assert.ok(card.includes("GUSModelManifest.SmarterVision.plainName"),
-    "Smarter vision shown, honestly not pickable on iPhone");
-  assert.ok(card.includes("brainUncensoredVision"), "Smarter uncensored vision row");
+  assert.ok(card.includes("brainSmarterVision"),
+    "Smarter vision row, pickable since v0.92.11");
+  assert.ok(card.includes("brainSmarterUncensoredVision"), "Smarter uncensored vision row");
   assert.ok(card.includes("brainSmarter"), "Smartest row");
   assert.ok(!card.includes("library.downloadedEntries"),
     "the picker no longer lists only downloaded brains");

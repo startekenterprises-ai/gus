@@ -14,15 +14,14 @@ import Foundation
 // Two delivery classes, named honestly:
 //   - downloads: fetched by ModelLibrary (ModelDownloader.swift)
 //     into Application Support, sha256-verified before use.
-//     Six entries. Since v0.90.8 the SIMPLE lineup is
-//     three Basics cards (see basicsEntries): Everyday —
+//     Nine entries. Since v0.90.8 the SIMPLE lineup is
+//     the Basics cards (see basicsEntries): Everyday —
 //     the vision brain (v0.48.0), a PAIR entry whose model
 //     file travels with a vision projector file (see
 //     ProjectorFile), now the required entry and the
 //     first-launch download because it chats AND sees —
-//     Smarter (the bigger vision model; its card below
-//     explains why the iPhone does not offer it yet), and
-//     Smarter uncensored vision (v0.92.10). The older brains
+//     Smarter vision and Smarter uncensored vision (the
+//     8B seeing brains, v0.92.11), and Smartest. The older brains
 //     (the text-only Standard and Smarter, Most open
 //     Smarter, the Open brain) stay downloadable and
 //     usable under Advanced — nothing already downloaded
@@ -132,7 +131,8 @@ struct ModelDownloadEntry: Equatable {
 
     /// Vision-capable (v0.92.10): an entry sees photos
     /// exactly when it carries a projector pair — Everyday
-    /// vision and Smarter uncensored vision today. Every
+    /// vision, both Smarter vision brains, and the smaller
+    /// uncensored vision brain today. Every
     /// photo/Watching gate asks THIS, never a hard-coded
     /// entry id, so a seeing brain in use looks with its
     /// own pair.
@@ -257,14 +257,17 @@ enum GUSModelManifest {
     )
 
 
-    /// Smarter uncensored vision (v0.92.10, Glenn's label
-    /// verbatim): huihui-ai's abliterated Qwen3-VL-4B-
+    /// Uncensored vision — smaller, faster (the Basics
+    /// "Smarter uncensored vision" card in v0.92.10;
+    /// demoted to Advanced in v0.92.11 when the 8B pair
+    /// below took the slot — same stable id, so existing
+    /// downloads and persona assignments keep resolving):
+    /// huihui-ai's abliterated Qwen3-VL-4B-
     /// Instruct — refusal direction removed, vision kept —
     /// in mradermacher's GGUF conversion at Q4_K_M, paired
-    /// with its Q8_0 projector. It replaces the text-only
-    /// Most open card in Basics; that brain (brainAggressive)
-    /// stays downloadable under Advanced and every existing
-    /// download/assignment keeps resolving by its stable id.
+    /// with its Q8_0 projector. It replaced the text-only
+    /// Most open card in Basics for one build; that brain
+    /// (brainAggressive) stays downloadable under Advanced.
     /// Pins read from the Hugging Face API (siblings/lfs
     /// sha256 + size) on 2026-12-14: model 2,497,282,496
     /// bytes, projector 453,974,624, combined 2,951,257,120
@@ -281,14 +284,77 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.Q4_K_M.gguf")!,
         bytes: 2_497_282_496,
         sha256: "20d58872549c13f5476622d2385027e1b346298558822eca8aa33cb8846d5765",
-        plainName: "Smarter uncensored vision",
-        plainDescription: "The uncensored one — tuned to almost never refuse, and it chats and sees photos. Requires download.",
+        plainName: "Uncensored vision — smaller, faster",
+        plainDescription: "Smaller uncensored one — almost never refuses, chats and sees photos, answers faster. Requires download.",
         modelLabel: "Qwen3-VL 4B Instruct, abliterated — Q4_K_M",
         projector: ProjectorFile(
             fileName: "Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf",
             url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf")!,
             bytes: 453_974_624,
             sha256: "cd4503cef5b48c55da5f04edd06e88f3c10344129f19bd9ebffdab32d0590a02")
+    )
+
+    /// Smarter vision (v0.92.11): Qwen3-VL-8B-Instruct
+    /// in mradermacher's i1 GGUF conversion at IQ3_M,
+    /// paired with its Q8_0 projector. This replaces the
+    /// 5.5 GB Qwen2.5-VL-7B card the iPhone could not
+    /// offer (that model stays the Mac's Smarter vision
+    /// through Ollama — local-models.ts; honest per-
+    /// platform copy). IQ3_M is the fit gate's choice,
+    /// not a preference: lower precision is what squeezes
+    /// an 8B pair to 4,648,911,808 bytes combined, under
+    /// the 40%-of-RAM BrainFit cap on a 12 GB phone
+    /// (4,800,000,000) — the same class as Smartest.
+    /// On an 8 GB phone (cap ~3.2 GB) the gate refuses
+    /// the offer in plain words, exactly as it does for
+    /// Smartest. Pins verified against Hugging Face on
+    /// 2026-12-14. Architecture qwen3vl; pinned llama.cpp
+    /// b10068 is past b6907 (Qwen3-VL support) — on-device
+    /// load is Glenn's field-test gate, not claimed here.
+    /// Apache-2.0.
+    static let brainSmarterVision = ModelDownloadEntry(
+        id: "brain-qwen3-vl-8b-instruct-iq3m",
+        fileName: "Qwen3-VL-8B-Instruct.i1-IQ3_M.gguf",
+        url: URL(string: "https://huggingface.co/mradermacher/Qwen3-VL-8B-Instruct-i1-GGUF/resolve/main/Qwen3-VL-8B-Instruct.i1-IQ3_M.gguf")!,
+        bytes: 3_896_621_984,
+        sha256: "c44e15b3bd896afe54f8e61d6269da39ac2767c5896c8fc1b1cd7cde47f70c3c",
+        plainName: "Smarter vision",
+        plainDescription: "Bigger brain — chats and sees, thinks harder. Squeezed to fit, so less precise; slower, warmer. Requires download.",
+        modelLabel: "Qwen3-VL 8B Instruct — IQ3_M",
+        projector: ProjectorFile(
+            fileName: "Qwen3-VL-8B-Instruct.mmproj-Q8_0.gguf",
+            url: URL(string: "https://huggingface.co/mradermacher/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct.mmproj-Q8_0.gguf")!,
+            bytes: 752_289_824,
+            sha256: "7e848608a42de7e514803662b922f3835ce4191cde2709af1a2882d682c67718")
+    )
+
+    /// Smarter uncensored vision (v0.92.11, Glenn's label):
+    /// huihui-ai's abliterated Qwen3-VL-8B-Instruct —
+    /// refusal direction removed, vision kept — in
+    /// mradermacher's i1 GGUF conversion at IQ3_M, paired
+    /// with its Q8_0 projector. It takes the Basics slot
+    /// from the 4B pair above, which stays downloadable
+    /// under Advanced by its stable id. Combined
+    /// 4,648,912,544 bytes: under the BrainFit cap on a
+    /// 12 GB phone, refused in plain words on smaller
+    /// phones, same as Smarter vision. Pins verified
+    /// against Hugging Face on 2026-12-14; architecture
+    /// qwen3vl, llama.cpp b10068 past b6907 — on-device
+    /// load is Glenn's field-test gate. Apache-2.0.
+    static let brainSmarterUncensoredVision = ModelDownloadEntry(
+        id: "brain-qwen3-vl-8b-instruct-abliterated-iq3m",
+        fileName: "Huihui-Qwen3-VL-8B-Instruct-abliterated.i1-IQ3_M.gguf",
+        url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-i1-GGUF/resolve/main/Huihui-Qwen3-VL-8B-Instruct-abliterated.i1-IQ3_M.gguf")!,
+        bytes: 3_896_622_368,
+        sha256: "393db40086e0b3b5802586c9bf93c92500590bbd1c58d387674c8be8dd532891",
+        plainName: "Smarter uncensored vision",
+        plainDescription: "Uncensored bigger brain — almost never refuses, chats and sees, thinks harder. Squeezed to fit; slower, warmer.",
+        modelLabel: "Qwen3-VL 8B Instruct, abliterated — IQ3_M",
+        projector: ProjectorFile(
+            fileName: "Huihui-Qwen3-VL-8B-Instruct-abliterated.mmproj-Q8_0.gguf",
+            url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-8B-Instruct-abliterated.mmproj-Q8_0.gguf")!,
+            bytes: 752_290_176,
+            sha256: "8083b2ccf0351ce673fca1dd5667ad1fd49861c72dccebb16f3dd32aa6c42fb6")
     )
 
     /// The smarter-tier brain (v0.53.0, roadmap item 30):
@@ -349,67 +415,39 @@ enum GUSModelManifest {
 
     /// Manifest order is also ActiveBrain's fallback
     /// order (v0.90.8): the Basics brains first — Everyday,
-    /// then Smarter uncensored vision — then the older brains, so a phone
-    /// holding several resolves to the simple lineup
-    /// before any legacy entry.
-    static let downloads: [ModelDownloadEntry] = [brainVision, brainUncensoredVision, brainSmarter, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
+    /// Smarter vision, Smarter uncensored vision, Smartest
+    /// — then the older brains, so a phone holding several
+    /// resolves to the simple lineup before any legacy entry.
+    static let downloads: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter, brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
 
     /// The Basics cards (v0.90.8): the ONE simple model
     /// surface, in the order a person meets them —
     /// Everyday (chats and sees; the shipped default),
-    /// Smarter (the bigger vision model — a card of its
-    /// own, SmarterVisionCard, because the iPhone does
-    /// not offer its download yet; see smarterVision
-    /// below), and Smarter uncensored vision (uncensored, chats and sees).
-    /// The downloadable Basics entries are these two; the
-    /// cards ARE the manifest entries, not a layer over
-    /// them, so card, download records, and ActiveBrain
-    /// can never disagree. (Through v0.90.7 this list was
-    /// pickerEntries — five cards including the older
-    /// text-only brains and a separate Vision card. The
-    /// vision brain IS the everyday brain now, so the
-    /// separate card is gone and the older brains moved
-    /// to Advanced.)
-    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainUncensoredVision, brainSmarter]
+    /// Smarter vision and Smarter uncensored vision (the
+    /// 8B seeing brains, downloadable on iPhone since
+    /// v0.92.11 where the phone's memory can hold them),
+    /// and Smartest (text only). The cards ARE the
+    /// manifest entries, not a layer over them, so card,
+    /// download records, and ActiveBrain can never
+    /// disagree.
+    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter]
 
     /// The Advanced list (v0.90.8): every older curated
-    /// brain, still downloadable and usable — for anyone
-    /// who already has one, and for techies who want a
-    /// text-only brain. Manage brains shows these under
-    /// "Advanced — download other models", above the Hugging Face
-    /// search that can pull any GGUF at all.
-    static let advancedEntries: [ModelDownloadEntry] = [brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
+    /// brain, still downloadable and usable — the smaller
+    /// uncensored vision brain first (it still sees), then
+    /// the text-only brains — for anyone who already has
+    /// one, and for techies. Manage brains shows these
+    /// under "Advanced — download other models", above
+    /// the Hugging Face search that can pull any GGUF.
+    static let advancedEntries: [ModelDownloadEntry] = [brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
 
-    /// The Smarter slot of the Basics lineup (v0.90.8):
-    /// Qwen2.5-VL-7B-Instruct at Q4_K_M with its Q8_0
-    /// projector, in the same ggml-org conversion family
-    /// as Everyday. Repo and file names verified against
-    /// the Hugging Face tree listing on 2026-12-13
-    /// (ggml-org/Qwen2.5-VL-7B-Instruct-GGUF:
-    /// Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf, ~4.68 GB, and
-    /// mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf, ~853 MB).
-    /// It is deliberately NOT a download entry yet, for
-    /// two honest reasons: (1) its exact byte sizes and
-    /// sha256 pins have not been read from the repo's
-    /// LFS records, and no unpinned weight joins the
-    /// downloads list; (2) the pair totals ~5.5 GB, over
-    /// the 40%-of-RAM BrainFit cap even on a 12 GB phone
-    /// (cap 4.8 GB), so the fit gate would refuse the
-    /// offer on every current iPhone anyway. On the Mac
-    /// the same model runs through Ollama today
-    /// (qwen2.5vl:7b); the iPhone download joins Basics
-    /// when the pins are verified AND a phone can hold
-    /// the pair. The personas paired with the older
-    /// Smarter brain keep it until then.
-    enum SmarterVision {
-        static let plainName = "Smarter vision"
-        static let plainDescription = "The bigger brain — chats and sees, thinks harder. On the Mac today; too big for iPhone memory yet."
-        static let modelLabel = "Qwen2.5-VL 7B Instruct — Q4_K_M"
-        static let sizeText = "about 5.5 GB"
-        static let repository = "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"
-        static let fileName = "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"
-        static let projectorFileName = "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf"
-    }
+    // The Mac's Smarter vision is a different model —
+    // Qwen2.5-VL-7B through Ollama (qwen2.5vl:7b, ~5.5 GB
+    // pair, pins unverified) — recorded in manifest.json's
+    // lineup.smarterVision and local-models.ts. It was the
+    // iPhone's not-offered card through v0.92.10; the 8B
+    // IQ3_M pair above is the iPhone's Smarter vision now.
+    // Same plain name, honest per-platform small print.
 
     static func entry(id: String) -> ModelDownloadEntry? {
         // The curated manifest first; a custom brain the

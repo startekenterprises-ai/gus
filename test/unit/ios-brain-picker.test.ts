@@ -80,7 +80,7 @@ test("one surface: Settings' Brains section is the Basics cards, once", () => {
   // v0.90.8: three Basics cards (Everyday, Smarter, Most
   // open) replace the five picker cards.
   assert.ok(settingsView.includes('Text("Basics")'), "the Basics lineup heads the section");
-  assert.ok(settingsView.includes("SmarterVisionCard()"), "Smarter stands as its own card");
+  assert.ok(settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"), "Smarter vision stands as its own downloadable card (v0.92.11)");
   assert.ok(
     !settingsView.includes("ForEach(GUSModelManifest.downloads"),
     "the duplicate full-library list no longer stands in Settings",
@@ -104,8 +104,8 @@ test("one source of truth: the Basics list is the manifest entries, in order", (
   const cards = listMatch[1].split(",").map((s) => s.trim());
   assert.deepEqual(
     cards,
-    ["brainVision", "brainUncensoredVision", "brainSmarter"],
-    "Everyday vision, Smarter uncensored vision, and Smartest are the downloadable Basics brains (v0.92.10; Smarter vision is a card, not yet a download)",
+    ["brainVision", "brainSmarterVision", "brainSmarterUncensoredVision", "brainSmarter"],
+    "the four Basics brains are all downloadable entries (v0.92.11)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -205,9 +205,9 @@ test("cards stay cards: every curated description is one short line", () => {
 test("the manager: on-device list, storage total, the rest of the library, the search", () => {
   assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
   assert.ok(settingsView.includes("BrainManagerView()"));
-  assert.ok(managerView.includes('Text("On this iPhone")'), "the manager leads with what's on the phone");
+  assert.ok(managerView.includes('Text("Downloaded brains")'), "the manager leads with Downloaded brains (v0.92.11)");
   assert.ok(
-    managerView.includes("ForEach(library.downloadedEntries, id: \\.id)"),
+    managerView.includes("library.downloadedEntries"),
     "the on-device list is the library's presence-checked inventory",
   );
   assert.ok(managerView.includes("BrainRowView(entry: entry)"),
@@ -225,7 +225,7 @@ test("the manager: on-device list, storage total, the rest of the library, the s
     "the storage total derives from the same inventory",
   );
   assert.ok(
-    managerView.includes("GUSModelManifest.advancedEntries.filter"),
+    managerView.includes("GUSModelManifest.advancedEntries"),
     "the older curated library has its home here under Advanced, not duplicated in Settings",
   );
   assert.ok(managerView.includes("BrainSearchSections()"),

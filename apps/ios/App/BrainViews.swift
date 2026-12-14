@@ -25,6 +25,11 @@ import SwiftUI
 struct BrainRowView: View {
     let entry: ModelDownloadEntry
     @ObservedObject private var library = ModelLibrary.shared
+    /// Delete asks first (v0.92.11): the confirmation
+    /// names the space it frees, so a multi-GB brain is
+    /// never deleted by a stray tap. Everyday vision
+    /// never reaches it — it has no Delete button at all.
+    @State private var confirmingDelete = false
 
     private var isActive: Bool { library.activeEntryID == entry.id }
 
@@ -139,7 +144,7 @@ struct BrainRowView: View {
                 HStack {
                     Button("Verify again") { library.verify(entry) }
                     if entry.id != GUSModelManifest.brainVision.id {
-                        Button("Delete", role: .destructive) { library.delete(entry) }
+                        Button("Delete", role: .destructive) { confirmingDelete = true }
                     }
                 }
                 .font(.callout)
@@ -151,36 +156,18 @@ struct BrainRowView: View {
             }
         }
         .padding(.vertical, 2)
-    }
-}
-
-/// The Smarter Basics card (v0.90.8): the bigger vision
-/// model, in the same card shape as every other brain —
-/// plain name, one line, small print, size, state — but
-/// with no Download button, because the iPhone does not
-/// offer it yet (GUSModelManifest.SmarterVision says
-/// why: unpinned, and too big for phone memory). The
-/// card says so in plain words and points at where it
-/// does run (the Mac, through Ollama) and at the older
-/// Smarter brain under Advanced. A Basics slot that
-/// silently vanished would be the old kluge in a new
-/// shape; a card that fakes a download would be worse.
-struct SmarterVisionCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(GUSModelManifest.SmarterVision.plainName)
-                .font(.callout)
-            Text(GUSModelManifest.SmarterVision.plainDescription)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Text(GUSModelManifest.SmarterVision.modelLabel)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-            Text("Not downloaded · \(GUSModelManifest.SmarterVision.sizeText) — Mac only for now; too big for iPhone memory.")
-                .font(.caption)
-                .foregroundColor(.secondary)
+        .confirmationDialog(
+            "Delete \(entry.plainName)?",
+            isPresented: $confirmingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("Delete — frees \(entry.sizeText)", role: .destructive) {
+                library.delete(entry)
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            Text("This frees \(entry.sizeText) on this iPhone. You can download it again later; anyone using this brain falls back to another downloaded brain.")
         }
-        .padding(.vertical, 2)
     }
 }
 

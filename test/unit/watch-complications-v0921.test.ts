@@ -162,7 +162,8 @@ test("watch app icon: Didone G at every watch size, decoded at build", () => {
   const expected: Array<[string, number, string]> = [
     ["24x24", 2, "watch"], ["27.5x27.5", 2, "watch"], ["29x29", 2, "watch"],
     ["29x29", 3, "watch"], ["40x40", 2, "watch"], ["44x44", 2, "watch"],
-    ["50x50", 2, "watch"], ["86x86", 2, "watch"], ["98x98", 2, "watch"],
+    ["46x46", 2, "watch"], ["50x50", 2, "watch"], ["51x51", 2, "watch"],
+    ["54x54", 2, "watch"], ["86x86", 2, "watch"], ["98x98", 2, "watch"],
     ["108x108", 2, "watch"], ["117x117", 2, "watch"], ["129x129", 2, "watch"],
     ["1024x1024", 1, "watch-marketing"],
   ];

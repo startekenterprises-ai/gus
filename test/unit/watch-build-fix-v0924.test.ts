@@ -31,7 +31,7 @@ test("no segmented picker style in watch targets", () => {
 test("watch AppIcon: every entry assigned, no unassigned children", () => {
   const dir = "apps/ios/Watch/Assets.xcassets/AppIcon.appiconset";
   const contents = JSON.parse(read(`${dir}/Contents.json`));
-  assert.equal(contents.images.length, 13);
+  assert.equal(contents.images.length, 16); // +46/51/54pt home sizes, v0.92.11
   for (const entry of contents.images) {
     assert.ok(entry.filename && entry.idiom && entry.size && entry.scale, JSON.stringify(entry));
     // Master lives outside the appiconset.

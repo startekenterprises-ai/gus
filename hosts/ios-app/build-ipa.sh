@@ -313,6 +313,18 @@ ICON_BYTES=$(stat -f %z "$ICON_IN_IPA")
 plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconFiles xml1 -o - "$APP_IN_IPA/Info.plist" 2>/dev/null | grep -q "AppIcon60x60" \
   || fail "the exported app's Info.plist does not name AppIcon60x60 in CFBundleIconFiles — the physical Info.plist wiring did not reach the bundle."
 echo "build-ipa: icon verified in the exported .ipa — AppIcon60x60@3x.png ($ICON_BYTES bytes) + CFBundleIconFiles wiring."
+# v0.92.11: the same loud gate for the Watch icon — the wrist
+# showed the placeholder target while every wiring check on
+# paper passed (the set also lacked the 41/45/49mm home sizes,
+# 46/51/54pt, now added). The watch app must carry a compiled
+# catalog and name its icon, or the build refuses to ship.
+WATCH_IN_IPA="$APP_IN_IPA/Watch/GUSWatch.app"
+[ -f "$WATCH_IN_IPA/Assets.car" ] || fail "the exported Watch app has no Assets.car — the Watch asset catalog (Didone G icon + portraits) did not reach the bundle. Refusing to ship a placeholder watch icon."
+WATCH_CAR_BYTES=$(stat -f %z "$WATCH_IN_IPA/Assets.car")
+[ "$WATCH_CAR_BYTES" -ge 102400 ] || fail "the Watch Assets.car is $WATCH_CAR_BYTES bytes — implausibly small for the icon set plus portraits; refusing to ship a placeholder watch icon."
+plutil -extract CFBundleIconName raw -o - "$WATCH_IN_IPA/Info.plist" 2>/dev/null | grep -qx "AppIcon" \
+  || fail "the exported Watch app's Info.plist does not name AppIcon in CFBundleIconName — the icon wiring did not reach the bundle."
+echo "build-ipa: watch icon verified in the exported .ipa — Assets.car ($WATCH_CAR_BYTES bytes) + CFBundleIconName=AppIcon."
 
 # --- 5. emit the pair ---------------------------------------------------
 mkdir -p "$OUT_DIR"

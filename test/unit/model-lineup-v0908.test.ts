@@ -42,15 +42,15 @@ const managerView = read("apps/ios/App/BrainManagerView.swift");
 const macSettings = read("hosts/mac-app/Sources/GusApp/SettingsSections.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("lineup: Basics is Everyday + Smarter uncensored vision downloadable, Smarter a card", () => {
+test("lineup: the four Basics brains are downloadable entries (v0.92.11)", () => {
   const basics = swiftManifest.match(
     /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
   assert.ok(basics, "basicsEntries is a literal list");
   assert.deepEqual(
     basics[1].split(",").map((s) => s.trim()),
-    ["brainVision", "brainUncensoredVision", "brainSmarter"],
-    "Everyday vision, Smarter uncensored vision, and Smartest are the downloadable Basics brains (v0.92.10)",
+    ["brainVision", "brainSmarterVision", "brainSmarterUncensoredVision", "brainSmarter"],
+    "Everyday, Smarter vision, Smarter uncensored vision, Smartest (v0.92.11)",
   );
   const advanced = swiftManifest.match(
     /static let advancedEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -58,15 +58,15 @@ test("lineup: Basics is Everyday + Smarter uncensored vision downloadable, Smart
   assert.ok(advanced, "advancedEntries is a literal list");
   assert.deepEqual(
     advanced[1].split(",").map((s) => s.trim()),
-    ["brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
+    ["brainUncensoredVision", "brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
     "the other curated brains live under Advanced, still in the library",
   );
   assert.ok(!swiftManifest.includes("static let pickerEntries"),
     "the five-card picker list is gone, not hidden");
   // Settings shows the three Basics cards in order.
   const everyday = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)");
-  const smarter = settingsView.indexOf("SmarterVisionCard()");
-  const mostOpen = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)");
+  const smarter = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterVision)");
+  const mostOpen = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterUncensoredVision)");
   assert.ok(everyday >= 0 && smarter > everyday && mostOpen > smarter,
     "Basics cards stand Everyday, Smarter, Smarter uncensored vision");
   assert.ok(settingsView.includes('Text("Basics")'));
@@ -86,7 +86,9 @@ test("lineup: Everyday is the required default; older brains are not required", 
   assert.equal(names["brain-qwen3-4b-instruct-2507-q4km"], "Standard");
   assert.equal(names["brain-llama-31-8b-instruct-q4ks"], "Smartest (text only)");
   assert.equal(names["brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km"], "Most open (text only)");
-  assert.equal(names["brain-qwen3-vl-4b-instruct-abliterated-q4km"], "Smarter uncensored vision");
+  assert.equal(names["brain-qwen3-vl-4b-instruct-abliterated-q4km"], "Uncensored vision — smaller, faster");
+  assert.equal(names["brain-qwen3-vl-8b-instruct-iq3m"], "Smarter vision");
+  assert.equal(names["brain-qwen3-vl-8b-instruct-abliterated-iq3m"], "Smarter uncensored vision");
   assert.equal(names["brain-llama-31-8b-instruct-abliterated-q4ks"], "Most open, larger (text only)");
   // Swift plain names match the record.
   for (const name of ["Everyday vision", "Smarter uncensored vision", "Most open (text only)", "Standard", "Smartest (text only)"]) {
@@ -94,10 +96,10 @@ test("lineup: Everyday is the required default; older brains are not required", 
   }
 });
 
-test("lineup: Smarter 7B names verified, pins honestly pending, no fake download", () => {
-  assert.ok(swiftManifest.includes('repository = "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF"'));
-  assert.ok(swiftManifest.includes('fileName = "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"'));
-  assert.ok(swiftManifest.includes('projectorFileName = "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf"'));
+test("lineup: Mac Smarter 7B record kept, pins honestly pending, no fake download", () => {
+  assert.equal(manifest.lineup.smarterVision.repository, "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF");
+  assert.equal(manifest.lineup.smarterVision.fileName, "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf");
+  assert.equal(manifest.lineup.smarterVision.projectorFileName, "mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf");
   assert.equal(manifest.lineup.smarterVision.pinsVerified, false,
     "the record says the pins are not verified yet");
   assert.ok(
@@ -106,11 +108,9 @@ test("lineup: Smarter 7B names verified, pins honestly pending, no fake download
   // The fit math that keeps it off iPhone: pair > 40% of 12 GB.
   assert.ok(manifest.lineup.smarterVision.approxBytes > 0.4 * 12_000_000_000,
     "the 7B pair exceeds the BrainFit cap on a 12 GB phone");
-  const card = brainViews.slice(brainViews.indexOf("struct SmarterVisionCard"));
-  assert.ok(card.includes("Not downloaded"), "the card states its state");
-  assert.ok(card.includes("Mac only for now"), "and why, in plain words");
-  assert.ok(!card.slice(0, card.indexOf("/// The first-launch")).includes('Button("Download")'),
-    "the Smarter card offers no download it cannot honor");
+  assert.ok(!brainViews.includes("struct SmarterVisionCard"),
+    "the not-offered card is gone — Smarter vision is a real entry (v0.92.11)");
+  assert.ok(swiftManifest.includes('plainName: "Smarter vision"'));
 });
 
 test("defaults + migration: Everyday default, saved picks and older brains preserved", () => {
@@ -143,14 +143,15 @@ test("cards: state, size, and in-use-by on every brain card", () => {
 });
 
 test("advanced: older brains, on-device inventory, and any-model search preserved", () => {
-  assert.ok(managerView.includes("GUSModelManifest.advancedEntries.filter"),
+  assert.ok(managerView.includes("GUSModelManifest.advancedEntries"),
     "Advanced lists the older brains");
-  assert.ok(managerView.includes('Text("Other curated brains")'));
+  assert.ok(managerView.includes('Text("Not downloaded")'),
+    "not-downloaded brains listed separately (v0.92.11)");
   assert.ok(managerView.includes("BrainSearchSections()"),
     "Hugging Face search — any GGUF — survives under Advanced");
   assert.ok(managerView.includes("library.downloadedEntries"),
     "the on-this-iPhone inventory survives");
-  assert.ok(managerView.includes('Text("On this iPhone")'));
+  assert.ok(managerView.includes('Text("Downloaded brains")'));
 });
 
 test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
@@ -169,7 +170,7 @@ test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
 test("help: the brains entry teaches Basics + Advanced", () => {
   assert.ok(help.includes("Four Basics brains"));
   assert.ok(help.includes("Everyday vision is Qwen2.5-VL 3B"));
-  assert.ok(help.includes("Smarter vision is Qwen2.5-VL 7B"));
+  assert.ok(help.includes("on this Mac it runs Qwen2.5-VL 7B"));
   assert.ok(help.includes("Advanced — download other models"));
   assert.ok(!help.includes("rides along in Manage brains"),
     "the old lineup copy is gone");

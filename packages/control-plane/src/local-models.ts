@@ -124,14 +124,17 @@ export interface CuratedLocalModel {
   verified: boolean;
 }
 
-/** The Basics lineup as Mac local models — the same three
+/** The Basics lineup as Mac local models — the same four
  *  plain names as the iPhone, the actual model in small print.
  *  Everyday/Smarter are the v0.90.8 Ollama tags; the MLX ids
  *  are mlx-community's 4-bit conversions of the same Qwen2.5-VL
- *  models. Smarter uncensored vision on the Mac is Dolphin (the
- *  well-known uncensored line, text only) — the iPhone's
- *  Qwen3-VL abliterated pair has no verified Ollama/MLX
- *  twin pinned yet, and the card says so. */
+ *  models; the iPhone's Smarter vision is a different model
+ *  behind the same plain name (Qwen3-VL 8B at IQ3_M since
+ *  v0.92.11, sized to fit a phone). Smarter uncensored
+ *  vision on the Mac is Dolphin (the well-known uncensored
+ *  line, text only) — the iPhone's abliterated Qwen3-VL 8B
+ *  pair has no verified Ollama/MLX twin pinned yet, and
+ *  the card says so. */
 export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   {
     basics: "Everyday vision",
@@ -144,7 +147,7 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   },
   {
     basics: "Smarter vision",
-    line: "The bigger brain — chats and sees, thinks harder, slower. Requires download. A Mac mini with 24 GB or more runs it comfortably.",
+    line: "The bigger brain — chats and sees, thinks harder, slower. Requires download. On this Mac it runs the 7B; the iPhone\u2019s same-named card is the 8B squeezed to fit a phone. A Mac mini with 24 GB or more runs it comfortably.",
     ollamaTag: "qwen2.5vl:7b",
     mlxId: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
     sizeNote: "about 6 GB",
@@ -153,7 +156,7 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   },
   {
     basics: "Smarter uncensored vision",
-    line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot is Qwen3-VL 4B abliterated and sees photos; on the Mac the card runs Dolphin, text only, until a verified Mac twin is pinned.",
+    line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot is Qwen3-VL 8B abliterated and sees photos; on the Mac the card runs Dolphin, text only, until a verified Mac twin is pinned.",
     ollamaTag: "dolphin3",
     mlxId: "mlx-community/dolphin-2.9.4-llama3.1-8b-4bit",
     sizeNote: "about 5 GB",

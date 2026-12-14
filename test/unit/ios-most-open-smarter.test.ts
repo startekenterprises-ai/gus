@@ -138,8 +138,8 @@ test("most open smarter: the Advanced order and the Devil's default", () => {
   assert.ok(listMatch, "advancedEntries is a literal list");
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
-    ["brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
-    "Most open Smarter rides under Advanced since v0.90.8, still downloadable (Most open text brain joined it v0.92.10)",
+    ["brainUncensoredVision", "brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
+    "Most open Smarter rides under Advanced since v0.90.8, still downloadable (the smaller uncensored vision brain joined it v0.92.11)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -178,15 +178,15 @@ const swiftIds = [
 ].map((m) => m[1]);
 
 test("model labels: every curated entry carries one, in both sources", () => {
-  assert.equal(swiftLabels.size, 7, "all seven curated entries carry a label in Swift");
-  assert.equal(swiftIds.length, 7, "seven curated entries parsed");
+  assert.equal(swiftLabels.size, 9, "all nine curated entries carry a label in Swift");
+  assert.equal(swiftIds.length, 9, "nine curated entries parsed");
   const jsonById = new Map(
     (manifest.downloads as { id: string; modelLabel: string }[]).map((d) => [
       d.id,
       d.modelLabel,
     ]),
   );
-  assert.equal(jsonById.size, 7, "all seven downloads carry a label in manifest.json");
+  assert.equal(jsonById.size, 9, "all nine downloads carry a label in manifest.json");
   const labelById = new Map(
     swiftIds.map((id, i) => [id, [...swiftLabels.values()][i]]),
   );
@@ -199,7 +199,7 @@ test("model labels: every curated entry carries one, in both sources", () => {
       `${id}: manifest.json carries the same label as the Swift manifest`,
     );
     assert.ok(
-      label.includes("Q4_K_M") || label.includes("Q4_K_S"),
+      label.includes("Q4_K_M") || label.includes("Q4_K_S") || label.includes("IQ3_M"),
       `${id}: the label names the quant — the small print is the actual model, not a slogan`,
     );
   }

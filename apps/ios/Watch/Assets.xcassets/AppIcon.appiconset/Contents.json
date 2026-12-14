@@ -37,10 +37,28 @@
       "size": "44x44"
     },
     {
+      "filename": "AppIcon-46x46@2x.png",
+      "idiom": "watch",
+      "scale": "2x",
+      "size": "46x46"
+    },
+    {
       "filename": "AppIcon-50x50@2x.png",
       "idiom": "watch",
       "scale": "2x",
       "size": "50x50"
+    },
+    {
+      "filename": "AppIcon-51x51@2x.png",
+      "idiom": "watch",
+      "scale": "2x",
+      "size": "51x51"
+    },
+    {
+      "filename": "AppIcon-54x54@2x.png",
+      "idiom": "watch",
+      "scale": "2x",
+      "size": "54x54"
     },
     {
       "filename": "AppIcon-86x86@2x.png",

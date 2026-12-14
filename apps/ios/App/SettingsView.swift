@@ -585,13 +585,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // v0.90.8: the Basics lineup — three
+                    // v0.90.8: the Basics lineup — four
                     // cards and nothing else to figure out.
                     // Everyday (chats and sees; the shipped
-                    // default), Smarter (the bigger vision
-                    // model; its card says plainly why the
-                    // iPhone does not offer it yet), Most
-                    // open (uncensored, text only). Each
+                    // default), Smarter vision and Smarter
+                    // uncensored vision (the bigger 8B
+                    // seeing brains, downloadable since
+                    // v0.92.11 where the phone can hold
+                    // them), Smartest (text only). Each
                     // downloadable card IS its manifest
                     // entry, so its state — downloaded or
                     // not, in use by whom, size on disk —
@@ -604,8 +605,8 @@ struct SettingsView: View {
                     Text("Basics")
                         .font(.headline)
                     BrainRowView(entry: GUSModelManifest.brainVision)
-                    SmarterVisionCard()
-                    BrainRowView(entry: GUSModelManifest.brainUncensoredVision)
+                    BrainRowView(entry: GUSModelManifest.brainSmarterVision)
+                    BrainRowView(entry: GUSModelManifest.brainSmarterUncensoredVision)
                     BrainRowView(entry: GUSModelManifest.brainSmarter)
                     NavigationLink("Advanced — download other models") {
                         BrainManagerView()
@@ -621,7 +622,7 @@ struct SettingsView: View {
                         .onChange(of: onDeviceVision) { newValue in
                             VisionSettings.enabled = newValue
                         }
-                    Text("On: a persona whose brain can see — Everyday vision or Smarter uncensored vision — looks at photos you attach in a chat, right here on this iPhone; the photo never leaves it. Off: attached photos get a note saying the brain can't see pictures.")
+                    Text("On: a persona whose brain can see — Everyday vision, Smarter vision, or Smarter uncensored vision — looks at photos you attach in a chat, right here on this iPhone; the photo never leaves it. Off: attached photos get a note saying the brain can't see pictures.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     // v0.66.0: the Vision quality pick,
@@ -645,7 +646,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Brain & Models")
                 } footer: {
-                    Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you would rather have more smartness than sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds every brain on this iPhone, the storage they're using, the other curated brains, and the search for any model at all. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
+                    Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you would rather have more smartness than sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
                 }
 
                 Section {

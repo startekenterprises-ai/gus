@@ -81,9 +81,9 @@ const swiftEntries = [
 
 const byVar = new Map(swiftEntries.map((e) => [e.varName, e]));
 
-test("the lineup: seven curated entries, parsed from the Swift manifest", () => {
-  assert.equal(swiftEntries.length, 7, "Standard, Open, Most open, Vision, Uncensored vision, Smarter, Most open Smarter");
-  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainUncensoredVision", "brainSmarter", "brainMostOpenSmarter"]) {
+test("the lineup: nine curated entries, parsed from the Swift manifest", () => {
+  assert.equal(swiftEntries.length, 9, "the seven through v0.92.10 plus the two 8B seeing brains (v0.92.11)");
+  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainUncensoredVision", "brainSmarterVision", "brainSmarterUncensoredVision", "brainSmarter", "brainMostOpenSmarter"]) {
     assert.ok(byVar.has(varName), `${varName} is a curated entry`);
   }
 });
@@ -92,7 +92,9 @@ test("renames: the plain names are the four-brain lineup, ids untouched", () => 
   assert.equal(byVar.get("brain")!.plainName, "Standard");
   assert.equal(byVar.get("brainSmarter")!.plainName, "Smartest (text only)");
   assert.equal(byVar.get("brainAggressive")!.plainName, "Most open (text only)");
-  assert.equal(byVar.get("brainUncensoredVision")!.plainName, "Smarter uncensored vision");
+  assert.equal(byVar.get("brainSmarterVision")!.plainName, "Smarter vision");
+  assert.equal(byVar.get("brainSmarterUncensoredVision")!.plainName, "Smarter uncensored vision");
+  assert.equal(byVar.get("brainUncensoredVision")!.plainName, "Uncensored vision — smaller, faster");
   assert.equal(byVar.get("brainMostOpenSmarter")!.plainName, "Most open, larger (text only)");
   assert.equal(byVar.get("brainVision")!.plainName, "Everyday vision");
   assert.equal(
@@ -154,7 +156,7 @@ test("renames: Swift and manifest.json agree — same ids, same names, same line
   }
 });
 
-test("renames: the Basics order reads Everyday, Smarter uncensored vision (Smarter is its card)", () => {
+test("renames: the Basics order reads Everyday, Smarter vision, Smarter uncensored vision, Smartest", () => {
   const listMatch = swiftManifest.match(
     /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
@@ -163,7 +165,7 @@ test("renames: the Basics order reads Everyday, Smarter uncensored vision (Smart
     .split(",")
     .map((s) => s.trim())
     .map((varName) => byVar.get(varName)!.plainName);
-  assert.deepEqual(names, ["Everyday vision", "Smarter uncensored vision", "Smartest (text only)"]);
+  assert.deepEqual(names, ["Everyday vision", "Smarter vision", "Smarter uncensored vision", "Smartest (text only)"]);
 });
 
 test("the assignment store mirrors the voice store: per-persona key, ids only", () => {
@@ -375,7 +377,8 @@ test("the picker: a brain card beside the voice card, rows from the four-brain l
   assert.ok(picker.includes('Text("Brain for \\(starter.name)")'));
   assert.ok(
     picker.includes("GUSModelManifest.brainVision") &&
-    picker.includes("brainUncensoredVision") && picker.includes("brainSmarter"),
+    picker.includes("brainSmarterVision") &&
+    picker.includes("brainSmarterUncensoredVision") && picker.includes("brainSmarter"),
     "the rows are the four lineup brains (v0.91.7), downloaded or not",
   );
   assert.ok(

@@ -81,8 +81,8 @@ test("copy is honest: no live transcript claimed on the wrist", () => {
   assert.doesNotMatch(help.body, /Call streams/);
 });
 
-test("version 0.92.10 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.10"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.10/);
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.10;/g) ?? []).length, 8);
+test("version 0.92.11 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.11"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.11/);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.11;/g) ?? []).length, 8);
 });

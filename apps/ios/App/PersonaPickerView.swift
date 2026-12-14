@@ -783,21 +783,15 @@ struct PersonaPickerView: View {
             // rows), in lineup order, downloaded or not.
             // Each item states Downloaded / Requires
             // download; picking one not on the phone
-            // raises the download offer below. Smarter
-            // vision is shown but not pickable on iPhone
-            // (not offered yet — its Settings card says
-            // why); a persona whose current brain lives
-            // under Advanced keeps that item too, so the
-            // checkmark never vanishes.
+            // raises the download offer below. A persona
+            // whose current brain lives under Advanced
+            // keeps that item too, so the checkmark never
+            // vanishes.
             Menu {
                 Section("The lineup") {
                     brainMenuItem(GUSModelManifest.brainVision, current: current, starter: starter)
-                    Button {
-                    } label: {
-                        Text("\(GUSModelManifest.SmarterVision.plainName) — runs on the Mac today; too big for iPhone yet")
-                    }
-                    .disabled(true)
-                    brainMenuItem(GUSModelManifest.brainUncensoredVision, current: current, starter: starter)
+                    brainMenuItem(GUSModelManifest.brainSmarterVision, current: current, starter: starter)
+                    brainMenuItem(GUSModelManifest.brainSmarterUncensoredVision, current: current, starter: starter)
                     brainMenuItem(GUSModelManifest.brainSmarter, current: current, starter: starter)
                 }
                 if let currentEntry = GUSModelManifest.entry(id: current),

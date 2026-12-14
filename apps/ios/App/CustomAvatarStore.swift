@@ -162,16 +162,29 @@ final class CustomAvatarStore: ObservableObject {
 
     /// Save a stage capture as the watch portrait:
     /// composited on navy (the stage is transparent),
-    /// downscaled to wrist size, JPEG.
+    /// downscaled to wrist size, JPEG. The capture is
+    /// aspect-filled into the square with a centered
+    /// crop on both axes (v0.92.11) — never stretched
+    /// into it, which squashed the face and left it
+    /// wherever the stage framing had put it; the wrist
+    /// then centers the square on the watch face.
     func saveWatchPortrait(_ image: UIImage) {
         let side: CGFloat = 416
+        guard image.size.width > 0, image.size.height > 0 else { return }
+        let scale = max(side / image.size.width, side / image.size.height)
+        let drawn = CGSize(
+            width: image.size.width * scale,
+            height: image.size.height * scale)
         let renderer = UIGraphicsImageRenderer(
             size: CGSize(width: side, height: side))
         let composed = renderer.image { context in
             UIColor(red: 0.03, green: 0.07, blue: 0.18, alpha: 1)
                 .setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+            image.draw(in: CGRect(
+                x: (side - drawn.width) / 2,
+                y: (side - drawn.height) / 2,
+                width: drawn.width, height: drawn.height))
         }
         if let jpeg = composed.jpegData(compressionQuality: 0.85) {
             try? jpeg.write(to: Self.watchPortraitURL, options: .atomic)

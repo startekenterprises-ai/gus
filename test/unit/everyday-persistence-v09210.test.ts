@@ -43,7 +43,7 @@ test("watch: name/status on top scrim, pills un-truncated", () => {
   assert.ok(watch.includes(".fixedSize()"));
 });
 
-test("Smarter vision card copy halved", () => {
-  assert.ok(brains.includes("Mac only for now; too big for iPhone memory."));
-  assert.ok(!brains.includes("Smartest (text only) below is the larger brain"));
+test("Smarter vision is a downloadable Basics row (v0.92.11)", () => {
+  assert.ok(!brains.includes("Mac only for now; too big for iPhone memory."));
+  assert.ok(!brains.includes("struct SmarterVisionCard"));
 });

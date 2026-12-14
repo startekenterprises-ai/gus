@@ -45,17 +45,17 @@ test("brain pull-down: lineup order, state per brain", () => {
   assert.ok(card.includes("Menu {"), "the brain card is a pull-down");
   const order = [
     card.indexOf("brainMenuItem(GUSModelManifest.brainVision"),
-    card.indexOf("SmarterVision.plainName"),
-    card.indexOf("brainMenuItem(GUSModelManifest.brainUncensoredVision"),
-    card.indexOf("brainMenuItem(GUSModelManifest.brainSmarter"),
+    card.indexOf("brainMenuItem(GUSModelManifest.brainSmarterVision"),
+    card.indexOf("brainMenuItem(GUSModelManifest.brainSmarterUncensoredVision"),
+    card.indexOf("brainMenuItem(GUSModelManifest.brainSmarter,"),
   ];
   assert.ok(order.every((i) => i >= 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order,
     "Everyday vision, Smarter vision, Smarter uncensored vision, Smartest");
   assert.ok(picker.includes('"Downloaded" : "Requires download"'),
     "each item states downloaded or requires-download");
-  assert.ok(card.includes(".disabled(true)"),
-    "Smarter vision shown, not pickable on iPhone");
+  assert.ok(!card.includes("runs on the Mac today; too big for iPhone yet"),
+    "Smarter vision is pickable on iPhone since v0.92.11");
   assert.ok(card.includes('Section("Current, from Advanced")'),
     "an Advanced current brain keeps its checkmark");
 });
