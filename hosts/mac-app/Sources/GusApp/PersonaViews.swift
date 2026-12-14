@@ -58,6 +58,51 @@ struct PersonaAvatarView: View {
 /// DesktopModel.pickPersona: prompt, voice, and — in a
 /// call — the session's persona context all move in the
 /// same beat, and the next turn carries the pick.
+/// The Mac lineup order (v0.91.8): the operator's
+/// arrangement of the persona strip, persisted on this
+/// Mac under the same key name the iPhone's PersonaShelf
+/// writes (each device keeps its own defaults, as with
+/// persona memory). Unknown personas — new starters,
+/// kept rolls — stand after the arranged ones in shipped
+/// order, so nothing ever vanishes from the strip. The
+/// Wildcard and General cells are pinned at the front
+/// and never move; custom personas reorder with the
+/// rest. No persona is pinned last.
+final class MacPersonaOrderStore: ObservableObject {
+    static let shared = MacPersonaOrderStore()
+    private let key = "gus.persona.order"
+    @Published private(set) var order: [String]
+
+    private init() {
+        order = UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
+
+    func ordered(_ starters: [MacPersonaStarter]) -> [MacPersonaStarter] {
+        let rank = Dictionary(uniqueKeysWithValues:
+            order.enumerated().map { ($0.element, $0.offset) })
+        return starters.enumerated()
+            .sorted { a, b in
+                let ra = rank[a.element.id] ?? Int.max
+                let rb = rank[b.element.id] ?? Int.max
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    /// Move one persona a place left or right in the
+    /// arranged lineup and persist the whole sequence.
+    func move(_ id: String, by places: Int, in starters: [MacPersonaStarter]) {
+        var ids = ordered(starters).map(\.id)
+        guard let from = ids.firstIndex(of: id) else { return }
+        let target = min(max(from + places, 0), ids.count - 1)
+        guard target != from else { return }
+        ids.remove(at: from)
+        ids.insert(id, at: target)
+        order = ids
+        UserDefaults.standard.set(ids, forKey: key)
+    }
+}
+
 struct PersonaStripView: View {
     @ObservedObject var model: DesktopModel
     // v0.71.0: the Wildcard's live seat and the kept
@@ -65,6 +110,7 @@ struct PersonaStripView: View {
     // roll re-renders the strip in the beat it happens.
     @ObservedObject private var wildcardSession = MacWildcardSession.shared
     @ObservedObject private var customStore = MacCustomPersonaStore.shared
+    @ObservedObject private var orderStore = MacPersonaOrderStore.shared
     @State private var wildcardOpen = false
     var compact = false
 
@@ -76,10 +122,12 @@ struct PersonaStripView: View {
                 HStack(alignment: .top, spacing: 12) {
                     wildcardCell
                     generalCell
-                    ForEach(MacPersona.personaStarters) { starter in
-                        starterCell(starter)
-                    }
-                    ForEach(customStore.starters) { starter in
+                    // The arranged lineup (v0.91.8):
+                    // starters and custom personas in
+                    // the operator's order; right-click a
+                    // face to move it left or right.
+                    ForEach(orderStore.ordered(
+                        MacPersona.personaStarters + customStore.starters)) { starter in
                         starterCell(starter)
                     }
                 }
@@ -189,6 +237,10 @@ struct PersonaStripView: View {
     }
 
     private func starterCell(_ starter: MacPersonaStarter) -> some View {
+        cellWithMoveMenu(starter)
+    }
+
+    private func cellWithMoveMenu(_ starter: MacPersonaStarter) -> some View {
         cell(
             selected: model.activePersona?.id == starter.id,
             name: starter.name,
@@ -204,6 +256,17 @@ struct PersonaStripView: View {
                 PersonaAvatarView(starter: starter, side: faceSide)
             }
         }
+        .contextMenu {
+            Button("Move left") {
+                orderStore.move(starter.id, by: -1,
+                                in: MacPersona.personaStarters + customStore.starters)
+            }
+            Button("Move right") {
+                orderStore.move(starter.id, by: 1,
+                                in: MacPersona.personaStarters + customStore.starters)
+            }
+        }
+        .help("\(starter.name) — right-click to move it in the lineup.")
     }
 
     private func cell<Face: View>(

@@ -268,11 +268,11 @@ test("the strip: Wildcard pinned at the front, kept rolls on the shelf", () => {
   const strip = macViews.slice(stripAt, macViews.indexOf("struct PersonaBlockView"));
   const wildcardAt = strip.indexOf("wildcardCell");
   const generalAt = strip.indexOf("generalCell");
-  const startersAt = strip.indexOf("ForEach(MacPersona.personaStarters)");
+  const startersAt = strip.indexOf("ForEach(orderStore.ordered(");
   assert.ok(wildcardAt >= 0, "the strip carries the wildcard cell");
   assert.ok(generalAt > wildcardAt, "the Wildcard stands before General");
   assert.ok(startersAt > generalAt, "the shelf follows");
-  assert.ok(strip.indexOf("ForEach(customStore.starters)") > startersAt, "kept rolls follow the shelf");
+  assert.ok(strip.includes("MacPersona.personaStarters + customStore.starters"), "kept rolls ride the arranged shelf (v0.91.8)");
   // The treatment: an SF Symbol, the name, the blurb on
   // the help — and no portrait.
   assert.ok(macViews.includes('Image(systemName: "dice.fill")'));

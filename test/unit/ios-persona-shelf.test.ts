@@ -86,7 +86,7 @@ test("order application: stored ids first in sequence, the rest in shelf order",
 });
 
 test("the picker reads the arranged shelf; the Wildcard stays pinned at the front", () => {
-  assert.match(strip, /ForEach\(personaShelf\.visibleShelf\)/);
+  assert.match(strip, /ForEach\(Array\(personaShelf\.visibleShelf\.enumerated\(\)\)/);
   // The strip no longer iterates the raw shipped array.
   assert.ok(!strip.includes("ForEach(LocalBrain.personaStarters)"));
   // The Wildcard cell stands before the shelf cells and
@@ -139,10 +139,17 @@ test("Settings: the Persona order section — drag, swipe-to-hide, bring back, r
   assert.match(settings, /Drag to arrange the shelf|drag to arrange the shelf/);
 });
 
-test("the Mac keeps the shipped order and gains no arrangement UI", () => {
+test("the Mac arrangement is its own store (v0.91.8), never the iPhone shelf", () => {
+  // Through v0.91.7 the Mac kept the shipped order with
+  // no arrangement UI. v0.91.8 gives it MacPersonaOrderStore
+  // under the same key name on its own defaults; the
+  // iPhone's PersonaShelf type and hidden list stay
+  // iPhone-only.
+  assert.ok(macViews.includes("MacPersonaOrderStore"));
+  assert.ok(macViews.includes('"gus.persona.order"'));
   for (const mac of [macPersona, macViews, macSettings]) {
-    assert.ok(!mac.includes("PersonaShelf"));
-    assert.ok(!mac.includes("gus.persona.order"));
     assert.ok(!mac.includes("gus.persona.hidden"));
   }
+  assert.ok(!macPersona.includes("PersonaShelf"));
+  assert.ok(!macSettings.includes("PersonaShelf"));
 });

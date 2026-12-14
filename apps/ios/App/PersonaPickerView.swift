@@ -135,6 +135,20 @@ struct PersonaPickerView: View {
     /// tapped, since the assignment store is defaults, not
     /// observable state.
     @State private var cardVoiceID: String?
+    /// v0.91.8: the hear-every-voice disclosure under
+    /// the voice pull-down.
+    @State private var hearEveryVoiceOpen = false
+    /// v0.91.8: rearrange mode — hold a persona, pick
+    /// Rearrange, the lineup wiggles and drags left or
+    /// right into place. Order persists through
+    /// PersonaShelf, the same record Settings' Persona
+    /// order list writes, so every lineup surface
+    /// agrees.
+    @State private var arranging = false
+    @State private var wigglePhase = false
+    @State private var dragPersonaID: String?
+    @State private var dragSteps = 0
+    @State private var dragOffsetX: CGFloat = 0
     /// The Advanced card's mirror of the persona-on's
     /// generation settings (v0.59.0) — refreshed when the
     /// pick changes and when a knob moves, since the
@@ -285,7 +299,22 @@ struct PersonaPickerView: View {
     // MARK: - The strip
 
     private var strip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        VStack(alignment: .leading, spacing: 6) {
+            if arranging {
+                HStack {
+                    Text("Drag personas left or right to rearrange the lineup.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Done") {
+                        arranging = false
+                        wigglePhase = false
+                    }
+                    .font(.callout)
+                    .fontWeight(.semibold)
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
                 wildcardCell
                 // The shelf as arranged (v0.69.0): the
@@ -297,12 +326,41 @@ struct PersonaPickerView: View {
                 // above is pinned at the front regardless:
                 // it is not a persona and no arrangement
                 // moves it.
-                ForEach(personaShelf.visibleShelf) { starter in
+                ForEach(Array(personaShelf.visibleShelf.enumerated()),
+                        id: \.element.id) { index, starter in
                     cell(name: starter.name, face: starter.face,
                          selected: currentPrompt == starter.effectivePrompt,
-                         onDetails: { choose(starter, stayForDetails: true) }) {
-                        choose(starter)
+                         onDetails: arranging ? nil
+                            : { choose(starter, stayForDetails: true) }) {
+                        if !arranging { choose(starter) }
                     }
+                    .rotationEffect(.degrees(arranging
+                        ? (wigglePhase ? 1.6 : -1.6) * (index % 2 == 0 ? 1 : -1)
+                        : 0))
+                    .offset(x: dragPersonaID == starter.id ? dragOffsetX : 0)
+                    .zIndex(dragPersonaID == starter.id ? 1 : 0)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 6)
+                            .onChanged { value in
+                                guard arranging else { return }
+                                if dragPersonaID != starter.id {
+                                    dragPersonaID = starter.id
+                                    dragSteps = 0
+                                }
+                                dragOffsetX = value.translation.width
+                                    - CGFloat(dragSteps) * 90
+                                let steps = Int((value.translation.width / 90).rounded())
+                                if steps != dragSteps {
+                                    movePersona(starter.id, by: steps - dragSteps)
+                                    dragSteps = steps
+                                }
+                            }
+                            .onEnded { _ in
+                                dragPersonaID = nil
+                                dragSteps = 0
+                                dragOffsetX = 0
+                            }
+                    )
                 }
                 if currentIsCustom {
                     cell(name: "Custom", face: stockFace, selected: true) {}
@@ -310,6 +368,38 @@ struct PersonaPickerView: View {
             }
             .padding(.horizontal, 2)
             .padding(.vertical, 4)
+            }
+            if !arranging {
+                Text("Hold a persona to rearrange the lineup.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    /// Move one persona in the visible lineup by whole
+    /// places (v0.91.8 drag): through PersonaShelf's
+    /// moveVisible, so the new order persists in the
+    /// one record every lineup surface reads. The
+    /// Wildcard cell is not a persona and never moves;
+    /// hidden personas keep their seats off-strip.
+    private func movePersona(_ id: String, by places: Int) {
+        let visible = personaShelf.visibleShelf
+        guard let from = visible.firstIndex(where: { $0.id == id }) else { return }
+        let target = min(max(from + places, 0), visible.count - 1)
+        guard target != from else { return }
+        personaShelf.moveVisible(
+            from: IndexSet(integer: from),
+            to: target > from ? target + 1 : target)
+    }
+
+    /// Enter rearrange mode (v0.91.8): the wiggle runs
+    /// until Done.
+    private func startArranging() {
+        arranging = true
+        wigglePhase = false
+        withAnimation(.easeInOut(duration: 0.14).repeatForever(autoreverses: true)) {
+            wigglePhase = true
         }
     }
 
@@ -406,6 +496,11 @@ struct PersonaPickerView: View {
             }
         }
         .contextMenu {
+            Button {
+                startArranging()
+            } label: {
+                Label("Rearrange personas", systemImage: "arrow.left.arrow.right")
+            }
             if let onDetails {
                 Button {
                     onDetails()
@@ -529,21 +624,66 @@ struct PersonaPickerView: View {
                     .font(.caption)
                     .foregroundColor(.orange)
             }
-            ForEach(KokoroVoice.all) { voice in
-                VoiceChoiceRow(
-                    voice: voice,
-                    selected: current == voice.id,
-                    previewLine: starter.previewLine,
-                    badge: current == voice.id
-                        ? (PersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil
-                            ? "your pick" : "shipped voice")
-                        : nil
-                ) {
-                    PersonaVoiceAssignment.setVoiceID(voice.id, forPersona: starter.id)
-                    cardVoiceID = voice.id
-                    KokoroVoice.selected = voice
+            // The pull-down (v0.91.8): current voice
+            // shown, tap opens the list grouped by source
+            // — the main Settings shape, so ten rows no
+            // longer stand open in the card.
+            Menu {
+                Section("On-device Kokoro · this iPhone") {
+                    ForEach(KokoroVoice.all) { voice in
+                        Button {
+                            PersonaVoiceAssignment.setVoiceID(voice.id, forPersona: starter.id)
+                            cardVoiceID = voice.id
+                            KokoroVoice.selected = voice
+                        } label: {
+                            if current == voice.id {
+                                Label(voice.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(voice.displayName)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(KokoroVoice.displayName(for: current))
+                        .font(.callout)
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.secondary.opacity(0.12))
+                .cornerRadius(8)
+            }
+            .accessibilityLabel("Voice for \(starter.name): \(KokoroVoice.displayName(for: current)). Tap to choose another voice.")
+            // Audition preserved (v0.91.8): Hear speaks the
+            // current voice; the disclosure keeps every
+            // voice's Hear row one tap away.
+            if let currentVoice = KokoroVoice.all.first(where: { $0.id == current }) {
+                VoicePreviewButton(voice: currentVoice, line: starter.previewLine)
+            }
+            DisclosureGroup("Hear every voice", isExpanded: $hearEveryVoiceOpen) {
+                ForEach(KokoroVoice.all) { voice in
+                    VoiceChoiceRow(
+                        voice: voice,
+                        selected: current == voice.id,
+                        previewLine: starter.previewLine,
+                        badge: current == voice.id
+                            ? (PersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil
+                                ? "your pick" : "shipped voice")
+                            : nil
+                    ) {
+                        PersonaVoiceAssignment.setVoiceID(voice.id, forPersona: starter.id)
+                        cardVoiceID = voice.id
+                        KokoroVoice.selected = voice
+                    }
                 }
             }
+            .font(.callout)
             if PersonaVoiceAssignment.voiceID(forPersona: starter.id) != nil {
                 Button("Back to \(starter.name)'s shipped voice") {
                     PersonaVoiceAssignment.setVoiceID(nil, forPersona: starter.id)
@@ -583,6 +723,25 @@ struct PersonaPickerView: View {
     /// with a warning held over any pick that turns sight
     /// off) and the Show brain details toggle for Chat's
     /// header line.
+    /// One lineup brain in the pull-down (v0.91.8):
+    /// name plus Downloaded / Requires download, with
+    /// the checkmark on the persona's current brain.
+    @ViewBuilder
+    private func brainMenuItem(
+        _ entry: ModelDownloadEntry, current: String, starter: PersonaStarter
+    ) -> some View {
+        Button {
+            pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)
+        } label: {
+            if current == entry.id {
+                Label("\(entry.plainName) — \(ModelStore.isPresent(entry) ? "Downloaded" : "Requires download")",
+                      systemImage: "checkmark")
+            } else {
+                Text("\(entry.plainName) — \(ModelStore.isPresent(entry) ? "Downloaded" : "Requires download")")
+            }
+        }
+    }
+
     private func brainCard(_ starter: PersonaStarter) -> some View {
         let current = cardBrainID ?? starter.assignedBrainID
         // The vision line's fact (v0.62.0): this persona
@@ -612,59 +771,74 @@ struct PersonaPickerView: View {
             }
             .font(.caption)
             .foregroundColor(.secondary)
-            // v0.91.7: the four Basics brains, in lineup
-            // order, whether downloaded or not — the card
-            // used to list only downloaded brains, which
-            // is how the older Standard and larger uncensored
-            // brains became the visible choices. Each
-            // row states Downloaded / Requires download;
-            // picking one that is not on the phone raises
-            // the download offer below. Smarter vision is
-            // shown but not pickable on iPhone (not
-            // offered yet — its card in Settings says
+            // v0.91.8: the four Basics brains as a
+            // pull-down (v0.91.7 listed them as open
+            // rows), in lineup order, downloaded or not.
+            // Each item states Downloaded / Requires
+            // download; picking one not on the phone
+            // raises the download offer below. Smarter
+            // vision is shown but not pickable on iPhone
+            // (not offered yet — its Settings card says
             // why); a persona whose current brain lives
-            // under Advanced keeps that row too, so the
+            // under Advanced keeps that item too, so the
             // checkmark never vanishes.
-            BrainChoiceRow(
-                entry: GUSModelManifest.brainVision,
-                selected: current == GUSModelManifest.brainVision.id
-            ) {
-                pickBrain(entryID: GUSModelManifest.brainVision.id,
-                          plainName: GUSModelManifest.brainVision.plainName,
-                          starter: starter)
+            Menu {
+                Section("The lineup") {
+                    brainMenuItem(GUSModelManifest.brainVision, current: current, starter: starter)
+                    Button {
+                    } label: {
+                        Text("\(GUSModelManifest.SmarterVision.plainName) — runs on the Mac today; too big for iPhone yet")
+                    }
+                    .disabled(true)
+                    brainMenuItem(GUSModelManifest.brainAggressive, current: current, starter: starter)
+                    brainMenuItem(GUSModelManifest.brainSmarter, current: current, starter: starter)
+                }
+                if let currentEntry = GUSModelManifest.entry(id: current),
+                   !GUSModelManifest.basicsEntries.contains(where: { $0.id == currentEntry.id }) {
+                    Section("Current, from Advanced") {
+                        Button {
+                            pickBrain(entryID: currentEntry.id,
+                                      plainName: currentEntry.plainName,
+                                      starter: starter)
+                        } label: {
+                            Label(currentEntry.plainName, systemImage: "checkmark")
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(GUSModelManifest.entry(id: current)?.plainName
+                         ?? GUSModelManifest.brainVision.plainName)
+                        .font(.callout)
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color.secondary.opacity(0.12))
+                .cornerRadius(8)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(GUSModelManifest.SmarterVision.plainName)
-                    .foregroundColor(.secondary)
-                Text("Runs on the Mac today (requires download there); too big for iPhone memory yet, so it can't be picked here.")
+            .accessibilityLabel("Brain for \(starter.name). Tap to choose another brain.")
+            // The current brain in plain words under the
+            // pull-down: what it is and whether it is on
+            // this phone.
+            if let currentEntry = GUSModelManifest.entry(id: current) {
+                Text(currentEntry.plainDescription)
                     .font(.caption)
                     .foregroundColor(.secondary)
-                Text(GUSModelManifest.SmarterVision.modelLabel)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            ForEach([GUSModelManifest.brainAggressive,
-                     GUSModelManifest.brainSmarter], id: \.id) { entry in
-                BrainChoiceRow(
-                    entry: entry,
-                    selected: current == entry.id
-                ) {
-                    pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)
-                }
-            }
-            if let currentEntry = GUSModelManifest.entry(id: current),
-               !GUSModelManifest.basicsEntries.contains(where: { $0.id == currentEntry.id }) {
-                BrainChoiceRow(
-                    entry: currentEntry,
-                    selected: true
-                ) {
-                    pickBrain(entryID: currentEntry.id,
-                              plainName: currentEntry.plainName,
-                              starter: starter)
-                }
-                Text("Your current brain, from Advanced — download other models. It stays usable; the four above are the simple lineup.")
+                Text(ModelStore.isPresent(currentEntry)
+                     ? "Downloaded · on this iPhone"
+                     : "Requires download · \(currentEntry.sizeText)")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                if !GUSModelManifest.basicsEntries.contains(where: { $0.id == currentEntry.id }) {
+                    Text("Your current brain, from Advanced — download other models. It stays usable; the pull-down's lineup is the simple choice.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
             }
             if PersonaBrainAssignment.brainID(forPersona: starter.id) != nil {
                 Button("Back to \(starter.name)'s shipped brain") {

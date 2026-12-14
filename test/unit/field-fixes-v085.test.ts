@@ -138,7 +138,7 @@ test("a plain persona tap always switches and lands in Chat; ⓘ stays with the 
   assert.ok(picker.includes("if dismissOnSelect { dismiss() }"), "sheet pick closes the sheet");
   assert.ok(picker.includes("onPick?()"), "tab pick lands via the host");
   assert.ok(
-    picker.includes("onDetails: { choose(starter, stayForDetails: true) }"),
+    picker.includes("{ choose(starter, stayForDetails: true) }"),
     "the ⓘ door picks and stays",
   );
   assert.ok(picker.includes('"info.circle.fill"'), "the details affordance is visible");

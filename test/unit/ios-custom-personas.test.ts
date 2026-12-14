@@ -149,7 +149,7 @@ test("picker: created personas ride the strip after the shipped shelf", () => {
   // PersonaShelf's visibleShelf, whose base order is the
   // shipped starters followed by the created personas
   // (the operator's own order layers over that base).
-  assert.ok(picker.includes("ForEach(personaShelf.visibleShelf) { starter in"));
+  assert.ok(picker.includes("ForEach(Array(personaShelf.visibleShelf.enumerated())"));
   assert.ok(
     read("apps/ios/Shared/CustomPersonas.swift").includes(
       "LocalBrain.personaStarters + CustomPersonaStore.shared.starters",

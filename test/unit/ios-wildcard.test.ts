@@ -83,7 +83,7 @@ test("wildcard: the front cell — dice, no face, a tap that deals the card", ()
   const wildcardAt = strip.indexOf("wildcardCell");
   // v0.69.0: the strip's shelf cells ride PersonaShelf's
   // arranged shelf; the Wildcard still stands before them.
-  const startersAt = strip.indexOf("ForEach(personaShelf.visibleShelf)");
+  const startersAt = strip.indexOf("ForEach(Array(personaShelf.visibleShelf.enumerated())");
   assert.ok(wildcardAt >= 0, "the strip carries the wildcard cell");
   assert.ok(startersAt > wildcardAt, "the wildcard cell is the FRONT cell, before the starters");
   // The treatment: an SF Symbol, the name, the blurb on
