@@ -5,7 +5,7 @@
  "downloads": [
   {
    "id": "brain-qwen25-vl-3b-instruct-q4km",
-   "plainName": "Everyday",
+   "plainName": "Everyday vision",
    "plainDescription": "The everyday brain — chats with you and can see photos, right here on this iPhone.",
    "modelLabel": "Qwen2.5-VL 3B Instruct — Q4_K_M",
    "role": "REQUIRED everyday brain since v0.90.8 (the vision brain of v0.48.0, promoted): Qwen2.5-VL-3B-Instruct at Q4_K_M, ggml-org's GGUF conversion. It chats through the ordinary text path AND sees: photo turns and Watching route to the isolated mtmd vision engine (Shared/VisionEngine.swift + GUSVisionShim) when this brain is the persona's or the active brain and its pair is on disk. It is the shipped default for every persona without its own pairing, and the first-launch download. The entry is a PAIR: model file plus vision projector (nested 'projector'); both download, both verify, present only when both are. Fit is judged on COMBINED bytes against the 40%-of-RAM BrainFit cap. Pins verified against the Hugging Face tree API on 2026-11-28.",
@@ -25,8 +25,8 @@
   },
   {
    "id": "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km",
-   "plainName": "Most open",
-   "plainDescription": "The uncensored one — tuned to almost never refuse a topic. Text only; it cannot see photos.",
+   "plainName": "Most open — uncensored (text only, requires download)",
+   "plainDescription": "The uncensored one — tuned to almost never refuse. Text only; cannot see photos.",
    "modelLabel": "Qwen3 4B Instruct 2507, uncensored (HauhauCS Aggressive) — Q4_K_M",
    "role": "Basics 'Most open' card since v0.90.8 — HauhauCS's 'Aggressive' uncensored Qwen3-4B-Instruct-2507 at Q4_K_M, the least filtered brain in the simple lineup; text only (no photo sight). Pins verified against the Hugging Face repo tree API on 2026-11-27.",
    "fileName": "Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
@@ -39,8 +39,8 @@
   },
   {
    "id": "brain-qwen3-4b-instruct-2507-q4km",
-   "plainName": "Standard (older)",
-   "plainDescription": "The older standard brain — text only. Kept for anyone who has it; Everyday replaces it.",
+   "plainName": "Standard",
+   "plainDescription": "Text only. Kept under Advanced for anyone who has it; Everyday vision replaces it.",
    "modelLabel": "Qwen3 4B Instruct 2507 — Q4_K_M",
    "role": "OLDER standard brain (required through v0.90.7; Advanced since v0.90.8) — Qwen3-4B-Instruct-2507 at Q4_K_M, text only. Still downloadable and usable; phones already holding it keep resolving to it until Everyday lands, and small-memory phones that cannot hold the Everyday pair start here.",
    "fileName": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
@@ -53,8 +53,8 @@
   },
   {
    "id": "brain-llama-31-8b-instruct-q4ks",
-   "plainName": "Smarter (older)",
-   "plainDescription": "The older larger brain — text only, thinks harder, slower. Kept under Advanced.",
+   "plainName": "Smartest (text only)",
+   "plainDescription": "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos.",
    "modelLabel": "Llama 3.1 8B Instruct — Q4_K_S",
    "role": "OLDER smarter brain (Advanced since v0.90.8) — Llama 3.1 8B Instruct at Q4_K_S, text only. The Secret Agent, Therapist, Doctor, and Priest remain paired with it until the Basics Smarter vision model (see 'lineup' below) can be offered on iPhone. Pins verified 2026-12-03.",
    "fileName": "Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf",
@@ -67,8 +67,8 @@
   },
   {
    "id": "brain-llama-31-8b-instruct-abliterated-q4ks",
-   "plainName": "Most open Smarter",
-   "plainDescription": "The uncensored one at the larger size — tuned to almost never refuse; slower answers, more battery.",
+   "plainName": "Most open, larger (text only)",
+   "plainDescription": "The uncensored one at the larger size — almost never refuses; slower. Text only.",
    "modelLabel": "Llama 3.1 8B Instruct, abliterated — Q4_K_S",
    "role": "OPTIONAL most-open smarter brain (v0.58.0) — Meta Llama 3.1 8B Instruct with its refusal direction removed (abliterated): mlabonne's canonical abliteration of the same base model as the Smarter brain, in mradermacher's GGUF conversion, at Q4_K_S. The picker's 'Most open Smarter' card (Shared/ModelManifest.swift) and the Devil persona's shipped default brain from v0.58.0 (his pairing was the standard-size Most open brain through v0.57.0; an operator's per-persona assignment still overrides the shipped default). The fit gate treats it exactly as it treats the Smarter brain — no special case: at 4,692,669,632 bytes it is slightly SMALLER than Smarter's 4,692,673,952, so it fits wherever Smarter fits (inside the 40%-of-RAM BrainFit cap on a 12 GB phone, cap 4,800,000,000) and is not offered on smaller phones. Pins read from Hugging Face's own file records on 2026-12-04 — the byte size and the sha256 each confirmed in two places.",
    "fileName": "Meta-Llama-3.1-8B-Instruct-abliterated.Q4_K_S.gguf",
@@ -96,11 +96,12 @@
  ],
  "lineup": {
   "basics": [
-   "Everyday (brain-qwen25-vl-3b-instruct-q4km) — chats and sees, shipped default",
-   "Smarter (Qwen2.5-VL-7B-Instruct Q4_K_M + mmproj Q8_0) — bigger vision model; NOT a download entry yet, see smarterVision",
-   "Most open (brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km) — uncensored, text only"
+   "Everyday vision (brain-qwen25-vl-3b-instruct-q4km) — chats and sees, shipped default",
+   "Smarter vision (Qwen2.5-VL-7B-Instruct Q4_K_M + mmproj Q8_0) — bigger vision model; NOT a download entry on iPhone yet, see smarterVision; requires download on Mac",
+   "Most open — uncensored (text only, requires download) (brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km) — no uncensored vision brain catalogued yet; never labelled as vision",
+   "Smartest (text only) (brain-llama-31-8b-instruct-q4ks) — larger non-vision brain; you lose vision to get more smartness"
   ],
-  "advanced": "Older curated brains (Standard (older), Smarter (older), Most open Smarter, Open brain) plus Hugging Face search for any GGUF.",
+  "advanced": "Advanced — download other models: Standard, Most open larger (text only), Open brain, plus Hugging Face search for any GGUF.",
   "smarterVision": {
    "repository": "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
    "fileName": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",

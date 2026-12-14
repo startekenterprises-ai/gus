@@ -90,8 +90,8 @@ test("one surface: Settings' Brains section is the Basics cards, once", () => {
     "custom rows no longer stand in Settings — they live in the manager",
   );
   assert.ok(
-    !settingsView.includes("brainSmarter"),
-    "Settings names no older brain — Smarter (older) lives under Advanced",
+    settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
+    "Smartest (text only) is the fourth Basics card (v0.91.7)",
   );
   assert.ok(settingsView.includes('Text("Brain & Models")'), "the section is Brain & Models (v0.91.0 grouping)");
 });
@@ -104,8 +104,8 @@ test("one source of truth: the Basics list is the manifest entries, in order", (
   const cards = listMatch[1].split(",").map((s) => s.trim());
   assert.deepEqual(
     cards,
-    ["brainVision", "brainAggressive"],
-    "Everyday and Most open are the downloadable Basics brains (v0.90.8; Smarter is a card, not yet a download)",
+    ["brainVision", "brainAggressive", "brainSmarter"],
+    "Everyday vision, Most open, and Smartest are the downloadable Basics brains (v0.91.7; Smarter vision is a card, not yet a download)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -203,7 +203,7 @@ test("cards stay cards: every curated description is one short line", () => {
 });
 
 test("the manager: on-device list, storage total, the rest of the library, the search", () => {
-  assert.ok(settingsView.includes('NavigationLink("Advanced / techies — all models")'));
+  assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
   assert.ok(settingsView.includes("BrainManagerView()"));
   assert.ok(managerView.includes('Text("On this iPhone")'), "the manager leads with what's on the phone");
   assert.ok(

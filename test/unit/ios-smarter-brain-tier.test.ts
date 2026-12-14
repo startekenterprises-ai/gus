@@ -143,12 +143,12 @@ test("smarter tier: the fit math — Q4_K_S fits a 12 GB phone, Q4_K_M does not"
 test("smarter tier: the older Smarter is an Advanced entry over the same library — no tier layer", () => {
   assert.ok(pickerListRegion.length > 0, "the Basics list exists");
   assert.ok(
-    pickerListRegion.includes("[brainVision, brainAggressive]"),
+    pickerListRegion.includes("[brainVision, brainAggressive, brainSmarter]"),
     "the downloadable Basics cards are the manifest entries themselves (v0.90.8)",
   );
   assert.ok(
-    pickerListRegion.includes("[brain, brainSmarter, brainMostOpenSmarter, brainAbliterated]"),
-    "the older Smarter stands in the Advanced list, still a library entry",
+    pickerListRegion.includes("[brain, brainMostOpenSmarter, brainAbliterated]"),
+    "Smartest is a Basics card now (v0.91.7); the rest stand in Advanced",
   );
   assert.ok(
     !swiftManifest.includes("enum BrainTier"),

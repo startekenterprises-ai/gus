@@ -2822,7 +2822,7 @@ final class CallSession: NSObject, ObservableObject {
         if offer.needsDownload {
             appendPhotoEntry(
                 imageData: nil,
-                note: "Downloading the Everyday brain — Watching starts when it lands.")
+                note: "Downloading the Everyday vision brain — Watching starts when it lands.")
             ModelLibrary.shared.download(GUSModelManifest.brainVision)
             visionDownloadWatchTask?.cancel()
             visionDownloadWatchTask = Task { [weak self] in
@@ -2880,7 +2880,7 @@ final class CallSession: NSObject, ObservableObject {
         guard let projectorURL = ModelStore.projectorURL(for: entry) else {
             appendPhotoEntry(
                 imageData: data,
-                note: "The Everyday brain isn't ready yet — its download may still be landing.")
+                note: "The Everyday vision brain isn't ready yet — its download may still be landing.")
             return
         }
         appendPhotoEntry(imageData: data, note: "Photo looked at on this iPhone — it never left the phone.")

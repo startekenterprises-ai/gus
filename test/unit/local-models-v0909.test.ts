@@ -168,7 +168,7 @@ test("probe: ollama merges downloaded + running; unreachable is plain not-runnin
 });
 
 test("the curated Basics catalog: three plain names, tags + MLX ids, honesty flags", () => {
-  assert.deepEqual(CURATED_LOCAL_MODELS.map((m) => m.basics), ["Everyday", "Smarter", "Most open"]);
+  assert.deepEqual(CURATED_LOCAL_MODELS.map((m) => m.basics), ["Everyday vision", "Smarter vision", "Most open — uncensored (text only, requires download)", "Smartest (text only)"]);
   assert.equal(CURATED_LOCAL_MODELS[0].ollamaTag, "qwen2.5vl:3b");
   assert.equal(CURATED_LOCAL_MODELS[1].ollamaTag, "qwen2.5vl:7b");
   assert.equal(CURATED_LOCAL_MODELS[2].ollamaTag, "dolphin3");

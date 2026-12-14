@@ -108,7 +108,7 @@ export function localEnginePreset(kind: LocalEngineKind): LocalEnginePreset {
 
 export interface CuratedLocalModel {
   /** The Basics plain name this is the Mac twin of. */
-  basics: "Everyday" | "Smarter" | "Most open";
+  basics: "Everyday vision" | "Smarter vision" | "Most open — uncensored (text only, requires download)" | "Smartest (text only)";
   line: string;
   /** Ollama tag (ollama pull <tag>). */
   ollamaTag: string;
@@ -134,7 +134,7 @@ export interface CuratedLocalModel {
  *  pretending the twin is the same model. */
 export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   {
-    basics: "Everyday",
+    basics: "Everyday vision",
     line: "The everyday brain — chats with you and can see. Start here.",
     ollamaTag: "qwen2.5vl:3b",
     mlxId: "mlx-community/Qwen2.5-VL-3B-Instruct-4bit",
@@ -143,8 +143,8 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
     verified: false,
   },
   {
-    basics: "Smarter",
-    line: "The bigger brain — chats and sees, thinks harder, slower. A Mac mini with 24 GB or more runs it comfortably.",
+    basics: "Smarter vision",
+    line: "The bigger brain — chats and sees, thinks harder, slower. Requires download. A Mac mini with 24 GB or more runs it comfortably.",
     ollamaTag: "qwen2.5vl:7b",
     mlxId: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
     sizeNote: "about 6 GB",
@@ -152,10 +152,19 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
     verified: false,
   },
   {
-    basics: "Most open",
-    line: "The uncensored one — tuned to almost never refuse a topic. On the Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin. Text only.",
+    basics: "Most open — uncensored (text only, requires download)",
+    line: "The uncensored one — tuned to almost never refuse a topic. On the Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin, and there is no uncensored vision brain in the lineup yet. Text only.",
     ollamaTag: "dolphin3",
     mlxId: "mlx-community/dolphin-2.9.4-llama3.1-8b-4bit",
+    sizeNote: "about 5 GB",
+    sees: false,
+    verified: false,
+  },
+  {
+    basics: "Smartest (text only)",
+    line: "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos. Requires download.",
+    ollamaTag: "llama3.1:8b",
+    mlxId: "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
     sizeNote: "about 5 GB",
     sees: false,
     verified: false,

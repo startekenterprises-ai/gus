@@ -49,8 +49,8 @@ test("lineup: Basics is Everyday + Most open downloadable, Smarter a card", () =
   assert.ok(basics, "basicsEntries is a literal list");
   assert.deepEqual(
     basics[1].split(",").map((s) => s.trim()),
-    ["brainVision", "brainAggressive"],
-    "Everyday and Most open are the downloadable Basics brains",
+    ["brainVision", "brainAggressive", "brainSmarter"],
+    "Everyday vision, Most open, and Smartest are the downloadable Basics brains (v0.91.7)",
   );
   const advanced = swiftManifest.match(
     /static let advancedEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -58,8 +58,8 @@ test("lineup: Basics is Everyday + Most open downloadable, Smarter a card", () =
   assert.ok(advanced, "advancedEntries is a literal list");
   assert.deepEqual(
     advanced[1].split(",").map((s) => s.trim()),
-    ["brain", "brainSmarter", "brainMostOpenSmarter", "brainAbliterated"],
-    "the older brains live under Advanced, still in the library",
+    ["brain", "brainMostOpenSmarter", "brainAbliterated"],
+    "the other curated brains live under Advanced, still in the library",
   );
   assert.ok(!swiftManifest.includes("static let pickerEntries"),
     "the five-card picker list is gone, not hidden");
@@ -70,25 +70,25 @@ test("lineup: Basics is Everyday + Most open downloadable, Smarter a card", () =
   assert.ok(everyday >= 0 && smarter > everyday && mostOpen > smarter,
     "Basics cards stand Everyday, Smarter, Most open");
   assert.ok(settingsView.includes('Text("Basics")'));
-  assert.ok(settingsView.includes('NavigationLink("Advanced / techies — all models")'));
+  assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
 });
 
 test("lineup: Everyday is the required default; older brains are not required", () => {
   assert.equal(manifest.downloads[0].id, "brain-qwen25-vl-3b-instruct-q4km",
     "the Everyday vision brain leads the manifest");
   assert.equal(manifest.downloads[0].required, true);
-  assert.equal(manifest.downloads[0].plainName, "Everyday");
+  assert.equal(manifest.downloads[0].plainName, "Everyday vision");
   assert.equal(
     manifest.downloads.filter((d: { required: boolean }) => d.required).length,
     1, "exactly one required download");
   const names = Object.fromEntries(
     manifest.downloads.map((d: { id: string; plainName: string }) => [d.id, d.plainName]));
-  assert.equal(names["brain-qwen3-4b-instruct-2507-q4km"], "Standard (older)");
-  assert.equal(names["brain-llama-31-8b-instruct-q4ks"], "Smarter (older)");
-  assert.equal(names["brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km"], "Most open");
-  assert.equal(names["brain-llama-31-8b-instruct-abliterated-q4ks"], "Most open Smarter");
+  assert.equal(names["brain-qwen3-4b-instruct-2507-q4km"], "Standard");
+  assert.equal(names["brain-llama-31-8b-instruct-q4ks"], "Smartest (text only)");
+  assert.equal(names["brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km"], "Most open — uncensored (text only, requires download)");
+  assert.equal(names["brain-llama-31-8b-instruct-abliterated-q4ks"], "Most open, larger (text only)");
   // Swift plain names match the record.
-  for (const name of ["Everyday", "Most open", "Standard (older)", "Smarter (older)"]) {
+  for (const name of ["Everyday vision", "Most open — uncensored (text only, requires download)", "Standard", "Smartest (text only)"]) {
     assert.ok(swiftManifest.includes(`plainName: "${name}"`), `Swift carries ${name}`);
   }
 });
@@ -144,7 +144,7 @@ test("cards: state, size, and in-use-by on every brain card", () => {
 test("advanced: older brains, on-device inventory, and any-model search preserved", () => {
   assert.ok(managerView.includes("GUSModelManifest.advancedEntries.filter"),
     "Advanced lists the older brains");
-  assert.ok(managerView.includes('Text("Older brains")'));
+  assert.ok(managerView.includes('Text("Other curated brains")'));
   assert.ok(managerView.includes("BrainSearchSections()"),
     "Hugging Face search — any GGUF — survives under Advanced");
   assert.ok(managerView.includes("library.downloadedEntries"),
@@ -153,12 +153,12 @@ test("advanced: older brains, on-device inventory, and any-model search preserve
 });
 
 test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
-  for (const name of ['"Everyday"', '"Smarter"', '"Most open"']) {
+  for (const name of ['"Everyday vision"', '"Smarter vision (requires download)"', '"Most open — uncensored (text only, requires download)"', '"Smartest (text only)"']) {
     assert.ok(macSettings.includes(name), `Mac Basics card ${name}`);
   }
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:3b"'), "Everyday on Mac");
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:7b"'), "Smarter runs on Mac today");
-  assert.ok(macSettings.includes("Advanced / techies — any provider, any model"),
+  assert.ok(macSettings.includes("Advanced — download other models"),
     "the provider fields are the Advanced door, still whole");
   assert.ok(macSettings.includes("ollama pull"), "the honest download story is on the card");
   assert.ok(read("packages/control-plane/src/providers.ts").includes('ollama: "qwen2.5vl:3b"'),
@@ -166,10 +166,10 @@ test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
 });
 
 test("help: the brains entry teaches Basics + Advanced", () => {
-  assert.ok(help.includes("Three Basics brains"));
-  assert.ok(help.includes("Everyday is Qwen2.5-VL 3B"));
-  assert.ok(help.includes("Smarter is Qwen2.5-VL 7B"));
-  assert.ok(help.includes("Advanced / techies"));
+  assert.ok(help.includes("Four Basics brains"));
+  assert.ok(help.includes("Everyday vision is Qwen2.5-VL 3B"));
+  assert.ok(help.includes("Smarter vision is Qwen2.5-VL 7B"));
+  assert.ok(help.includes("Advanced — download other models"));
   assert.ok(!help.includes("rides along in Manage brains"),
     "the old lineup copy is gone");
 });

@@ -31,7 +31,7 @@ struct BrainRowView: View {
     /// Whether this phone can hold the brain at all: the
     /// BrainFit gate (40% of physical memory, judged on the
     /// entry's TOTAL bytes — a pair counts both files).
-    /// Since v0.90.8 even the Everyday brain is gated: it
+    /// Since v0.90.8 even the Everyday vision brain is gated: it
     /// is a pair, and a phone whose memory cannot hold the
     /// pair hears why instead of being offered a download
     /// that cannot load — the older text-only Standard
@@ -169,7 +169,7 @@ struct SmarterVisionCard: View {
             Text(GUSModelManifest.SmarterVision.modelLabel)
                 .font(.caption2)
                 .foregroundColor(.secondary)
-            Text("Not downloaded · \(GUSModelManifest.SmarterVision.sizeText) — not offered on iPhone yet: it needs more memory than a phone gives one brain. It runs on the Mac; the older Smarter brain is under Advanced / techies.")
+            Text("Not downloaded · \(GUSModelManifest.SmarterVision.sizeText) — not offered on iPhone yet: it needs more memory than a phone gives one brain. It runs on the Mac (requires download there); Smartest (text only) below is the larger brain this iPhone can hold.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

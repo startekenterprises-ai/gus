@@ -112,18 +112,22 @@ struct SettingsProviderView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
-            basicsCard(name: "Everyday",
+            basicsCard(name: "Everyday vision",
                        line: "The everyday brain — chats with you and can see. Start here.",
                        label: "Qwen2.5-VL 3B · Ollama qwen2.5vl:3b · about 3.2 GB",
                        ollamaModel: "qwen2.5vl:3b")
-            basicsCard(name: "Smarter",
+            basicsCard(name: "Smarter vision (requires download)",
                        line: "The bigger brain — chats and sees, thinks harder, slower. A Mac mini with 24 GB or more runs it comfortably.",
                        label: "Qwen2.5-VL 7B · Ollama qwen2.5vl:7b · about 6 GB",
                        ollamaModel: "qwen2.5vl:7b")
-            basicsCard(name: "Most open",
-                       line: "The uncensored one — tuned to almost never refuse a topic. On this Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin. Text only.",
+            basicsCard(name: "Most open — uncensored (text only, requires download)",
+                       line: "The uncensored one — tuned to almost never refuse a topic. On this Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin, and there is no uncensored vision brain in the lineup yet. Text only.",
                        label: "Dolphin 3 (8B) · Ollama dolphin3 · about 5 GB",
                        ollamaModel: "dolphin3")
+            basicsCard(name: "Smartest (text only)",
+                       line: "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos. Requires download.",
+                       label: "Llama 3.1 8B · Ollama llama3.1:8b · about 5 GB",
+                       ollamaModel: "llama3.1:8b")
             // MLX: Apple's own framework on this Mac.
             VStack(alignment: .leading, spacing: 4) {
                 Text("MLX on this Mac")
@@ -211,7 +215,7 @@ struct SettingsProviderView: View {
                 }
             }
             Divider()
-            Text("Advanced / techies — any provider, any model")
+            Text("Advanced — download other models")
                 .font(.headline)
             HStack(spacing: 6) {
                 Text("Provider")

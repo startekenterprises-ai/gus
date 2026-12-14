@@ -172,8 +172,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf")!,
         bytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-        plainName: "Standard (older)",
-        plainDescription: "The older standard brain — text only. Kept for anyone who has it; Everyday replaces it.",
+        plainName: "Standard",
+        plainDescription: "Text only. Kept under Advanced for anyone who has it; Everyday vision replaces it.",
         modelLabel: "Qwen3 4B Instruct 2507 — Q4_K_M"
     )
 
@@ -213,8 +213,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/HauhauCS/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive/resolve/main/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf")!,
         bytes: 2_497_278_912,
         sha256: "6615b7b5184931e4df9c6d0ae9cd29ca9319b73908d4423283d4cc401a12a1cd",
-        plainName: "Most open",
-        plainDescription: "The uncensored one — tuned to almost never refuse a topic. Text only; it cannot see photos.",
+        plainName: "Most open — uncensored (text only, requires download)",
+        plainDescription: "The uncensored one — tuned to almost never refuse. Text only; cannot see photos.",
         modelLabel: "Qwen3 4B Instruct 2507, uncensored (HauhauCS Aggressive) — Q4_K_M"
     )
 
@@ -238,7 +238,7 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf")!,
         bytes: 1_929_901_056,
         sha256: "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
-        plainName: "Everyday",
+        plainName: "Everyday vision",
         plainDescription: "The everyday brain — chats with you and can see photos, right here on this iPhone.",
         modelLabel: "Qwen2.5-VL 3B Instruct — Q4_K_M",
         projector: ProjectorFile(
@@ -267,8 +267,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf")!,
         bytes: 4_692_673_952,
         sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
-        plainName: "Smarter (older)",
-        plainDescription: "The older larger brain — text only, thinks harder, slower. Kept under Advanced.",
+        plainName: "Smartest (text only)",
+        plainDescription: "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos.",
         modelLabel: "Llama 3.1 8B Instruct — Q4_K_S"
     )
 
@@ -299,8 +299,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/mradermacher/Meta-Llama-3.1-8B-Instruct-abliterated-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-abliterated.Q4_K_S.gguf")!,
         bytes: 4_692_669_632,
         sha256: "3099c080610574ce930829fa7b5f8c8aa9386f512aa6f5d8b45ee80d3dc2848c",
-        plainName: "Most open Smarter",
-        plainDescription: "The uncensored one at the larger size — tuned to almost never refuse; slower answers, more battery.",
+        plainName: "Most open, larger (text only)",
+        plainDescription: "The uncensored one at the larger size — almost never refuses; slower. Text only.",
         modelLabel: "Llama 3.1 8B Instruct, abliterated — Q4_K_S"
     )
 
@@ -327,15 +327,15 @@ enum GUSModelManifest {
     /// vision brain IS the everyday brain now, so the
     /// separate card is gone and the older brains moved
     /// to Advanced.)
-    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainAggressive]
+    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainAggressive, brainSmarter]
 
     /// The Advanced list (v0.90.8): every older curated
     /// brain, still downloadable and usable — for anyone
     /// who already has one, and for techies who want a
     /// text-only brain. Manage brains shows these under
-    /// "Advanced / techies", above the Hugging Face
+    /// "Advanced — download other models", above the Hugging Face
     /// search that can pull any GGUF at all.
-    static let advancedEntries: [ModelDownloadEntry] = [brain, brainSmarter, brainMostOpenSmarter, brainAbliterated]
+    static let advancedEntries: [ModelDownloadEntry] = [brain, brainMostOpenSmarter, brainAbliterated]
 
     /// The Smarter slot of the Basics lineup (v0.90.8):
     /// Qwen2.5-VL-7B-Instruct at Q4_K_M with its Q8_0
@@ -359,7 +359,7 @@ enum GUSModelManifest {
     /// the pair. The personas paired with the older
     /// Smarter brain keep it until then.
     enum SmarterVision {
-        static let plainName = "Smarter"
+        static let plainName = "Smarter vision"
         static let plainDescription = "The bigger brain — chats and sees, thinks harder. On the Mac today; too big for iPhone memory yet."
         static let modelLabel = "Qwen2.5-VL 7B Instruct — Q4_K_M"
         static let sizeText = "about 5.5 GB"
@@ -492,7 +492,7 @@ enum ActiveBrain {
             return picked
         }
         // v0.90.8 migration: with no pick saved, the
-        // Everyday brain is the default when it is on the
+        // Everyday vision brain is the default when it is on the
         // phone; a phone holding only an older brain
         // keeps resolving to it below — nobody is forced
         // into a download by the lineup change, and a

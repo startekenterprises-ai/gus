@@ -1,0 +1,109 @@
+/**
+ * v0.91.7: honest brain labels + the four-card lineup.
+ *
+ * Field screenshots showed "Everyday", "Standard (older)",
+ * and "Most open Smarter" in the persona brain picker, and
+ * "Advanced / techies — all models" in Settings. The fix:
+ * Everyday vision / Smarter vision / Most open — uncensored
+ * (text only, requires download) / Smartest (text only),
+ * with the vision trade-off said out loud. There is no
+ * uncensored vision brain catalogued, so the open card is
+ * never labelled as vision. Standard leaves the main
+ * surfaces for Advanced — download other models.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const manifest = JSON.parse(read("apps/ios/Models/manifest.json"));
+const swiftManifest = read("apps/ios/Shared/ModelManifest.swift");
+const settingsView = read("apps/ios/App/SettingsView.swift");
+const personaPicker = read("apps/ios/App/PersonaPickerView.swift");
+const managerView = read("apps/ios/App/BrainManagerView.swift");
+const macSettings = read("hosts/mac-app/Sources/GusApp/SettingsSections.swift");
+const help = read("packages/panel/src/help.ts");
+const localModels = read("packages/control-plane/src/local-models.ts");
+
+test("labels: the four Basics names, honest about vision", () => {
+  const names = manifest.downloads.map((d: { plainName: string }) => d.plainName);
+  assert.ok(names.includes("Everyday vision"));
+  assert.ok(names.includes("Most open — uncensored (text only, requires download)"));
+  assert.ok(names.includes("Smartest (text only)"));
+  assert.ok(swiftManifest.includes('static let plainName = "Smarter vision"'),
+    "the bigger vision brain is Smarter vision");
+  // No uncensored vision brain is catalogued, so no card
+  // may claim one: the open entries say text only.
+  for (const d of manifest.downloads) {
+    if (/uncensored|abliterated/i.test(d.plainDescription)) {
+      assert.ok(!/vision/i.test(d.plainName) || /text only/i.test(d.plainName),
+        `${d.plainName} does not pretend to see`);
+    }
+  }
+  assert.ok(help.includes("no uncensored vision brain in the lineup yet"),
+    "the deviation is said in the help's own words");
+});
+
+test("labels: Smartest carries the vision trade-off disclaimer", () => {
+  assert.ok(swiftManifest.includes(
+    "You lose vision to get more smartness — text only, cannot see photos."));
+  assert.ok(macSettings.includes("You lose vision to get more smartness"));
+  assert.ok(help.includes("you lose vision to get more smartness"));
+});
+
+test("labels: no older/techies naming on main surfaces", () => {
+  for (const [name, src] of [
+    ["Settings", settingsView], ["PersonaPicker", personaPicker],
+    ["BrainManager", managerView], ["MacSettings", macSettings],
+    ["help", help], ["manifest", swiftManifest],
+  ] as const) {
+    assert.ok(!src.includes("Standard (older)"), `${name}: no Standard (older)`);
+    assert.ok(!src.includes("Smarter (older)"), `${name}: no Smarter (older)`);
+    assert.ok(!src.includes("/ techies"), `${name}: no / techies`);
+    assert.ok(!src.includes("Advanced / techies"), `${name}: Advanced renamed`);
+  }
+  assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
+  assert.ok(managerView.includes('.navigationTitle("Advanced — download other models")'));
+  assert.ok(macSettings.includes('Text("Advanced — download other models")'));
+});
+
+test("lineup: four Basics cards in order on iPhone and Mac", () => {
+  const order = [
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)"),
+    settingsView.indexOf("SmarterVisionCard()"),
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainAggressive)"),
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
+  ];
+  assert.ok(order.every((i) => i >= 0), "all four cards stand in Settings");
+  assert.deepEqual([...order].sort((a, b) => a - b), order,
+    "Everyday vision, Smarter vision, Most open, Smartest");
+  for (const name of [
+    '"Everyday vision"', '"Smarter vision (requires download)"',
+    '"Most open — uncensored (text only, requires download)"',
+    '"Smartest (text only)"',
+  ]) {
+    assert.ok(macSettings.includes(name), `Mac card ${name}`);
+  }
+  assert.ok(localModels.includes('"Smartest (text only)"'),
+    "the core catalog carries the fourth card too");
+});
+
+test("persona picker: the four lineup brains, not just downloaded ones", () => {
+  const card = personaPicker.slice(
+    personaPicker.indexOf("private func brainCard"),
+    personaPicker.indexOf("private func pickBrain"));
+  assert.ok(card.includes("GUSModelManifest.brainVision"), "Everyday vision row");
+  assert.ok(card.includes("GUSModelManifest.SmarterVision.plainName"),
+    "Smarter vision shown, honestly not pickable on iPhone");
+  assert.ok(card.includes("brainAggressive"), "Most open row");
+  assert.ok(card.includes("brainSmarter"), "Smartest row");
+  assert.ok(!card.includes("library.downloadedEntries"),
+    "the picker no longer lists only downloaded brains");
+  assert.ok(personaPicker.includes('"Requires download · \\(entry.sizeText)"'),
+    "each row states downloaded or requires-download");
+  assert.ok(personaPicker.includes("downloadOffer = entry"),
+    "picking a not-downloaded lineup brain raises the download offer");
+});

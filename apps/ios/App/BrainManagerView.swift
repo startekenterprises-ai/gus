@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Advanced / techies (v0.90.8; "Manage brains" through
+/// Advanced — download other models (v0.91.7; "Manage brains" through
 /// v0.90.7) — everything past the three Basics cards, in
 /// one place: what's on this iPhone (with the storage
 /// it's using and who uses each brain), the older curated
@@ -34,7 +34,7 @@ struct BrainManagerView: View {
         List {
             Section {
                 if library.downloadedEntries.isEmpty {
-                    Text("No brains on this iPhone yet — download Everyday from Settings, or find one in the search below.")
+                    Text("No brains on this iPhone yet — download Everyday vision from Settings, or find one in the search below.")
                         .font(.callout)
                         .foregroundColor(.secondary)
                 } else {
@@ -55,14 +55,14 @@ struct BrainManagerView: View {
                         BrainRowView(entry: entry)
                     }
                 } header: {
-                    Text("Older brains")
+                    Text("Other curated brains")
                 } footer: {
-                    Text("The text-only brains from before the Basics lineup. They still work — download one if you want it, or leave them be; Everyday replaces them for most people.")
+                    Text("Curated brains outside the four Basics cards. They still work — download one if you want it, or leave them be; Everyday vision replaces them for most people.")
                 }
             }
             BrainSearchSections()
         }
-        .navigationTitle("Advanced / techies")
+        .navigationTitle("Advanced — download other models")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

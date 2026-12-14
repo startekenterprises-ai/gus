@@ -75,7 +75,7 @@ const smarter = (
 test("most open smarter: the manifest entry is pinned exactly", () => {
   assert.ok(entry, "the Most open Smarter entry exists in manifest.json");
   assert.equal(entry.required, false, "an optional download, never required");
-  assert.equal(entry.plainName, "Most open Smarter");
+  assert.equal(entry.plainName, "Most open, larger (text only)");
   assert.equal(entry.fileName, NEW_FILE);
   assert.equal(entry.url, NEW_URL);
   assert.equal(entry.bytes, NEW_BYTES);
@@ -138,7 +138,7 @@ test("most open smarter: the Advanced order and the Devil's default", () => {
   assert.ok(listMatch, "advancedEntries is a literal list");
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
-    ["brain", "brainSmarter", "brainMostOpenSmarter", "brainAbliterated"],
+    ["brain", "brainMostOpenSmarter", "brainAbliterated"],
     "Most open Smarter rides under Advanced since v0.90.8, still downloadable",
   );
   const downloadsMatch = swiftManifest.match(

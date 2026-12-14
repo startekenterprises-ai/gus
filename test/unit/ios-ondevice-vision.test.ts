@@ -401,12 +401,12 @@ test("refusals: named, not generic — and incognito's line survives (v0.60.0)",
   // v0.61.0: the pair refusal's note names the one-time
   // download it now offers (was: "the Everyday brain isn't
   // ready on this iPhone" — a dead end; updated in place).
-  assert.ok(reasons.includes("the Everyday brain needs a one-time download"),
+  assert.ok(reasons.includes("the Everyday vision brain needs a one-time download"),
     "the pair refusal names the one-time download");
   // v0.61.0: the inactive refusal's note is the offer's
   // lead-in (was: "the Everyday brain isn't the active
   // brain" — a dead end; updated in place).
-  assert.ok(reasons.includes("The Everyday brain can look at this photo"),
+  assert.ok(reasons.includes("The Everyday vision brain can look at this photo"),
     "the inactive refusal says the Everyday brain can look");
   for (const stage of ["refused-off", "refused-pair", "refused-inactive"]) {
     assert.ok(reasons.includes(`return "${stage}"`), `the refusal leaves its stage: ${stage}`);
@@ -466,10 +466,10 @@ test("refusals: named, not generic — and incognito's line survives (v0.60.0)",
   assert.ok(caption.includes("VisionRouting.unavailableReason()"),
     "the caption asks the same reason dispatch will refuse by");
   assert.ok(caption.includes(
-    "Photo attached — this brain can't see pictures, but the Everyday brain can: send it, then tap Look with Everyday."),
+    "Photo attached — this brain can't see pictures, but the Everyday vision brain can: send it, then tap Look with Everyday vision."),
     "the inactive-brain caption points at the switch offer");
   assert.ok(caption.includes(
-    "Photo attached — this brain can't see pictures; the Everyday brain needs a one-time download before it can look."),
+    "Photo attached — this brain can't see pictures; the Everyday vision brain needs a one-time download before it can look."),
     "the pair-missing caption points at the download");
   assert.ok(caption.includes(
     "Photo attached — on-device vision is turned off in Settings, so no brain on this iPhone will look at it."),
@@ -788,11 +788,11 @@ test("switch offer: the inactive refusal becomes a one-tap offer (v0.61.0)", () 
     chatView.indexOf("private func visionSwitchControls"),
     chatView.indexOf("private func visionDownloadControls"),
   );
-  assert.ok(controls.includes("Look at this photo with the Everyday brain?"),
+  assert.ok(controls.includes("Look at this photo with the Everyday vision brain?"),
     "the offer asks its question in plain words");
   assert.ok(controls.includes("then switches back on its own"),
     "the question promises the switch-back up front");
-  assert.ok(controls.includes('Button("Look with Everyday") { model.acceptVisionSwitch(message) }'),
+  assert.ok(controls.includes('Button("Look with Everyday vision") { model.acceptVisionSwitch(message) }'),
     "the one tap runs the switch");
   assert.equal(controls.split("Button(").length - 1, 1,
     "exactly ONE action on the switch offer");
@@ -840,7 +840,7 @@ test("switch accept: borrows the app-wide pick and hands it back (v0.61.0)", () 
   assert.ok(finish.includes('VisionTrail.note("switched-back")'), "the restore crumbs its stage");
   assert.ok(finish.includes("switched back to the \\(switchBack.brainName) brain"),
     "the note names the brain the phone is back on");
-  assert.ok(finish.includes("looked at that photo with the Everyday brain"),
+  assert.ok(finish.includes("looked at that photo with the Everyday vision brain"),
     "the success wording says the look happened");
   assert.ok(finish.includes("couldn't look at that photo after all"),
     "the failure wording doesn't pretend it did");
@@ -874,7 +874,7 @@ test("download offer: the pair refusal opens the brain surface (v0.61.0)", () =>
   // The one tap opens the Settings sheet — the existing
   // navigation — whose Brains section carries the Vision
   // card with its Download button.
-  assert.ok(controls.includes('Button("Get the Everyday brain") { showSettings = true }'),
+  assert.ok(controls.includes('Button("Get the Everyday vision brain") { showSettings = true }'),
     "the tap opens Settings");
   assert.equal(controls.split("Button(").length - 1, 1,
     "exactly ONE action on the download offer");

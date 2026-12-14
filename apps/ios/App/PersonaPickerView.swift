@@ -612,13 +612,59 @@ struct PersonaPickerView: View {
             }
             .font(.caption)
             .foregroundColor(.secondary)
-            ForEach(library.downloadedEntries, id: \.id) { entry in
+            // v0.91.7: the four Basics brains, in lineup
+            // order, whether downloaded or not — the card
+            // used to list only downloaded brains, which
+            // is how the older Standard and larger uncensored
+            // brains became the visible choices. Each
+            // row states Downloaded / Requires download;
+            // picking one that is not on the phone raises
+            // the download offer below. Smarter vision is
+            // shown but not pickable on iPhone (not
+            // offered yet — its card in Settings says
+            // why); a persona whose current brain lives
+            // under Advanced keeps that row too, so the
+            // checkmark never vanishes.
+            BrainChoiceRow(
+                entry: GUSModelManifest.brainVision,
+                selected: current == GUSModelManifest.brainVision.id
+            ) {
+                pickBrain(entryID: GUSModelManifest.brainVision.id,
+                          plainName: GUSModelManifest.brainVision.plainName,
+                          starter: starter)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(GUSModelManifest.SmarterVision.plainName)
+                    .foregroundColor(.secondary)
+                Text("Runs on the Mac today (requires download there); too big for iPhone memory yet, so it can't be picked here.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Text(GUSModelManifest.SmarterVision.modelLabel)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            ForEach([GUSModelManifest.brainAggressive,
+                     GUSModelManifest.brainSmarter], id: \.id) { entry in
                 BrainChoiceRow(
                     entry: entry,
                     selected: current == entry.id
                 ) {
                     pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)
                 }
+            }
+            if let currentEntry = GUSModelManifest.entry(id: current),
+               !GUSModelManifest.basicsEntries.contains(where: { $0.id == currentEntry.id }) {
+                BrainChoiceRow(
+                    entry: currentEntry,
+                    selected: true
+                ) {
+                    pickBrain(entryID: currentEntry.id,
+                              plainName: currentEntry.plainName,
+                              starter: starter)
+                }
+                Text("Your current brain, from Advanced — download other models. It stays usable; the four above are the simple lineup.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             if PersonaBrainAssignment.brainID(forPersona: starter.id) != nil {
                 Button("Back to \(starter.name)'s shipped brain") {
@@ -669,11 +715,11 @@ struct PersonaPickerView: View {
                 applyBrainPick(entryID: pick.entryID, personaID: pick.personaID, shippedBrainID: pick.shippedBrainID)
                 pendingBrainPick = nil
             }
-            Button("Keep the Everyday brain", role: .cancel) {
+            Button("Keep the Everyday vision brain", role: .cancel) {
                 pendingBrainPick = nil
             }
         } message: { pick in
-            Text("\(pick.personaName) can see photos with the Everyday brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
+            Text("\(pick.personaName) can see photos with the Everyday vision brain, and can't with \(pick.plainName) — switching turns photo sight off for \(pick.personaName).")
         }
     }
 
@@ -706,6 +752,14 @@ struct PersonaPickerView: View {
     private func applyBrainPick(entryID: String?, personaID: String, shippedBrainID: String) {
         PersonaBrainAssignment.setBrainID(entryID, forPersona: personaID)
         cardBrainID = entryID ?? shippedBrainID
+        // v0.91.7: a lineup brain that is not on the
+        // phone yet raises the download offer — the
+        // persona falls back until it lands, and the
+        // offer is how it lands.
+        if let entryID, let entry = GUSModelManifest.entry(id: entryID),
+           !ModelStore.isPresent(entry) {
+            downloadOffer = entry
+        }
     }
 
     // MARK: - The Advanced card
@@ -1103,6 +1157,11 @@ struct BrainChoiceRow: View {
                     Text(entry.plainName)
                         .foregroundColor(.primary)
                     Text(entry.plainDescription)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(ModelStore.isPresent(entry)
+                         ? "Downloaded · on this iPhone"
+                         : "Requires download · \(entry.sizeText)")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     if !entry.modelLabel.isEmpty {

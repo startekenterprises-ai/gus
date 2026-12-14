@@ -174,9 +174,9 @@ enum VisionUnavailable {
         case .switchedOff:
             return "I can't look at photos right now — on-device vision is turned off in Settings. The photo never left this iPhone."
         case .pairNotReady:
-            return "I can't look at photos right now — the Everyday brain needs a one-time download before it can look. The photo never left this iPhone."
+            return "I can't look at photos right now — the Everyday vision brain needs a one-time download before it can look. The photo never left this iPhone."
         case .notActiveBrain:
-            return "The Everyday brain can look at this photo — it just isn't the brain in use right now. The photo never left this iPhone."
+            return "The Everyday vision brain can look at this photo — it just isn't the brain in use right now. The photo never left this iPhone."
         }
     }
 }
@@ -190,7 +190,7 @@ enum VisionUnavailable {
 /// pairing, v0.57.0), or the app-wide pick the Settings
 /// library's "Use this brain" writes.
 ///
-/// v0.90.8: the Everyday brain is every unpaired
+/// v0.90.8: the Everyday vision brain is every unpaired
 /// persona's shipped default, so the per-persona door
 /// is the ordinary one now; the app-wide door still
 /// serves personas paired with a text-only brain.

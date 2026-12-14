@@ -264,7 +264,7 @@ test("ui: the Advanced door, the custom rows, and the search screen's honesty", 
   // v0.56.0: the Advanced door is Manage brains — Settings
   // links to the manager, and the manager hosts the same
   // search sections (BrainSearchSections) under its title.
-  assert.ok(settingsView.includes('NavigationLink("Advanced / techies — all models")'));
+  assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
   assert.ok(brainManagerView.includes("BrainSearchSections()"));
   assert.ok(
     brainManagerView.includes("library.downloadedEntries"),

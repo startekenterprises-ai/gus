@@ -78,7 +78,7 @@ struct PersonaStarter: Identifiable {
     /// (Personas tab → the persona's brain card), else the
     /// brain it ships with — its pairedBrainID when it
     /// declares one (the Smarter-paired four and the
-    /// Most-open-Smarter pair), else the Everyday brain
+    /// Most-open-Smarter pair), else the Everyday vision brain
     /// (v0.90.8: the vision brain chats as well as sees,
     /// so an unpaired persona's default brain can do
     /// both — photo turns need no borrow switch). The

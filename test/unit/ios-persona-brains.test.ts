@@ -89,11 +89,11 @@ test("the lineup: six curated entries, parsed from the Swift manifest", () => {
 });
 
 test("renames: the plain names are the four-brain lineup, ids untouched", () => {
-  assert.equal(byVar.get("brain")!.plainName, "Standard (older)");
-  assert.equal(byVar.get("brainSmarter")!.plainName, "Smarter (older)");
-  assert.equal(byVar.get("brainAggressive")!.plainName, "Most open");
-  assert.equal(byVar.get("brainMostOpenSmarter")!.plainName, "Most open Smarter");
-  assert.equal(byVar.get("brainVision")!.plainName, "Everyday");
+  assert.equal(byVar.get("brain")!.plainName, "Standard");
+  assert.equal(byVar.get("brainSmarter")!.plainName, "Smartest (text only)");
+  assert.equal(byVar.get("brainAggressive")!.plainName, "Most open — uncensored (text only, requires download)");
+  assert.equal(byVar.get("brainMostOpenSmarter")!.plainName, "Most open, larger (text only)");
+  assert.equal(byVar.get("brainVision")!.plainName, "Everyday vision");
   assert.equal(
     byVar.get("brainAbliterated")!.plainName,
     "Open brain",
@@ -162,7 +162,7 @@ test("renames: the Basics order reads Everyday, Most open (Smarter is its card)"
     .split(",")
     .map((s) => s.trim())
     .map((varName) => byVar.get(varName)!.plainName);
-  assert.deepEqual(names, ["Everyday", "Most open"]);
+  assert.deepEqual(names, ["Everyday vision", "Most open — uncensored (text only, requires download)", "Smartest (text only)"]);
 });
 
 test("the assignment store mirrors the voice store: per-persona key, ids only", () => {
@@ -367,14 +367,15 @@ test("one resident model per holder: the slot is dropped before the next load", 
   assert.ok(chatView.includes("brain = loaded"), "the fresh brain takes the one slot");
 });
 
-test("the picker: a brain card beside the voice card, rows from the downloaded library", () => {
+test("the picker: a brain card beside the voice card, rows from the four-brain lineup", () => {
   assert.ok(picker.includes("voiceCard(starter)\n                    brainCard(starter)"),
     "the brain card stands beside the voice card for the persona on");
   assert.ok(picker.includes("private func brainCard(_ starter: PersonaStarter)"));
   assert.ok(picker.includes('Text("Brain for \\(starter.name)")'));
   assert.ok(
-    picker.includes("ForEach(library.downloadedEntries, id: \\.id)"),
-    "the rows are the brains actually on this phone",
+    picker.includes("GUSModelManifest.brainVision") &&
+    picker.includes("brainAggressive") && picker.includes("brainSmarter"),
+    "the rows are the four lineup brains (v0.91.7), downloaded or not",
   );
   assert.ok(
     picker.includes("pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)"),
