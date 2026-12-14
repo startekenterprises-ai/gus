@@ -780,6 +780,12 @@ struct SettingsView: View {
                 // hamburger door is gone, and the section ends
                 // with the centered version line at the very
                 // bottom, the way Perplexity's settings end.
+                // v0.91.9: the watch face pack — four GUS
+                // wallpapers for Apple's Photos face, saved
+                // to Photos from here (WatchFaceView.swift
+                // carries the honest shape of the feature).
+                WatchFaceSection()
+
                 AboutSection()
             }
             .navigationTitle("Settings")

@@ -91,6 +91,13 @@
 	<key>NSCameraUsageDescription</key>
 	<string>GUS uses the camera only during a call, and only when you tap the camera button or turn on Watch, to show GUS what you're looking at. The camera never turns on by itself, and frames are never saved.</string>
 	<!--
+		Watch face pack (v0.91.9): Save to Photos is add-only —
+		GUS puts a watch-face wallpaper in, it never reads the
+		library back.
+	-->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>GUS saves a watch-face image to your Photos when you tap Save, so you can pick it in the Watch app's Face Gallery. GUS only adds the image you chose; it never reads your photo library.</string>
+	<!--
 		v0.27.2: the launch screen. Through 0.27.1 this plist
 		carried NO launch-screen configuration at all — no
 		UILaunchStoryboardName, no UILaunchScreen, and no

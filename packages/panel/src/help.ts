@@ -279,6 +279,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Settings grew a search box (v0.90.6) because a setting you cannot find might as well not exist — the Twilio phone line was the case that proved it: fully built, configured by a file, invisible in the app. The box sits at the top of the Settings section list in the Mac app and is focused when Settings opens, so you can just start typing. It matches each section's name plus a set of plain-words keywords for what lives inside it (the Phone line answers to twilio, phone, call, number, and receptionist; Spend caps to budget and money; Provider & model to api key, local, ollama, mlx, cluster, and mac mini). Every word you type must match, Enter opens the first result, and the \u00d7 clears the search back to the full list. If nothing matches, the list says so in words rather than going blank.\n\n" +
       "Since v0.91.0 the section list is also grouped under plain shelves \u2014 Protection, Brain & Models, Communications (the phone line, Telegram, and Delegates together), Voice, Devices & Data, General \u2014 so things are findable without searching, and a search result shows its shelf. Search only navigates: it changes no setting, and clearing it always brings the whole list back. The iPhone's Settings is one scrolling form rather than a section list, so it has no search box in this build — the sections there are few enough to scroll, and the phone line itself is configured on the Mac core that answers it.",
   },
+  {
+    id: "watch-face",
+    title: "Watch face",
+    tip: "Four GUS wallpapers for Apple's Photos face — Gus, Shield & spear, Didone G, Dog Companion. Save one to Photos, then Watch app → Face Gallery → Photos puts it on your wrist.",
+    body:
+      "Apple doesn't allow true third-party watch faces — every face app in the store ships wallpaper images for Apple's own Photos face, and the GUS pack does the same, properly: four images (Gus on deep navy with a gold ring, the Shield & spear emblem, the gold Didone G, and a Dog Companion paw) composed time-safe, so the date and time Apple overlays land on dark navy instead of across a face.\n\n" +
+      "On the iPhone: Settings → Watch face, tap a face, Save to Photos (add-only — GUS puts the image in and never reads your library), then open the Watch app → Face Gallery → Photos, pick the image, and add complications — Calendar or Activity sit well; a GUS complication comes with the Watch communicator. On the Mac: Settings → Watch face exports the image, ready to AirDrop or sync to the iPhone. Tapping the time opening Calendar is Apple's Photos-face behavior, not something any face app controls.",
+  },
 ];
 
 export const HELP_BY_ID: ReadonlyMap<string, HelpEntry> = new Map(

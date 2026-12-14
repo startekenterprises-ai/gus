@@ -153,6 +153,15 @@ for persona in Priest Therapist Doctor Debbie Devil Shield Nicole Santa; do
   base64 -d < "$SCRIPT_DIR/Resources/Persona$persona.png.b64" > "$APP/Contents/Resources/Persona$persona.png" || fail "decoding the bundled persona portrait ($persona) failed"
 done
 
+# v0.91.9: the watch face pack — the same four Photos-face
+# wallpapers the iPhone's Settings gallery saves to Photos,
+# riding as base64 text like the portraits above; the Mac
+# Settings → Watch face pane previews and exports them
+# (SettingsWatchFaceView loads them by these names).
+for face in Gus Shield G Dog; do
+  base64 -d < "$SCRIPT_DIR/Resources/WatchFace$face.jpg.b64" > "$APP/Contents/Resources/WatchFace$face.jpg" || fail "decoding the bundled watch face ($face) failed"
+done
+
 # The VRM stage (v0.79.0): the iPhone call stage's page
 # and script, copied from the iOS app, and its two
 # models — which ride the repo as base64 text under the

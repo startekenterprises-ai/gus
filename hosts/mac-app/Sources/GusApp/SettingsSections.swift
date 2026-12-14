@@ -2,6 +2,7 @@ import ApplicationServices
 import AVFoundation
 import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Settings section's panes (v0.8; a window of their own
 /// through v0.13.0, a section of the main window since
@@ -1631,5 +1632,103 @@ struct ProtectionSettingsView: View {
             Button("Re-check") { observeTick += 1 }
         }
         .id(observeTick)
+    }
+}
+
+/// Watch face pack (v0.91.9) — Mac parity for the iPhone's
+/// Settings gallery. Apple allows no true third-party watch
+/// faces; every face app ships wallpaper for Apple's Photos
+/// face, and so do we. The four images ride the bundle as
+/// WatchFace<Name>.jpg (decoded from .b64 masters by
+/// build-dmg.sh, the icon pattern); here they preview and
+/// export, ready to AirDrop or sync to the iPhone, where
+/// Watch app → Face Gallery → Photos puts one on the wrist.
+struct SettingsWatchFaceView: View {
+    @ObservedObject var model: SettingsModel
+    @State private var note: String?
+
+    private struct Face: Identifiable {
+        let id: String
+        let title: String
+        let blurb: String
+        let resource: String
+    }
+
+    private let faces: [Face] = [
+        Face(id: "gus", title: "Gus",
+             blurb: "Gus himself on deep navy, gold ring, room for the time.",
+             resource: "WatchFaceGus"),
+        Face(id: "shield", title: "Shield & spear",
+             blurb: "The Agent-Shield knight's shield and jousting spear.",
+             resource: "WatchFaceShield"),
+        Face(id: "g", title: "Didone G",
+             blurb: "The gold G on navy — the quiet one.",
+             resource: "WatchFaceG"),
+        Face(id: "dog", title: "Dog Companion",
+             blurb: "A gold paw for the crate-side company.",
+             resource: "WatchFaceDog"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                SettingsPaneTitle(text: "Watch face")
+                HelpMark(entry: model.help("watch-face"))
+            }
+            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Export a face, get it onto your iPhone (AirDrop or Photos sync), then Watch app → Face Gallery → Photos, pick the image, and add complications — Calendar or Activity sit well; a GUS complication comes with the Watch communicator. The faces are composed time-safe: the date and time corners stay dark navy. On the iPhone, Settings → Watch face saves straight to Photos.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                ForEach(faces) { face in
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let image = faceImage(face) {
+                            Image(nsImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(height: 190)
+                                .clipped()
+                                .cornerRadius(22)
+                        }
+                        Text(face.title)
+                            .fontWeight(.medium)
+                        Text(face.blurb)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Button("Export image…") { export(face) }
+                    }
+                }
+            }
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func faceImage(_ face: Face) -> NSImage? {
+        guard let url = Bundle.main.url(forResource: face.resource, withExtension: "jpg") else {
+            return nil
+        }
+        return NSImage(contentsOf: url)
+    }
+
+    private func export(_ face: Face) {
+        guard let source = Bundle.main.url(forResource: face.resource, withExtension: "jpg"),
+              let data = try? Data(contentsOf: source) else {
+            note = "That face image is missing from the app — nothing was exported."
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(face.resource).jpg"
+        panel.allowedContentTypes = [UTType.jpeg]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try data.write(to: url, options: .atomic)
+            note = "Exported “\(face.title)” — get it to your iPhone, then Watch app → Face Gallery → Photos."
+        } catch {
+            note = "Export failed: \(error.localizedDescription)"
+        }
     }
 }

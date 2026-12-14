@@ -224,6 +224,21 @@ if [ -f "$VRM_SEED_B64" ]; then
     || fail "decoding the VRM stage Seed-san model from $VRM_SEED_B64 failed."
 fi
 
+# v0.91.9: the watch face pack — four Photos-face
+# wallpapers (Gus, Shield & spear, Didone G, Dog
+# Companion), each in its own imageset, riding the repo
+# as base64 text like every binary asset and decoded
+# here into the JPG the asset catalog compiles.
+# WatchFaceView.swift names them; Settings saves the
+# chosen one to Photos.
+for WATCH_FACE in Gus Shield G Dog; do
+  FACE_B64="$PROJECT_DIR/App/Assets.xcassets/WatchFace$WATCH_FACE.imageset/WatchFace$WATCH_FACE.jpg.b64"
+  if [ -f "$FACE_B64" ]; then
+    base64 -d < "$FACE_B64" > "$PROJECT_DIR/App/Assets.xcassets/WatchFace$WATCH_FACE.imageset/WatchFace$WATCH_FACE.jpg" \
+      || fail "decoding the WatchFace$WATCH_FACE watch face failed."
+  fi
+done
+
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
 # -skipMacroValidation: LLM.swift ships a swift-syntax macro target

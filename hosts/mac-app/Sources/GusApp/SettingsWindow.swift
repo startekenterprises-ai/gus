@@ -56,7 +56,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         case .brainAndModels: return [.provider]
         case .communications: return [.phone, .telegram, .delegates]
         case .voiceGroup: return [.voice]
-        case .devicesAndData: return [.devices, .macBridge, .dataControls]
+        case .devicesAndData: return [.devices, .watchFace, .macBridge, .dataControls]
         case .generalGroup: return [.general, .advanced, .help]
         }
     }
@@ -66,7 +66,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 // bottom (v0.91.0). Raw values are unchanged, so deep
 // links (.gusShowSettingsSection) keep landing.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, macBridge, dataControls, general, advanced, help
+    case protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, general, advanced, help
 
     /// The shelf this section sits on (v0.91.0 grouping).
     var group: SettingsGroup {
@@ -87,6 +87,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .phone: return "Phone line (Twilio)"
         case .voice: return "Voice"
         case .devices: return "Devices & identity"
+        case .watchFace: return "Watch face"
         case .macBridge: return "Mac bridge"
         case .delegates: return "Delegates"
         case .dataControls: return "Data controls"
@@ -107,6 +108,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .phone: return "phone.fill"
         case .voice: return "waveform"
         case .devices: return "iphone"
+        case .watchFace: return "applewatch"
         case .macBridge: return "desktopcomputer"
         case .delegates: return "person.2"
         case .dataControls: return "folder"
@@ -134,6 +136,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours communications connector channel"
         case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker auto hang up hangup silence battery keep call open timeout idle"
         case .devices: return "devices identity iphone watch password sign out revoke pairing token login"
+        case .watchFace: return "watch face apple watch wallpaper photos face gallery complication wrist chest communicator"
         case .macBridge: return "mac bridge work directories shell allowlist files screen keyboard grants jail"
         case .delegates: return "delegates front door mcp gateway tokens other agents communications connector connectors"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
@@ -1362,6 +1365,7 @@ struct SettingsRootView: View {
                             case .phone: SettingsPhoneView(model: model)
                             case .voice: SettingsVoiceView(model: model)
                             case .devices: SettingsDevicesView(model: model)
+                            case .watchFace: SettingsWatchFaceView(model: model)
                             case .macBridge: SettingsMacBridgeView(model: model)
                             case .delegates: SettingsDelegatesView(model: model)
                             case .dataControls: SettingsDataView(model: model)
