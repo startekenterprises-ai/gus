@@ -63,6 +63,7 @@ import { ApprovalEngine } from "./approvals.js";
 import { Updater } from "./updater.js";
 import { runVaultAdmin } from "./vault-admin.js";
 import { loadProviderConfig, resolveProvider } from "./providers.js";
+import { estimateTokens } from "./provider.js";
 import {
   localEnginePreset,
   probeLocalEndpoint,
@@ -93,12 +94,15 @@ import {
 } from "@gus/voice";
 import { KokoroServerManager } from "@gus/kokoro-local";
 import {
+  ModelReceptionistBrain,
   PhoneBridgeServer,
+  ReceptionistBrain,
   createPhoneSpeech,
   loadPhoneConfig,
   normalizeNumber,
   phoneConfigProblem,
   writePhoneConfig,
+  type PhoneConfig,
 } from "@gus/phone";
 import { WatchFrameSource, readWatchTimeline } from "./watch.js";
 import { loadDelegates } from "./delegates.js";
@@ -731,6 +735,56 @@ function toPanelVoiceSession(s: VoiceSessionStateData): PanelVoiceSessionData {
 // plane continues without it, and the settings read says so.
 let phoneBridge: PhoneBridgeServer | undefined;
 let phoneBridgeSync: Promise<void> = Promise.resolve();
+/** v0.92.17: the phone receptionist's brain. "model" (the
+ *  default) backs the seam with the operator's configured
+ *  provider — local Ollama/MLX or Muse Spark alike — through
+ *  completePlain (no tool protocol: a caller is not the
+ *  operator), Governor-metered exactly like the approver's
+ *  decision call (authorize/settle/refund, stub refused). Any
+ *  failure — no provider, cap refusal, provider error — throws
+ *  into the brain, which hands the call to the script in plain
+ *  words. "script" pins the deterministic receptionist. One
+ *  factory call per phone call; the Governor job id is per
+ *  call so the per-job cap measures one call, not the line's
+ *  whole life. */
+let phoneCallSeq = 0;
+function phoneBrainFor(config: PhoneConfig) {
+  if (config.brain === "script") return new ReceptionistBrain(config.businessName);
+  const jobId = `phone-${Date.now()}-${++phoneCallSeq}`;
+  return new ModelReceptionistBrain({
+    businessName: config.businessName,
+    priceSheet: config.priceSheet,
+    timeoutMs: config.brainTimeoutMs,
+    complete: async (prompt, opts) => {
+      const provider = resolveProvider(stateDir, vault);
+      if (provider.kind === "stub" || !provider.completePlain) {
+        throw new Error("no model provider is configured for the phone receptionist");
+      }
+      const decision = governor.authorize(
+        jobId,
+        estimateTokens(prompt),
+        opts.maxTokensOut,
+        provider.modelKey,
+      );
+      if (!decision.ok) {
+        throw new Error(`the Governor refused the receptionist call (${decision.detail})`);
+      }
+      try {
+        const completion = await provider.completePlain(prompt, opts);
+        governor.settle(decision.reservationId, completion.tokensIn, completion.tokensOut);
+        return completion.text;
+      } catch (e) {
+        try {
+          governor.refund(decision.reservationId, "provider_error");
+        } catch {
+          /* reservation already closed — the refusal stands */
+        }
+        throw e;
+      }
+    },
+  });
+}
+
 function syncPhoneBridge(): Promise<void> {
   const run = async (): Promise<void> => {
     const config = loadPhoneConfig(stateDir);
@@ -746,6 +800,7 @@ function syncPhoneBridge(): Promise<void> {
     }
     const bridge = new PhoneBridgeServer({
       stateDir,
+      brainFor: phoneBrainFor,
       speech: createPhoneSpeech({
         stateDir,
         bundledTts: {
@@ -1498,6 +1553,10 @@ const panelBackend: PanelBackend = {
   // a silently dropped field would read as a broken bridge.
   phoneSettings: () => phoneSettingsRead(),
   setPhoneSettings: async (s) => {
+    // v0.92.17: brain/priceSheet/brainTimeoutMs are phone.json
+    // fields the pane does not edit yet — a pane save preserves
+    // them instead of wiping the price sheet it cannot see.
+    const existing = loadPhoneConfig(stateDir);
     writePhoneConfig(
       stateDir,
       {
@@ -1509,6 +1568,10 @@ const panelBackend: PanelBackend = {
         allowlist: s.allowlist,
         businessName: s.businessName,
         port: s.port,
+        brain: s.brain === "script" || s.brain === "model" ? s.brain : existing.brain,
+        priceSheet: Array.isArray(s.priceSheet) ? s.priceSheet : existing.priceSheet,
+        brainTimeoutMs:
+          typeof s.brainTimeoutMs === "number" ? s.brainTimeoutMs : existing.brainTimeoutMs,
       },
       "panel",
     );

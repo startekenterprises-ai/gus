@@ -117,6 +117,21 @@ bridge reads — hand-editing it still works exactly as before:
   means the bridge answers for nobody. Widen it deliberately;
   anyone on it can talk to the receptionist.
 - `businessName` — spoken in the greeting.
+- `brain` (v0.92.17) — `"model"` (default) answers with the
+  model-backed receptionist over your configured provider
+  (Settings → Provider & model: a local Ollama/MLX model, Muse
+  Spark, …), Governor-metered like every other model call, and
+  falls back to the script mid-call if the model is unavailable
+  or goes quiet. `"script"` pins the deterministic receptionist.
+- `priceSheet` (v0.92.17) — the fixed prices the receptionist
+  may quote, verbatim: `[{ "service": "Service call",
+  "price": "$89" }]`. Anything not on the sheet is "the owner
+  will confirm pricing" — a spoken dollar amount that is not
+  on the sheet is replaced before it is spoken, whatever the
+  model generated. Empty (the default) means it never quotes.
+  Edited in this file for now; a Settings pane save preserves it.
+- `brainTimeoutMs` (v0.92.17) — how long the model may go
+  quiet mid-turn before the script takes over (default 8000).
 
 Config is re-read per call: edits land on the next call with no
 restart. Anything missing (token, URL, allowlist) refuses calls
@@ -134,22 +149,28 @@ In the Twilio Console, on the number's Voice configuration:
 That is all. The bridge answers with the TwiML that connects
 the call's audio to `wss://voice.example.com/twilio/stream`.
 
-## What the caller experiences (v0.90.0)
+## What the caller experiences (v0.92.17)
 
-The shipped receptionist is a deterministic script: greeting,
-name, what they need, preferred day/time, callback number, a
-read-back, goodbye. If the caller says something the script
-cannot place, it takes a message instead of guessing. It never
-quotes a price, promises a slot, or takes an action — a human
-confirms from the receipt. Barge-in works: talking over GUS
-cuts the speech and listens.
+The receptionist is a model now: it greets, identifies the
+need, and captures a booking request — name, callback number,
+job, address, preferred time window — asking one question at
+a time and reading the details back before goodbye. Sentences
+are spoken as they are generated, and barge-in works even
+while a reply is still generating: talking over GUS drops the
+stale reply and the interrupting words are answered. It never
+promises a slot, and it quotes only the fixed `priceSheet`
+(above); everything else is "the owner will confirm". If the
+model is unavailable or goes quiet, the deterministic script
+receptionist takes over the call in plain words — greeting,
+name, need, preferred time, callback, read-back — and the
+receipt records the handover. Either way the end-of-call
+receipt carries the structured booking request for a human to
+confirm.
 
-Honest limits of this first version:
+Honest limits:
 
-- The brain is the script, behind a seam (`PhoneBrain`) a
-  model-backed receptionist can later fill without touching the
-  call machinery. Until then, booking *requests* are captured;
-  nothing is booked into a calendar.
+- Booking *requests* are captured; nothing is booked into a
+  calendar (the core has no calendar write route yet).
 - Transcription needs the endpoint ears (above). Without them
   the greeting still speaks, but caller turns fail loudly and
   the receipt says why.

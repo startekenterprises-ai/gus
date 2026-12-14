@@ -138,11 +138,29 @@ export interface Provider {
     prompt: string,
     opts?: { maxTokensOut?: number; messages?: NativeMessage[]; images?: MessageImage[] },
   ): Promise<ProviderCompletion>;
+  /** v0.92.17: a PLAIN completion — no tool protocol in the
+   *  prompt, no tool-call parsing of the reply. For callers
+   *  whose model must never be offered tools (the phone
+   *  receptionist: a caller is not the operator). onDelta
+   *  receives generated text as it arrives where the class
+   *  streams (OpenAI-compatible SSE); other classes call it
+   *  once with the whole reply. Absent on the stub — a fixed
+   *  script cannot act as a receptionist. */
+  completePlain?(
+    prompt: string,
+    opts?: { maxTokensOut?: number; onDelta?: (delta: string) => void },
+  ): Promise<{ text: string; tokensIn: number; tokensOut: number }>;
 }
 
 export type ProviderTransportResponse = {
   status: number;
   json: () => Promise<unknown>;
+  /** v0.92.17: the response body as decoded text chunks, for
+   *  SSE streaming completions. Present on the default fetch
+   *  transport; injected test transports may omit it, and the
+   *  streaming caller then falls back to the JSON body. One
+   *  body, one reader: json() and textStream() are alternatives. */
+  textStream?: () => AsyncIterable<string>;
 };
 
 export type ProviderTransport = (
@@ -157,7 +175,21 @@ const defaultTransport: ProviderTransport = async (url, init) => {
     body: init.body,
     signal: AbortSignal.timeout(60_000),
   });
-  return { status: res.status, json: async () => res.json().catch(() => null) };
+  return {
+    status: res.status,
+    json: async () => res.json().catch(() => null),
+    textStream: async function* () {
+      if (!res.body) return;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        yield decoder.decode(value, { stream: true });
+      }
+      yield decoder.decode();
+    },
+  };
 };
 
 // ---------------------------------------------------------------- config
@@ -770,6 +802,44 @@ export class AnthropicProvider extends RemoteProvider {
     };
   }
 
+
+  /** v0.92.17: plain completion for the phone receptionist —
+   *  the prompt exactly as given (no tool protocol), the reply
+   *  exactly as text (no tool parsing). Anthropic does not
+   *  stream here; onDelta fires once with the whole reply and
+   *  the phone brain still streams sentences to the voice. */
+  async completePlain(
+    prompt: string,
+    opts?: { maxTokensOut?: number; onDelta?: (delta: string) => void },
+  ): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
+    const res = await this.callWithKey(
+      "anthropic",
+      true,
+      "x-api-key",
+      `${this.base}/v1/messages`,
+      {
+        model: this.model,
+        max_tokens: opts?.maxTokensOut ?? this.maxTokensOut,
+        messages: [{ role: "user", content: prompt }],
+      },
+      { "anthropic-version": "2023-06-01" },
+    );
+    const body = await this.expectOk(res, this.who);
+    const blocks = Array.isArray(body.content) ? (body.content as Array<Record<string, unknown>>) : [];
+    const text = blocks
+      .filter((b) => b.type === "text" && typeof b.text === "string")
+      .map((b) => b.text as string)
+      .join("");
+    if (!text) throw new Error(`${this.who} returned no text`);
+    opts?.onDelta?.(text);
+    const usage = (body.usage ?? {}) as { input_tokens?: number; output_tokens?: number };
+    return {
+      text,
+      tokensIn: typeof usage.input_tokens === "number" ? usage.input_tokens : estimateTokens(prompt),
+      tokensOut: typeof usage.output_tokens === "number" ? usage.output_tokens : estimateTokens(text),
+    };
+  }
+
   /** v0.14.4: the native channel — the conversation serialized in
    *  the Messages API's own shape (tool_use / tool_result blocks),
    *  the fixed tool set as native definitions, tool_choice auto.
@@ -943,6 +1013,82 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
       reply: this.parseToolReply(text),
       tokensIn: inReported ? inSum : estimateTokens(prompt),
       tokensOut: outReported ? outSum : estimateTokens(text),
+    };
+  }
+
+
+  /** v0.92.17: plain completion for the phone receptionist —
+   *  no tool protocol, no tool parsing, and SSE streaming when
+   *  onDelta is supplied so sentences reach the voice as they
+   *  are generated. This class covers the local routes
+   *  (Ollama/MLX/cluster) and Muse Spark at Meta alike. A
+   *  transport without a text stream (tests) falls back to the
+   *  JSON body and one whole-reply delta. Usage rides the
+   *  stream when the backend sends it; otherwise estimates. */
+  async completePlain(
+    prompt: string,
+    opts?: { maxTokensOut?: number; onDelta?: (delta: string) => void },
+  ): Promise<{ text: string; tokensIn: number; tokensOut: number }> {
+    const streaming = Boolean(opts?.onDelta);
+    const res = await this.callWithKey(this.keyName, this.keyRequired, "authorization", `${this.base}/chat/completions`, {
+      model: this.model,
+      max_tokens: opts?.maxTokensOut ?? this.maxTokensOut,
+      messages: [{ role: "user", content: prompt }],
+      ...(streaming ? { stream: true } : {}),
+    });
+    if (res.status !== 200) {
+      throw new Error(`${this.who} refused the call (HTTP ${res.status}) — check the provider key and model in Setup`);
+    }
+    if (streaming && res.textStream) {
+      let text = "";
+      let tokensIn: number | undefined;
+      let tokensOut: number | undefined;
+      let pending = "";
+      for await (const chunk of res.textStream()) {
+        pending += chunk;
+        let newline = pending.indexOf("\n");
+        while (newline >= 0) {
+          const line = pending.slice(0, newline).trim();
+          pending = pending.slice(newline + 1);
+          newline = pending.indexOf("\n");
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === "[DONE]") continue;
+          let parsed: Record<string, unknown>;
+          try {
+            parsed = JSON.parse(data) as Record<string, unknown>;
+          } catch {
+            continue; // a garbled SSE line is skipped, never fatal mid-call
+          }
+          const choices = Array.isArray(parsed.choices) ? (parsed.choices as Array<Record<string, unknown>>) : [];
+          const delta = (choices[0]?.delta ?? {}) as { content?: unknown };
+          if (typeof delta.content === "string" && delta.content) {
+            text += delta.content;
+            opts?.onDelta?.(delta.content);
+          }
+          const usage = (parsed.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number };
+          if (typeof usage.prompt_tokens === "number") tokensIn = usage.prompt_tokens;
+          if (typeof usage.completion_tokens === "number") tokensOut = usage.completion_tokens;
+        }
+      }
+      if (!text) throw new Error(`${this.who} returned no text`);
+      return {
+        text,
+        tokensIn: tokensIn ?? estimateTokens(prompt),
+        tokensOut: tokensOut ?? estimateTokens(text),
+      };
+    }
+    const body = await this.expectOk(res, this.who);
+    const choices = Array.isArray(body.choices) ? (body.choices as Array<Record<string, unknown>>) : [];
+    const message = (choices[0]?.message ?? {}) as { content?: unknown };
+    const text = typeof message.content === "string" ? message.content : "";
+    if (!text) throw new Error(`${this.who} returned no text`);
+    opts?.onDelta?.(text);
+    const usage = (body.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number };
+    return {
+      text,
+      tokensIn: typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : estimateTokens(prompt),
+      tokensOut: typeof usage.completion_tokens === "number" ? usage.completion_tokens : estimateTokens(text),
     };
   }
 

@@ -79,6 +79,7 @@ export class PhoneCall {
   private speaking = false;
   private generation = 0;
   private busy = false;
+  private queuedUtterance: Uint8Array | null = null;
   private finished = false;
   private markSeq = 0;
   private now: () => number;
@@ -156,18 +157,30 @@ export class PhoneCall {
     if (this.finished) return;
     const pcm = mulawToPcm16(mulaw);
     const push = this.segmenter.push(pcm, this.now());
-    if (push.speech && this.speaking) {
+    if (push.speech && (this.speaking || this.busy)) {
       // Barge-in: drop queued playback, cancel the reply in
-      // flight. The caller's words are already segmenting.
+      // flight — speaking or still generating. The caller's
+      // words are already segmenting and will be answered.
       this.generation += 1;
       this.speaking = false;
-      this.pendingHangup = false;
       this.sendJson({ event: "clear", streamSid: this.streamSid });
+      this.pendingHangup = false;
     }
-    if (!push.utterance || this.busy) return;
+    if (!push.utterance) return;
+    if (this.busy) {
+      // The interrupting utterance queues (latest wins) instead
+      // of being dropped on the floor.
+      this.queuedUtterance = push.utterance;
+      return;
+    }
     this.busy = true;
     try {
-      await this.onUtterance(push.utterance);
+      let utterance: Uint8Array | null = push.utterance;
+      while (utterance && !this.finished) {
+        await this.onUtterance(utterance);
+        utterance = this.queuedUtterance;
+        this.queuedUtterance = null;
+      }
     } finally {
       this.busy = false;
     }
@@ -195,17 +208,41 @@ export class PhoneCall {
 
     let result;
     try {
-      result = await this.deps.brain.respond([...this.record.turns]);
+      if (this.deps.brain.respondStream) {
+        // Sentence streaming (v0.92.17): each completed sentence
+        // is Shield-scanned and spoken before the next exists.
+        // A blocked sentence stops the reply — the neutral line
+        // replaces the rest, exactly as a whole-reply block did.
+        let blocked = false;
+        result = await this.deps.brain.respondStream(
+          [...this.record.turns],
+          async (sentence) => {
+            if (blocked || generation !== this.generation || this.finished) return false;
+            const outScan = await this.scan("out", sentence);
+            if (generation !== this.generation || this.finished) return false;
+            if (!outScan) {
+              blocked = true;
+              await this.speak(BLOCKED_LINE);
+              return false;
+            }
+            await this.speak(sentence);
+            return generation === this.generation && !this.finished;
+          },
+        );
+      } else {
+        result = await this.deps.brain.respond([...this.record.turns]);
+        if (result.say) {
+          const outScan = await this.scan("out", result.say);
+          await this.speak(outScan ? result.say : BLOCKED_LINE);
+        }
+      }
     } catch (e) {
       this.record.failures.push(`brain failed: ${errText(e)}`);
       await this.speak(TROUBLE_LINE);
       return;
     }
     if (result.captured) this.record.captured = result.captured;
-    if (result.say) {
-      const outScan = await this.scan("out", result.say);
-      await this.speak(outScan ? result.say : BLOCKED_LINE);
-    }
+    if (result.note) this.record.failures.push(result.note);
     if (result.done) {
       // Hang up once the goodbye has actually played (the mark
       // echo), not while it is still queued at Twilio.
@@ -292,8 +329,22 @@ export function composePhoneReceipt(record: PhoneCallRecord): string {
   const captured = record.captured ?? {};
   const fields = Object.entries(captured).filter(([, v]) => v);
   if (fields.length) {
-    lines.push("Captured:");
-    for (const [k, v] of fields) lines.push(`- ${k}: ${v}`);
+    // v0.92.17: the structured booking request, named as what
+    // it is — a request the owner confirms, never a booking
+    // the receptionist promised. (No calendar write exists in
+    // the core; this receipt is the handoff.)
+    const labels: Record<string, string> = {
+      name: "Name",
+      callback: "Callback",
+      job: "Job",
+      need: "Job",
+      address: "Address",
+      window: "Preferred time",
+      when: "Preferred time",
+      message: "Message",
+    };
+    lines.push("Booking request (owner to confirm — not booked):");
+    for (const [k, v] of fields) lines.push(`- ${labels[k] ?? k}: ${v}`);
   } else {
     lines.push("Nothing was captured (no booking, no message).");
   }

@@ -1,6 +1,7 @@
 export * from "./audio.js";
 export * from "./call.js";
 export * from "./config.js";
+export * from "./model-brain.js";
 export * from "./receptionist.js";
 export * from "./server.js";
 export * from "./speech-adapter.js";

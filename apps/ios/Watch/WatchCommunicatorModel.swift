@@ -629,12 +629,13 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             try AVAudioSession.sharedInstance().setCategory(.playback)
             try AVAudioSession.sharedInstance().setActive(true)
             // Loud and clear (v0.92.16, Glenn: 100% was
-            // still quiet): route to the watch speaker
-            // explicitly; the Kokoro WAV itself is now
-            // peak-normalized on the phone before it
-            // rides over, which is the real gain.
-            try? AVAudioSession.sharedInstance()
-                .overrideOutputAudioPort(.speaker)
+            // still quiet): the Kokoro WAV is peak-normalized
+            // on the phone before it rides over, which is the
+            // real gain. (v0.92.17: no explicit speaker route —
+            // overrideOutputAudioPort(.speaker) is unavailable
+            // on watchOS and failed Glenn's archive; the
+            // playback category already routes to the watch
+            // speaker when no headphones are connected.)
             let player = try AVAudioPlayer(contentsOf: url)
             player.delegate = self
             player.volume = callVolume

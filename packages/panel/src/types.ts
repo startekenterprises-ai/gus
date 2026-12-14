@@ -266,6 +266,17 @@ export interface PanelPhoneSettingsData {
   businessName: string;
   /** Loopback port the bridge listens on. */
   port: number;
+  /** v0.92.17: who answers — the model receptionist (default)
+   *  or the deterministic script. Optional on the wire: a pane
+   *  that does not edit it preserves the stored value. */
+  brain?: "model" | "script";
+  /** v0.92.17: the fixed price sheet — the only prices the
+   *  model receptionist may quote. Edited in phone.json for
+   *  now; a pane save preserves it. */
+  priceSheet?: { service: string; price: string }[];
+  /** v0.92.17: model silence deadline before the script takes
+   *  over the call. */
+  brainTimeoutMs?: number;
   /** Read-only, on the settings READ: whether the named
    *  environment variable currently holds a token. */
   authTokenSet?: boolean;

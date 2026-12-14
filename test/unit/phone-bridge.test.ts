@@ -299,7 +299,7 @@ test("receipt: composed from the record only, failures and blocks stated", () =>
   });
   assert.match(report, /Phone call from \+15557654321/);
   assert.match(report, /65s/);
-  assert.match(report, /- name: Sam Rivera/);
+  assert.match(report, /- Name: Sam Rivera/);
   assert.match(report, /1 BLOCKED \(out: blocked pattern\)/);
   assert.match(report, /transcription failed/);
 });
@@ -315,6 +315,9 @@ const TEST_CONFIG: PhoneConfig = {
   allowlist: ["+15557654321"],
   businessName: "the shop",
   port: 0,
+  brain: "script",
+  priceSheet: [],
+  brainTimeoutMs: 8_000,
 };
 
 async function postWebhook(

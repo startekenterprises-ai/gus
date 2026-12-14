@@ -32,7 +32,9 @@ export interface PhoneTurn {
 }
 
 export interface PhoneBrainResult {
-  /** The next line to speak. Empty = say nothing this turn. */
+  /** The next line to speak. Empty = say nothing this turn.
+   *  A streaming brain (respondStream) speaks through the
+   *  sentence callback instead and returns say empty. */
   say: string;
   /** True when the conversation is complete and GUS may hang up
    *  after speaking `say`. */
@@ -40,6 +42,14 @@ export interface PhoneBrainResult {
   /** What was captured, for the receipt — booking fields or a
    *  taken message. Absent until something is captured. */
   captured?: Record<string, string>;
+  /** v0.92.17: a plain-words note for the receipt's failure
+   *  list — e.g. the model brain handing over to the script.
+   *  Never spoken; the spoken line says its own version. */
+  note?: string;
+  /** v0.92.17: the caller barged in mid-reply and the rest of
+   *  the reply was dropped. The call continues; the queued
+   *  caller utterance is answered next. */
+  interrupted?: boolean;
 }
 
 export interface PhoneBrain {
@@ -48,6 +58,15 @@ export interface PhoneBrain {
   /** Answer one caller turn given the conversation so far
    *  (the new caller turn is the last entry). */
   respond(turns: PhoneTurn[]): Promise<PhoneBrainResult>;
+  /** v0.92.17: streaming answer — each completed sentence is
+   *  handed to onSentence as it is generated (the bridge
+   *  Shield-scans and speaks it before the next exists, which
+   *  is the latency win). onSentence resolves false when the
+   *  caller barged in and the rest must be dropped. */
+  respondStream?(
+    turns: PhoneTurn[],
+    onSentence: (sentence: string) => Promise<boolean>,
+  ): Promise<PhoneBrainResult>;
 }
 
 /** The Shield seam: the bridge scans caller words before the

@@ -17,7 +17,12 @@
  *     "publicBaseUrl": "https://voice.example.com",
  *     "allowlist": ["+15557654321"],  // who may reach GUS at all
  *     "businessName": "the shop",     // spoken in the greeting
- *     "port": 8733
+ *     "port": 8733,
+ *     "brain": "model",               // or "script" (v0.92.17)
+ *     "priceSheet": [                 // the only prices quotable
+ *       { "service": "Service call", "price": "$89" }
+ *     ],
+ *     "brainTimeoutMs": 8000          // model silence deadline
  *   }
  *
  * The auth token itself is NEVER in this file: `authTokenEnv`
@@ -41,6 +46,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PhonePriceSheetEntry } from "./model-brain.js";
 
 export interface PhoneConfig {
   /** The master switch. Off = the bridge does not listen at all. */
@@ -63,6 +69,18 @@ export interface PhoneConfig {
   /** Loopback port the bridge listens on (the tunnel forwards
    *  here). Panel is 8731, Front Door 8732, phone is 8733. */
   port: number;
+  /** v0.92.17: who answers. "model" (default) is the
+   *  model-backed receptionist over the operator's configured
+   *  provider, falling back to the script when the model is
+   *  unavailable; "script" pins the deterministic receptionist. */
+  brain: "model" | "script";
+  /** v0.92.17: the fixed price sheet — the ONLY prices the
+   *  model receptionist may quote. Empty = it never quotes;
+   *  pricing is always "the owner will confirm". */
+  priceSheet: PhonePriceSheetEntry[];
+  /** v0.92.17: how long the model may go quiet mid-turn before
+   *  the script takes over the call. */
+  brainTimeoutMs: number;
 }
 
 export const DEFAULT_PHONE_CONFIG: PhoneConfig = {
@@ -74,6 +92,9 @@ export const DEFAULT_PHONE_CONFIG: PhoneConfig = {
   allowlist: [],
   businessName: "the shop",
   port: 8733,
+  brain: "model",
+  priceSheet: [],
+  brainTimeoutMs: 8_000,
 };
 
 const CONFIG_FILE = "phone.json";
@@ -119,7 +140,30 @@ export function parsePhoneConfig(raw: unknown): PhoneConfig {
       : [],
     businessName: textOr(r.businessName, DEFAULT_PHONE_CONFIG.businessName, 80),
     port,
+    brain: r.brain === "script" ? "script" : "model",
+    priceSheet: parsePriceSheet(r.priceSheet),
+    brainTimeoutMs:
+      typeof r.brainTimeoutMs === "number" && Number.isFinite(r.brainTimeoutMs)
+        ? Math.min(30_000, Math.max(1_000, Math.round(r.brainTimeoutMs)))
+        : DEFAULT_PHONE_CONFIG.brainTimeoutMs,
   };
+}
+
+/** The price sheet, defensively: entries need both a service
+ *  and a price as non-empty strings; anything else is dropped
+ *  (a half-entry must never become a quotable price). Capped
+ *  so a runaway file cannot bloat every prompt. */
+function parsePriceSheet(raw: unknown): PhonePriceSheetEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: PhonePriceSheetEntry[] = [];
+  for (const item of raw.slice(0, 50)) {
+    if (!item || typeof item !== "object") continue;
+    const e = item as Partial<PhonePriceSheetEntry>;
+    const service = textOr(e.service, "", 80);
+    const price = textOr(e.price, "", 40);
+    if (service && price) entries.push({ service, price });
+  }
+  return entries;
 }
 
 /** v0.90.6: the settings surface's write — the voice.json

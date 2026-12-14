@@ -83,11 +83,11 @@ test("arch evidence recorded honestly, no load claim", () => {
   assert.ok(swift.includes("field-test gate"));
 });
 
-test("version 0.92.16 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.16"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.16/);
-  assert.equal((read("site-facts.json").match(/0\.92\.16/g) ?? []).length, 2);
+test("version 0.92.17 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.17"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.17/);
+  assert.equal((read("site-facts.json").match(/0\.92\.17/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.16/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.17/g) ?? []).length, 8);
 });
