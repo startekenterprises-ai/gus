@@ -2166,20 +2166,23 @@ final class CallSession: NSObject, ObservableObject {
             dogNames = DogCompanion.dogNames(fromPin: pinnedTask)
             dogName = dogNames.first
         }
-        speakDogLine(DogCompanion.greetingLine(dogName: dogName))
+        speakDogLine(DogCompanion.greetingLine(
+            dogName: dogName, mode: dogCadenceMode))
         startDogTimer()
         appendPhotoEntry(
             imageData: nil,
             note: "Dog Companion session (\(dogCadenceMode.displayName)) — "
-                + "quiet company, nothing while sleeping. Turn on "
+                + "company lines on that cadence, nothing while "
+                + "sleeping. Turn on "
                 + "Watching to log rest and restless spells for the "
                 + "report at the end. Say \"Gus\" to talk to GUS "
                 + "yourself.")
     }
 
     /// The cadence timer, ticking at the mode's pace
-    /// (v0.90.4): Demo checks every few seconds so its
-    /// 15-second lines land, Rest barely wakes. The
+    /// (v0.90.4; Demo tick 2s since v0.91.1): Demo
+    /// checks every two seconds so its 8-second lines
+    /// land on time, Rest barely wakes. The
     /// tick reads the mode fresh each round, and a
     /// mode change restarts the timer outright, so
     /// switching to Demo mid-session is felt at once
@@ -2229,8 +2232,10 @@ final class CallSession: NSObject, ObservableObject {
         else { return }
         let lines = (dogLastState == .distressed
                      || dogLastState == .restless)
-            ? DogCompanion.soothingLines(dogNames: dogNames)
-            : DogCompanion.presenceLines(dogNames: dogNames)
+            ? DogCompanion.soothingLines(
+                dogNames: dogNames, mode: dogCadenceMode)
+            : DogCompanion.presenceLines(
+                dogNames: dogNames, mode: dogCadenceMode)
         speakDogLine(lines[dogLineRotation % lines.count])
         dogLineRotation += 1
     }

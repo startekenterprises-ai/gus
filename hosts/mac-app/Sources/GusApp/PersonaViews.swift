@@ -354,7 +354,7 @@ struct PersonaBlockView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .gusHandCursor()
-            .help("How much company the Dog Companion gives: Demo speaks about every 15 seconds while the dog is awake (for showing and testing), Medium about every 90, Rest / Night every several minutes. Nothing while sleeping, in any mode.")
+            .help("How much company the Dog Companion gives: Demo is active company — a warm line about every 8 seconds while awake, even when the camera sees no dog (for showing and testing beside the crate), Medium about every 90, Rest / Night every several minutes. Nothing while sleeping, in any mode.")
             Text(dogCadenceMode.blurb)
                 .font(.caption)
                 .foregroundColor(.secondary)

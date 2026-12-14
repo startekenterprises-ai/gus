@@ -17,8 +17,10 @@ import Foundation
 /// - The spoken lines are CANNED, from the small list
 ///   below — a few soft words, no trigger words (play,
 ///   walk, outside, door, leash, ball, food, treat),
-///   no promises about the person coming back, no
-///   questions. The brain never improvises at the dog.
+///   no promises about the person coming back, and no
+///   questions outside Demo's soft rhetorical praise
+///   ("Who's a good boy?"). The brain never
+///   improvises at the dog.
 /// - Silence is the default. A line is spoken only on
 ///   the cadence `quietSeconds(for:)` allows, and never
 ///   while the dog is sleeping — sleep is the point.
@@ -57,7 +59,15 @@ enum DogCompanion {
     /// behavior in a minute; Medium is the shipped
     /// cadence; Rest is barely-there presence. Sleep
     /// is silence in every mode — that rule is not a
-    /// setting.
+    /// setting. (v0.91.1, field report: Demo at 15
+    /// seconds still read as slow and inactive when
+    /// tested beside the crate — and silent entirely
+    /// when the camera saw no awake dog. Demo is now
+    /// truly active company: a warm line about every
+    /// 8 seconds, attention and praise, talking even
+    /// when no dog is in view, so testing it on
+    /// yourself beside the crate actually demos.
+    /// Medium and Rest are unchanged.)
     enum CadenceMode: String, CaseIterable, Identifiable {
         case demo
         case medium
@@ -78,7 +88,7 @@ enum DogCompanion {
         var blurb: String {
             switch self {
             case .demo:
-                return "Demo: a gentle line about every 15 seconds while awake — for showing and testing. Still nothing while sleeping."
+                return "Demo: active company — a warm line about every 8 seconds while awake, for showing and testing beside the crate. Still nothing while sleeping."
             case .medium:
                 return "Medium: a gentle line about every 90 seconds while awake, rarer at rest, nothing while sleeping."
             case .rest:
@@ -99,12 +109,12 @@ enum DogCompanion {
         }
 
         /// How often the session timer checks the
-        /// cadence: fine enough that Demo's 15-second
-        /// lines actually land, coarse enough that a
-        /// Rest night costs almost no wake-ups.
+        /// cadence: fine enough that Demo's 8-second
+        /// lines actually land on time, coarse enough
+        /// that a Rest night costs almost no wake-ups.
         var tickSeconds: TimeInterval {
             switch self {
-            case .demo: return 5
+            case .demo: return 2
             case .medium: return 15
             case .rest: return 60
             }
@@ -197,27 +207,28 @@ enum DogCompanion {
 
     /// How long the companion stays quiet in each state
     /// before one more short line may be spoken, per
-    /// cadence mode (v0.90.4). Sleep is infinite in
-    /// every mode: never wake the dog to keep it
-    /// company. Distress earns a sooner line, still
-    /// throttled — even Demo keeps ten seconds of
-    /// quiet between soothing lines, because a voice
-    /// every few seconds is stimulation, not soothing.
+    /// cadence mode (v0.90.4; Demo retuned v0.91.1).
+    /// Sleep is infinite in every mode: never wake the
+    /// dog to keep it company. Not-visible is silence
+    /// in Medium and Rest — an empty crate earns no
+    /// voice — but Demo ignores it: Demo is for
+    /// testing beside the crate, where the camera may
+    /// see the operator and no dog at all, and a demo
+    /// that goes silent demonstrates nothing. Demo's
+    /// awake, restless, distressed, unknown, and
+    /// not-visible states all earn a line about every
+    /// 8 seconds; resting earns one about every 20.
     static func quietSeconds(for state: DogState,
                              mode: CadenceMode) -> TimeInterval {
-        switch state {
-        case .sleeping, .notVisible: return .infinity
-        case .distressed, .restless, .awakeCalm, .unknown, .resting:
-            break
-        }
         switch mode {
         case .demo:
             switch state {
-            case .distressed: return 10
-            case .restless: return 12
-            case .awakeCalm, .unknown: return 15
-            case .resting: return 45
-            case .sleeping, .notVisible: return .infinity
+            case .distressed: return 8
+            case .restless: return 8
+            case .awakeCalm, .unknown: return 8
+            case .notVisible: return 8
+            case .resting: return 20
+            case .sleeping: return .infinity
             }
         case .medium:
             // The v0.89.1 field tune: v0.89.0's
@@ -260,8 +271,23 @@ enum DogCompanion {
     }
 
     /// The greeting, the moment the session starts:
-    /// a few words, then silence does the work.
-    static func greetingLine(dogName: String?) -> String {
+    /// a few words, then silence does the work. In
+    /// Demo (v0.91.1) it is warmer and more present —
+    /// sitting-beside-him energy from the first line,
+    /// so a test beside the crate feels company at
+    /// once, not a whisper and a wait.
+    static func greetingLine(dogName: String?,
+                             mode: CadenceMode = .medium) -> String {
+        if mode == .demo {
+            if let dogName, !dogName.isEmpty {
+                return "Hi, \(dogName). Hi, sweet boy. "
+                    + "I'm right here with you. "
+                    + "Who's a good boy? You are."
+            }
+            return "Hi. Hi, sweet dog. "
+                + "I'm right here with you. "
+                + "Who's a good boy? You are."
+        }
         if let dogName, !dogName.isEmpty {
             return "Hi, \(dogName). Rest now."
         }
@@ -275,8 +301,14 @@ enum DogCompanion {
     /// pinned takes its turn in the templates, so Fred
     /// hears Fred, Freddy, and Frederick the way his
     /// people actually call him. No trigger words, no
-    /// promises, no questions — pinned by test.
-    static func presenceLines(dogNames: [String]) -> [String] {
+    /// promises, no questions — pinned by test. These
+    /// are the Medium/Rest lines, unchanged; Demo
+    /// takes the richer rotation below.
+    static func presenceLines(dogNames: [String],
+                              mode: CadenceMode = .medium) -> [String] {
+        if mode == .demo {
+            return demoPresenceLines(dogNames: dogNames)
+        }
         let names = dogNames.isEmpty ? [""] : dogNames
         var lines: [String] = []
         for name in names {
@@ -305,10 +337,67 @@ enum DogCompanion {
         return lines
     }
 
+    /// The Demo presence lines (v0.91.1): mentally
+    /// entertaining company, not physical play —
+    /// attention and praise, sitting-beside-him
+    /// energy, on the 8-second cadence. Soft
+    /// rhetorical praise questions ("Who's a good
+    /// boy?") are allowed here and ONLY here; Medium
+    /// and Rest keep the no-questions rule. The
+    /// trigger-word ban holds in every mode, Demo
+    /// included — no play, walk, outside, door,
+    /// leash, ball, food, or treat talk, and no
+    /// promises anyone is coming. Pinned by test.
+    static func demoPresenceLines(dogNames: [String]) -> [String] {
+        let names = dogNames.isEmpty ? [""] : dogNames
+        var lines: [String] = []
+        for name in names {
+            if name.isEmpty {
+                lines += [
+                    "Who's a good boy? You are. You are.",
+                    "Who's my good dog? You are.",
+                    "There's my good dog. There's my sweet dog.",
+                    "Look at you. So good.",
+                    "Hi, sweet dog. I'm right here with you.",
+                    "Good doggy. Best doggy.",
+                    "I see you, good dog.",
+                    "Who's so handsome? You are.",
+                    "Easy now. Just you and me.",
+                    "Who's a good dog? That's you.",
+                    "Rest easy. I'm beside you.",
+                    "Sweet dog. Gentle dog.",
+                ]
+            } else {
+                lines += [
+                    "Who's a good boy, \(name)? You are. You are.",
+                    "Who's my good boy? \(name) is.",
+                    "There's my \(name). There's my good boy.",
+                    "Look at you, \(name). So good.",
+                    "Hi, \(name). Hi, sweet boy.",
+                    "Good boy, \(name). Best boy.",
+                    "\(name), \(name). I see you, good boy.",
+                    "Who's so handsome? \(name) is.",
+                    "Sweet \(name). I'm right here with you.",
+                    "Easy now, \(name). Just you and me.",
+                    "Who's a good dog? That's you, \(name).",
+                    "Good doggy, \(name). Sweet doggy.",
+                    "Rest easy, \(name). I'm beside you.",
+                    "Soft boy, \(name). Gentle boy.",
+                ]
+            }
+        }
+        return lines
+    }
+
     /// The soothing lines for a restless or barking
     /// dog: the same calm, a touch firmer, still few
-    /// words and then quiet.
-    static func soothingLines(dogNames: [String]) -> [String] {
+    /// words and then quiet. Medium/Rest lines,
+    /// unchanged; Demo takes the warmer set below.
+    static func soothingLines(dogNames: [String],
+                              mode: CadenceMode = .medium) -> [String] {
+        if mode == .demo {
+            return demoSoothingLines(dogNames: dogNames)
+        }
         let names = dogNames.isEmpty ? [""] : dogNames
         var lines: [String] = []
         for name in names {
@@ -325,6 +414,38 @@ enum DogCompanion {
                     "Good dog, \(name). Settle.",
                     "I'm here, \(name). Shhh.",
                     "Easy, \(name). Easy now.",
+                ]
+            }
+        }
+        return lines
+    }
+
+    /// The Demo soothing lines (v0.91.1): the same
+    /// attention and praise as the Demo presence
+    /// rotation, a touch softer for a restless dog,
+    /// on Demo's 8-second cadence. Praise questions
+    /// here are Demo-only, as everywhere; the
+    /// trigger-word ban holds.
+    static func demoSoothingLines(dogNames: [String]) -> [String] {
+        let names = dogNames.isEmpty ? [""] : dogNames
+        var lines: [String] = []
+        for name in names {
+            if name.isEmpty {
+                lines += [
+                    "Shhh. Who's a good boy? You are.",
+                    "Easy now. I'm right here with you.",
+                    "Good dog. Settle now. Shhh.",
+                    "There's my good dog. Easy now.",
+                    "Sweet dog. Rest easy. I'm beside you.",
+                ]
+            } else {
+                lines += [
+                    "Shhh, \(name). Who's a good boy? You are.",
+                    "Easy, \(name). I'm right here with you.",
+                    "Good boy, \(name). Settle now. Shhh.",
+                    "There's my \(name). Easy now.",
+                    "Sweet \(name). Rest easy. I'm beside you.",
+                    "Shhh now. Good dog, \(name). Good dog.",
                 ]
             }
         }
