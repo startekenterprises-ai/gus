@@ -235,21 +235,78 @@ struct CallView: View {
     /// the default on every new drag).
     @State private var eyeDragBase: CGSize? = nil
     @State private var eyePinchBase: Double? = nil
+    /// Eye style (v0.92.8, Glenn's mirrored-glasses idea):
+    /// "eyeballs" the pupil circles, "glasses" mirrored
+    /// lenses with frame + bridge. Persisted.
+    @AppStorage("gus.camera.eyeStyle") private var eyeStyle = "eyeballs"
+    /// Auto-align (v0.92.8): the stage projects its eye
+    /// bones and the pair seats itself, NVIDIA-eye-contact
+    /// style. Manual drag/steppers override until Reset
+    /// or Auto is re-enabled. Persisted preference.
+    @AppStorage("gus.camera.eyeAutoAlign") private var eyeAutoAlign = true
+    @State private var eyeManualOverride = false
+    @State private var autoEyeDX: Double? = nil
+    @State private var autoEyeDY: Double? = nil
+    @State private var autoEyeSpacing: Double? = nil
+    @State private var autoEyeDiameter: Double? = nil
+    /// Transcript expanded (v0.92.8): stage yields height
+    /// so eyes + Vision dock stay on screen.
+    @State private var transcriptExpanded = false
+    @ObservedObject private var personaShelf = PersonaShelf.shared
 
+    private var eyeAutoActive: Bool {
+        eyeAutoAlign && !eyeManualOverride && autoEyeDX != nil
+    }
     private var eyeDX: Double {
-        get { avatarFraming == "face" ? eyeFaceDX : avatarFraming == "full" ? eyeFullDX : eyeUpperDX }
+        if eyeAutoActive, let autoEyeDX { return autoEyeDX }
+        return avatarFraming == "face" ? eyeFaceDX : avatarFraming == "full" ? eyeFullDX : eyeUpperDX
     }
     private var eyeDY: Double {
-        get { avatarFraming == "face" ? eyeFaceDY : avatarFraming == "full" ? eyeFullDY : eyeUpperDY }
+        if eyeAutoActive, let autoEyeDY { return autoEyeDY }
+        return avatarFraming == "face" ? eyeFaceDY : avatarFraming == "full" ? eyeFullDY : eyeUpperDY
     }
     private var eyeSpacing: Double {
-        get { avatarFraming == "face" ? eyeFaceSpacing : avatarFraming == "full" ? eyeFullSpacing : eyeUpperSpacing }
+        if eyeAutoActive, let autoEyeSpacing { return autoEyeSpacing }
+        return avatarFraming == "face" ? eyeFaceSpacing : avatarFraming == "full" ? eyeFullSpacing : eyeUpperSpacing
     }
     private var eyeDiameter: Double {
-        get { avatarFraming == "face" ? eyeFaceDiameter : avatarFraming == "full" ? eyeFullDiameter : eyeUpperDiameter }
+        if eyeAutoActive, let autoEyeDiameter { return autoEyeDiameter }
+        return avatarFraming == "face" ? eyeFaceDiameter : avatarFraming == "full" ? eyeFullDiameter : eyeUpperDiameter
+    }
+    /// Stage eye fractions -> pair alignment (v0.92.8).
+    /// Fractions are of the VRM web view; convert through
+    /// its on-stage size, centered in the stage section.
+    private func noteEyePositions(_ lx: Double, _ ly: Double,
+                                  _ rx: Double, _ ry: Double) {
+        let side = Double(stageSide)
+        let vrmH = avatarFraming == "full" ? min(side * 1.86, 360) : side
+        let vrmW = avatarFraming == "full" ? vrmH * 0.54 : side
+        let midX = (lx + rx) / 2, midY = (ly + ry) / 2
+        let centerDist = abs(rx - lx) * vrmW
+        guard midX > 0.05, midX < 0.95, midY > 0.02, midY < 0.98,
+              centerDist > 6 else { return }
+        let diameter = min(max(centerDist * 0.55, 10), 64)
+        autoEyeDX = (midX - 0.5) * vrmW
+        autoEyeDY = (midY - 0.5) * vrmH
+            + (Double(stageHeight) - vrmH) / 2
+        autoEyeDiameter = diameter
+        autoEyeSpacing = max(4, centerDist - diameter)
     }
     private func setEyeAlignment(dx: Double? = nil, dy: Double? = nil,
                                  spacing: Double? = nil, diameter: Double? = nil) {
+        // Any manual touch overrides auto-align until
+        // Reset / Auto re-enable (v0.92.8). Seed the stored
+        // alignment from the effective one first so the
+        // pair does not jump when auto lets go.
+        if eyeAutoActive {
+            let seedDX = eyeDX, seedDY = eyeDY
+            let seedSpacing = eyeSpacing, seedDiameter = eyeDiameter
+            eyeManualOverride = true
+            setEyeAlignment(dx: seedDX, dy: seedDY,
+                            spacing: seedSpacing, diameter: seedDiameter)
+        } else {
+            eyeManualOverride = true
+        }
         switch avatarFraming {
         case "face":
             if let dx { eyeFaceDX = dx }; if let dy { eyeFaceDY = dy }
@@ -266,6 +323,7 @@ struct CallView: View {
         }
     }
     private func resetEyeAlignment() {
+        eyeManualOverride = false
         switch avatarFraming {
         case "face": setEyeAlignment(dx: 0, dy: -48, spacing: 56, diameter: 30)
         case "full": setEyeAlignment(dx: 0, dy: -148, spacing: 10, diameter: 12)
@@ -872,6 +930,9 @@ struct CallView: View {
 
     private var stageHeight: CGFloat {
         if stageThumb || controlBarExpanded { return 116 }
+        // v0.92.8: transcript expanded — stage yields so
+        // avatar eyes and the Vision dock stay on screen.
+        if transcriptExpanded && inCall { return 190 }
         // v0.92.7 cap: the old Full/Face heights pushed the
         // composer and the Vision dock off the bottom
         // (Glenn could not start video from Full body).
@@ -899,21 +960,44 @@ struct CallView: View {
     /// gets its own steppers beside size and reset.
     /// Dragging the pair itself moves it; pinch resizes.
     private var eyeAdjustRow: some View {
-        HStack(spacing: 14) {
-            Text("Pupils")
+        // Two rows (v0.92.8): one row squeezed "Size"
+        // into a vertical wrap (Glenn's shot). Labels
+        // fixed-size, never wrap.
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                Text(eyeStyle == "glasses" ? "Glasses" : "Pupils")
+                    .font(.caption).fontWeight(.semibold)
+                    .fixedSize()
+                Picker("Eye style", selection: $eyeStyle) {
+                    Text("Eyeballs").tag("eyeballs")
+                    Text("Glasses").tag("glasses")
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 170)
+                Button(eyeAutoActive ? "Auto ✓" : "Auto") {
+                    eyeAutoAlign = true
+                    eyeManualOverride = false
+                }
                 .font(.caption).fontWeight(.semibold)
-            eyeStepper(label: "Spacing", minus: "arrow.left.and.right") {
-                setEyeAlignment(spacing: max(8, eyeSpacing - 4))
-            } plus: {
-                setEyeAlignment(spacing: min(160, eyeSpacing + 4))
+                .fixedSize()
+                .accessibilityLabel("Auto-align on the avatar's eyes")
+                Button("Reset") { resetEyeAlignment() }
+                    .font(.caption).fontWeight(.semibold)
+                    .fixedSize()
             }
-            eyeStepper(label: "Size", minus: "circle") {
-                setEyeAlignment(diameter: max(8, eyeDiameter - 3))
-            } plus: {
-                setEyeAlignment(diameter: min(72, eyeDiameter + 3))
+            HStack(spacing: 16) {
+                eyeStepper(label: "Spacing", minus: "arrow.left.and.right") {
+                    setEyeAlignment(spacing: max(4, eyeSpacing - 4))
+                } plus: {
+                    setEyeAlignment(spacing: min(180, eyeSpacing + 4))
+                }
+                eyeStepper(label: "Size", minus: "circle") {
+                    setEyeAlignment(diameter: max(8, eyeDiameter - 3))
+                } plus: {
+                    setEyeAlignment(diameter: min(72, eyeDiameter + 3))
+                }
+                Spacer(minLength: 0)
             }
-            Button("Reset") { resetEyeAlignment() }
-                .font(.caption).fontWeight(.semibold)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
@@ -926,6 +1010,7 @@ struct CallView: View {
                             plus: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
             Text(label).font(.caption).foregroundColor(.secondary)
+                .lineLimit(1).fixedSize()
             Button { minusAction() } label: {
                 Image(systemName: "minus.circle.fill")
             }
@@ -949,6 +1034,7 @@ struct CallView: View {
     /// collapsing the bar gives Gus his size back.
     private var stageSide: CGFloat {
         if stageThumb || controlBarExpanded { return 104 }
+        if transcriptExpanded && inCall { return 176 }
         switch avatarFraming {
         case "face": return inCall ? 308 : 288
         case "full": return inCall ? 194 : 183
@@ -1059,9 +1145,20 @@ struct CallView: View {
     /// the one preview surface stays the PiP's.
     private var eyeReflectionPair: some View {
         let diameter = CGFloat(eyeDiameter)
-        return HStack(spacing: CGFloat(eyeSpacing)) {
-            eyeReflectionCircle(diameter: diameter)
-            eyeReflectionCircle(diameter: diameter)
+        let glasses = eyeStyle == "glasses"
+        return ZStack {
+            if glasses {
+                // Frame bridge + temples (v0.92.8): one bar
+                // through both lenses, mirrored-glasses read.
+                Capsule()
+                    .fill(Color.black.opacity(0.85))
+                    .frame(width: CGFloat(eyeSpacing) + diameter * 2.6,
+                           height: max(3, diameter * 0.10))
+            }
+            HStack(spacing: CGFloat(eyeSpacing)) {
+                eyeReflectionCircle(diameter: diameter)
+                eyeReflectionCircle(diameter: diameter)
+            }
         }
         // Generous hit area (v0.92.0): the pair is the
         // drag target, padded well past the circles so
@@ -1115,23 +1212,31 @@ struct CallView: View {
                     Color.black.opacity(0.85)
                 }
             }
-            .frame(width: diameter, height: diameter)
-            .clipShape(Circle())
-            .opacity(0.92)
+            .frame(width: eyeStyle == "glasses" ? diameter * 1.5 : diameter,
+                   height: eyeStyle == "glasses" ? diameter * 1.12 : diameter)
+            .clipShape(RoundedRectangle(
+                cornerRadius: eyeStyle == "glasses" ? diameter * 0.32 : diameter / 2))
+            .opacity(0.94)
             .overlay {
-                Circle()
-                    .stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+                RoundedRectangle(
+                    cornerRadius: eyeStyle == "glasses" ? diameter * 0.32 : diameter / 2)
+                    .stroke(eyeStyle == "glasses"
+                        ? Color.black.opacity(0.9)
+                        : Color.white.opacity(0.55),
+                        lineWidth: eyeStyle == "glasses" ? 3 : 1.5)
             }
             .overlay {
                 // The gloss: a soft light fall from the
-                // top of the eye, so the circle sits IN
-                // the pupil rather than on the face.
-                Circle()
+                // top — pupil reflection, or mirrored-lens
+                // sheen in Glasses mode (v0.92.8).
+                RoundedRectangle(
+                    cornerRadius: eyeStyle == "glasses" ? diameter * 0.32 : diameter / 2)
                     .fill(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.28),
+                            colors: [Color.white.opacity(
+                                        eyeStyle == "glasses" ? 0.42 : 0.28),
                                      Color.white.opacity(0.0)],
-                            startPoint: .top,
+                            startPoint: .topLeading,
                             endPoint: .center))
                     .allowsHitTesting(false)
             }
@@ -1731,6 +1836,38 @@ struct CallView: View {
             ) { showVoiceSwitcher = true }
             .accessibilityLabel("Voice — now \(KokoroVoice.selected.displayName). Tap to switch voice mid-call; the call keeps going.")
 
+            // Persona pull-down (v0.92.8, Glenn): switch
+            // persona mid-call beside Voice — voice and
+            // brain follow the persona, call continues.
+            Menu {
+                ForEach(personaShelf.visibleShelf, id: \.id) { starter in
+                    Button {
+                        switchPersonaMidCall(starter)
+                    } label: {
+                        if LocalBrain.activeStarter?.id == starter.id {
+                            Label(starter.name, systemImage: "checkmark")
+                        } else {
+                            Text(starter.name)
+                        }
+                    }
+                }
+            } label: {
+                VStack(spacing: 4) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.secondary.opacity(0.12))
+                            .frame(width: 50, height: 50)
+                        Image(systemName: "person.2.fill")
+                            .font(.title3)
+                            .foregroundColor(.secondary)
+                    }
+                    Text("Persona")
+                        .font(.caption)
+                        .foregroundColor(.primary)
+                }
+            }
+            .accessibilityLabel("Persona — switch persona mid-call; voice and brain follow, the call keeps going")
+
             CallControlButton(
                 title: "End",
                 systemImage: "phone.down.fill",
@@ -1744,6 +1881,19 @@ struct CallView: View {
             FloatingCapsuleBackground()
         }
         .padding(.top, topClearance)
+    }
+
+    /// Mid-call persona switch (v0.92.8): same write the
+    /// picker makes — prompt + assigned voice — without
+    /// ending the call; brain resolves per persona on the
+    /// next turn.
+    private func switchPersonaMidCall(_ starter: PersonaStarter) {
+        LocalBrain.customPrompt = starter.effectivePrompt
+        if let voice = KokoroVoice.all.first(
+            where: { $0.id == starter.assignedVoiceID }) {
+            KokoroVoice.selected = voice
+        }
+        eyeManualOverride = false
     }
 
     /// The pre-call way out (v0.50.1): through v0.50.0 Done
@@ -2173,7 +2323,10 @@ struct CallView: View {
                             actionName: call.avatarActionName,
                             actionSeq: call.avatarActionSeq,
                             modelFile: vrmModelFile,
-                            side: side)
+                            side: side,
+                            onEyePositions: { lx, ly, rx, ry in
+                                noteEyePositions(lx, ly, rx, ry)
+                            })
                     // The gestures ride their own clear
                     // layer ABOVE the stage (v0.77.2): on
                     // the face itself they never fired in
@@ -2528,6 +2681,19 @@ struct CallView: View {
                 // pre-call the panel is the screen's
                 // explanation of itself.
                 if inCall {
+                    Button {
+                        transcriptExpanded.toggle()
+                    } label: {
+                        Image(systemName: transcriptExpanded
+                            ? "chevron.down.circle" : "chevron.up.circle")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .frame(width: 28, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(transcriptExpanded
+                        ? "Shrink transcript" : "Expand transcript")
                     Button {
                         transcriptHidden = true
                     } label: {

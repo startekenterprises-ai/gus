@@ -73,6 +73,11 @@ struct VRMFaceView: View {
     /// reloads the stage with the other model.
     let modelFile: String
     var side: CGFloat = 232
+    /// Auto-align eye positions (v0.92.8): the stage
+    /// projects its eye bones to stage fractions
+    /// (left x/y, right x/y, 0...1) ~5x/s; CallView
+    /// seats the pupil/glasses pair on them.
+    var onEyePositions: ((Double, Double, Double, Double) -> Void)? = nil
 
     @StateObject private var bridge = VRMStageBridge()
 
@@ -113,13 +118,16 @@ struct VRMFaceView: View {
                         .allowsHitTesting(false)
                 }
                 .frame(width: stageWidth, height: stageHeight)
-                .clipShape(AnyShape(framing == "full" || framing == "face"
-                    ? AnyShape(RoundedRectangle(cornerRadius: 28))
-                    : AnyShape(Circle())))
+                // v0.92.8: rounded frame in EVERY framing —
+                // the Upper circle mask cropped the head's
+                // top corners and hid the eyes (Glenn's
+                // Secret Agent shot).
+                .clipShape(RoundedRectangle(cornerRadius: 28))
                 .animation(.easeInOut(duration: 0.45), value: framing)
             }
         }
         .accessibilityHidden(true)
+        .onAppear { bridge.onEyePositions = onEyePositions }
     }
 
     /// The stage's word for one tick: the VRM expression
@@ -158,6 +166,7 @@ struct VRMFaceView: View {
 /// configuration does not retain its handlers).
 final class VRMStageBridge: ObservableObject {
     @Published var failed = false
+    var onEyePositions: ((Double, Double, Double, Double) -> Void)? = nil
     let schemeHandler = VRMStageSchemeHandler()
 }
 
@@ -366,6 +375,12 @@ private struct VRMStageWebView: UIViewRepresentable {
                 lastSpeaking = nil
                 lastFraming = nil
                 lastActionSeq = 0
+            } else if body.hasPrefix("eyes:") {
+                let parts = body.dropFirst(5).split(separator: ",")
+                    .compactMap { Double($0) }
+                if parts.count == 4 {
+                    bridge.onEyePositions?(parts[0], parts[1], parts[2], parts[3])
+                }
             } else if body.hasPrefix("error") {
                 bridge.failed = true
             }

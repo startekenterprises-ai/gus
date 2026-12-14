@@ -314,7 +314,7 @@ struct PersonaPickerView: View {
                     .fontWeight(.semibold)
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal, showsIndicators: true) {
             HStack(alignment: .top, spacing: 14) {
                 wildcardCell
                 // The shelf as arranged (v0.69.0): the
@@ -339,6 +339,12 @@ struct PersonaPickerView: View {
                         : 0))
                     .offset(x: dragPersonaID == starter.id ? dragOffsetX : 0)
                     .zIndex(dragPersonaID == starter.id ? 1 : 0)
+                    // v0.92.8: rearrange drag ONLY while
+                    // arranging (GestureMask .none otherwise)
+                    // — attached always, it stole the strip's
+                    // horizontal scroll and personas past the
+                    // edge were unreachable (Glenn's shot:
+                    // Therapist cut off, strip would not slide).
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 6)
                             .onChanged { value in
@@ -359,8 +365,8 @@ struct PersonaPickerView: View {
                                 dragPersonaID = nil
                                 dragSteps = 0
                                 dragOffsetX = 0
-                            }
-                    )
+                            },
+                        including: arranging ? .all : .none)
                 }
                 if currentIsCustom {
                     cell(name: "Custom", face: stockFace, selected: true) {}
