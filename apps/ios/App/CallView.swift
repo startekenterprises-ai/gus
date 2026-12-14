@@ -210,23 +210,26 @@ struct CallView: View {
     /// gestures; like the PiP's, the offset is session
     /// state, not persisted. The toggle itself persists.
     @AppStorage("gus.camera.eyeReflection") private var eyeReflection = false
-    /// Pupil alignment per framing (v0.92.0): offset,
+    /// Pupil alignment per framing (v0.92.0; keys
+    /// versioned to gus.eye2 in v0.92.7 so alignments
+    /// saved against the old cropped Face framing reset
+    /// once to the new eye-line defaults): offset,
     /// eye spacing, and circle diameter persist per
     /// framing — Face and Full body eye positions differ
     /// wildly, and Glenn's field shots showed the old
     /// one-size default landing on hips and cheeks.
-    @AppStorage("gus.eye.face.dx") private var eyeFaceDX = 0.0
-    @AppStorage("gus.eye.face.dy") private var eyeFaceDY = -72.0
-    @AppStorage("gus.eye.face.spacing") private var eyeFaceSpacing = 66.0
-    @AppStorage("gus.eye.face.diameter") private var eyeFaceDiameter = 34.0
-    @AppStorage("gus.eye.upper.dx") private var eyeUpperDX = 0.0
-    @AppStorage("gus.eye.upper.dy") private var eyeUpperDY = -58.0
-    @AppStorage("gus.eye.upper.spacing") private var eyeUpperSpacing = 54.0
-    @AppStorage("gus.eye.upper.diameter") private var eyeUpperDiameter = 28.0
-    @AppStorage("gus.eye.full.dx") private var eyeFullDX = 0.0
-    @AppStorage("gus.eye.full.dy") private var eyeFullDY = -198.0
-    @AppStorage("gus.eye.full.spacing") private var eyeFullSpacing = 20.0
-    @AppStorage("gus.eye.full.diameter") private var eyeFullDiameter = 14.0
+    @AppStorage("gus.eye2.face.dx") private var eyeFaceDX = 0.0
+    @AppStorage("gus.eye2.face.dy") private var eyeFaceDY = -48.0
+    @AppStorage("gus.eye2.face.spacing") private var eyeFaceSpacing = 56.0
+    @AppStorage("gus.eye2.face.diameter") private var eyeFaceDiameter = 30.0
+    @AppStorage("gus.eye2.upper.dx") private var eyeUpperDX = 0.0
+    @AppStorage("gus.eye2.upper.dy") private var eyeUpperDY = -52.0
+    @AppStorage("gus.eye2.upper.spacing") private var eyeUpperSpacing = 44.0
+    @AppStorage("gus.eye2.upper.diameter") private var eyeUpperDiameter = 26.0
+    @AppStorage("gus.eye2.full.dx") private var eyeFullDX = 0.0
+    @AppStorage("gus.eye2.full.dy") private var eyeFullDY = -148.0
+    @AppStorage("gus.eye2.full.spacing") private var eyeFullSpacing = 10.0
+    @AppStorage("gus.eye2.full.diameter") private var eyeFullDiameter = 12.0
     /// Drag accumulation base: the pair must stay where
     /// the last drag left it (the old gesture reset to
     /// the default on every new drag).
@@ -264,9 +267,9 @@ struct CallView: View {
     }
     private func resetEyeAlignment() {
         switch avatarFraming {
-        case "face": setEyeAlignment(dx: 0, dy: -72, spacing: 66, diameter: 34)
-        case "full": setEyeAlignment(dx: 0, dy: -198, spacing: 20, diameter: 14)
-        default: setEyeAlignment(dx: 0, dy: -58, spacing: 54, diameter: 28)
+        case "face": setEyeAlignment(dx: 0, dy: -48, spacing: 56, diameter: 30)
+        case "full": setEyeAlignment(dx: 0, dy: -148, spacing: 10, diameter: 12)
+        default: setEyeAlignment(dx: 0, dy: -52, spacing: 44, diameter: 26)
         }
     }
     /// Eye toggle (v0.92.0): enabling switches to Face
@@ -820,15 +823,24 @@ struct CallView: View {
             if eyeReflectionActive {
                 eyeReflectionPair
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // The camera controls stay reachable with
-                // the PiP gone — bottom-left of the stage,
-                // the PiP's own corner language.
+            }
+            // Camera controls pinned INSIDE the stage's
+            // bottom-left in every framing (v0.92.7):
+            // flip/both/eye/torch were half-covered by
+            // the stage edge in Face and unreachable in
+            // Full body. Mid-call controls never hide.
+            if call.watchOn {
                 VStack {
                     Spacer()
                     HStack {
                         watchControlsRow
+                            .padding(6)
+                            .background(Color.black.opacity(0.45))
+                            .cornerRadius(999)
                         Spacer()
                     }
+                    .padding(.leading, 10)
+                    .padding(.bottom, 10)
                 }
             }
             if call.watchOn || call.screenSharing {
@@ -860,10 +872,14 @@ struct CallView: View {
 
     private var stageHeight: CGFloat {
         if stageThumb || controlBarExpanded { return 116 }
+        // v0.92.7 cap: the old Full/Face heights pushed the
+        // composer and the Vision dock off the bottom
+        // (Glenn could not start video from Full body).
+        // The stage yields; mid-call controls never do.
         switch avatarFraming {
-        case "face": return inCall ? 356 : 320
-        case "full": return inCall ? 484 : 430
-        default: return inCall ? 272 : 244
+        case "face": return inCall ? 320 : 300
+        case "full": return inCall ? 360 : 340
+        default: return inCall ? 260 : 240
         }
     }
 
@@ -934,9 +950,9 @@ struct CallView: View {
     private var stageSide: CGFloat {
         if stageThumb || controlBarExpanded { return 104 }
         switch avatarFraming {
-        case "face": return inCall ? 344 : 308
-        case "full": return inCall ? 260 : 232
-        default: return inCall ? 260 : 232
+        case "face": return inCall ? 308 : 288
+        case "full": return inCall ? 194 : 183
+        default: return inCall ? 248 : 228
         }
     }
 
@@ -1013,17 +1029,9 @@ struct CallView: View {
                     .stroke(Color.white.opacity(0.35), lineWidth: 1)
             }
             .overlay { captureFlashRing(cornerRadius: 12) }
-            // Flip/Both/Torch float ON the camera
-            // (v0.83.0): through v0.82.0 they lived
-            // inside the expanded control bar, below
-            // the fold — Glenn's field shot showed the
-            // bar open with no flip in reach. Grok's
-            // shape: small circles over the picture,
-            // always reachable while Watching.
-            .overlay(alignment: .bottomLeading) {
-                watchControlsRow
-                    .padding(6)
-            }
+            // Flip/Both/Eye/Torch pin to the stage's
+            // bottom-left (stageSection, v0.92.7), not
+            // the PiP — one row, every framing.
             .contentShape(Rectangle())
             .onTapGesture { pipLarge.toggle() }
             .gesture(
@@ -1069,9 +1077,14 @@ struct CallView: View {
                         eyeDragBase = CGSize(width: eyeDX, height: eyeDY)
                     }
                     let base = eyeDragBase ?? .zero
+                    // Clamp inside the stage (v0.92.7):
+                    // the pair can never be dragged or
+                    // left off-screen where it is lost.
+                    let maxDX = max(0, 160 - (eyeSpacing + eyeDiameter) / 2)
+                    let maxDY = max(0, Double(stageHeight) / 2 - 24)
                     setEyeAlignment(
-                        dx: min(max(base.width + value.translation.width, -180), 180),
-                        dy: min(max(base.height + value.translation.height, -260), 220))
+                        dx: min(max(base.width + value.translation.width, -maxDX), maxDX),
+                        dy: min(max(base.height + value.translation.height, -maxDY), maxDY))
                 }
                 .onEnded { _ in eyeDragBase = nil }
         )

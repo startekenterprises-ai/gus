@@ -90,8 +90,10 @@ test("the stage is dominant, the thumbnail is the operator's choice (v0.81.0)", 
   assert.ok(header.includes("if stageThumb || controlBarExpanded { return 104 }"));
   // v0.92.0: Face framing is bigger still (344);
   // Upper keeps the 260/232 the stage opened with.
-  assert.ok(header.includes('case "face": return inCall ? 344 : 308'));
-  assert.ok(header.includes("default: return inCall ? 260 : 232"));
+  // v0.92.7: capped so composer + Vision dock stay
+  // on screen in every framing.
+  assert.ok(header.includes('case "face": return inCall ? 308 : 288'));
+  assert.ok(header.includes("default: return inCall ? 248 : 228"));
 });
 
 test("notices are capped while a call is live", () => {

@@ -29,16 +29,16 @@ test("framing options persisted, segmented under stage, both platforms", () => {
     assert.match(src, /Text\("Full body"\)\.tag\("full"\)/);
   }
   // Full body nearly fills stage height; Face is big.
-  assert.match(callView, /case "full": return inCall \? 484 : 430/);
-  assert.match(callView, /case "face": return inCall \? 356 : 320/);
-  assert.match(vrmFace, /framing == "full" \? min\(side \* 1\.86, 484\) : side/);
-  assert.match(macStage, /case "full": return 460/);
+  assert.match(callView, /case "full": return inCall \? 360 : 340/);
+  assert.match(callView, /case "face": return inCall \? 320 : 300/);
+  assert.match(vrmFace, /framing == "full" \? min\(side \* 1\.86, 360\) : side/);
+  assert.match(macStage, /case "full": return 400/);
 });
 
 test("VRM driver has face/upper/full camera presets", () => {
-  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.02,c\.z\+\.33\)/);
-  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y-\.02,c\.z\+\.62\)/);
-  assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\/1\.12\*1\.01\)/);
+  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+\.52\)/);
+  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y-\.02,c\.z\+\.66\)/);
+  assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\/1\.12\*1\.06\)/);
   assert.match(stageJs, /i==="full"\?gusFullFrame:i==="face"\?gusFaceFrame:i==="upper"\?gusUpperFrame:ur/);
 });
 
@@ -46,14 +46,14 @@ test("pupil alignment persisted per framing with sane defaults", () => {
   for (const src of [callView, macChat]) {
     for (const f of ["face", "upper", "full"]) {
       for (const k of ["dx", "dy", "spacing", "diameter"]) {
-        assert.match(src, new RegExp(`gus\\.eye\\.${f}\\.${k}`));
+        assert.match(src, new RegExp(`gus\\.eye2\\.${f}\\.${k}`));
       }
     }
     assert.match(src, /resetEyeAlignment\(\)/);
   }
   // Full-body defaults sit near the head at top, tiny.
-  assert.match(callView, /gus\.eye\.full\.dy"\) private var eyeFullDY = -198\.0/);
-  assert.match(callView, /gus\.eye\.full\.spacing"\) private var eyeFullSpacing = 20\.0/);
+  assert.match(callView, /gus\.eye2\.full\.dy"\) private var eyeFullDY = -148\.0/);
+  assert.match(callView, /gus\.eye2\.full\.spacing"\) private var eyeFullSpacing = 10\.0/);
 });
 
 test("drag accumulates, pinch resizes, spacing steppers exist", () => {

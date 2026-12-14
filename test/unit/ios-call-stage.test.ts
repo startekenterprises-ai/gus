@@ -109,8 +109,9 @@ test("the quality picker tells the truth at first launch", () => {
 const settingsView = read("apps/ios/App/SettingsView.swift");
 
 test("flip and torch float on the camera, reachable bar open or shut", () => {
-  const pip = header.slice(header.indexOf("private var cameraPiP"));
-  assert.match(pip, /\.overlay\(alignment: \.bottomLeading\) \{\s+watchControlsRow/);
+  // v0.92.7: the row pins to the stage bottom-left in
+  // every framing, not the PiP (half-covered in Face).
+  assert.match(header, /if call\.watchOn \{\s+VStack \{\s+Spacer\(\)\s+HStack \{\s+watchControlsRow/);
   assert.match(callView, /private var cameraFullStage: some View/);
   const full = callView.slice(
     callView.indexOf("private var cameraFullStage"),

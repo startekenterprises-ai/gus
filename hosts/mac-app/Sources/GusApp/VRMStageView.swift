@@ -56,16 +56,16 @@ struct MacVRMStageView: View {
     private var stageHeight: CGFloat {
         if let thumbnailSide { return thumbnailSide }
         switch avatarFraming {
-        case "face": return 320
-        case "full": return 460
+        case "face": return 300
+        case "full": return 400
         default: return 190
         }
     }
     private var stageWidth: CGFloat {
         if let thumbnailSide { return thumbnailSide }
         switch avatarFraming {
-        case "face": return 320
-        case "full": return 248
+        case "face": return 300
+        case "full": return 216
         default: return 190
         }
     }

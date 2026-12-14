@@ -1929,18 +1929,18 @@ struct MacCameraStageOverlay: View {
     let toggleEye: () -> Void
     /// Pupil alignment per framing (v0.92.0), the
     /// phone's keys and defaults.
-    @AppStorage("gus.eye.face.dx") private var eyeFaceDX = 0.0
-    @AppStorage("gus.eye.face.dy") private var eyeFaceDY = -72.0
-    @AppStorage("gus.eye.face.spacing") private var eyeFaceSpacing = 66.0
-    @AppStorage("gus.eye.face.diameter") private var eyeFaceDiameter = 34.0
-    @AppStorage("gus.eye.upper.dx") private var eyeUpperDX = 0.0
-    @AppStorage("gus.eye.upper.dy") private var eyeUpperDY = -58.0
-    @AppStorage("gus.eye.upper.spacing") private var eyeUpperSpacing = 54.0
-    @AppStorage("gus.eye.upper.diameter") private var eyeUpperDiameter = 28.0
-    @AppStorage("gus.eye.full.dx") private var eyeFullDX = 0.0
-    @AppStorage("gus.eye.full.dy") private var eyeFullDY = -198.0
-    @AppStorage("gus.eye.full.spacing") private var eyeFullSpacing = 20.0
-    @AppStorage("gus.eye.full.diameter") private var eyeFullDiameter = 14.0
+    @AppStorage("gus.eye2.face.dx") private var eyeFaceDX = 0.0
+    @AppStorage("gus.eye2.face.dy") private var eyeFaceDY = -48.0
+    @AppStorage("gus.eye2.face.spacing") private var eyeFaceSpacing = 56.0
+    @AppStorage("gus.eye2.face.diameter") private var eyeFaceDiameter = 30.0
+    @AppStorage("gus.eye2.upper.dx") private var eyeUpperDX = 0.0
+    @AppStorage("gus.eye2.upper.dy") private var eyeUpperDY = -52.0
+    @AppStorage("gus.eye2.upper.spacing") private var eyeUpperSpacing = 44.0
+    @AppStorage("gus.eye2.upper.diameter") private var eyeUpperDiameter = 26.0
+    @AppStorage("gus.eye2.full.dx") private var eyeFullDX = 0.0
+    @AppStorage("gus.eye2.full.dy") private var eyeFullDY = -148.0
+    @AppStorage("gus.eye2.full.spacing") private var eyeFullSpacing = 10.0
+    @AppStorage("gus.eye2.full.diameter") private var eyeFullDiameter = 12.0
     @State private var eyeDragBase: CGSize? = nil
     private var eyeDX: Double { avatarFraming == "face" ? eyeFaceDX : avatarFraming == "full" ? eyeFullDX : eyeUpperDX }
     private var eyeDY: Double { avatarFraming == "face" ? eyeFaceDY : avatarFraming == "full" ? eyeFullDY : eyeUpperDY }
@@ -1965,9 +1965,9 @@ struct MacCameraStageOverlay: View {
     }
     private func resetEyeAlignment() {
         switch avatarFraming {
-        case "face": setEyeAlignment(dx: 0, dy: -72, spacing: 66, diameter: 34)
-        case "full": setEyeAlignment(dx: 0, dy: -198, spacing: 20, diameter: 14)
-        default: setEyeAlignment(dx: 0, dy: -58, spacing: 54, diameter: 28)
+        case "face": setEyeAlignment(dx: 0, dy: -48, spacing: 56, diameter: 30)
+        case "full": setEyeAlignment(dx: 0, dy: -148, spacing: 10, diameter: 12)
+        default: setEyeAlignment(dx: 0, dy: -52, spacing: 44, diameter: 26)
         }
     }
     @Binding var pipOffset: CGSize
@@ -2177,8 +2177,8 @@ struct MacCameraStageOverlay: View {
                     }
                     let base = eyeDragBase ?? .zero
                     setEyeAlignment(
-                        dx: min(max(base.width + value.translation.width, -220), 220),
-                        dy: min(max(base.height + value.translation.height, -280), 240))
+                        dx: min(max(base.width + value.translation.width, -160), 160),
+                        dy: min(max(base.height + value.translation.height, -200), 200))
                 }
                 .onEnded { _ in eyeDragBase = nil }
         )

@@ -77,10 +77,11 @@ struct VRMFaceView: View {
     @StateObject private var bridge = VRMStageBridge()
 
     private var stageHeight: CGFloat {
-        // v0.92.0: Full body nearly fills the stage
-        // height (was capped 360, a small figure);
+        // v0.92.7: Full body capped at 360 so the
+        // composer and Vision dock stay on screen
+        // (484 pushed them off the bottom);
         // Face/Upper are the square head framings.
-        framing == "full" ? min(side * 1.86, 484) : side
+        framing == "full" ? min(side * 1.86, 360) : side
     }
     private var stageWidth: CGFloat {
         framing == "full" ? stageHeight * 0.54 : side
