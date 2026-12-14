@@ -132,7 +132,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy"
         case .telegram: return "telegram bot token botfather message approvals communications connector channel"
         case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours communications connector channel"
-        case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker"
+        case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker auto hang up hangup silence battery keep call open timeout idle"
         case .devices: return "devices identity iphone watch password sign out revoke pairing token login"
         case .macBridge: return "mac bridge work directories shell allowlist files screen keyboard grants jail"
         case .delegates: return "delegates front door mcp gateway tokens other agents communications connector connectors"
@@ -242,6 +242,14 @@ final class SettingsModel: ObservableObject {
     /// settings read; a panel that doesn't send it seeds the
     /// shipped default, ON.
     @Published var voiceShieldScan = true
+    /// v0.91.6: auto hang-up — "off" | "3min" | "10min",
+    /// seeded from the settings read; a panel that doesn't
+    /// send it seeds the shipped default, "3min". The picker
+    /// saves on select (saveVoiceOnAutoHangUpChange), with
+    /// the seeded baseline below keeping the initial read
+    /// from firing a save of its own — the engine rule.
+    @Published var voiceAutoHangUp = "3min"
+    private var voiceAutoHangUpSaved: String?
     /// v0.17.2: the bundled Kokoro engine's status line —
     /// the control plane's own sentence (Downloading… /
     /// Ready / Unavailable + reason), shown under the Speech
@@ -428,6 +436,8 @@ final class SettingsModel: ObservableObject {
                 self.voiceTtsModel = v.ttsModel
                 self.voiceTtsVoice = v.ttsVoice
                 self.voiceShieldScan = v.shieldScan ?? true
+                self.voiceAutoHangUp = v.autoHangUp ?? "3min"
+                self.voiceAutoHangUpSaved = self.voiceAutoHangUp
                 self.voiceBundledStatus = v.bundled?.detail ?? ""
                 self.voiceBundledBaseUrl = v.bundled?.baseUrl ?? ""
             }
@@ -694,6 +704,7 @@ final class SettingsModel: ObservableObject {
             "enabled": voiceEnabled,
             "bargeIn": voiceBargeIn,
             "shieldScan": voiceShieldScan,
+            "autoHangUp": voiceAutoHangUp,
             "sttEngine": voiceSttEngine,
             "ttsEngine": voiceTtsEngine,
             "sttBaseUrl": voiceSttUrl.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -703,6 +714,17 @@ final class SettingsModel: ObservableObject {
             "ttsVoice": voiceTtsVoice.trimmingCharacters(in: .whitespacesAndNewlines),
         ])
         voiceEnginesSaved = (voiceSttEngine, voiceTtsEngine)
+        voiceAutoHangUpSaved = voiceAutoHangUp
+    }
+
+    /// v0.91.6: save-on-select for the auto hang-up picker —
+    /// the engine pickers' rule: a pick is a decision, live
+    /// on the next call, never an unsaved draft below the
+    /// fold. The seeded baseline keeps the initial settings
+    /// read from firing a save of its own.
+    func saveVoiceOnAutoHangUpChange() {
+        guard let saved = voiceAutoHangUpSaved, saved != voiceAutoHangUp else { return }
+        saveVoice()
     }
 
     /// v0.17.5: save-on-select for the engine pickers — the

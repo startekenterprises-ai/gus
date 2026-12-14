@@ -1473,7 +1473,12 @@ final class DesktopModel: ObservableObject {
         // has carried since v0.40.0 — the session holds it
         // in memory and frames every turn of the call with
         // it, Watch turns included.
-        client.startVoiceSession(personaContext: composedPersonaContext()) { [weak self] result in
+        client.startVoiceSession(
+            personaContext: composedPersonaContext(),
+            // v0.91.6: Dog Companion is exempt from the auto
+            // hang-up clocks — the core hears it at start.
+            dogCompanion: activePersona?.id == DogCompanion.personaID
+        ) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.voiceCallStarting = false
@@ -3168,6 +3173,7 @@ final class DesktopModel: ObservableObject {
             "enabled": current.enabled,
             "bargeIn": current.bargeIn ?? true,
             "shieldScan": current.shieldScan ?? true,
+            "autoHangUp": current.autoHangUp ?? "3min",
             "sttEngine": current.sttEngine ?? "local",
             "ttsEngine": current.ttsEngine ?? "local",
             "sttBaseUrl": current.sttBaseUrl,

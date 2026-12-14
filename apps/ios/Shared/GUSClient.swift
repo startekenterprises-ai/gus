@@ -643,13 +643,20 @@ actor GUSClient {
     /// core-side, as they settle). Only true is sent; a
     /// normal call's body is unchanged in shape.
     func voiceSessionStart(personaContext: String? = nil,
-                           incognito: Bool = false) async throws -> VoiceSessionState {
+                           incognito: Bool = false,
+                           dogCompanion: Bool = false) async throws -> VoiceSessionState {
         var body: [String: Any] = [:]
         if let personaContext {
             body["personaContext"] = personaContext
         }
         if incognito {
             body["incognito"] = true
+        }
+        // v0.91.6: a Dog Companion session says so — the
+        // core exempts it from the auto hang-up clocks.
+        // Only true is sent, the incognito rule.
+        if dogCompanion {
+            body["dogCompanion"] = true
         }
         if !body.isEmpty {
             return try decode(VoiceSessionState.self, await request(

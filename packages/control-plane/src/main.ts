@@ -1431,6 +1431,13 @@ const panelBackend: PanelBackend = {
         // switch — a surface that doesn't send it must not
         // silently re-enable (or disable) the scan.
         shieldScan: typeof s.shieldScan === "boolean" ? s.shieldScan : loadVoiceConfig(stateDir).shieldScan,
+        // v0.91.6: same preserve-on-omit rule for auto
+        // hang-up — only the three literal choices are
+        // accepted; anything else keeps the value on file.
+        autoHangUp:
+          s.autoHangUp === "off" || s.autoHangUp === "3min" || s.autoHangUp === "10min"
+            ? s.autoHangUp
+            : loadVoiceConfig(stateDir).autoHangUp,
       },
       "panel",
     );
@@ -1467,10 +1474,17 @@ const panelBackend: PanelBackend = {
     const scanNote = saved.shieldScan
       ? "Spoken transcripts get the fast Shield scan (deterministic patterns; the full semantic review still guards typed messages), capped and receipted like typed messages"
       : "Voice Shield scan is OFF: spoken turns become jobs WITHOUT the ingress scan (each skip is recorded in voice-turns.jsonl); caps, approvals, and receipts still apply";
+    // v0.91.6: the auto hang-up sentence follows the pick —
+    // the save confirmation states the ending rule the next
+    // call will actually run under, Off included.
+    const hangUpNote =
+      saved.autoHangUp === "off"
+        ? "Auto hang-up is OFF: a call stays open through silence with no session limit until you end it"
+        : `Auto hang-up ends a call after ${saved.autoHangUp === "10min" ? "10" : "3"} minutes of silence (sixty-minute session limit)`;
     return {
       ok: true,
       detail: saved.enabled
-        ? `Voice is ON — ${ears}; ${mouth}. Live on the next call. ${scanNote}; approvals by voice need an exact "confirm" or "yes, do it".`
+        ? `Voice is ON — ${ears}; ${mouth}. Live on the next call. ${scanNote}. ${hangUpNote}; approvals by voice need an exact "confirm" or "yes, do it".`
         : "Voice is OFF — the call endpoint will refuse until you enable it here. Settings saved.",
     };
   },
@@ -1715,8 +1729,10 @@ const panelBackend: PanelBackend = {
   // package's state shape IS the panel contract, mapped here so
   // the packages stay decoupled); audio in/out and the
   // interrupt are the service's own results, passed through.
-  voiceSessionStart: async (personaContext, incognito) =>
-    toPanelVoiceSession(await voiceSessions.start(personaContext, { incognito })),
+  voiceSessionStart: async (personaContext, incognito, dogCompanion) =>
+    toPanelVoiceSession(
+      await voiceSessions.start(personaContext, { incognito, dogCompanion }),
+    ),
   voiceSessionContext: (sessionId, personaContext) =>
     voiceSessions.setPersonaContext(sessionId, personaContext),
   voiceSessionAudio: (sessionId, audio) => voiceSessions.pushAudio(sessionId, audio),

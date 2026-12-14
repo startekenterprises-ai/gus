@@ -45,8 +45,11 @@ import {
   VOICE_GREETING_TEXT,
   WATCH_NOTHING_TO_REPORT,
   WATCH_OBSERVATION_TEXT,
+  autoHangUpIdleMs,
   chunkRms,
+  DEFAULT_VOICE_CONFIG,
   loadVoiceConfig,
+  parseVoiceConfig,
   normalizePcm16Gain,
   splitSentences,
   watchHashDistance,
@@ -402,6 +405,7 @@ async function sessionRig(opts?: {
   shieldScan?: boolean;
   idleTimeoutMs?: number;
   maxSessionMs?: number;
+  autoHangUp?: "off" | "3min" | "10min";
   fillerDelayMs?: number;
   endGraceMs?: number;
 }): Promise<SessionRig> {
@@ -429,6 +433,7 @@ async function sessionRig(opts?: {
         ttsVoice: "af_heart",
         bargeIn: opts?.bargeIn !== false,
         shieldScan: opts?.shieldScan !== false,
+        autoHangUp: opts?.autoHangUp ?? "3min",
       },
       "test",
     );
@@ -1167,6 +1172,7 @@ test("watch (v0.37.0): a parked approval owns the floor — no ambient observati
       ttsVoice: "af_heart",
       bargeIn: true,
       shieldScan: true,
+      autoHangUp: "3min",
     },
     "test",
   );
@@ -1364,6 +1370,79 @@ test("session: the max session length ends even an active call", async () => {
   const state = r.sessions.state(id);
   assert.equal(state.active, false);
   assert.equal(state.endedReason, "max-length");
+});
+
+// ---------------------------------------------------------------- auto hang-up (v0.91.6)
+
+test("auto hang-up (v0.91.6): config defaults to 3min; only literal off/10min move it", () => {
+  assert.equal(DEFAULT_VOICE_CONFIG.autoHangUp, "3min", "the shipped default is the 3-minute rule");
+  assert.equal(parseVoiceConfig({}).autoHangUp, "3min", "a file without the field keeps the shipped rule");
+  assert.equal(parseVoiceConfig({ autoHangUp: "off" }).autoHangUp, "off");
+  assert.equal(parseVoiceConfig({ autoHangUp: "10min" }).autoHangUp, "10min");
+  assert.equal(parseVoiceConfig({ autoHangUp: "never" }).autoHangUp, "3min",
+    "a typo fails toward the shipped rule, never toward a mic open forever");
+  assert.equal(parseVoiceConfig(null).autoHangUp, "3min");
+  assert.equal(autoHangUpIdleMs("3min"), 180_000);
+  assert.equal(autoHangUpIdleMs("10min"), 600_000);
+  assert.equal(autoHangUpIdleMs("off"), null);
+});
+
+test("auto hang-up (v0.91.6): the default pick ends a silent call at three minutes", async () => {
+  const r = await sessionRig({});
+  const id = await startCall(r);
+  r.sessions.nextAudio(id, 0); // fetch the greeting, as the app does
+  r.clock.now += 179_999;
+  r.sessions.tick();
+  assert.equal(r.sessions.state(id).active, true, "inside three minutes, the call lives");
+  r.clock.now += 2;
+  r.sessions.tick();
+  const state = r.sessions.state(id);
+  assert.equal(state.active, false);
+  assert.equal(state.endedReason, "idle-timeout");
+  assert.match(state.detail, /3 minutes of silence/);
+});
+
+test("auto hang-up (v0.91.6): Off never ends for silence and lifts the sixty-minute cap", async () => {
+  const r = await sessionRig({ autoHangUp: "off" });
+  const id = await startCall(r);
+  r.sessions.nextAudio(id, 0);
+  // Two silent hours — past every timed pick and the cap.
+  r.clock.now += 2 * 3_600_000;
+  r.sessions.tick();
+  assert.equal(r.sessions.state(id).active, true,
+    "Off is open-ended: no silence ending, no session cap");
+  r.sessions.end(id);
+  assert.equal(r.sessions.state(id).endedReason, "operator",
+    "the operator's hang-up is the ending Off leaves standing");
+});
+
+test("auto hang-up (v0.91.6): the 10-minute pick holds past three and ends at ten", async () => {
+  const r = await sessionRig({ autoHangUp: "10min" });
+  const id = await startCall(r);
+  r.sessions.nextAudio(id, 0);
+  r.clock.now += 180_001;
+  r.sessions.tick();
+  assert.equal(r.sessions.state(id).active, true, "past the old 3-minute rule, still live");
+  r.clock.now += 600_000 - 180_001 + 1;
+  r.sessions.tick();
+  const state = r.sessions.state(id);
+  assert.equal(state.active, false);
+  assert.equal(state.endedReason, "idle-timeout");
+  assert.match(state.detail, /10 minutes of silence/);
+});
+
+test("auto hang-up (v0.91.6): a Dog Companion session is exempt under the default pick", async () => {
+  const r = await sessionRig({});
+  const started = await r.sessions.start(undefined, { dogCompanion: true });
+  assert.equal(started.ok, true, started.detail);
+  const id = started.sessionId!;
+  r.sessions.nextAudio(id, 0);
+  // Two silent hours beside the crate — sleep is the point.
+  r.clock.now += 2 * 3_600_000;
+  r.sessions.tick();
+  assert.equal(r.sessions.state(id).active, true,
+    "dog silence is the product working, never an idle timeout");
+  r.sessions.end(id);
 });
 
 test("session: voice off refuses the call before any audio is accepted", async () => {

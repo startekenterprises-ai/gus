@@ -221,6 +221,12 @@ export interface PanelVoiceSettingsData {
    *  channel and rule is unaffected. Optional on the wire, same
    *  preserve-on-omit rule as bargeIn. */
   shieldScan?: boolean;
+  /** v0.91.6: auto hang-up — "off" | "3min" (default) |
+   *  "10min": how long silence may last before a call ends
+   *  itself; Off also lifts the sixty-minute session cap.
+   *  Optional on the wire, same preserve-on-omit rule as
+   *  bargeIn. Dog Companion sessions are exempt regardless. */
+  autoHangUp?: string;
   /** v0.15.6: the voice config's enginesChosen marker — true
    *  when a picker-presenting surface has saved the engines,
    *  making a stored "local" an explicit choice rather than
@@ -1092,10 +1098,15 @@ export interface PanelBackend {
    *  v0.84.0: `incognito` is the phone's incognito flag at
    *  call start — true means the call's turns are never
    *  recorded into the chat transcript. Absent/false is a
-   *  normal call, recorded like typed chat. */
+   *  normal call, recorded like typed chat.
+   *  v0.91.6: `dogCompanion` marks a Dog Companion session —
+   *  exempt from the auto hang-up silence ending and the
+   *  session cap under every choice. Absent/false is a
+   *  normal call under the operator's auto hang-up pick. */
   voiceSessionStart(
     personaContext?: string,
     incognito?: boolean,
+    dogCompanion?: boolean,
   ): PanelVoiceSessionData | Promise<PanelVoiceSessionData>;
   /** v0.40.0: a persona-context update for a live call — the
    *  phone posts its newly composed prompt when it changes

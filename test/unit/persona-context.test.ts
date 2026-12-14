@@ -217,6 +217,7 @@ function voiceRig() {
       ttsVoice: "af_heart",
       bargeIn: true,
       shieldScan: true,
+      autoHangUp: "3min",
     },
     "test",
   );

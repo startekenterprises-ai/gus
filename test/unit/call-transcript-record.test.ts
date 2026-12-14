@@ -65,7 +65,7 @@ test("on-device call turns join the text chat as they settle, incognito excepted
 });
 
 test("core calls record core-side; the phone's incognito flag rides the start", () => {
-  assert.match(gusClient, /func voiceSessionStart\(personaContext: String\? = nil,\s+incognito: Bool = false\)/);
+  assert.match(gusClient, /func voiceSessionStart\(personaContext: String\? = nil,\s+incognito: Bool = false,\s+dogCompanion: Bool = false\)/);
   assert.match(gusClient, /body\["incognito"\] = true/);
   assert.match(callSession, /incognito: IncognitoMode\.shared\.isOn/);
   assert.match(panelServer, /body\.incognito === true \? true : undefined/);

@@ -720,6 +720,28 @@ struct SettingsVoiceView: View {
                 get: { model.voiceEnabled },
                 set: { model.setVoiceEnabled($0) }
             ))
+            // v0.91.6: auto hang-up — how long silence may
+            // last before a call ends itself. Saves on select
+            // like the engine pickers below; live on the next
+            // call. Off lifts the sixty-minute cap too: with
+            // a local model a call costs no tokens, so keeping
+            // one open is the operator's choice. Dog Companion
+            // sessions are exempt under every pick.
+            Text("Auto hang-up")
+                .font(.headline)
+            Picker("Auto hang-up", selection: $model.voiceAutoHangUp) {
+                Text("Off — keep the call open").tag("off")
+                Text("After 3 minutes of silence").tag("3min")
+                Text("After 10 minutes of silence").tag("10min")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .onChange(of: model.voiceAutoHangUp) { _ in model.saveVoiceOnAutoHangUpChange() }
+            Text(model.voiceAutoHangUp == "off"
+                 ? "Off: a call stays open through silence, with no time limit, until you end it — the microphone stays live and the call keeps using battery, so hang up when you're done. Dog Companion sessions never auto-end either way."
+                 : "GUS ends the call after that much silence, and at sixty minutes either way — a live mic doesn't stay open on a quiet room. Pick Off to keep a call open with no limit (handy with a local model, where a call costs no tokens). Takes effect on your next call; Dog Companion sessions never auto-end.")
+                .font(.caption)
+                .foregroundColor(.secondary)
             Divider()
             Text("Transcription — the ears")
                 .font(.headline)

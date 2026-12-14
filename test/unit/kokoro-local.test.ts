@@ -422,6 +422,7 @@ function sessionHarness(bundled: BundledTtsStatus | undefined) {
       enginesChosen: true,
       bargeIn: true,
       shieldScan: true,
+      autoHangUp: "3min",
     },
     "test",
   );

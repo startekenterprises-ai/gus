@@ -191,7 +191,7 @@ test("transport: the Mac submits personaContext on chat, call start, and updates
   assert.ok(macModel.includes('body["personaContext"] = context'));
   assert.ok(macModel.includes("func composedPersonaContext() -> String?"));
   assert.ok(
-    macModel.includes("startVoiceSession(personaContext: composedPersonaContext())"),
+    macModel.includes("personaContext: composedPersonaContext(),"),
   );
   assert.ok(macClient.includes('"/api/voice/session/context"'));
   assert.ok(macClient.includes('body["personaContext"] = personaContext'));

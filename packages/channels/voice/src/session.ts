@@ -22,10 +22,16 @@
  * spoken. It touches nothing else: a job already running keeps
  * running (only its narration stops), no /stop is submitted, no
  * approval state moves. The hard stops are unchanged: the kill
- * phrase, End Call, the idle timeout (3 minutes of silence while
- * nothing is being said or done), and the maximum session
- * length (60 minutes) — each ending is recorded in the session
- * state with its reason, where the app's transcript shows it.
+ * phrase, End Call, the idle timeout (silence while nothing is
+ * being said or done), and the maximum session length (60
+ * minutes) — each ending is recorded in the session state with
+ * its reason, where the app's transcript shows it. Since
+ * v0.91.6 the idle timeout is the operator's auto hang-up
+ * choice in voice.json (3 minutes of silence by default, 10
+ * minutes, or Off — Off also lifts the 60-minute cap, because
+ * a local call costs no tokens and keeping one open is the
+ * operator's decision; Dog Companion sessions are exempt
+ * under every choice).
  *
  * Latency: every turn records its stage timings (utterance end →
  * transcript → reply → first spoken sentence) in its turn record
@@ -167,8 +173,10 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import {
+  autoHangUpIdleMs,
   loadVoiceConfig,
   voiceConfigured,
+  type AutoHangUp,
   type VoiceConfig,
   type VoiceEngine,
   type VoiceShieldMode,
@@ -440,6 +448,27 @@ interface ActiveSession {
    *  opened, and a mid-call toggle on the phone governs
    *  the NEXT call. Absent = a normal call. */
   incognito?: boolean;
+  /** v0.91.6: the auto hang-up choice this call runs under —
+   *  voice.json's, read once at start like shieldMode, so a
+   *  Settings change mid-call governs the NEXT call, never
+   *  hot-swaps under a live conversation. */
+  autoHangUp: AutoHangUp;
+  /** v0.91.6: this call's silence window (autoHangUpIdleMs of
+   *  the choice, or the constructor override tests inject) —
+   *  null means silence never ends this call. */
+  idleTimeoutMs: number | null;
+  /** v0.91.6: this call's session-length cap — the shipped
+   *  sixty minutes, or null when auto hang-up is Off (the
+   *  operator chose an open-ended call; no cap rides along
+   *  behind their back). */
+  maxSessionMs: number | null;
+  /** v0.91.6: a Dog Companion session (the app says so at
+   *  start, the incognito flag's sibling) — exempt from the
+   *  silence ending and the session cap under every auto
+   *  hang-up choice: long silence beside a crate is the
+   *  product working, not a call nobody is on. Absent = a
+   *  normal call. */
+  dogCompanion?: boolean;
   segmenter: UtteranceSegmenter;
   turns: VoiceSessionTurn[];
   segments: AudioSegment[];
@@ -523,7 +552,6 @@ interface ActiveSession {
   pendingEndTimer?: ReturnType<typeof setTimeout>;
 }
 
-const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
 const DEFAULT_MAX_SESSION_MS = 3_600_000;
 
 /** v0.9.7: the call's opening line — queued as the session's
@@ -690,8 +718,11 @@ export interface BundledTtsResolver {
 export class VoiceSessionService {
   private fetchFn: FetchFn;
   private now: () => number;
-  private idleTimeoutMs: number;
-  private maxSessionMs: number;
+  /** Test overrides for the call clocks; absent, each call
+   *  resolves its own from voice.json's auto hang-up choice
+   *  at start (v0.91.6). */
+  private idleTimeoutOverrideMs?: number;
+  private maxSessionOverrideMs?: number;
   private silenceMs?: number;
   private vadThreshold?: number;
   private probeTimeoutMs: number;
@@ -758,8 +789,8 @@ export class VoiceSessionService {
   ) {
     this.fetchFn = opts?.fetchFn ?? fetch;
     this.now = opts?.now ?? (() => Date.now());
-    this.idleTimeoutMs = opts?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
-    this.maxSessionMs = opts?.maxSessionMs ?? DEFAULT_MAX_SESSION_MS;
+    this.idleTimeoutOverrideMs = opts?.idleTimeoutMs;
+    this.maxSessionOverrideMs = opts?.maxSessionMs;
     this.silenceMs = opts?.silenceMs;
     this.vadThreshold = opts?.vadThreshold;
     this.probeTimeoutMs = opts?.probeTimeoutMs ?? 2_500;
@@ -790,7 +821,7 @@ export class VoiceSessionService {
    *  the endpoint and the next call uses it again. */
   async start(
     personaContext?: string,
-    opts?: { incognito?: boolean },
+    opts?: { incognito?: boolean; dogCompanion?: boolean },
   ): Promise<VoiceSessionStateData> {
     if (this.session) {
       return {
@@ -856,6 +887,21 @@ export class VoiceSessionService {
       // door — an older app that sends nothing gets the
       // normal, recorded call.
       ...(opts?.incognito === true ? { incognito: true } : {}),
+      // v0.91.6: the auto hang-up choice rides the config
+      // this call already resolved, fixed for the call. Off
+      // lifts BOTH clocks (silence and the sixty-minute cap);
+      // 3min/10min keep the cap exactly as shipped. The
+      // constructor overrides (tests) win over the choice.
+      autoHangUp: config.autoHangUp,
+      idleTimeoutMs:
+        this.idleTimeoutOverrideMs ?? autoHangUpIdleMs(config.autoHangUp),
+      maxSessionMs:
+        this.maxSessionOverrideMs ??
+        (config.autoHangUp === "off" ? null : DEFAULT_MAX_SESSION_MS),
+      // v0.91.6: Dog Companion rides the start body the same
+      // way incognito does — only an explicit true exempts
+      // the session from the clocks (see tick).
+      ...(opts?.dogCompanion === true ? { dogCompanion: true } : {}),
       segmenter: new UtteranceSegmenter({
         silenceMs: this.silenceMs,
         threshold: this.vadThreshold,
@@ -1786,10 +1832,22 @@ export class VoiceSessionService {
       return;
     }
     const now = this.now();
-    if (now - session.startedAt >= this.maxSessionMs) {
+    // v0.91.6: Dog Companion is exempt from both clocks —
+    // the session runs until the owner ends it, under every
+    // auto hang-up choice. (The pending-end deadline above
+    // still applies: a spoken goodbye ends a dog session
+    // like any call.)
+    if (session.dogCompanion) return;
+    if (
+      session.maxSessionMs !== null &&
+      now - session.startedAt >= session.maxSessionMs
+    ) {
       this.finish(session, "max-length");
       return;
     }
+    // v0.91.6: auto hang-up Off — silence never ends the
+    // call (and the cap above is already lifted).
+    if (session.idleTimeoutMs === null) return;
     const busy =
       session.processing ||
       session.streaming ||
@@ -1803,8 +1861,8 @@ export class VoiceSessionService {
     const watchActive =
       session.watch.on &&
       session.watch.lastFrameAt > 0 &&
-      now - session.watch.lastFrameAt < this.idleTimeoutMs;
-    if (!busy && !watchActive && now - session.lastSpeechAt >= this.idleTimeoutMs) {
+      now - session.watch.lastFrameAt < session.idleTimeoutMs;
+    if (!busy && !watchActive && now - session.lastSpeechAt >= session.idleTimeoutMs) {
       this.finish(session, "idle-timeout");
     }
   }
@@ -2433,9 +2491,9 @@ export class VoiceSessionService {
         : reason === "spoken-request"
           ? "Call ended by spoken request — the operator asked GUS to hang up."
         : reason === "idle-timeout"
-          ? `Call ended: ${Math.round(this.idleTimeoutMs / 60_000)} minutes of silence — a live mic doesn't stay open on a quiet room.`
+          ? `Call ended: ${Math.round((session.idleTimeoutMs ?? 0) / 60_000)} minutes of silence — a live mic doesn't stay open on a quiet room. Auto hang-up in Settings → Voice can lengthen or turn off this ending.`
           : reason === "max-length"
-            ? `Call ended: the ${Math.round(this.maxSessionMs / 60_000)}-minute session limit. Start a new call to keep talking.`
+            ? `Call ended: the ${Math.round((session.maxSessionMs ?? 0) / 60_000)}-minute session limit. Start a new call to keep talking — or set Auto hang-up to Off in Settings → Voice to keep a call open with no limit.`
             : reason === "kill-phrase"
               ? "Call ended: the kill phrase tripped the kill switch through the normal /stop path."
               : "Call ended: voice was turned off in Settings mid-call.";

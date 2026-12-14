@@ -126,6 +126,55 @@ enum CallInputMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Auto hang-up (v0.91.6): how long a call may sit in
+/// silence before GUS ends it itself — the on-device
+/// mirror of the core's voice.json choice (same three
+/// values, same default). Three minutes is the shipped
+/// rule and the default: a live mic does not stay open on
+/// a quiet room unless the operator said so. Off never
+/// auto-ends — with an on-device brain a call costs no
+/// tokens, so keeping one open is the operator's choice,
+/// microphone and battery included. This pick governs
+/// ON-DEVICE calls; a Core call runs under the Mac's
+/// Settings → Voice pick, and the Settings caption says
+/// so. Dog Companion sessions are exempt under every
+/// pick: long silence beside a crate is the product
+/// working. Persisted; Settings carries the picker.
+/// CallSession reads it once per call, in startCall.
+enum AutoHangUp: String, CaseIterable, Identifiable {
+    case off
+    case threeMinutes = "3min"
+    case tenMinutes = "10min"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .off: return "Off — keep the call open"
+        case .threeMinutes: return "After 3 minutes of silence"
+        case .tenMinutes: return "After 10 minutes of silence"
+        }
+    }
+
+    /// The silence window this pick allows — nil when the
+    /// call never ends for silence.
+    var idleSeconds: TimeInterval? {
+        switch self {
+        case .off: return nil
+        case .threeMinutes: return 180
+        case .tenMinutes: return 600
+        }
+    }
+
+    static var preferred: AutoHangUp {
+        get {
+            let raw = UserDefaults.standard.string(forKey: "gus.call.autoHangUp") ?? ""
+            return AutoHangUp(rawValue: raw) ?? .threeMinutes
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "gus.call.autoHangUp") }
+    }
+}
+
 /// One camera moment on the call screen (v0.36.0): the
 /// photo the operator took mid-call (or, with imageData
 /// nil, the plain-words record of why no photo happened —
@@ -464,6 +513,12 @@ final class CallSession: NSObject, ObservableObject {
     /// this is .pushToTalk, and the transcript path gates
     /// its end-of-turn dispatch on it.
     @Published private(set) var inputMode: CallInputMode = .handsFree
+    /// The auto hang-up pick THIS call runs under
+    /// (v0.91.6): AutoHangUp.preferred, read once in
+    /// startCall — a Settings change mid-call governs the
+    /// next call. On-device calls enforce it here; Core
+    /// calls run under the Mac's pick (the core's clock).
+    @Published private(set) var autoHangUp: AutoHangUp = .threeMinutes
     /// A push-to-talk hold is in progress (v0.41.0): the
     /// call screen's button is down and the recognizer's
     /// words are being captured for the release dispatch.
@@ -588,6 +643,13 @@ final class CallSession: NSObject, ObservableObject {
     private var lastPartialText = ""
     private var lastPartialChangeAt = Date()
     private var watchdogTask: Task<Void, Never>?
+    /// The auto hang-up clock (v0.91.6): the on-device
+    /// silence watchdog, started when an on-device call
+    /// goes live and cancelled wherever the call ends.
+    /// Never started for a Dog Companion session or an
+    /// Off pick — those calls end only when the operator
+    /// ends them.
+    private var autoHangUpTask: Task<Void, Never>?
     // Echo guard (v0.15.3): on speaker, the recognizer hears
     // GUS's own voice. Unguarded, the echo reads as barge-in
     // (cutting the reply mid-sentence) and then, frozen as a
@@ -746,6 +808,9 @@ final class CallSession: NSObject, ObservableObject {
         // change made while this call is live applies to
         // the next call — never a hot-swap mid-call.
         inputMode = CallInputMode.preferred
+        // The auto hang-up pick is read once, here
+        // (v0.91.6), the input mode's rule.
+        autoHangUp = AutoHangUp.preferred
         resetPushToTalkCapture()
         // The call's ONE audio engine (v0.18.0): this session's
         // hearing engine is handed to the speech engine, so
@@ -1112,7 +1177,11 @@ final class CallSession: NSObject, ObservableObject {
             // the conversation being opened.
             let state = try await client.voiceSessionStart(
                 personaContext: persona.context,
-                incognito: IncognitoMode.shared.isOn)
+                incognito: IncognitoMode.shared.isOn,
+                // v0.91.6: Dog Companion is exempt from the
+                // core's auto hang-up clocks — it hears so
+                // at start, the incognito flag's sibling.
+                dogCompanion: dogSessionActive)
             guard state.ok, let id = state.sessionId else {
                 fail(state.detail)
                 return
@@ -1260,6 +1329,7 @@ final class CallSession: NSObject, ObservableObject {
         Self.isAnyCallLive = true
         startHearing()
         startWatchdog()
+        startAutoHangUpClock()
         // GUS speaks first (v0.31.0): the greeting turn goes
         // out through the same pump as any answer.
         // v0.64.0: a Wildcard character opens with its own
@@ -1329,6 +1399,7 @@ final class CallSession: NSObject, ObservableObject {
         pendingShieldQuarantine = nil
         resetPushToTalkCapture()
         watchdogTask?.cancel(); watchdogTask = nil
+        autoHangUpTask?.cancel(); autoHangUpTask = nil
         pollTask?.cancel(); pollTask = nil
         playbackTask?.cancel(); playbackTask = nil
         if transport == .local { interruptLocalAnswer() }
@@ -1370,6 +1441,7 @@ final class CallSession: NSObject, ObservableObject {
         phase = .ended
         Self.isAnyCallLive = false
         watchdogTask?.cancel(); watchdogTask = nil
+        autoHangUpTask?.cancel(); autoHangUpTask = nil
         if audioEngine.isRunning { audioEngine.stop() }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -3438,6 +3510,59 @@ final class CallSession: NSObject, ObservableObject {
                 self.lastPartialText = ""
                 self.handleTranscript(text, isFinal: true)
                 self.restartHearing()
+            }
+        }
+    }
+
+    /// The auto hang-up clock (v0.91.6) — the on-device
+    /// mirror of the core session's idle rule. Started only
+    /// for an on-device call under a timed pick; an Off
+    /// pick and a Dog Companion session never start it, so
+    /// those calls end only when the operator ends them.
+    /// Silence means nothing is happening: GUS speaking or
+    /// thinking, the operator's words arriving, a reply
+    /// landing, Watch on (the watching is the activity —
+    /// the core's rule), a held Shield prompt, or a
+    /// push-to-talk hold all feed the clock. When the
+    /// window runs out the call ends through endCall() —
+    /// the End Call button's own path — with the reason
+    /// left on the call screen in words. There is no
+    /// session-length cap on-device and none is added: an
+    /// on-device conversation that keeps talking may talk
+    /// as long as it likes; only silence ends it, and only
+    /// under a timed pick.
+    private func startAutoHangUpClock() {
+        autoHangUpTask?.cancel()
+        autoHangUpTask = nil
+        guard !dogSessionActive, let idleSeconds = autoHangUp.idleSeconds else { return }
+        autoHangUpTask = Task { [weak self] in
+            var lastActivityAt = Date()
+            var lastTurnCount = self?.turns.count ?? 0
+            var lastTranscript = self?.liveTranscript ?? ""
+            var lastReply = self?.liveReplyText ?? ""
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self, self.phase == .live, self.transport == .local,
+                      !self.dogSessionActive else { return }
+                let busy = self.gusSpeaking
+                    || !self.localGenerationDone
+                    || self.watchOn
+                    || self.pendingShieldQuarantine != nil
+                    || self.pttHolding
+                    || self.turns.count != lastTurnCount
+                    || self.liveTranscript != lastTranscript
+                    || self.liveReplyText != lastReply
+                lastTurnCount = self.turns.count
+                lastTranscript = self.liveTranscript
+                lastReply = self.liveReplyText
+                if busy {
+                    lastActivityAt = Date()
+                } else if Date().timeIntervalSince(lastActivityAt) >= idleSeconds {
+                    let minutes = Int(idleSeconds / 60)
+                    self.speechNotice = "Call ended after \(minutes) minutes of silence — a live mic doesn't stay open on a quiet room. Auto hang-up in Settings can lengthen or turn off this ending."
+                    self.endCall()
+                    return
+                }
             }
         }
     }

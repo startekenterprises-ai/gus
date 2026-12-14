@@ -123,6 +123,7 @@ async function rig(opts?: {
         ttsVoice: "af_heart",
         bargeIn: true,
         shieldScan: true,
+        autoHangUp: "3min",
       },
       "test",
     );
@@ -220,6 +221,7 @@ test("voice config: defensive parse — bad URLs fall back, enable needs a liter
     ttsVoice: "af_heart",
     bargeIn: true,
     shieldScan: true,
+    autoHangUp: "3min",
   }, "test");
   const cfg = loadVoiceConfig(dir);
   assert.equal(cfg.enabled, true);

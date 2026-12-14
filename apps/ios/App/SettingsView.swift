@@ -33,6 +33,10 @@ struct SettingsView: View {
     /// CallSession reads it once per call, in startCall;
     /// written here.
     @State private var callInputMode: CallInputMode = CallInputMode.preferred
+    /// v0.91.6: the auto hang-up pick (AutoHangUp) —
+    /// CallSession reads it once per on-device call, in
+    /// startCall; written here.
+    @State private var autoHangUp: AutoHangUp = AutoHangUp.preferred
     /// v0.42.0: the playback speed (KokoroSpeed) —
     /// read by KokoroRuntime at every synthesis, so
     /// this picker writes the preference and nothing
@@ -179,6 +183,27 @@ struct SettingsView: View {
                         CallInputMode.preferred = newValue
                     }
                     Text("Hands free is best for quiet environments — GUS answers when you pause. Push to talk: hold to speak, release to send, so a pause mid-sentence never sends early. Takes effect on your next call.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    // v0.91.6: auto hang-up — how long silence
+                    // may last before an on-device call ends
+                    // itself. Off keeps the call open with no
+                    // limit (an on-device brain costs no
+                    // tokens; the mic and battery are the
+                    // price). Core calls run under the Mac's
+                    // Settings → Voice pick instead, and Dog
+                    // Companion never auto-ends.
+                    Picker("Auto hang-up", selection: $autoHangUp) {
+                        ForEach(AutoHangUp.allCases) { pick in
+                            Text(pick.displayName).tag(pick)
+                        }
+                    }
+                    .onChange(of: autoHangUp) { newValue in
+                        AutoHangUp.preferred = newValue
+                    }
+                    Text(autoHangUp == .off
+                         ? "Off: an on-device call stays open through silence until you end it — the microphone stays live and the call keeps using battery. Core calls use the Mac's Auto hang-up pick (Settings → Voice there); Dog Companion sessions never auto-end."
+                         : "GUS ends an on-device call after that much silence — a live mic doesn't stay open on a quiet room. Off keeps it open with no limit, handy since an on-device brain costs no tokens. Core calls use the Mac's Auto hang-up pick (Settings → Voice there); Dog Companion sessions never auto-end. Takes effect on your next call.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {

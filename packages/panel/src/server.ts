@@ -369,6 +369,7 @@ export class PanelServer {
         ttsVoice: typeof body.ttsVoice === "string" ? body.ttsVoice : "",
         bargeIn: typeof body.bargeIn === "boolean" ? body.bargeIn : undefined,
         shieldScan: typeof body.shieldScan === "boolean" ? body.shieldScan : undefined,
+        autoHangUp: typeof body.autoHangUp === "string" ? body.autoHangUp : undefined,
       });
       return json(result.ok ? 200 : 400, result);
     }
@@ -517,6 +518,9 @@ export class PanelServer {
         // v0.84.0: only an explicit true is incognito — a
         // body-less or older-app start is a normal call.
         body.incognito === true ? true : undefined,
+        // v0.91.6: only an explicit true is a Dog Companion
+        // session — exempt from the auto hang-up clocks.
+        body.dogCompanion === true ? true : undefined,
       );
       return json(result.ok ? 200 : 400, result);
     }

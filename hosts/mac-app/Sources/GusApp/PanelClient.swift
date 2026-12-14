@@ -301,6 +301,11 @@ struct PanelVoiceSettings: Decodable, Equatable {
     /// older control plane doesn't send it, and Settings treats
     /// nil as the shipped default, ON.
     var shieldScan: Bool?
+    /// v0.91.6: auto hang-up — "off" | "3min" | "10min".
+    /// Optional here: an older control plane doesn't send
+    /// it, and Settings treats nil as the shipped default,
+    /// "3min".
+    var autoHangUp: String?
     /// v0.17.2: the bundled Kokoro engine's status, riding the
     /// settings read. Optional here: a control plane without
     /// the bundled engine doesn't send it, and the Voice pane
@@ -754,8 +759,12 @@ final class PanelClient {
     /// the session holds it in memory only, and a nil
     /// context posts the empty body older apps posted, so
     /// their starts are unchanged.
-    func startVoiceSession(personaContext: String? = nil, completion: @escaping (Result<PanelVoiceSession, Error>) -> Void) {
-        let body: [String: Any] = personaContext.map { ["personaContext": $0] } ?? [:]
+    func startVoiceSession(personaContext: String? = nil, dogCompanion: Bool = false, completion: @escaping (Result<PanelVoiceSession, Error>) -> Void) {
+        // v0.91.6: a Dog Companion session says so at start —
+        // the core exempts it from the auto hang-up clocks.
+        // Only true is sent; a normal call's body is unchanged.
+        var body: [String: Any] = personaContext.map { ["personaContext": $0] } ?? [:]
+        if dogCompanion { body["dogCompanion"] = true }
         perform(request(path: "/api/voice/session/start", method: "POST", jsonBody: body),
                 as: PanelVoiceSession.self, completion: completion)
     }

@@ -99,6 +99,35 @@ export type VoiceEngine = "local" | "endpoint" | "bundled";
  *  in the call strip instead of leaving it buried in Settings. */
 export type VoiceShieldMode = "off" | "fast";
 
+/** v0.91.6: auto hang-up — how long a live call may sit in
+ *  silence before GUS ends it itself. "3min" is the shipped
+ *  behavior since the live call landed (and the default: a
+ *  live mic does not stay open on a quiet room unless the
+ *  operator said so). "10min" is the same rule with a longer
+ *  leash. "off" never auto-ends: no silence ending AND no
+ *  sixty-minute session cap — with a local model a call costs
+ *  no tokens, so keeping one open is the operator's call to
+ *  make, mic and battery included; the call ends when they
+ *  hang up (button, spoken hang-up, or the kill phrase).
+ *  Dog Companion sessions are exempt under every choice:
+ *  long silence is the product there, not idleness. */
+export type AutoHangUp = "off" | "3min" | "10min";
+
+/** The silence window an auto hang-up choice allows, in ms —
+ *  null when the choice never ends a call for silence. The
+ *  one place the choice becomes a number, so the core, the
+ *  settings copy, and the tests can never disagree. */
+export function autoHangUpIdleMs(choice: AutoHangUp): number | null {
+  switch (choice) {
+    case "off":
+      return null;
+    case "10min":
+      return 600_000;
+    case "3min":
+      return 180_000;
+  }
+}
+
 export interface VoiceConfig {
   /** The master switch. Off = the call endpoint refuses, loudly. */
   enabled: boolean;
@@ -151,6 +180,11 @@ export interface VoiceConfig {
    *  scan-skipped-by-operator in voice-turns.jsonl — the record
    *  never has a silent gap where a scan should be. */
   shieldScan: boolean;
+  /** v0.91.6: the auto hang-up choice (see AutoHangUp).
+   *  Default "3min" — the shipped silence rule. Only a literal
+   *  "off" or "10min" in the file moves it; anything else
+   *  fails toward the shipped behavior, the bargeIn rule. */
+  autoHangUp: AutoHangUp;
 }
 
 export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
@@ -164,6 +198,7 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   ttsVoice: "af_heart",
   bargeIn: true,
   shieldScan: true,
+  autoHangUp: "3min",
   enginesChosen: false,
 };
 
@@ -249,6 +284,11 @@ export function parseVoiceConfig(raw: unknown): VoiceConfig {
     // off — the same defensive shape as bargeIn, because the safe
     // failure for a mis-typed value is the scanned behavior.
     shieldScan: r.shieldScan === false ? false : true,
+    // v0.91.6: only the two literal non-default choices move
+    // auto hang-up — a typo fails toward the shipped 3-minute
+    // rule, never toward a mic that stays open forever.
+    autoHangUp:
+      r.autoHangUp === "off" || r.autoHangUp === "10min" ? r.autoHangUp : "3min",
   };
 }
 
