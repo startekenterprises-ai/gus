@@ -106,6 +106,22 @@ struct WatchSnapshot: Codable, Sendable {
     let pendingApprovals: [WatchApproval]
     /// Every parked approval the core holds, capped or not.
     let pendingApprovalTotal: Int
+    /// The persona shelf for the wrist communicator
+    /// (v0.92.2), in the operator's arranged order —
+    /// identity and face only; the brains stay on the
+    /// phone. Empty in snapshots from before v0.92.2,
+    /// and the wrist falls back to Gus alone.
+    let personas: [WatchPersona]
+    /// The persona picked on the phone right now — where
+    /// the wrist shelf starts when it has no pick of its
+    /// own saved.
+    let activePersonaID: String?
+    /// The display board's name tag and message as set on
+    /// the iPhone (Settings → Watch face). Empty means
+    /// "not set on the phone" — the wrist's own dictated
+    /// board stands.
+    let boardName: String
+    let boardMessage: String
 
     /// How many highlights ride a snapshot — a wrist shows
     /// a handful, not a history.
@@ -136,5 +152,12 @@ extension WatchSnapshot {
         highlights = try c.decode([WatchHighlight].self, forKey: .highlights)
         pendingApprovals = try c.decodeIfPresent([WatchApproval].self, forKey: .pendingApprovals) ?? []
         pendingApprovalTotal = try c.decodeIfPresent(Int.self, forKey: .pendingApprovalTotal) ?? pendingApprovals.count
+        // v0.92.2 communicator fields, same tolerance: an
+        // older phone's snapshot decodes with no shelf and
+        // no board, and the wrist carries on with Gus.
+        personas = try c.decodeIfPresent([WatchPersona].self, forKey: .personas) ?? []
+        activePersonaID = try c.decodeIfPresent(String.self, forKey: .activePersonaID)
+        boardName = try c.decodeIfPresent(String.self, forKey: .boardName) ?? ""
+        boardMessage = try c.decodeIfPresent(String.self, forKey: .boardMessage) ?? ""
     }
 }

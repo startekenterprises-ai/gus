@@ -44,6 +44,12 @@ struct WatchFace: Identifiable {
 struct WatchFaceSection: View {
     @State private var preview: WatchFace?
     @State private var saveNote: String?
+    /// The wrist display board's words (v0.92.2), carried
+    /// to the Watch in the snapshot (within a minute, on
+    /// the builder's refresh). The wrist can also dictate
+    /// its own; a change here wins when it arrives.
+    @AppStorage("gus.watch.boardName") private var boardName = ""
+    @AppStorage("gus.watch.boardMessage") private var boardMessage = ""
 
     var body: some View {
         Section {
@@ -80,10 +86,14 @@ struct WatchFaceSection: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+            // The communicator's display board (v0.92.2):
+            // name tag and message for the wrist sign.
+            TextField("Display board — name tag", text: $boardName)
+            TextField("Display board — message", text: $boardMessage)
         } header: {
             Text("Watch face")
         } footer: {
-            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.")
+            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call loops talk-and-reply, Chat shows recent wrist exchanges, Mic takes one utterance. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. Swipe up for the display board — name tag, message, or live captions; set its words above (they reach the wrist within a minute) or dictate them on the Watch.")
         }
         .sheet(item: $preview) { face in
             WatchFacePreview(face: face) { note in

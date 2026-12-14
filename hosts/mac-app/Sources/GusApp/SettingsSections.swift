@@ -1675,7 +1675,7 @@ struct SettingsWatchFaceView: View {
                 SettingsPaneTitle(text: "Watch face")
                 HelpMark(entry: model.help("watch-face"))
             }
-            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Export a face, get it onto your iPhone (AirDrop or Photos sync), then Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age. The subjects sit dead-center, raised a touch so Apple's time overlay lands below them. On the iPhone, Settings → Watch face saves straight to Photos.")
+            Text("Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Export a face, get it onto your iPhone (AirDrop or Photos sync), then Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age. The subjects sit dead-center, raised a touch so Apple's time overlay lands below them. On the iPhone, Settings → Watch face saves straight to Photos and sets the wrist display board's name tag and message. On the Watch itself, GUS is now a communicator: full-screen persona, Call / Chat / Mic, swipe to switch personas, and a display board page.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {

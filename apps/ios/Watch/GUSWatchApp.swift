@@ -1,29 +1,57 @@
 import SwiftUI
 
-/// GUS on the wrist (v0.25.0, Watch view v1): a glance —
-/// is GUS up, which brain, and what Shield last caught.
-/// The Watch holds no credentials and talks to no core:
-/// everything it shows arrived from the iPhone as a
-/// WatchSnapshot (see WatchShared/WatchSnapshot.swift), and
-/// the snapshot's age is printed on its face.
+/// GUS on the wrist. It began (v0.25.0) as a glance —
+/// is GUS up, which brain, what Shield last caught — and
+/// gained approvals (v0.27.0) and complications (v0.92.1).
+/// v0.92.2 makes it a communicator: the persona's
+/// portrait fills the screen, Call / Chat / Mic ride the
+/// bottom, the whole shelf is a swipe away, and a display
+/// board page turns the wrist into a sign.
 ///
-/// v0.27.0 adds the one action this surface takes:
-/// resolving parked approvals. Even that goes through the
-/// iPhone — the wrist sends the decision to the phone, the
-/// phone resolves it through the core's own approval path
-/// (which re-validates everything), and the row shows the
-/// core's answer. Approvals only: no job control lives here.
+/// The Watch still holds no credentials and talks to no
+/// core and no cloud: status arrives from the iPhone as
+/// a WatchSnapshot, utterances ride WatchConnectivity to
+/// the iPhone's Shield gate and persona brain route, and
+/// replies ride back to be shown and spoken here.
 @main
 struct GUSWatchApp: App {
+    @StateObject private var snapshotModel = WatchSnapshotModel()
+    @StateObject private var communicator = WatchCommunicatorModel()
+    @State private var page = 0
+
     var body: some Scene {
         WindowGroup {
-            WatchRootView()
-                // Complication taps (v0.92.1) arrive as
-                // guswatch://talk or guswatch://status.
-                // Both simply bring GUS to the front today;
-                // the talk link gains its conversation
-                // when the wrist communicator lands.
-                .onOpenURL { _ in }
+            TabView(selection: $page) {
+                WatchCommunicatorView(
+                    model: communicator,
+                    snapshot: snapshotModel.snapshot,
+                    openChat: { page = 1 })
+                    .tag(0)
+                WatchChatView(model: communicator)
+                    .tag(1)
+                WatchDisplayBoardView(model: communicator)
+                    .tag(2)
+                WatchRootView(model: snapshotModel)
+                    .tag(3)
+            }
+            .tabViewStyle(.verticalPage)
+            .onChange(of: snapshotModel.snapshot?.generatedAt) { _, _ in
+                communicator.applyPhoneBoard(from: snapshotModel.snapshot)
+            }
+            // Complication taps (v0.92.1): Talk to Gus lands
+            // on the communicator ready to talk — dictation
+            // opens; GUS status lands on the status page.
+            .onOpenURL { url in
+                switch url.host {
+                case "talk":
+                    page = 0
+                    communicator.needsDictation = true
+                case "status":
+                    page = 3
+                default:
+                    page = 0
+                }
+            }
         }
     }
 }

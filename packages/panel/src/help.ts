@@ -287,6 +287,15 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Apple doesn't allow true third-party watch faces — every face app in the store ships wallpaper images for Apple's own Photos face, and the GUS pack does the same, properly: four images (Gus on deep navy with a gold ring, the Shield & spear emblem, the gold Didone G, and a Dog Companion paw) with the subject dead-center, raised a touch so the time Apple overlays lands below it instead of across it.\n\n" +
       "On the iPhone: Settings → Watch face, tap a face, Save to Photos (add-only — GUS puts the image in and never reads your library), then open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, and GUS status shows his last reported status with its age (it updates whenever the phone sends the Watch a fresh snapshot). On the Mac: Settings → Watch face exports the image, ready to AirDrop or sync to the iPhone. Tapping the time opening Calendar is Apple's Photos-face behavior, not something any face app controls.",
   },
+  {
+    id: "watch-communicator",
+    title: "Watch communicator",
+    tip: "Talk to any persona from your wrist — Call, Chat, and Mic under a full-screen avatar, plus a display board.",
+    body:
+      "Open GUS on the Watch and the persona fills the screen, with three round buttons at the bottom: Call loops dictation and spoken replies until you tap End, Chat shows your recent wrist exchanges, and Mic takes one utterance. Swipe left or right on the avatar to switch personas — the whole shelf rides the wrist, not just one assistant. The Talk to Gus complication lands here ready to talk.\n\n" +
+      "Your words ride to your iPhone, pass the Shield gate with a receipt, and answer through that persona's brain — on-device or your core, whichever your mode picker says. The reply is Shield-scanned on the way out, shown on the wrist, and spoken in the Watch's system voice (the persona's own Kokoro voice stays on the phone for now). Nothing goes to a cloud: if the iPhone can't be reached, the wrist says so in plain words. Wrist exchanges join the one conversation history like typed messages, except in incognito, where nothing is recorded.\n\n" +
+      "Swipe up past Chat for the display board — the wrist as a sign: a name tag, a message, or live captions of the last reply in big type. Set the name and message on the iPhone (Settings → Watch face; they reach the wrist within a minute) or dictate them on the Watch. Status and approvals live on the last page, as before.",
+  },
 ];
 
 export const HELP_BY_ID: ReadonlyMap<string, HelpEntry> = new Map(

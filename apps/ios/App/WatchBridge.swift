@@ -28,6 +28,14 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// honestly rather than dropped.
     var approvalResolver: (@MainActor (String, Bool) async -> (ok: Bool, detail: String))?
 
+    /// Answers a wrist communicator utterance (v0.92.2),
+    /// installed by the snapshot builder beside the
+    /// approval resolver. The bridge carries words both
+    /// ways and decides nothing: the handler runs the
+    /// Shield gate and the persona brain route.
+    var utteranceHandler: (@MainActor (String, String) async
+        -> (ok: Bool, reply: String, personaName: String, detail: String))?
+
     private override init() { super.init() }
 
     func activate() {
@@ -70,6 +78,31 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         didReceiveMessage message: [String: Any],
         replyHandler: @escaping ([String: Any]) -> Void
     ) {
+        // A communicator utterance (v0.92.2): live message,
+        // live answer — the reply handler carries the
+        // persona's post-Shield words back to the wrist.
+        if let payload = message[WatchLink.utteranceKey] as? [String: Any] {
+            guard let text = payload["text"] as? String,
+                  let personaID = payload["personaID"] as? String
+            else {
+                replyHandler(["ok": false, "reply": "", "personaName": "Gus",
+                              "detail": "That couldn't be read — nothing was sent."])
+                return
+            }
+            guard let utteranceHandler else {
+                replyHandler(["ok": false, "reply": "", "personaName": "Gus",
+                              "detail": "Open GUS on your iPhone to talk from your wrist."])
+                return
+            }
+            Task { @MainActor in
+                let result = await utteranceHandler(text, personaID)
+                replyHandler([
+                    "ok": result.ok, "reply": result.reply,
+                    "personaName": result.personaName, "detail": result.detail,
+                ])
+            }
+            return
+        }
         guard let payload = message[WatchLink.resolutionKey] as? [String: Any],
               let id = payload["id"] as? String, !id.isEmpty,
               let approve = payload["approve"] as? Bool

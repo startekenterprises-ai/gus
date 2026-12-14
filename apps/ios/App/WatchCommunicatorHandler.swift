@@ -1,0 +1,253 @@
+import Foundation
+import ShieldKit
+
+/// The iPhone half of the wrist communicator (v0.92.2):
+/// an utterance dictated on the Watch arrives here and
+/// runs the SAME route a typed chat message runs — the
+/// Shield gate first (receipt either way), then the
+/// persona's brain: on-device or Core, whichever the
+/// operator's mode picker says — and the reply is
+/// Shield-scanned on the way out before it rides back
+/// to the wrist to be shown and spoken.
+///
+/// The persona is the one picked ON THE WRIST, which
+/// need not be the phone's current pick: the shelf is
+/// the kick-it-up, so the prompt composes for that
+/// persona (their words, their memories, their brain
+/// assignment) without moving the phone's own pick.
+///
+/// History discipline mirrors chat: the exchange is born
+/// as sync records in the one conversation (so the desk
+/// and the phone chat see it like any other turn), except
+/// in incognito, where nothing is recorded and receipts
+/// are ephemeral — the wrist does not get a back door
+/// around either rule. No new cloud path exists here:
+/// the only doors are the on-device brain and the
+/// operator's own core, exactly as chat.
+@MainActor
+final class WatchCommunicatorHandler {
+    static let shared = WatchCommunicatorHandler()
+
+    /// Installed by the snapshot builder, which owns the
+    /// session state provider. Nil until it starts.
+    var stateProvider: (() -> SessionModel.State)?
+
+    private let store = ChatHistoryStore.shared
+    private let client = GUSClient.shared
+    /// The kept on-device brain and what it was loaded
+    /// for — a persona switch on the wrist reloads it,
+    /// the same staleness discipline the chat keeps.
+    private var brain: LocalBrain?
+    private var brainKey: String?
+    /// One wrist exchange at a time: the brain runs one
+    /// generation at a time, and a second utterance
+    /// queues behind the first rather than colliding.
+    private var chain: Task<Void, Never>?
+
+    private init() {}
+
+    /// Answer one wrist utterance. Returns the persona's
+    /// post-Shield words, or plain words for why not.
+    func answer(
+        text: String, personaID: String
+    ) async -> (ok: Bool, reply: String, personaName: String, detail: String) {
+        // Serialize behind any exchange already running.
+        let previous = chain
+        var result: (ok: Bool, reply: String, personaName: String, detail: String)?
+        let task = Task { @MainActor in
+            await previous?.value
+            result = await self.runExchange(text: text, personaID: personaID)
+        }
+        chain = task
+        await task.value
+        return result ?? (false, "", "Gus", "GUS didn't reply to that.")
+    }
+
+    private func runExchange(
+        text: String, personaID: String
+    ) async -> (ok: Bool, reply: String, personaName: String, detail: String) {
+        let persona = LocalBrain.starter(id: personaID)
+            ?? LocalBrain.activeStarter
+            ?? LocalBrain.personaStarters.first { $0.id == "gus" }
+        let personaName = persona?.name ?? "Gus"
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return (false, "", personaName, "Nothing was said — nothing was sent.")
+        }
+        switch stateProvider?() ?? .checking {
+        case .signedIn, .signedInOffline:
+            break
+        case .needsLogin, .needsConnection, .checking:
+            return (false, "", personaName,
+                    "Open GUS on your iPhone and sign in to talk from your wrist.")
+        }
+        let incognito = IncognitoMode.shared.isOn
+
+        // Born as a sync record before the gate, like a
+        // typed message: the gate governs dispatch, never
+        // whether the operator's words exist in their own
+        // history. Incognito is the one exception.
+        var userRecord: SyncedChatRecord?
+        if !incognito {
+            userRecord = store.appendLocal(direction: "in", text: trimmed)
+        }
+
+        // Shield in — scanned before any brain sees it,
+        // receipt written either way (ephemeral in
+        // incognito). Blocked words never dispatch; held
+        // words wait for the operator on the phone, and
+        // the wrist hears exactly that.
+        if ShieldSettings.enabled {
+            let scan = ShieldScanner.scan(trimmed, posture: ShieldSettings.posture)
+            record(scan, direction: .user, incognito: incognito)
+            switch scan.verdict {
+            case .block:
+                return (false, "", personaName,
+                        "Shield stopped that — it matched \(scan.primaryRuleID). It never reached the brain; the scan is in Settings → Security → Shield log.")
+            case .quarantine:
+                return (false, "", personaName,
+                        "Shield held that for your OK — it matched \(scan.primaryRuleID). Nothing was sent; ask again from the phone chat to release it.")
+            case .allow:
+                break
+            }
+        }
+
+        let reply: String
+        // A Core reply is born in the store by sync ingest
+        // itself; an on-device reply is appended below.
+        // Never both — the history would say it twice.
+        var replyAlreadyRecorded = false
+        do {
+            if CallMode.preferred == .core, !incognito {
+                reply = try await coreReply(
+                    text: trimmed, persona: persona, userRecord: userRecord)
+                replyAlreadyRecorded = true
+            } else {
+                // Incognito answers on-device even when the
+                // picker says Core — the chat's own rule.
+                reply = try await onDeviceReply(text: trimmed, persona: persona)
+            }
+        } catch let failure as ExchangeFailure {
+            return (false, "", personaName, failure.words)
+        } catch {
+            return (false, "", personaName,
+                    "Couldn't reach your GUS core: \(error.localizedDescription)")
+        }
+
+        // Shield out — the reply is scanned before the
+        // wrist hears it. A blocked reply becomes the
+        // canned line, never the stopped words.
+        var shown = reply
+        if ShieldSettings.enabled, !reply.isEmpty {
+            let scan = ShieldScanner.scan(reply, posture: ShieldSettings.posture)
+            record(scan, direction: .assistant, incognito: incognito)
+            if scan.verdict == .block {
+                shown = "I stopped part of that reply — it matched a known injection pattern."
+            }
+        }
+        guard !shown.isEmpty else {
+            return (false, "", personaName, "GUS didn't reply to that.")
+        }
+        if !incognito, !replyAlreadyRecorded {
+            store.appendLocal(direction: "out", text: shown)
+        }
+        return (true, shown, personaName, "")
+    }
+
+    private struct ExchangeFailure: Error {
+        let words: String
+    }
+
+    private func record(_ scan: ShieldScanResult, direction: ShieldDirection, incognito: Bool) {
+        if incognito {
+            _ = ShieldReceiptLog.shared.recordEphemeral(scan, direction: direction)
+        } else {
+            _ = ShieldReceiptLog.shared.record(scan, direction: direction)
+        }
+    }
+
+    // MARK: - On-device
+
+    private func onDeviceReply(text: String, persona: PersonaStarter?) async throws -> String {
+        guard let entry = ActiveBrain.resolved(forPersonaID: persona?.id) else {
+            throw ExchangeFailure(words:
+                "The on-device brain isn't downloaded yet — get it in Settings → On-device models on your iPhone, or switch the brain to Core in Settings.")
+        }
+        let prompt = persona.map {
+            LocalBrain.composedPrompt($0.effectivePrompt, personaID: $0.id)
+        } ?? LocalBrain.activePrompt
+        let key = "\(persona?.id ?? "active")|\(entry.id)|\(prompt.hashValue)"
+        if brain == nil || brainKey != key {
+            guard let loaded = LocalBrain(
+                modelURL: ModelStore.fileURL(for: entry),
+                systemPrompt: prompt,
+                generationPersonaID: persona?.id)
+            else {
+                throw ExchangeFailure(words:
+                    "The on-device brain wouldn't load — try deleting and re-downloading it in Settings → On-device models.")
+            }
+            brain = loaded
+            brainKey = key
+        }
+        guard let brain else {
+            throw ExchangeFailure(words: "GUS didn't reply to that.")
+        }
+        PersonaSessionStyle.noteUserTurn(text)
+        let reply = await brain.respond(to: text) { _ in }
+        PersonaSessionStyle.noteReply(reply)
+        return reply.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - Core
+
+    /// Core answers asynchronously: the job is submitted
+    /// with the message's sync identity and the persona
+    /// composition (the chat's own transport discipline,
+    /// cap included), then sync is polled until the
+    /// core-born reply record lands. The wrist waits with
+    /// its Thinking label up; a timeout says so in words
+    /// rather than spinning forever.
+    private func coreReply(
+        text: String, persona: PersonaStarter?, userRecord: SyncedChatRecord?
+    ) async throws -> String {
+        let prompt = persona.map {
+            LocalBrain.composedPrompt($0.effectivePrompt, personaID: $0.id)
+        } ?? LocalBrain.activePrompt
+        guard prompt.utf8.count <= PersonaContextTransport.maxBytes else {
+            throw ExchangeFailure(words:
+                "The persona context from your phone is over the 16 KB limit for one job — nothing was sent. Trim the persona's prompt or its remembered lines, then try again.")
+        }
+        let knownBefore = Set(store.allIds)
+        let identity = userRecord.map {
+            ChatSubmitSync(id: $0.id, deviceId: $0.deviceId, seq: $0.seq,
+                           prevId: $0.prevId, ts: $0.ts)
+        }
+        let result = try await client.chat(
+            text: text, images: [], sync: identity, personaContext: prompt)
+        guard result.ok else {
+            throw ExchangeFailure(words: result.detail)
+        }
+        // Poll sync for the reply record — a core-born
+        // "out" record this phone did not hold before.
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            let sync = try await client.chatSync(
+                deviceId: store.deviceId, haveIds: store.allIds, messages: [])
+            _ = store.ingest(
+                sync.missing.map { SyncedChatRecord(wire: $0) },
+                tombstones: (sync.missingTombstones ?? []).map {
+                    SyncedChatTombstone(wire: $0)
+                },
+                reactions: (sync.missingReactions ?? []).map {
+                    SyncedChatReaction(wire: $0)
+                })
+            if let reply = store.ordered.last(where: {
+                $0.direction == "out" && !knownBefore.contains($0.id)
+            }) {
+                return reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        throw ExchangeFailure(words:
+            "Your core is still working on that — the reply will land in the phone chat when it finishes.")
+    }
+}

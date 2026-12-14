@@ -7,7 +7,7 @@ import SwiftUI
 /// footer says the picture may be out of date instead of
 /// letting old news wear a live face.
 struct WatchRootView: View {
-    @StateObject private var model = WatchSnapshotModel()
+    @ObservedObject var model: WatchSnapshotModel
 
     /// Past this age a snapshot is stale news, and the view
     /// says so. The phone rebuilds every minute while the

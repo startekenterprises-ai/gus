@@ -36,6 +36,15 @@ final class WatchSnapshotBuilder: ObservableObject {
         // signed in on THIS phone and carries the core's
         // answer back verbatim; then the snapshot rebuilds,
         // so the wrist's list reflects what actually happened.
+        // Wrist communicator (v0.92.2): utterances route
+        // to the handler, which owns the Shield gate and
+        // the persona brain route; it reads the same
+        // session state this builder was handed.
+        WatchCommunicatorHandler.shared.stateProvider = stateProvider
+        WatchBridge.shared.utteranceHandler = { text, personaID in
+            await WatchCommunicatorHandler.shared.answer(
+                text: text, personaID: personaID)
+        }
         WatchBridge.shared.approvalResolver = { [weak self] id, approve in
             guard let self else {
                 return (ok: false, detail: "GUS isn't ready on this iPhone — nothing was resolved.")
@@ -135,7 +144,17 @@ final class WatchSnapshotBuilder: ObservableObject {
             caughtTotal: cache.caughtTotal,
             highlights: Array(cache.highlights.prefix(WatchSnapshot.highlightLimit)),
             pendingApprovals: pendingApprovals,
-            pendingApprovalTotal: pendingApprovalTotal)
+            pendingApprovalTotal: pendingApprovalTotal,
+            // The communicator shelf (v0.92.2): the
+            // operator's arranged personas, identity and
+            // face only, plus the phone's current pick and
+            // the display board words from Settings.
+            personas: PersonaShelf.shared.visibleShelf.map {
+                WatchPersona(id: $0.id, name: $0.name, faceImageName: $0.face.imageName)
+            },
+            activePersonaID: LocalBrain.activeStarter?.id,
+            boardName: UserDefaults.standard.string(forKey: "gus.watch.boardName") ?? "",
+            boardMessage: UserDefaults.standard.string(forKey: "gus.watch.boardMessage") ?? "")
         WatchBridge.shared.publish(snapshot)
     }
 }

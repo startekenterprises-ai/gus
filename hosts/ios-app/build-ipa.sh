@@ -250,6 +250,16 @@ for WATCH_ICON_B64 in "$PROJECT_DIR"/Watch/Assets.xcassets/AppIcon.appiconset/*.
     || fail "decoding the Watch app icon ($WATCH_ICON_B64) failed."
 done
 
+# v0.92.2: the wrist communicator's persona portraits —
+# downscaled copies of the phone's portraits in the Watch
+# target's asset catalog, riding as base64 text and
+# decoded here into the JPGs actool compiles.
+for WATCH_PORTRAIT_B64 in "$PROJECT_DIR"/Watch/Assets.xcassets/Avatar*.imageset/*.jpg.b64; do
+  [ -f "$WATCH_PORTRAIT_B64" ] || continue
+  base64 -d < "$WATCH_PORTRAIT_B64" > "${WATCH_PORTRAIT_B64%.b64}" \
+    || fail "decoding the Watch portrait ($WATCH_PORTRAIT_B64) failed."
+done
+
 # --- 2. archive -----------------------------------------------------
 echo "build-ipa: archiving $SCHEME ($CONFIGURATION)…"
 # -skipMacroValidation: LLM.swift ships a swift-syntax macro target
