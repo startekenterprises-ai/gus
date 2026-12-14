@@ -98,6 +98,15 @@ struct PanelChatMessage: Decodable, Equatable {
     var ts: Double // unix ms
     var direction: String // "in" (operator) | "out" (GUS)
     var text: String
+    /// v0.91.4: the message's sync identity — the reaction
+    /// target. Optional in the decode: an older control
+    /// plane sends none, and a message without one simply
+    /// offers no React row.
+    var id: String?
+    /// v0.91.4: the standing reaction on this message,
+    /// derived core-side from the synced reaction records;
+    /// absent when it wears none.
+    var reaction: String?
 }
 
 struct PanelChatHistory: Decodable, Equatable {

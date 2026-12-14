@@ -70,7 +70,12 @@ test("composer: one rounded card, + inside, circular navy send, same keys", () =
   );
   assert.ok(composer.includes(".textFieldStyle(.plain)"), "borderless field in the card");
   assert.ok(composer.includes("GusTheme.composerRadius"), "the card rounds to the theme");
-  assert.ok(composer.includes("onSubmit { model.sendComposer() }"), "Enter still sends");
+  // v0.91.4: Enter still sends — and force-scrolls the
+  // transcript to the operator's own message (the jump
+  // arrow's unseen badge never counts your own send).
+  assert.ok(composer.includes(".onSubmit {"), "Enter still sends");
+  assert.ok(composer.includes("chatForceScroll = true"), "own send lands in view");
+  assert.ok(composer.includes("model.sendComposer()"), "Enter still sends");
   assert.ok(composer.includes("onExitCommand"), "Esc still resigns");
   assert.ok(chat.includes('Label("Pin a task", systemImage: "pin.fill")'), "+ opens the real pin sheet");
   assert.ok(chat.includes("model.newChat()"), "+ carries the real new-chat action");

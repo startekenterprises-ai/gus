@@ -77,6 +77,18 @@
  * the messages. A tombstoned message is never archived to
  * the conflicts file — archiving deleted content would
  * defeat the deletion.
+ *
+ * v0.91.4: reactions. A reaction record (see @gus/shared's
+ * chat-sync) is the operator grading a message — thumbs
+ * up/down, heart, laugh, wow, or "" for cleared — stored as
+ * a synced record in this same file under the same identity
+ * discipline, so the grade is history, not one app's local
+ * state: it renders on the Mac from history(), syncs to the
+ * phone through the same exchange as messages and
+ * tombstones, and the standing reaction per message is the
+ * latest record naming it. Reaction lines carry no message
+ * content; deleting a message leaves its reaction records
+ * inert (nothing renders them).
  */
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -86,18 +98,24 @@ import type {
   MessageImage,
   OutboundMessage,
   SyncedChatMessage,
+  SyncedChatReaction,
   SyncedChatTombstone,
 } from "@gus/shared";
 import {
   applyChatTombstones,
+  CHAT_REACTIONS,
   chatMessagesMissingFrom,
+  chatReactionsMissingFrom,
   chatTombstoneTargets,
   chatTombstonesMissingFrom,
+  currentChatReactions,
   mergeChatMessages,
+  mergeChatReactions,
   mergeChatTombstones,
   orderChatMessages,
   sameChatMessage,
   validateSyncedChatMessage,
+  validateSyncedChatReaction,
   validateSyncedChatTombstone,
   MAX_PERSONA_CONTEXT_BYTES,
   utf8ByteLength,
@@ -132,6 +150,10 @@ export interface PanelChatEntry {
   deviceId?: string;
   seq?: number;
   prevId?: string | null;
+  /** v0.91.4: the standing reaction on this entry, attached
+   *  by history() from the reaction records — never a field
+   *  of the entry's own file line. */
+  reaction?: string;
 }
 
 /** The sync identity a live submission may carry (minted by the
@@ -152,6 +174,9 @@ export interface ChatSyncExchangeRequest {
   /** v0.34.0: tombstones the peer pushes (deletions it made
    *  or carries). Validated one by one, like messages. */
   tombstones?: unknown[];
+  /** v0.91.4: reaction records the peer pushes (grades it
+   *  recorded or carries). Validated one by one. */
+  reactions?: unknown[];
 }
 
 export interface ChatSyncExchangeResult {
@@ -164,6 +189,8 @@ export interface ChatSyncExchangeResult {
    *  can be trusted: a tombstone is what stops a held copy
    *  of a deleted message from being wanted back. */
   missingTombstones: SyncedChatTombstone[];
+  /** v0.91.4: reaction records the caller lacks. */
+  missingReactions: SyncedChatReaction[];
   /** Of the caller's haveIds, the ones this store lacks — the
    *  caller sends those records in a follow-up exchange.
    *  Tombstoned target IDs are never wanted: asking for one
@@ -244,6 +271,15 @@ function mapTombstoneLine(raw: unknown): SyncedChatTombstone | undefined {
   return validateSyncedChatTombstone(raw);
 }
 
+/** v0.91.4: a reaction line on the transcript file — the
+ *  third derivation, same pattern as the tombstone's. */
+function mapReactionLine(raw: unknown): SyncedChatReaction | undefined {
+  const r = raw as { conversationId?: string };
+  if (!r || typeof r !== "object") return undefined;
+  if (r.conversationId !== PANEL_CHAT_CONVERSATION) return undefined;
+  return validateSyncedChatReaction(raw);
+}
+
 /** A transcript entry as a synced record, or undefined when it
  *  carries no sync identity (pre-migration — the migration runs
  *  before any sync surface answers, so sync code never sees
@@ -308,6 +344,14 @@ export class PanelChatAdapter implements ChannelAdapter {
     revision: number;
     count: number;
     tombstones: SyncedChatTombstone[];
+  } | null = null;
+  /** v0.91.4: the reaction derivation of the same file and
+   *  its folded view, memoized the same way. */
+  private reactionCache = new JsonlLogCache<SyncedChatReaction>();
+  private reactionViewCache: {
+    revision: number;
+    count: number;
+    reactions: SyncedChatReaction[];
   } | null = null;
 
   constructor(private stateDir: string) {}
@@ -390,6 +434,12 @@ export class PanelChatAdapter implements ChannelAdapter {
     for (const tombstone of this.allTombstones()) {
       if (tombstone.deviceId === this.coreDeviceId && tombstone.seq > max) {
         max = tombstone.seq;
+      }
+    }
+    // v0.91.4: reaction records draw from the same counter.
+    for (const reaction of this.allReactions()) {
+      if (reaction.deviceId === this.coreDeviceId && reaction.seq > max) {
+        max = reaction.seq;
       }
     }
     this.nextSeq = max + 1;
@@ -503,6 +553,24 @@ export class PanelChatAdapter implements ChannelAdapter {
    *  every door checks before recording anything. */
   private tombstonedTargets(): Set<string> {
     return chatTombstoneTargets(this.allTombstones());
+  }
+
+  /** v0.91.4: every reaction record in the store, folded by
+   *  the merge core and in deterministic order — the
+   *  tombstone view's exact pattern. */
+  private allReactions(): SyncedChatReaction[] {
+    const revision = this.reactionCache.revision(this.logPath());
+    const lines = this.reactionCache.read(this.logPath(), mapReactionLine);
+    if (
+      this.reactionViewCache &&
+      this.reactionViewCache.revision === revision &&
+      this.reactionViewCache.count === lines.length
+    ) {
+      return this.reactionViewCache.reactions;
+    }
+    const reactions = mergeChatReactions([...lines], []).reactions;
+    this.reactionViewCache = { revision, count: lines.length, reactions };
+    return reactions;
   }
 
   /** Every synced record in the store, in canonical causal
@@ -1028,16 +1096,126 @@ export class PanelChatAdapter implements ChannelAdapter {
     this.historyCache.clear(path);
     this.tombstoneCache.clear(path);
     this.tombstoneViewCache = null;
+    this.reactionCache.clear(path);
+    this.reactionViewCache = null;
     this.canonicalCache = null;
+  }
+
+  // -- reactions (v0.91.4) ------------------------------------
+
+  /** The store's reaction records, folded and ordered — the
+   *  public read of allReactions for the sync surface and
+   *  tests. */
+  syncReactions(): SyncedChatReaction[] {
+    this.ensureSyncReady();
+    return this.allReactions();
+  }
+
+  /**
+   * Record the operator's reaction on one message, core-born
+   * (the Mac chat's context menu): mint a reaction record
+   * under the core's identity and file it. `reaction` is one
+   * of the closed vocabulary, or "" to clear — tapping the
+   * standing emote again. One reaction per message: the
+   * latest record wins, so changing your mind is just a new
+   * record, and it syncs to the phone like any other fact.
+   * A target this store doesn't hold (or has deleted) is
+   * refused in words — grading a message that isn't there
+   * would file feedback nobody can ever see.
+   */
+  reactToMessage(targetId: string, reaction: string): { ok: boolean; detail: string } {
+    this.ensureSyncReady();
+    if (reaction !== "" && !(CHAT_REACTIONS as readonly string[]).includes(reaction)) {
+      return { ok: false, detail: "That reaction isn't one GUS knows — nothing was recorded." };
+    }
+    if (!targetId || !this.findMessage(targetId)) {
+      return { ok: false, detail: "That message isn't in the history anymore — nothing was recorded." };
+    }
+    const record: SyncedChatReaction = {
+      kind: "reaction",
+      id: randomUUID(),
+      deviceId: this.coreDeviceId,
+      seq: this.nextSeq++,
+      prevId: this.headId(),
+      ts: Date.now(),
+      targetId,
+      reaction,
+    };
+    this.applyReactions([record], undefined);
+    return {
+      ok: true,
+      detail: reaction === "" ? "Reaction removed." : `Reaction recorded: ${reaction}`,
+    };
+  }
+
+  /**
+   * The one funnel every reaction record enters through —
+   * minted here (reactToMessage) or pushed by a peer
+   * (syncExchange): fold against the held set, archive a
+   * divergent copy (a reaction carries no message content),
+   * and append the new lines. Append-only, like the
+   * tombstone funnel without the compaction: a reaction
+   * removes nothing from the file.
+   */
+  private applyReactions(
+    incoming: readonly SyncedChatReaction[],
+    peerDeviceId: string | undefined,
+  ): { applied: number; conflicts: number } {
+    if (incoming.length === 0) return { applied: 0, conflicts: 0 };
+    const held = new Map(this.allReactions().map((r) => [r.id, r]));
+    const toFile: SyncedChatReaction[] = [];
+    let conflicts = 0;
+    for (const candidate of incoming) {
+      const existing = held.get(candidate.id);
+      if (!existing) {
+        held.set(candidate.id, candidate);
+        toFile.push(candidate);
+        continue;
+      }
+      const { conflicts: found } = mergeChatReactions([existing], [candidate]);
+      for (const conflict of found) {
+        conflicts++;
+        appendFileSync(
+          this.conflictsPath(),
+          JSON.stringify({
+            ts: Date.now(),
+            kind: "reaction",
+            id: conflict.id,
+            kept: conflict.kept,
+            dropped: conflict.dropped,
+            ...(peerDeviceId ? { peerDeviceId } : {}),
+          }) + "\n",
+        );
+        held.set(conflict.id, conflict.kept);
+        if (conflict.kept === candidate) toFile.push(candidate);
+      }
+    }
+    for (const record of toFile) {
+      appendFileSync(
+        this.logPath(),
+        JSON.stringify({ conversationId: PANEL_CHAT_CONVERSATION, ...record }) + "\n",
+      );
+    }
+    if (toFile.length > 0) this.reactionViewCache = null;
+    return { applied: toFile.length, conflicts };
   }
 
   /** The durable transcript, oldest first, capped. A torn final
    *  line (a crash mid-append) is skipped, never fatal — the
    *  cache holds it unparsed until its newline lands. slice()
-   *  copies, so the cache's array is never handed out mutably. */
+   *  copies, so the cache's array is never handed out mutably.
+   *  v0.91.4: each entry wears its standing reaction, derived
+   *  from the reaction records (copies, never the cache's own
+   *  objects — the attachment must not leak back into it). */
   history(limit = MAX_HISTORY): PanelChatEntry[] {
     this.ensureSyncReady();
-    return this.historyCache.read(this.logPath(), mapChatLine).slice(-limit);
+    const entries = this.historyCache.read(this.logPath(), mapChatLine).slice(-limit);
+    const standing = currentChatReactions(this.allReactions());
+    if (standing.size === 0) return entries;
+    return entries.map((entry) => {
+      const reaction = entry.id ? standing.get(entry.id) : undefined;
+      return reaction ? { ...entry, reaction } : entry;
+    });
   }
 
   // -- sync exchange ---------------------------------------------
@@ -1093,6 +1271,23 @@ export class PanelChatAdapter implements ChannelAdapter {
     }
     if (pushedTombstones.length > 0) {
       const applied = this.applyTombstones(pushedTombstones, req.deviceId);
+      conflicts += applied.conflicts;
+    }
+    // v0.91.4: reaction records ingest next — feedback the
+    // peer recorded, filed verbatim like tombstones. A
+    // reaction naming a deleted message files anyway and
+    // stays inert (it carries no content; nothing renders
+    // it), so a clear/set race with a deletion converges
+    // the same on every device.
+    const pushedReactions: SyncedChatReaction[] = [];
+    if (Array.isArray(req.reactions)) {
+      for (const raw of req.reactions.slice(0, MAX_SYNC_MESSAGES)) {
+        const validated = validateSyncedChatReaction(raw);
+        if (validated) pushedReactions.push(validated);
+      }
+    }
+    if (pushedReactions.length > 0) {
+      const applied = this.applyReactions(pushedReactions, req.deviceId);
       conflicts += applied.conflicts;
     }
     const targets = this.tombstonedTargets();
@@ -1182,11 +1377,13 @@ export class PanelChatAdapter implements ChannelAdapter {
     const heldRecordIds = new Set<string>([
       ...store.map((m) => m.id),
       ...this.allTombstones().map((t) => t.id),
+      ...this.allReactions().map((r) => r.id),
     ]);
     return {
       deviceId: this.coreDeviceId,
       missing: chatMessagesMissingFrom(store, have),
       missingTombstones: chatTombstonesMissingFrom(this.allTombstones(), have),
+      missingReactions: chatReactionsMissingFrom(this.allReactions(), have),
       wantIds: [...have].filter((id) => !heldRecordIds.has(id) && !targets.has(id)),
       conflicts,
     };

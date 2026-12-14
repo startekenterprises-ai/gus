@@ -672,6 +672,12 @@ export interface PanelChatMessageData {
   deviceId?: string;
   seq?: number;
   prevId?: string | null;
+  /** v0.91.4: the standing reaction on this message (one of
+   *  the closed vocabulary — thumbs up/down, heart, laugh,
+   *  wow), derived from the synced reaction records; absent
+   *  when the message wears none. Feedback metadata that
+   *  lives with the history on every device. */
+  reaction?: string;
 }
 
 /** v0.26.0: the sync identity a chat submission may carry,
@@ -711,6 +717,9 @@ export interface PanelChatSyncRequestData {
    *  made or carries, applied by the core before any pushed
    *  message is filed. */
   tombstones?: PanelChatSyncTombstoneData[];
+  /** v0.91.4: reaction records the caller pushes — feedback
+   *  it recorded or carries, ingested like tombstones. */
+  reactions?: PanelChatSyncReactionData[];
 }
 
 export interface PanelChatSyncResultData {
@@ -720,6 +729,10 @@ export interface PanelChatSyncResultData {
    *  shape only because test backends stub the result; the
    *  real backend always sends it. */
   missingTombstones?: PanelChatSyncTombstoneData[];
+  /** v0.91.4: reaction records the caller lacks. Optional
+   *  for the same stub-backend reason as missingTombstones;
+   *  the real backend always sends it. */
+  missingReactions?: PanelChatSyncReactionData[];
   wantIds: string[];
   conflicts: number;
 }
@@ -735,6 +748,22 @@ export interface PanelChatSyncTombstoneData {
   prevId: string | null;
   ts: number;
   targetId: string;
+}
+
+/** v0.91.4: one reaction record — mirrors @gus/shared's
+ *  SyncedChatReaction. The wire shape of message feedback:
+ *  it names the message it grades and carries one emote
+ *  from the closed vocabulary ("" = cleared). The standing
+ *  reaction per message is the latest such record. */
+export interface PanelChatSyncReactionData {
+  kind: "reaction";
+  id: string;
+  deviceId: string;
+  seq: number;
+  prevId: string | null;
+  ts: number;
+  targetId: string;
+  reaction: string;
 }
 
 /** v0.24.0: one photo attached to a chat submission — mirrors
@@ -977,6 +1006,12 @@ export interface PanelBackend {
    *  as channel events) and answer with the records it lacks
    *  plus the IDs this store still wants from it. */
   chatSync(req: PanelChatSyncRequestData): PanelChatSyncResultData;
+  /** v0.91.4: record (or clear, with "") the operator's
+   *  reaction on one message — a core-born synced reaction
+   *  record, so the grade lands in the history and syncs to
+   *  the phone. Optional on the backend (the phoneSettings
+   *  pattern): an unwired deployment answers 501 in words. */
+  chatReact?(targetId: string, reaction: string): PanelActionResult;
   /** v0.6: the latest Watch frame, fetched on demand from the Mac
    *  bridge's observation path (throttled by the backend to ~1 fps;
    *  nothing is captured while nobody asks). ok:false with an

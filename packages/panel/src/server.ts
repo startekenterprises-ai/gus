@@ -36,7 +36,7 @@
  */
 import { createServer, type Server } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import type { PanelBackend, PanelChatImageData, PanelChatSyncMessageData, PanelChatSyncTombstoneData } from "./types.js";
+import type { PanelBackend, PanelChatImageData, PanelChatSyncMessageData, PanelChatSyncReactionData, PanelChatSyncTombstoneData } from "./types.js";
 import { PANEL_HTML } from "./page.js";
 import { HELP_ENTRIES, HELP_HTML } from "./help.js";
 
@@ -324,8 +324,28 @@ export class PanelServer {
         tombstones: Array.isArray(body.tombstones)
           ? (body.tombstones as PanelChatSyncTombstoneData[])
           : undefined,
+        reactions: Array.isArray(body.reactions)
+          ? (body.reactions as PanelChatSyncReactionData[])
+          : undefined,
       });
       return json(200, result);
+    }
+
+    // v0.91.4: one reaction on one message — the Mac chat's
+    // context menu. The backend mints a core-born synced
+    // reaction record ("" clears); the vocabulary and the
+    // target are validated there, in words. Same operator
+    // token gate as every route.
+    if (method === "POST" && path === "/api/chat/react") {
+      if (!this.backend.chatReact) {
+        return json(501, { ok: false, detail: "Reactions aren't wired in this deployment. Nothing was recorded." });
+      }
+      const body = await this.readJson(req);
+      const result = this.backend.chatReact(
+        typeof body.targetId === "string" ? body.targetId : "",
+        typeof body.reaction === "string" ? body.reaction : "",
+      );
+      return json(result.ok ? 200 : 400, result);
     }
 
     // v0.9: the voice channel — settings (the operator's local

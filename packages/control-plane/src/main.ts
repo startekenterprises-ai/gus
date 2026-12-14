@@ -1351,6 +1351,10 @@ const panelBackend: PanelBackend = {
   // verbatim. Ingested records are history only; the adapter
   // never emits them as channel events.
   chatSync: (req) => panelChat.syncExchange(req),
+  // v0.91.4: a reaction from the Mac chat — a core-born
+  // synced record in the same store, so it syncs to the
+  // phone like any other history fact.
+  chatReact: (targetId, reaction) => panelChat.reactToMessage(targetId, reaction),
   chatHistory: () => {
     const urls = shieldVerifyUrls();
     return {

@@ -110,6 +110,11 @@ final class DesktopModel: ObservableObject {
     @Published var setupPresented = false
     private var setupAutoShown = false
     @Published var composerText = ""
+    /// The message being replied to (v0.91.4): its excerpt,
+    /// shown as a chip over the composer and quoted into the
+    /// sent text — the iPhone's reply, same words, so the
+    /// brain reads what the reply answers on either surface.
+    @Published var replyQuote: String?
     /// GUI polish (2026-11-16): composer dictation — the mic
     /// button beside Send. A self-contained sitting of the same
     /// built-in ears the call uses (Speech framework, on-device
@@ -567,16 +572,31 @@ final class DesktopModel: ObservableObject {
         // on screen are the message; the recognizer must not
         // keep appending to a composer that just emptied.
         if dictating { stopComposerDictation() }
-        let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let typed = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return }
         // v0.82.0 (Vision modes): typed pin/unpin words
         // are machinery, not a message — "pin a task: …"
         // in the composer pins locally with the read-back
         // and never reaches the core as a turn, exactly
-        // as the spoken words behave on the iPhone.
-        if handleVisionPinRequest(in: text) {
+        // as the spoken words behave on the iPhone. The
+        // check reads the TYPED words alone (v0.91.4), so a
+        // standing reply quote never disguises a command;
+        // the command spends the quote with the composer.
+        if handleVisionPinRequest(in: typed) {
+            replyQuote = nil
             composerText = ""
             return
+        }
+        // Reply quote (v0.91.4): the excerpt rides at the
+        // head of the sent text, visible in the bubble and
+        // recorded with the message, so the brain reads what
+        // the reply answers.
+        let text: String
+        if let quote = replyQuote {
+            text = "↩ Replying to: \"\(quote)\"\n\n\(typed)"
+            replyQuote = nil
+        } else {
+            text = typed
         }
         composerText = ""
         var body: [String: Any] = ["text": text]
@@ -603,6 +623,93 @@ final class DesktopModel: ObservableObject {
                 self.refreshChat()
             }
         }
+    }
+
+    // MARK: Message actions (v0.91.4)
+
+    /// The closed reaction vocabulary, in menu order — the
+    /// mirror of CHAT_REACTIONS in chat-sync.ts (the heart
+    /// carries its variation selector; spelling must match
+    /// exactly or the core refuses the record).
+    static let chatReactions = ["👍", "👎", "❤️", "😂", "😮"]
+
+    /// Start a reply to a message: quote its words over the
+    /// composer (one line, capped — the iPhone's excerpt
+    /// rule). The 🎙 marker on voice turns is furniture,
+    /// not words, and never enters the quote.
+    func beginReply(to message: PanelChatMessage) {
+        let raw = message.text.hasPrefix("🎙 ")
+            ? String(message.text.dropFirst(2))
+            : message.text
+        let flat = raw
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !flat.isEmpty else { return }
+        replyQuote = flat.count > 200
+            ? String(flat.prefix(200)) + "…"
+            : flat
+        composerFocusToken += 1
+    }
+
+    func cancelReply() {
+        replyQuote = nil
+    }
+
+    /// Grade a message: tap an emote to set it, tap the
+    /// standing one again to clear it. The core mints the
+    /// synced reaction record, so the grade lives with the
+    /// history and syncs to the phone; the bubble updates
+    /// optimistically and the next history refresh is the
+    /// truth either way. A message with no sync identity
+    /// (an older core) offers no React row at all.
+    func react(_ message: PanelChatMessage, _ emote: String) {
+        guard let targetId = message.id else { return }
+        let next = message.reaction == emote ? "" : emote
+        if let index = chatMessages.firstIndex(where: { $0.id == targetId }) {
+            chatMessages[index].reaction = next.isEmpty ? nil : next
+        }
+        client.post("/api/chat/react",
+                    jsonBody: ["targetId": targetId, "reaction": next]) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let r):
+                    if !r.ok { self.notice = r.detail }
+                case .failure(let e):
+                    self.notice = "Could not record the reaction: \(e.localizedDescription)"
+                }
+                self.refreshChat()
+            }
+        }
+    }
+
+    /// Copy one message's words to the clipboard. (Part of a
+    /// message needs no menu row: the bubble text itself is
+    /// selectable — drag across it, then ⌘C.)
+    func copyMessage(_ message: PanelChatMessage) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(message.text, forType: .string)
+        notice = "Copied."
+    }
+
+    /// Share one message through the macOS sharing picker —
+    /// the Invite button's pattern, anchored at the window's
+    /// top right; with no sharing services on offer the
+    /// words land on the clipboard instead and the notice
+    /// says so. Never a dead click.
+    func shareMessage(_ message: PanelChatMessage) {
+        let items: [Any] = [message.text]
+        guard !NSSharingService.sharingServices(forItems: items).isEmpty,
+              let view = NSApp.keyWindow?.contentView else {
+            copyMessage(message)
+            notice = "No sharing services on this Mac — the message was copied to your clipboard instead; paste it anywhere to send it."
+            return
+        }
+        let picker = NSSharingServicePicker(items: items)
+        sharePicker = picker
+        let anchor = NSRect(x: view.bounds.maxX - 170, y: view.bounds.maxY - 46, width: 1, height: 1)
+        picker.show(relativeTo: anchor, of: view, preferredEdge: .minY)
     }
 
     // MARK: Personas (v0.43.0)

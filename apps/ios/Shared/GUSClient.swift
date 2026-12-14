@@ -237,6 +237,36 @@ struct ChatSyncTombstone: Decodable {
     }
 }
 
+/// One synced reaction (v0.91.4) — the wire shape of a
+/// message grade, mirroring @gus/shared's
+/// SyncedChatReaction: the same identity discipline plus
+/// the target and one emote from the closed vocabulary
+/// ("" = cleared). The standing reaction per message is
+/// the latest such record.
+struct ChatSyncReaction: Decodable {
+    let id: String
+    let deviceId: String
+    let seq: Int
+    let prevId: String?
+    let ts: Double
+    let targetId: String
+    let reaction: String
+
+    var wireDictionary: [String: Any] {
+        var d: [String: Any] = [
+            "kind": "reaction",
+            "id": id, "deviceId": deviceId, "seq": seq, "ts": ts,
+            "targetId": targetId, "reaction": reaction,
+        ]
+        if let prevId {
+            d["prevId"] = prevId
+        } else {
+            d["prevId"] = NSNull()
+        }
+        return d
+    }
+}
+
 /// POST /api/chat/sync — one exchange's answer: the records
 /// the caller lacks, and the caller's IDs the core still
 /// wants (sent in a follow-up exchange).
@@ -248,6 +278,10 @@ struct ChatSyncResponse: Decodable {
     /// none, and its absence means no deletions to apply —
     /// never a decode failure.
     let missingTombstones: [ChatSyncTombstone]?
+    /// v0.91.4: reaction records this phone lacks. Optional
+    /// in the decode, like missingTombstones: an older core
+    /// sends none, and absence means no grades to apply.
+    let missingReactions: [ChatSyncReaction]?
     let wantIds: [String]
     let conflicts: Int
 }
@@ -576,13 +610,18 @@ actor GUSClient {
     /// the core applies them before filing anything else in
     /// the exchange, and its answer's missingTombstones are
     /// the deletions this phone has not applied yet.
-    func chatSync(deviceId: String, haveIds: [String], messages: [ChatSyncMessage], tombstones: [ChatSyncTombstone] = []) async throws -> ChatSyncResponse {
+    func chatSync(deviceId: String, haveIds: [String], messages: [ChatSyncMessage], tombstones: [ChatSyncTombstone] = [], reactions: [ChatSyncReaction] = []) async throws -> ChatSyncResponse {
         var body: [String: Any] = ["deviceId": deviceId, "haveIds": haveIds]
         if !messages.isEmpty {
             body["messages"] = messages.map { $0.wireDictionary }
         }
         if !tombstones.isEmpty {
             body["tombstones"] = tombstones.map { $0.wireDictionary }
+        }
+        // v0.91.4: grades push the same way — history on the
+        // core, never a channel event.
+        if !reactions.isEmpty {
+            body["reactions"] = reactions.map { $0.wireDictionary }
         }
         return try decode(ChatSyncResponse.self, await request("/api/chat/sync", method: "POST", jsonBody: body))
     }

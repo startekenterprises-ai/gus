@@ -1,6 +1,19 @@
 import AVFoundation
 import SwiftUI
 
+/// The transcript's bottom sentinel frame (v0.91.4),
+/// reported in the scroll view's named coordinate space so
+/// the view can tell "reading history" from "at the
+/// latest" — the jump-to-bottom arrow's whole input. A
+/// preference key because the deployment target (macOS 14)
+/// predates onScrollGeometryChange.
+private struct ChatBottomFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
 /// THE Call button — one view, one source of truth, and the
 /// ONLY Call button in the app. It lives in the window's top
 /// bar, next to Invite (GUI polish, 2026-11-16 — the operator's
@@ -181,6 +194,16 @@ struct ChatView: View {
     /// The pin sheet's field focus (v0.85.0): Esc (the
     /// Cancel shortcut) or a click away resigns it.
     @FocusState private var pinFocused: Bool
+    /// Jump-to-bottom (v0.91.4): whether the transcript is
+    /// at (or near) the latest message, from the bottom
+    /// sentinel's frame; how many messages arrived while it
+    /// wasn't (the arrow's badge); and a one-shot force for
+    /// the operator's own send, which always lands in view.
+    /// While scrolled up, new replies no longer yank the
+    /// history away.
+    @State private var chatAtBottom = true
+    @State private var chatUnseenCount = 0
+    @State private var chatForceScroll = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -417,6 +440,7 @@ struct ChatView: View {
 
     private var transcript: some View {
         ScrollViewReader { proxy in
+            GeometryReader { outer in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if model.chatMessages.isEmpty {
@@ -442,20 +466,96 @@ struct ChatView: View {
                     Color.clear
                         .frame(height: 1)
                         .id("chat-bottom")
+                        // The bottom sentinel's frame in the
+                        // scroll space (v0.91.4): how far the
+                        // latest message sits below the fold.
+                        .background(
+                            GeometryReader { geo in
+                                Color.clear.preference(
+                                    key: ChatBottomFrameKey.self,
+                                    value: geo.frame(in: .named("chatScroll")))
+                            })
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .coordinateSpace(name: "chatScroll")
+            .onPreferenceChange(ChatBottomFrameKey.self) { frame in
+                // Near enough counts as at the bottom: the
+                // arrow is for reading history, not for a
+                // one-line gap.
+                let atBottom = frame.maxY <= outer.size.height + 90
+                if atBottom {
+                    chatUnseenCount = 0
+                }
+                chatAtBottom = atBottom
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !chatAtBottom {
+                    jumpToBottomButton(proxy)
+                }
             }
             // Click-away resigns the composer (v0.85.0):
             // simultaneous, so text selection and the
             // bubbles' context menus keep their clicks.
             .simultaneousGesture(
                 TapGesture().onEnded { composerFocused = false })
-            .onChange(of: model.chatMessages.count) { _, _ in
-                proxy.scrollTo("chat-bottom", anchor: .bottom)
+            .onChange(of: model.chatMessages.count) { oldCount, newCount in
+                // v0.91.4: at the bottom (or right after your
+                // own send) the transcript follows; scrolled
+                // up reading, arrivals wait under the jump
+                // arrow's badge instead of yanking the scroll.
+                if chatAtBottom || chatForceScroll {
+                    chatForceScroll = false
+                    chatUnseenCount = 0
+                    proxy.scrollTo("chat-bottom", anchor: .bottom)
+                } else if newCount > oldCount {
+                    chatUnseenCount += newCount - oldCount
+                }
+            }
             }
         }
+    }
+
+    /// The floating jump-to-bottom arrow (v0.91.4): shown
+    /// only while scrolled up into history, badged with how
+    /// many messages arrived meanwhile. One click returns
+    /// to the latest and clears the count.
+    private func jumpToBottomButton(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            chatUnseenCount = 0
+            withAnimation {
+                proxy.scrollTo("chat-bottom", anchor: .bottom)
+            }
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "chevron.down")
+                    .font(.callout.weight(.semibold))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(GusTheme.surfaceMuted))
+                    .overlay(Circle().stroke(GusTheme.hairline))
+                if chatUnseenCount > 0 {
+                    Text("\(chatUnseenCount)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(GusTheme.navy))
+                        .offset(x: 6, y: -6)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .gusHandCursor()
+        .padding(.trailing, 18)
+        .padding(.bottom, 12)
+        .help(chatUnseenCount > 0
+            ? "Jump to the latest message — \(chatUnseenCount) new"
+            : "Jump to the latest message")
+        .accessibilityLabel(chatUnseenCount > 0
+            ? "Jump to the latest message — \(chatUnseenCount) new"
+            : "Jump to the latest message")
     }
 
     /// One transcript entry (v0.90.1): a generously
@@ -508,20 +608,70 @@ struct ChatView: View {
                     )
                     .shadow(color: Color.black.opacity(mine ? 0.10 : 0.05),
                             radius: 4, y: 1)
+                    // The standing reaction (v0.91.4), worn
+                    // on the bubble's lower corner — feedback
+                    // at a glance, synced with the history.
+                    .overlay(alignment: .bottomTrailing) {
+                        if let reaction = message.reaction {
+                            Text(reaction)
+                                .font(.caption)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(GusTheme.surface))
+                                .overlay(Capsule().stroke(GusTheme.hairline))
+                                .offset(x: 6, y: 8)
+                                .accessibilityLabel("Your reaction: \(reaction)")
+                        }
+                    }
                 Text(GusFormat.time(message.ts))
                     .font(.caption2)
                     .foregroundColor(.secondary.opacity(0.8))
             }
             if !mine { Spacer(minLength: 80) }
         }
-        // Pin from the record (v0.82.0): right-click any
-        // transcript bubble to make its words the watch
-        // task — "help me pick an outfit" said in Listen
-        // becomes the pin, with the read-back. The voice
-        // turns' 🎙 marker is this view's own furniture,
-        // not the operator's words, so it is stripped
-        // before pinning.
+        // Message actions (v0.91.4): right-click any bubble
+        // — Reply (quotes it over the composer), React (one
+        // emote per message, synced with the history; the
+        // standing one checkmarked, clicking it again
+        // clears it), Copy, Share — and the pin that has
+        // lived here since v0.82.0, unchanged: its words
+        // become the watch task, 🎙 marker stripped.
+        // Selecting part of a message needs no menu row:
+        // the bubble text itself is selectable (drag, ⌘C).
         .contextMenu {
+            Button {
+                model.beginReply(to: message)
+            } label: {
+                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
+            if message.id != nil {
+                Menu {
+                    ForEach(DesktopModel.chatReactions, id: \.self) { emote in
+                        Button {
+                            model.react(message, emote)
+                        } label: {
+                            if message.reaction == emote {
+                                Label(emote, systemImage: "checkmark")
+                            } else {
+                                Text(emote)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("React", systemImage: "face.smiling")
+                }
+            }
+            Button {
+                model.copyMessage(message)
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            Button {
+                model.shareMessage(message)
+            } label: {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            Divider()
             Button {
                 let task = message.text.hasPrefix("🎙 ")
                     ? String(message.text.dropFirst(2))
@@ -657,13 +807,54 @@ struct ChatView: View {
     /// untouched: Enter sends, Esc resigns, exactly as
     /// the rectangular composer behaved.
     private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // The reply quote (v0.91.4): what the next
+            // message answers, named over the composer until
+            // it sends or the × spends it.
+            if let quote = model.replyQuote {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrowshape.turn.up.left")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(quote)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button {
+                        model.cancelReply()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .gusHandCursor()
+                    .help("Cancel reply")
+                    .accessibilityLabel("Cancel reply")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: GusTheme.cardRadius)
+                        .fill(GusTheme.surfaceMuted)
+                )
+                .padding(.horizontal, 14)
+            }
+            composerCard
+        }
+    }
+
+    private var composerCard: some View {
         HStack(alignment: .center, spacing: 8) {
             composerPlusMenu
             TextField("Message", text: $model.composerText)
                 .textFieldStyle(.plain)
                 .font(.body)
                 .focused($composerFocused)
-                .onSubmit { model.sendComposer() }
+                .onSubmit {
+                    chatForceScroll = true
+                    model.sendComposer()
+                }
                 // Esc resigns the composer (v0.85.0) —
                 // reading and copy-paste without the
                 // caret's claim on the keyboard.
@@ -726,7 +917,10 @@ struct ChatView: View {
     }
 
     private var sendButton: some View {
-        Button { model.sendComposer() } label: {
+        Button {
+            chatForceScroll = true
+            model.sendComposer()
+        } label: {
             Image(systemName: "arrow.up")
                 .font(.system(size: 14, weight: .semibold))
                 .frame(width: 32, height: 32)

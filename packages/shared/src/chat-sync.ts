@@ -446,3 +446,191 @@ export function chatTombstonesMissingFrom(
 ): SyncedChatTombstone[] {
   return mine.filter((t) => !theirIds.has(t.id));
 }
+
+// ------------------------------------------------------------
+// v0.91.4: reactions — feedback as a synced fact.
+//
+// A thumbs-up on a reply is the operator grading the answer;
+// it belongs WITH the history, on every device, not in one
+// app's local defaults. So a reaction is a third record kind
+// under the same identity discipline (own ID, creating
+// device, the SAME per-device sequence counter, causal
+// pointer, timestamp) plus `targetId` and the `reaction`
+// itself. One reaction per message: the current reaction is
+// the LATEST reaction record naming the target — latest by
+// (ts, deviceId, seq, id), a total order every device
+// computes identically from the same set — and an empty
+// reaction string is the cleared state (tapping the same
+// emote again), recorded rather than deleted so the clear
+// syncs like the set did. The vocabulary is a closed list:
+// a reaction record can never smuggle arbitrary text into
+// the history. Incognito never mints one (nothing is
+// recorded there at all), and a reaction on a deleted
+// message is inert — its target is gone and nothing renders
+// it; the record carries no content to leak.
+
+/** The closed reaction vocabulary, in menu order. */
+export const CHAT_REACTIONS = ["👍", "👎", "❤️", "😂", "😮"] as const;
+
+export interface SyncedChatReaction {
+  /** Discriminant — the wire and store lines carry it. */
+  kind: "reaction";
+  /** The reaction record's own globally unique ID (UUID). */
+  id: string;
+  /** The device where the operator reacted. */
+  deviceId: string;
+  /** Per-device sequence number — the same counter that
+   *  device's messages and tombstones draw from. */
+  seq: number;
+  /** Causal pointer: the last record the reactor had seen. */
+  prevId: string | null;
+  /** Creation time, milliseconds. Unlike messages, reaction
+   *  ORDER reads this: "latest wins" is the whole rule, and
+   *  the (deviceId, seq, id) tail keeps it deterministic
+   *  when two clocks agree to the millisecond. */
+  ts: number;
+  /** The message being reacted to. */
+  targetId: string;
+  /** One of CHAT_REACTIONS, or "" — the cleared state. */
+  reaction: string;
+}
+
+export interface ChatReactionConflict {
+  id: string;
+  kept: SyncedChatReaction;
+  dropped: SyncedChatReaction;
+}
+
+/** Strict shape check for a reaction arriving from another
+ *  device (or read back from a store file) — same discipline
+ *  as the other kinds, plus the closed vocabulary. */
+export function validateSyncedChatReaction(raw: unknown): SyncedChatReaction | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  if (r.kind !== "reaction") return undefined;
+  if (typeof r.id !== "string" || r.id.length === 0 || r.id.length > 128) return undefined;
+  if (typeof r.deviceId !== "string" || r.deviceId.length === 0 || r.deviceId.length > 128) {
+    return undefined;
+  }
+  if (typeof r.seq !== "number" || !Number.isInteger(r.seq) || r.seq < 0) return undefined;
+  if (r.prevId !== undefined && r.prevId !== null && typeof r.prevId !== "string") return undefined;
+  if (typeof r.prevId === "string" && (r.prevId.length === 0 || r.prevId.length > 128)) {
+    return undefined;
+  }
+  if (typeof r.ts !== "number" || !Number.isFinite(r.ts) || r.ts < 0) return undefined;
+  if (typeof r.targetId !== "string" || r.targetId.length === 0 || r.targetId.length > 128) {
+    return undefined;
+  }
+  if (r.targetId === r.id) return undefined;
+  if (typeof r.reaction !== "string") return undefined;
+  if (r.reaction !== "" && !(CHAT_REACTIONS as readonly string[]).includes(r.reaction)) {
+    return undefined;
+  }
+  return {
+    kind: "reaction",
+    id: r.id,
+    deviceId: r.deviceId,
+    seq: r.seq,
+    prevId: (r.prevId ?? null) as string | null,
+    ts: r.ts,
+    targetId: r.targetId,
+    reaction: r.reaction,
+  };
+}
+
+/** Field-by-field identity for reaction copies. */
+export function sameChatReaction(a: SyncedChatReaction, b: SyncedChatReaction): boolean {
+  return (
+    a.id === b.id &&
+    a.deviceId === b.deviceId &&
+    a.seq === b.seq &&
+    a.prevId === b.prevId &&
+    a.ts === b.ts &&
+    a.targetId === b.targetId &&
+    a.reaction === b.reaction
+  );
+}
+
+/** The reaction conflict comparison: negative when `a` wins
+ *  — (deviceId, seq, ts, targetId, reaction, prevId), the
+ *  tombstone rule's field order with the payload in place. */
+export function compareChatReactionCopies(a: SyncedChatReaction, b: SyncedChatReaction): number {
+  if (a.deviceId !== b.deviceId) return a.deviceId < b.deviceId ? -1 : 1;
+  if (a.seq !== b.seq) return a.seq - b.seq;
+  if (a.ts !== b.ts) return a.ts - b.ts;
+  if (a.targetId !== b.targetId) return a.targetId < b.targetId ? -1 : 1;
+  if (a.reaction !== b.reaction) return a.reaction < b.reaction ? -1 : 1;
+  const ap = a.prevId ?? "";
+  const bp = b.prevId ?? "";
+  if (ap !== bp) return ap < bp ? -1 : 1;
+  return 0;
+}
+
+/** Deterministic reaction order: (deviceId, seq, id). */
+function compareReactions(a: SyncedChatReaction, b: SyncedChatReaction): number {
+  if (a.deviceId !== b.deviceId) return a.deviceId < b.deviceId ? -1 : 1;
+  if (a.seq !== b.seq) return a.seq - b.seq;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+}
+
+/** Union merge for reactions: by ID, deterministic order,
+ *  divergent copies resolved and reported like tombstones. */
+export function mergeChatReactions(
+  local: readonly SyncedChatReaction[],
+  remote: readonly SyncedChatReaction[],
+): { reactions: SyncedChatReaction[]; conflicts: ChatReactionConflict[] } {
+  const byId = new Map<string, SyncedChatReaction>();
+  const conflicts: ChatReactionConflict[] = [];
+  const fold = (r: SyncedChatReaction): void => {
+    const held = byId.get(r.id);
+    if (!held) {
+      byId.set(r.id, r);
+      return;
+    }
+    if (sameChatReaction(held, r)) return;
+    const winner = compareChatReactionCopies(held, r) <= 0 ? held : r;
+    const loser = winner === held ? r : held;
+    byId.set(r.id, winner);
+    conflicts.push({ id: r.id, kept: winner, dropped: loser });
+  };
+  for (const r of local) fold(r);
+  for (const r of remote) fold(r);
+  return { reactions: [...byId.values()].sort(compareReactions), conflicts };
+}
+
+/** The standing reaction per message: the latest record
+ *  naming each target, latest by (ts, deviceId, seq, id).
+ *  A cleared latest ("") leaves no entry — the message
+ *  simply wears no reaction. */
+export function currentChatReactions(
+  reactions: readonly SyncedChatReaction[],
+): Map<string, string> {
+  const latest = new Map<string, SyncedChatReaction>();
+  for (const r of reactions) {
+    const held = latest.get(r.targetId);
+    if (
+      !held ||
+      r.ts > held.ts ||
+      (r.ts === held.ts &&
+        (r.deviceId > held.deviceId ||
+          (r.deviceId === held.deviceId &&
+            (r.seq > held.seq || (r.seq === held.seq && r.id > held.id)))))
+    ) {
+      latest.set(r.targetId, r);
+    }
+  }
+  const out = new Map<string, string>();
+  for (const [targetId, r] of latest) {
+    if (r.reaction !== "") out.set(targetId, r.reaction);
+  }
+  return out;
+}
+
+/** What `mine` holds that a peer listing `theirIds` lacks. */
+export function chatReactionsMissingFrom(
+  mine: readonly SyncedChatReaction[],
+  theirIds: ReadonlySet<string>,
+): SyncedChatReaction[] {
+  return mine.filter((r) => !theirIds.has(r.id));
+}

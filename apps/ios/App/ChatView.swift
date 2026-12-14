@@ -3,6 +3,19 @@ import ShieldKit
 import SwiftUI
 import UIKit
 
+/// The chat's bottom sentinel frame (v0.91.4), reported in
+/// the scroll view's named coordinate space so the view can
+/// tell "reading history" from "at the latest" — the
+/// jump-to-bottom arrow's whole input. A preference key
+/// because the deployment target (iOS 17) predates
+/// onScrollGeometryChange.
+private struct ChatBottomFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
 /// Chat — the typed surface (v0.16.0; the scaffold shell's
 /// promise kept). Same sign-in, same brains, same Shield as
 /// the call: a message goes to the on-device brain when the
@@ -115,6 +128,14 @@ struct ChatView: View {
     /// Pin a task in chat (v0.86.0): the sheet behind
     /// the pin bar — same ordering as the call sheet.
     @State private var showChatPinSheet = false
+    /// Jump-to-bottom (v0.91.4): whether the scroll view is
+    /// at (or near) the latest message, from the bottom
+    /// sentinel's frame; and how many messages arrived while
+    /// it wasn't — the arrow's badge. While scrolled up, new
+    /// replies no longer yank the history away; the arrow
+    /// (with its count) is the way back down.
+    @State private var chatAtBottom = true
+    @State private var chatUnseenCount = 0
     @State private var chatPinDraft = ""
     @FocusState private var chatPinFocused: Bool
 
@@ -201,6 +222,7 @@ struct ChatView: View {
                 debateBar
 
                 ScrollViewReader { proxy in
+                    GeometryReader { outer in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             if model.messages.isEmpty {
@@ -235,8 +257,37 @@ struct ChatView: View {
                                 }
                                 .id("thinking")
                             }
+                            // The bottom sentinel (v0.91.4):
+                            // its frame in the scroll space
+                            // says how far the latest message
+                            // sits below the fold.
+                            Color.clear
+                                .frame(height: 1)
+                                .id("chat-bottom")
+                                .background(
+                                    GeometryReader { geo in
+                                        Color.clear.preference(
+                                            key: ChatBottomFrameKey.self,
+                                            value: geo.frame(in: .named("chatScroll")))
+                                    })
                         }
                         .padding(16)
+                    }
+                    .coordinateSpace(name: "chatScroll")
+                    .onPreferenceChange(ChatBottomFrameKey.self) { frame in
+                        // Near enough counts as at the
+                        // bottom: the arrow is for reading
+                        // history, not for a one-line gap.
+                        let atBottom = frame.maxY <= outer.size.height + 90
+                        if atBottom {
+                            chatUnseenCount = 0
+                        }
+                        chatAtBottom = atBottom
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if !chatAtBottom {
+                            jumpToBottomButton(proxy)
+                        }
                     }
                     // Keyboard dismissal (v0.85.0): drag the
                     // history and the keyboard follows the
@@ -249,9 +300,18 @@ struct ChatView: View {
                     .scrollDismissesKeyboard(.interactively)
                     .simultaneousGesture(
                         TapGesture().onEnded { composerFocused = false })
-                    .onChange(of: model.messages.count) { _, _ in
-                        if let last = model.messages.last {
+                    .onChange(of: model.messages.count) { oldCount, newCount in
+                        guard let last = model.messages.last else { return }
+                        // v0.91.4: your own message always
+                        // lands in view; a reply arriving
+                        // while you read history waits under
+                        // the jump arrow's badge instead of
+                        // yanking the scroll away.
+                        if chatAtBottom || last.role == .user {
+                            chatUnseenCount = 0
                             withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                        } else if newCount > oldCount {
+                            chatUnseenCount += newCount - oldCount
                         }
                     }
                     .onChange(of: model.isReplying) { _, replying in
@@ -269,6 +329,7 @@ struct ChatView: View {
                             withAnimation { proxy.scrollTo(target, anchor: .top) }
                             drawerScrollTarget = nil
                         }
+                    }
                     }
                 }
 
@@ -385,6 +446,47 @@ struct ChatView: View {
             .onAppear { model.refreshMode() }
             .sheet(isPresented: $showChatPinSheet) { chatPinSheet }
         }
+    }
+
+    /// The floating jump-to-bottom arrow (v0.91.4): shown
+    /// only while scrolled up into history, badged with how
+    /// many messages arrived meanwhile. One tap returns to
+    /// the latest and clears the count.
+    private func jumpToBottomButton(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            chatUnseenCount = 0
+            withAnimation {
+                if model.isReplying {
+                    proxy.scrollTo("thinking", anchor: .bottom)
+                } else if let last = model.messages.last {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                } else {
+                    proxy.scrollTo("chat-bottom", anchor: .bottom)
+                }
+            }
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "chevron.down")
+                    .font(.callout.weight(.semibold))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color.secondary.opacity(0.18)))
+                if chatUnseenCount > 0 {
+                    Text("\(chatUnseenCount)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.accentColor))
+                        .offset(x: 6, y: -6)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 16)
+        .padding(.bottom, 12)
+        .accessibilityLabel(chatUnseenCount > 0
+            ? "Jump to the latest message — \(chatUnseenCount) new"
+            : "Jump to the latest message")
     }
 
     /// The incognito banner (v0.34.0): while incognito is
@@ -915,6 +1017,41 @@ struct ChatView: View {
     @ViewBuilder
     private func messageMenu(_ message: ChatMessage) -> some View {
         let text = message.shareText
+        // Reply (v0.91.4): quote this message over the
+        // composer — the excerpt rides into the sent text,
+        // so the answer's referent is never ambiguous.
+        if !message.text.isEmpty {
+            Button {
+                model.beginReply(to: message)
+                composerFocused = true
+            } label: {
+                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
+        }
+        // React (v0.91.4): one emote per message, the
+        // standing one checkmarked; tapping it again clears
+        // it. Durable messages only, never in incognito —
+        // the grade is a synced history record, and
+        // incognito records nothing. Selecting part of a
+        // message needs no menu row: the bubble text itself
+        // is selectable (long-press and drag, v0.29.0).
+        if model.isRecordBacked(message), !incognitoMode.isOn {
+            Menu {
+                ForEach(SyncedChatReaction.vocabulary, id: \.self) { emote in
+                    Button {
+                        model.react(message, emote)
+                    } label: {
+                        if model.reactions[message.id] == emote {
+                            Label(emote, systemImage: "checkmark")
+                        } else {
+                            Text(emote)
+                        }
+                    }
+                }
+            } label: {
+                Label("React", systemImage: "face.smiling")
+            }
+        }
         if !text.isEmpty {
             Button {
                 UIPasteboard.general.string = text
@@ -979,6 +1116,21 @@ struct ChatView: View {
         .padding(10)
         .background(mine ? Color.accentColor : Color.secondary.opacity(0.15))
         .cornerRadius(14)
+        // The standing reaction (v0.91.4), worn on the
+        // bubble's lower corner — feedback at a glance,
+        // synced with the history it grades.
+        .overlay(alignment: .bottomTrailing) {
+            if let reaction = model.reactions[message.id] {
+                Text(reaction)
+                    .font(.caption)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color(UIColor.systemBackground)))
+                    .overlay(Capsule().stroke(Color.secondary.opacity(0.35)))
+                    .offset(x: 6, y: 8)
+                    .accessibilityLabel("Your reaction: \(reaction)")
+            }
+        }
     }
 
     /// The one-tap vision switch offer (v0.61.0), in the
@@ -1177,6 +1329,32 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // The reply quote (v0.91.4): what the next message
+            // answers, named over the composer until it sends
+            // or the × spends it.
+            if let quote = model.replyQuote {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrowshape.turn.up.left")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(quote)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button {
+                        model.cancelReply()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                    }
+                    .accessibilityLabel("Cancel reply")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.secondary.opacity(0.10))
+                .cornerRadius(8)
+            }
             if let data = model.photoData, let image = UIImage(data: data) {
                 HStack(spacing: 10) {
                     Image(uiImage: image)
@@ -1361,6 +1539,17 @@ final class ChatModel: ObservableObject {
         VisionMode.pinnedTask(forPersona: LocalBrain.activeMemoryPersonaID)
     @Published var photoItem: PhotosPickerItem?
     @Published private(set) var photoData: Data?
+    /// Standing reactions by message ID (v0.91.4) — derived
+    /// from the store's synced reaction records, refreshed
+    /// wherever the store changes under the view (load, sync,
+    /// a grade tapped here). One per message; absent = none.
+    @Published private(set) var reactions: [UUID: String] = [:]
+    /// The message being replied to (v0.91.4): its excerpt,
+    /// shown as a chip over the composer and quoted into the
+    /// sent text, so the brain — on-device or Core — reads
+    /// exactly what the reply answers. Session state only;
+    /// the quote itself becomes part of the sent message.
+    @Published var replyQuote: String?
 
     /// Every receipt this chat has written, grouped by
     /// exchange — the Shield line reads from here.
@@ -1505,6 +1694,56 @@ final class ChatModel: ObservableObject {
             }
             messages.append(message)
         }
+        refreshReactions()
+    }
+
+    /// Re-derive the bubbles' reactions from the store
+    /// (v0.91.4). The store keys by record ID string; the
+    /// view by UUID — the same identity, two spellings.
+    private func refreshReactions() {
+        var mapped: [UUID: String] = [:]
+        for (targetId, reaction) in store.currentReactions {
+            if let uuid = UUID(uuidString: targetId) {
+                mapped[uuid] = reaction
+            }
+        }
+        reactions = mapped
+    }
+
+    /// Grade a message (v0.91.4): tap an emote to set it,
+    /// tap the standing one again to clear it. Record-backed
+    /// messages only — a notice, a debate turn, or an
+    /// incognito turn has no durable identity to grade, and
+    /// incognito records nothing anywhere, reactions
+    /// included. The record syncs to the Mac like any other
+    /// history fact; on a GUS reply it is feedback metadata
+    /// that lives with the history.
+    func react(_ message: ChatMessage, _ emote: String) {
+        guard !incognito, isRecordBacked(message) else { return }
+        let next = reactions[message.id] == emote ? "" : emote
+        store.reactLocal(
+            targetId: message.id.uuidString.lowercased(), reaction: next)
+        builtStoreRevision = store.revision
+        refreshReactions()
+        syncWithCore()
+    }
+
+    /// Start a reply to a message (v0.91.4): quote its words
+    /// over the composer. The excerpt is one line, capped —
+    /// enough to name what is being answered without
+    /// re-sending a wall of text.
+    func beginReply(to message: ChatMessage) {
+        let flat = message.text
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !flat.isEmpty else { return }
+        replyQuote = flat.count > 200
+            ? String(flat.prefix(200)) + "…"
+            : flat
+    }
+
+    func cancelReply() {
+        replyQuote = nil
     }
     /// Exchanges where a reply sentence was already replaced
     /// by the canned line (one per exchange, as on the call).
@@ -1747,9 +1986,24 @@ final class ChatModel: ObservableObject {
     // MARK: Sending
 
     func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || photoData != nil else { return }
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty || photoData != nil else { return }
         draft = ""
+        // Reply quote (v0.91.4): the quoted excerpt rides at
+        // the head of the sent text — visible in the bubble,
+        // recorded with the message, and read by whichever
+        // brain answers, so "yes, that one" has its referent
+        // on every surface. Spent whether the turn is normal,
+        // debate, or incognito.
+        let text: String
+        if let quote = replyQuote {
+            text = typed.isEmpty
+                ? "↩ Replying to: \"\(quote)\""
+                : "↩ Replying to: \"\(quote)\"\n\n\(typed)"
+            replyQuote = nil
+        } else {
+            text = typed
+        }
         let photo = photoData
         clearPhoto()
         // Debate (v0.31.0) forks BEFORE the sync store: a
@@ -2693,20 +2947,27 @@ final class ChatModel: ObservableObject {
                     first.missing.map { SyncedChatRecord(wire: $0) },
                     tombstones: (first.missingTombstones ?? []).map {
                         SyncedChatTombstone(wire: $0)
+                    },
+                    reactions: (first.missingReactions ?? []).map {
+                        SyncedChatReaction(wire: $0)
                     })
                 self.processArrivals(arrivals.added)
                 if !arrivals.removedIds.isEmpty {
                     self.removeViewMessages(forRecordIds: arrivals.removedIds)
                 }
                 self.builtStoreRevision = self.store.revision
+                self.refreshReactions()
                 let wantedMessages = self.store.messages(forIds: first.wantIds)
                 let wantedTombstones = self.store.tombstones(forIds: first.wantIds)
-                if !wantedMessages.isEmpty || !wantedTombstones.isEmpty {
+                let wantedReactions = self.store.reactions(forIds: first.wantIds)
+                if !wantedMessages.isEmpty || !wantedTombstones.isEmpty
+                    || !wantedReactions.isEmpty {
                     _ = try await self.client.chatSync(
                         deviceId: self.store.deviceId,
                         haveIds: self.store.allIds,
                         messages: wantedMessages.map { $0.wire },
-                        tombstones: wantedTombstones.map { $0.wire })
+                        tombstones: wantedTombstones.map { $0.wire },
+                        reactions: wantedReactions.map { $0.wire })
                 }
             } catch {
                 // Unreachable core: nothing folded, nothing
@@ -2738,6 +2999,7 @@ final class ChatModel: ObservableObject {
         guard store.record(id: targetId) != nil else { return }
         store.deleteLocal(targetId: targetId)
         removeViewMessages(forRecordIds: [targetId])
+        refreshReactions()
         builtStoreRevision = store.revision
         syncWithCore()
     }

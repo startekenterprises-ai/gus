@@ -193,6 +193,98 @@ extension SyncedChatTombstone: Codable {
     }
 }
 
+// MARK: - The reaction (v0.91.4)
+
+/// A reaction, as a synced record — the mirror of
+/// @gus/shared's SyncedChatReaction. The operator grading a
+/// message (thumbs up/down, heart, laugh, wow — a closed
+/// vocabulary, never arbitrary text), or "" for cleared.
+/// One reaction per message: the standing one is the LATEST
+/// record naming the target, latest by (ts, deviceId, seq,
+/// id) — the same total order the core computes, so both
+/// sides wear the same emote from the same set. Incognito
+/// never mints one: nothing is recorded there at all.
+struct SyncedChatReaction: Equatable {
+    /// The closed vocabulary, in menu order — the mirror of
+    /// CHAT_REACTIONS in chat-sync.ts. Order and spelling
+    /// (the heart carries its variation selector) must match
+    /// exactly, or validation refuses the other side's
+    /// records.
+    static let vocabulary = ["👍", "👎", "❤️", "😂", "😮"]
+
+    var id: String
+    var deviceId: String
+    var seq: Int
+    var prevId: String?
+    /// Milliseconds since the epoch. Unlike messages,
+    /// reaction order reads this ("latest wins"), with the
+    /// (deviceId, seq, id) tail keeping it deterministic.
+    var ts: Double
+    /// The message being graded.
+    var targetId: String
+    /// One of `vocabulary`, or "" — the cleared state.
+    var reaction: String
+
+    /// The same strict shape check the core applies
+    /// (validateSyncedChatReaction).
+    static func validated(_ r: SyncedChatReaction) -> SyncedChatReaction? {
+        guard !r.id.isEmpty, r.id.count <= 128,
+              !r.deviceId.isEmpty, r.deviceId.count <= 128,
+              r.seq >= 0,
+              r.ts.isFinite, r.ts >= 0,
+              !r.targetId.isEmpty, r.targetId.count <= 128,
+              r.targetId != r.id,
+              r.reaction.isEmpty || vocabulary.contains(r.reaction)
+        else { return nil }
+        if let prevId = r.prevId {
+            guard !prevId.isEmpty, prevId.count <= 128 else { return nil }
+        }
+        return r
+    }
+}
+
+extension SyncedChatReaction: Codable {
+    enum CodingKeys: String, CodingKey {
+        case kind, id, deviceId, seq, prevId, ts, targetId, reaction
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // The discriminant tells a reaction line from the
+        // other kinds on the shared store file — anything
+        // else throws, so the loader falls through.
+        let kind = try c.decode(String.self, forKey: .kind)
+        guard kind == "reaction" else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .kind, in: c,
+                debugDescription: "not a reaction line")
+        }
+        id = try c.decode(String.self, forKey: .id)
+        deviceId = try c.decode(String.self, forKey: .deviceId)
+        seq = try c.decode(Int.self, forKey: .seq)
+        prevId = try c.decodeIfPresent(String.self, forKey: .prevId)
+        ts = try c.decode(Double.self, forKey: .ts)
+        targetId = try c.decode(String.self, forKey: .targetId)
+        reaction = try c.decode(String.self, forKey: .reaction)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode("reaction", forKey: .kind)
+        try c.encode(id, forKey: .id)
+        try c.encode(deviceId, forKey: .deviceId)
+        try c.encode(seq, forKey: .seq)
+        if let prevId {
+            try c.encode(prevId, forKey: .prevId)
+        } else {
+            try c.encodeNil(forKey: .prevId)
+        }
+        try c.encode(ts, forKey: .ts)
+        try c.encode(targetId, forKey: .targetId)
+        try c.encode(reaction, forKey: .reaction)
+    }
+}
+
 // MARK: - The merge rules (mirror of chat-sync.ts)
 
 enum ChatSyncRules {
@@ -339,6 +431,77 @@ enum ChatSyncRules {
         byId[tombstone.id] = winner
         return (kept: winner, dropped: loser)
     }
+
+    // MARK: Reaction rules (v0.91.4 — mirror of chat-sync.ts)
+
+    static func reactionLess(_ a: SyncedChatReaction, _ b: SyncedChatReaction) -> Bool {
+        if a.deviceId != b.deviceId { return a.deviceId < b.deviceId }
+        if a.seq != b.seq { return a.seq < b.seq }
+        return a.id < b.id
+    }
+
+    static func sameReaction(_ a: SyncedChatReaction, _ b: SyncedChatReaction) -> Bool {
+        a.id == b.id && a.deviceId == b.deviceId && a.seq == b.seq
+            && a.prevId == b.prevId && a.ts == b.ts
+            && a.targetId == b.targetId && a.reaction == b.reaction
+    }
+
+    /// The reaction conflict comparison: negative when `a`
+    /// wins. (deviceId, seq, ts, targetId, reaction, prevId).
+    static func reactionCopyCompare(_ a: SyncedChatReaction, _ b: SyncedChatReaction) -> Int {
+        if a.deviceId != b.deviceId { return a.deviceId < b.deviceId ? -1 : 1 }
+        if a.seq != b.seq { return a.seq < b.seq ? -1 : 1 }
+        if a.ts != b.ts { return a.ts < b.ts ? -1 : 1 }
+        if a.targetId != b.targetId { return a.targetId < b.targetId ? -1 : 1 }
+        if a.reaction != b.reaction { return a.reaction < b.reaction ? -1 : 1 }
+        let ap = a.prevId ?? ""
+        let bp = b.prevId ?? ""
+        if ap != bp { return ap < bp ? -1 : 1 }
+        return 0
+    }
+
+    /// Union fold of one reaction into a set: returns the
+    /// conflict when a divergent copy was already held.
+    static func foldReaction(
+        _ reaction: SyncedChatReaction,
+        into byId: inout [String: SyncedChatReaction]
+    ) -> (kept: SyncedChatReaction, dropped: SyncedChatReaction)? {
+        guard let held = byId[reaction.id] else {
+            byId[reaction.id] = reaction
+            return nil
+        }
+        if sameReaction(held, reaction) { return nil }
+        let winner = reactionCopyCompare(held, reaction) <= 0 ? held : reaction
+        let loser = sameReaction(winner, held) ? reaction : held
+        byId[reaction.id] = winner
+        return (kept: winner, dropped: loser)
+    }
+
+    /// The standing reaction per message: the latest record
+    /// naming each target, latest by (ts, deviceId, seq,
+    /// id). A cleared latest ("") leaves no entry.
+    static func currentReactions(
+        _ reactions: [SyncedChatReaction]
+    ) -> [String: String] {
+        var latest: [String: SyncedChatReaction] = [:]
+        for r in reactions {
+            if let held = latest[r.targetId] {
+                let newer = r.ts > held.ts
+                    || (r.ts == held.ts
+                        && (r.deviceId > held.deviceId
+                            || (r.deviceId == held.deviceId
+                                && (r.seq > held.seq
+                                    || (r.seq == held.seq && r.id > held.id)))))
+                if !newer { continue }
+            }
+            latest[r.targetId] = r
+        }
+        var out: [String: String] = [:]
+        for (targetId, r) in latest where !r.reaction.isEmpty {
+            out[targetId] = r.reaction
+        }
+        return out
+    }
 }
 
 // MARK: - The store
@@ -363,6 +526,11 @@ final class ChatHistoryStore {
     /// not a view filter: a target named here is refused at
     /// ingest and removed from the file, durably.
     private var tombstonesById: [String: SyncedChatTombstone] = [:]
+    /// v0.91.4: every reaction record held, by its own ID.
+    /// Feedback is store state like the tombstones: it syncs,
+    /// and the standing reaction per message derives from
+    /// the set (ChatSyncRules.currentReactions).
+    private var reactionsById: [String: SyncedChatReaction] = [:]
     private(set) var tombstonedTargets: Set<String> = []
     private var nextSeq: Int
     /// Divergent copies seen this session (diagnostic only —
@@ -392,13 +560,17 @@ final class ChatHistoryStore {
         let ownMessageSeq = ordered.filter { $0.deviceId == deviceId }.map(\.seq).max() ?? 0
         let ownTombstoneSeq = tombstonesById.values
             .filter { $0.deviceId == deviceId }.map(\.seq).max() ?? 0
-        nextSeq = max(ownMessageSeq, ownTombstoneSeq) + 1
+        let ownReactionSeq = reactionsById.values
+            .filter { $0.deviceId == deviceId }.map(\.seq).max() ?? 0
+        nextSeq = max(ownMessageSeq, ownTombstoneSeq, ownReactionSeq) + 1
     }
 
     /// Every RECORD ID held — messages and tombstones in
     /// one ID space (each ID is minted once, for one kind).
     /// This is the have-list a sync exchange names.
-    var allIds: [String] { Array(byId.keys) + Array(tombstonesById.keys) }
+    var allIds: [String] {
+        Array(byId.keys) + Array(tombstonesById.keys) + Array(reactionsById.keys)
+    }
 
     func record(id: String) -> SyncedChatRecord? { byId[id] }
 
@@ -414,6 +586,47 @@ final class ChatHistoryStore {
 
     func tombstones(forIds ids: [String]) -> [SyncedChatTombstone] {
         ids.compactMap { tombstonesById[$0] }
+    }
+
+    /// Every reaction record held, in the deterministic
+    /// order — the list a sync answer's have/want runs over.
+    var allReactions: [SyncedChatReaction] {
+        reactionsById.values.sorted(by: ChatSyncRules.reactionLess)
+    }
+
+    func reactions(forIds ids: [String]) -> [SyncedChatReaction] {
+        ids.compactMap { reactionsById[$0] }
+    }
+
+    /// The standing reaction per message ID (v0.91.4) — what
+    /// the bubbles wear. Cleared and never-reacted messages
+    /// are simply absent.
+    var currentReactions: [String: String] {
+        ChatSyncRules.currentReactions(Array(reactionsById.values))
+    }
+
+    /// Grade one message from this phone (v0.91.4): mint a
+    /// reaction record under this device's identity (the
+    /// shared per-device sequence) and file it. `reaction`
+    /// is one of the closed vocabulary, or "" to clear —
+    /// tapping the standing emote again. The record syncs
+    /// like any other; the Mac wears the same emote once it
+    /// lands there.
+    @discardableResult
+    func reactLocal(targetId: String, reaction: String) -> SyncedChatReaction {
+        let record = SyncedChatReaction(
+            id: UUID().uuidString.lowercased(),
+            deviceId: deviceId,
+            seq: nextSeq,
+            prevId: ordered.last?.id,
+            ts: Date().timeIntervalSince1970 * 1_000,
+            targetId: targetId,
+            reaction: reaction)
+        nextSeq += 1
+        reactionsById[record.id] = record
+        appendLine(record)
+        revision += 1
+        return record
     }
 
     /// A message born on this phone: minted with this device's
@@ -467,6 +680,11 @@ final class ChatHistoryStore {
         tombstonesById[tombstone.id] = tombstone
         tombstonedTargets.insert(targetId)
         byId.removeValue(forKey: targetId)
+        // The deleted message's grades go with it on this
+        // phone (v0.91.4): the rewrite below regenerates the
+        // file without them. Copies on the core stay inert —
+        // they carry no content and nothing renders them.
+        reactionsById = reactionsById.filter { $0.value.targetId != targetId }
         ordered = ChatSyncRules.order(Array(byId.values))
         rewriteFile()
         revision += 1
@@ -502,6 +720,9 @@ final class ChatHistoryStore {
         }
         byId = [:]
         ordered = []
+        // Every grade named a message that just left
+        // (v0.91.4) — they leave this phone with the history.
+        reactionsById = [:]
         rewriteFile()
         revision += 1
         return minted
@@ -524,7 +745,8 @@ final class ChatHistoryStore {
     /// deletion survive a peer that still holds the message.
     func ingest(
         _ incoming: [SyncedChatRecord],
-        tombstones incomingTombstones: [SyncedChatTombstone] = []
+        tombstones incomingTombstones: [SyncedChatTombstone] = [],
+        reactions incomingReactions: [SyncedChatReaction] = []
     ) -> (added: [SyncedChatRecord], removedIds: [String], conflicts: Int) {
         var added: [SyncedChatRecord] = []
         var removedIds: [String] = []
@@ -565,6 +787,29 @@ final class ChatHistoryStore {
             }
         }
 
+        // Phase 1.5 (v0.91.4): reactions. Filed like
+        // tombstones — a grade naming a deleted message
+        // files anyway and stays inert (no content, nothing
+        // renders it), so a set/clear racing a deletion
+        // converges identically everywhere.
+        var newReactions: [SyncedChatReaction] = []
+        for raw in incomingReactions {
+            guard let reaction = SyncedChatReaction.validated(raw) else { continue }
+            let heldBefore = reactionsById[reaction.id]
+            if let conflict = ChatSyncRules.foldReaction(reaction, into: &reactionsById) {
+                conflicts += 1
+                conflictCount += 1
+                if let heldBefore,
+                   !ChatSyncRules.sameReaction(conflict.kept, heldBefore) {
+                    newReactions.append(reaction)
+                }
+                viewChanged = true
+            } else if heldBefore == nil {
+                newReactions.append(reaction)
+                viewChanged = true
+            }
+        }
+
         // Phase 2: messages, with the suppression set live.
         for raw in incoming {
             guard let record = SyncedChatRecord.validated(raw) else { continue }
@@ -598,6 +843,9 @@ final class ChatHistoryStore {
         } else {
             for tombstone in newTombstones {
                 appendLine(tombstone)
+            }
+            for reaction in newReactions {
+                appendLine(reaction)
             }
         }
         if !added.isEmpty || viewChanged {
@@ -634,6 +882,7 @@ final class ChatHistoryStore {
         let decoder = JSONDecoder()
         var folded: [String: SyncedChatRecord] = [:]
         var foldedTombstones: [String: SyncedChatTombstone] = [:]
+        var foldedReactions: [String: SyncedChatReaction] = [:]
         for line in text.split(separator: "\n") {
             let lineData = Data(line.utf8)
             // Tombstone lines first: their decoder requires
@@ -648,6 +897,14 @@ final class ChatHistoryStore {
                 }
                 continue
             }
+            if let reaction = try? decoder.decode(
+                SyncedChatReaction.self, from: lineData),
+                let valid = SyncedChatReaction.validated(reaction) {
+                if ChatSyncRules.foldReaction(valid, into: &foldedReactions) != nil {
+                    conflictCount += 1
+                }
+                continue
+            }
             guard let record = try? decoder.decode(
                 SyncedChatRecord.self, from: lineData),
                 let valid = SyncedChatRecord.validated(record)
@@ -657,6 +914,7 @@ final class ChatHistoryStore {
             }
         }
         tombstonesById = foldedTombstones
+        reactionsById = foldedReactions
         tombstonedTargets = Set(foldedTombstones.values.map(\.targetId))
         // A tombstoned message can still be on disk exactly
         // once in the store's life: a crash (or an older
@@ -706,6 +964,20 @@ final class ChatHistoryStore {
         }
     }
 
+    private func appendLine(_ reaction: SyncedChatReaction) {
+        guard let url = storeFileURL,
+              var line = try? Self.lineEncoder.encode(reaction)
+        else { return }
+        line.append(0x0A)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
+        } else {
+            try? line.write(to: url, options: [])
+        }
+    }
+
     /// Rewrite the store file from memory — the physical
     /// half of deletion. Every held message in canonical
     /// order, then every tombstone in its deterministic
@@ -726,6 +998,14 @@ final class ChatHistoryStore {
         }
         for tombstone in allTombstones {
             guard var line = try? Self.lineEncoder.encode(tombstone) else { continue }
+            line.append(0x0A)
+            data.append(line)
+        }
+        // Reaction records regenerate too (v0.91.4) — a
+        // deletion rewrite must not silently shed the grades
+        // on every surviving message.
+        for reaction in allReactions {
+            guard var line = try? Self.lineEncoder.encode(reaction) else { continue }
             line.append(0x0A)
             data.append(line)
         }
@@ -780,5 +1060,25 @@ extension SyncedChatTombstone {
         ChatSyncTombstone(
             id: id, deviceId: deviceId, seq: seq, prevId: prevId,
             ts: ts, targetId: targetId)
+    }
+}
+
+
+extension SyncedChatReaction {
+    init(wire: ChatSyncReaction) {
+        self.init(
+            id: wire.id,
+            deviceId: wire.deviceId,
+            seq: wire.seq,
+            prevId: wire.prevId,
+            ts: wire.ts,
+            targetId: wire.targetId,
+            reaction: wire.reaction)
+    }
+
+    var wire: ChatSyncReaction {
+        ChatSyncReaction(
+            id: id, deviceId: deviceId, seq: seq, prevId: prevId,
+            ts: ts, targetId: targetId, reaction: reaction)
     }
 }
