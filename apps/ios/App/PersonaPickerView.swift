@@ -389,8 +389,8 @@ struct PersonaPickerView: View {
         let target = min(max(from + places, 0), visible.count - 1)
         guard target != from else { return }
         personaShelf.moveVisible(
-            from: IndexSet(integer: from),
-            to: target > from ? target + 1 : target)
+            fromOffsets: IndexSet(integer: from),
+            toOffset: target > from ? target + 1 : target)
     }
 
     /// Enter rearrange mode (v0.91.8): the wiggle runs

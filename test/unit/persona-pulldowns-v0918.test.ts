@@ -69,6 +69,15 @@ test("reorder iPhone: hold, wiggle, drag, persisted", () => {
     "drag left or right moves a persona");
   assert.ok(picker.includes("personaShelf.moveVisible("),
     "the drag writes through PersonaShelf — the one order record");
+  // v0.91.10: the v0.91.8 archive failed on wrong labels
+  // (have 'from:to:', expected 'fromOffsets:toOffset:').
+  // Pin the real signature at every call site.
+  assert.ok(picker.includes("fromOffsets: IndexSet(integer: from)"),
+    "moveVisible called with fromOffsets: label");
+  assert.ok(picker.includes("toOffset: target > from ? target + 1 : target"),
+    "moveVisible called with toOffset: label");
+  assert.ok(!/moveVisible\(\s*from:/.test(picker),
+    "the wrong 'from:' label never returns");
   assert.ok(shelf.includes('"gus.persona.order"'),
     "the order persists under the shelf key");
   assert.ok(picker.includes('Button("Done")'), "Done leaves rearrange mode");
