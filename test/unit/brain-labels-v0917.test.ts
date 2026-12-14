@@ -31,20 +31,22 @@ const localModels = read("packages/control-plane/src/local-models.ts");
 test("labels: the four Basics names, honest about vision", () => {
   const names = manifest.downloads.map((d: { plainName: string }) => d.plainName);
   assert.ok(names.includes("Everyday vision"));
-  assert.ok(names.includes("Most open — uncensored (text only, requires download)"));
+  assert.ok(names.includes("Smarter uncensored vision"));
+  assert.ok(names.includes("Most open (text only)"), "old text brain kept under Advanced");
   assert.ok(names.includes("Smartest (text only)"));
   assert.ok(swiftManifest.includes('static let plainName = "Smarter vision"'),
     "the bigger vision brain is Smarter vision");
-  // No uncensored vision brain is catalogued, so no card
-  // may claim one: the open entries say text only.
+  // v0.92.9: the uncensored vision brain IS catalogued —
+  // its card may say vision because it carries a projector;
+  // text-only uncensored entries still say text only.
   for (const d of manifest.downloads) {
-    if (/uncensored|abliterated/i.test(d.plainDescription)) {
+    if (/uncensored|abliterated/i.test(d.plainDescription) && !d.projector) {
       assert.ok(!/vision/i.test(d.plainName) || /text only/i.test(d.plainName),
         `${d.plainName} does not pretend to see`);
     }
   }
-  assert.ok(help.includes("no uncensored vision brain in the lineup yet"),
-    "the deviation is said in the help's own words");
+  assert.ok(help.includes("Smarter uncensored vision is the abliterated Qwen3-VL 4B"),
+    "the help names the uncensored vision brain");
 });
 
 test("labels: Smartest carries the vision trade-off disclaimer", () => {
@@ -74,15 +76,15 @@ test("lineup: four Basics cards in order on iPhone and Mac", () => {
   const order = [
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)"),
     settingsView.indexOf("SmarterVisionCard()"),
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainAggressive)"),
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)"),
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
   ];
   assert.ok(order.every((i) => i >= 0), "all four cards stand in Settings");
   assert.deepEqual([...order].sort((a, b) => a - b), order,
-    "Everyday vision, Smarter vision, Most open, Smartest");
+    "Everyday vision, Smarter vision, Smarter uncensored vision, Smartest");
   for (const name of [
     '"Everyday vision"', '"Smarter vision (requires download)"',
-    '"Most open — uncensored (text only, requires download)"',
+    '"Smarter uncensored vision"',
     '"Smartest (text only)"',
   ]) {
     assert.ok(macSettings.includes(name), `Mac card ${name}`);
@@ -98,7 +100,7 @@ test("persona picker: the four lineup brains, not just downloaded ones", () => {
   assert.ok(card.includes("GUSModelManifest.brainVision"), "Everyday vision row");
   assert.ok(card.includes("GUSModelManifest.SmarterVision.plainName"),
     "Smarter vision shown, honestly not pickable on iPhone");
-  assert.ok(card.includes("brainAggressive"), "Most open row");
+  assert.ok(card.includes("brainUncensoredVision"), "Smarter uncensored vision row");
   assert.ok(card.includes("brainSmarter"), "Smartest row");
   assert.ok(!card.includes("library.downloadedEntries"),
     "the picker no longer lists only downloaded brains");

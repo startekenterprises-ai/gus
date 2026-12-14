@@ -104,8 +104,8 @@ test("one source of truth: the Basics list is the manifest entries, in order", (
   const cards = listMatch[1].split(",").map((s) => s.trim());
   assert.deepEqual(
     cards,
-    ["brainVision", "brainAggressive", "brainSmarter"],
-    "Everyday vision, Most open, and Smartest are the downloadable Basics brains (v0.91.7; Smarter vision is a card, not yet a download)",
+    ["brainVision", "brainUncensoredVision", "brainSmarter"],
+    "Everyday vision, Smarter uncensored vision, and Smartest are the downloadable Basics brains (v0.92.9; Smarter vision is a card, not yet a download)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,

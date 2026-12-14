@@ -361,25 +361,25 @@ test("routing: two doors to active, behind the switch and the pair (v0.60.0)", (
     visionEngine.indexOf("enum VisionTrail"),
   );
   assert.ok(routing.includes("VisionSettings.enabled"), "factor 1: the kill switch");
-  assert.ok(routing.includes("ModelStore.isPresent(vision)"),
-    "factor 2: the pair is fully on disk");
+  assert.ok(routing.includes("entry.canSeePhotos, ModelStore.isPresent(entry)"),
+    "factor 2: a seeing pair is fully on disk (v0.92.9: any projector brain)");
   // The two doors, persona first, then the app-wide pick
   // the Settings library's "Use this brain" writes — the
   // door v0.57.0's per-persona-only reading had welded
   // shut.
-  assert.ok(routing.includes("ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)?.id == vision.id"),
-    "door 1: the persona's own brain is the vision brain");
-  assert.ok(routing.includes("ActiveBrain.resolved()?.id == vision.id"),
-    "door 2: the app-wide pick is the vision brain");
+  assert.ok(routing.includes("ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)"),
+    "door 1: the persona's own brain, when it can see");
+  assert.ok(routing.includes("ActiveBrain.resolved()"),
+    "door 2: the app-wide pick, when it can see");
   // Order: switch, then pair, then the doors — a refusal
   // names the FIRST shut door a person would check.
   assert.ok(
-    routing.indexOf("VisionSettings.enabled") <
-      routing.indexOf("ModelStore.isPresent(vision)"),
+    routing.indexOf("guard VisionSettings.enabled") <
+      routing.indexOf("if activeVisionEntry() != nil"),
     "the switch is judged before the pair");
   assert.ok(
-    routing.indexOf("ModelStore.isPresent(vision)") <
-      routing.indexOf("ActiveBrain.resolved(forPersonaID:"),
+    routing.indexOf("if activeVisionEntry() != nil") <
+      routing.indexOf("anyPairPresent"),
     "the pair is judged before the picks");
   // The decision is a reason, and useVisionEngine is
   // exactly its absence.
@@ -401,12 +401,12 @@ test("refusals: named, not generic — and incognito's line survives (v0.60.0)",
   // v0.61.0: the pair refusal's note names the one-time
   // download it now offers (was: "the Everyday brain isn't
   // ready on this iPhone" — a dead end; updated in place).
-  assert.ok(reasons.includes("the Everyday vision brain needs a one-time download"),
+  assert.ok(reasons.includes("needs a one-time download before it can look"),
     "the pair refusal names the one-time download");
   // v0.61.0: the inactive refusal's note is the offer's
   // lead-in (was: "the Everyday brain isn't the active
   // brain" — a dead end; updated in place).
-  assert.ok(reasons.includes("The Everyday vision brain can look at this photo"),
+  assert.ok(reasons.includes("A vision brain on this iPhone can look at this photo"),
     "the inactive refusal says the Everyday brain can look");
   for (const stage of ["refused-off", "refused-pair", "refused-inactive"]) {
     assert.ok(reasons.includes(`return "${stage}"`), `the refusal leaves its stage: ${stage}`);
@@ -481,8 +481,8 @@ test("the vision turn guards on the pair itself, not a persona (v0.60.0)", () =>
     chatView.indexOf("private func runVisionAnswer"),
     chatView.indexOf("/// Shield on the way out"),
   );
-  assert.ok(turn.includes("let entry = GUSModelManifest.brainVision"),
-    "the turn's subject is the vision entry itself");
+  assert.ok(turn.includes("VisionRouting.activeVisionEntry() ?? GUSModelManifest.brainVision"),
+    "the turn's subject is the seeing entry in use (v0.92.9)");
   assert.ok(turn.includes("ModelStore.isPresent(entry)"),
     "the guard is the pair's own presence");
   assert.ok(!turn.includes("resolved(forPersonaID"),

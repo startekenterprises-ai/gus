@@ -162,8 +162,8 @@ test("composer: the photo button is a + with photo and persona doors", () => {
 
 test("vision clarity: the brain card states the standing fact from the router's factors", () => {
   const card = section(picker, "private func brainCard(_ starter: PersonaStarter)", "// MARK: - The Advanced card");
-  assert.ok(card.includes("current == vision.id && ModelStore.isPresent(vision)"),
-    "sight is claimed exactly when the picked brain is Vision and its pair is on the phone");
+  assert.ok(card.includes("currentEntry?.canSeePhotos == true"),
+    "sight is claimed exactly when the picked brain carries a projector pair on the phone (v0.92.9)");
   assert.ok(card.includes('"\\(starter.name) can see photos"'),
     "the sighted line, in plain words");
   assert.ok(card.includes('"\\(starter.name) can\'t see photos with this brain"'),

@@ -174,9 +174,9 @@ enum VisionUnavailable {
         case .switchedOff:
             return "I can't look at photos right now — on-device vision is turned off in Settings. The photo never left this iPhone."
         case .pairNotReady:
-            return "I can't look at photos right now — the Everyday vision brain needs a one-time download before it can look. The photo never left this iPhone."
+            return "I can't look at photos right now — a vision brain (Everyday vision or Smarter uncensored vision) needs a one-time download before it can look. The photo never left this iPhone."
         case .notActiveBrain:
-            return "The Everyday vision brain can look at this photo — it just isn't the brain in use right now. The photo never left this iPhone."
+            return "A vision brain on this iPhone can look at this photo — it just isn't the brain in use right now. The photo never left this iPhone."
         }
     }
 }
@@ -222,17 +222,35 @@ enum VisionRouting {
     /// Nil when the turn may look; otherwise the reason
     /// it may not, in the order a person would check
     /// them: the switch, the pair, the pick.
+    /// The seeing brain in use (v0.92.9): the persona's
+    /// own brain or the app-wide pick, whichever door
+    /// resolves to an entry that carries a projector pair
+    /// AND has it on disk — Everyday vision, or Smarter
+    /// uncensored vision when that is the brain in use.
+    /// Photo turns look through THIS entry's pair, so an
+    /// uncensored-vision persona sees with its own brain,
+    /// never a silent swap to Everyday.
+    static func activeVisionEntry() -> ModelDownloadEntry? {
+        if let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
+           entry.canSeePhotos, ModelStore.isPresent(entry) {
+            return entry
+        }
+        if let entry = ActiveBrain.resolved(),
+           entry.canSeePhotos, ModelStore.isPresent(entry) {
+            return entry
+        }
+        return nil
+    }
+
     static func unavailableReason() -> VisionUnavailable? {
         guard VisionSettings.enabled else { return .switchedOff }
-        let vision = GUSModelManifest.brainVision
-        guard ModelStore.isPresent(vision) else { return .pairNotReady }
-        if ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)?.id == vision.id {
-            return nil
+        if activeVisionEntry() != nil { return nil }
+        // A seeing pair on disk but not in use: the switch
+        // offer opens that door. No pair at all: download.
+        let anyPairPresent = GUSModelManifest.downloads.contains {
+            $0.canSeePhotos && ModelStore.isPresent($0)
         }
-        if ActiveBrain.resolved()?.id == vision.id {
-            return nil
-        }
-        return .notActiveBrain
+        return anyPairPresent ? .notActiveBrain : .pairNotReady
     }
 
     static func useVisionEngine() -> Bool {

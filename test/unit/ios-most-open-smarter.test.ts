@@ -138,8 +138,8 @@ test("most open smarter: the Advanced order and the Devil's default", () => {
   assert.ok(listMatch, "advancedEntries is a literal list");
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
-    ["brain", "brainMostOpenSmarter", "brainAbliterated"],
-    "Most open Smarter rides under Advanced since v0.90.8, still downloadable",
+    ["brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
+    "Most open Smarter rides under Advanced since v0.90.8, still downloadable (Most open text brain joined it v0.92.9)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -178,15 +178,15 @@ const swiftIds = [
 ].map((m) => m[1]);
 
 test("model labels: every curated entry carries one, in both sources", () => {
-  assert.equal(swiftLabels.size, 6, "all six curated entries carry a label in Swift");
-  assert.equal(swiftIds.length, 6, "six curated entries parsed");
+  assert.equal(swiftLabels.size, 7, "all seven curated entries carry a label in Swift");
+  assert.equal(swiftIds.length, 7, "seven curated entries parsed");
   const jsonById = new Map(
     (manifest.downloads as { id: string; modelLabel: string }[]).map((d) => [
       d.id,
       d.modelLabel,
     ]),
   );
-  assert.equal(jsonById.size, 6, "all six downloads carry a label in manifest.json");
+  assert.equal(jsonById.size, 7, "all seven downloads carry a label in manifest.json");
   const labelById = new Map(
     swiftIds.map((id, i) => [id, [...swiftLabels.values()][i]]),
   );

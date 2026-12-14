@@ -2365,7 +2365,7 @@ final class ChatModel: ObservableObject {
         // would have failed its own guard.) If the world
         // changed underneath the turn (the pair was deleted
         // mid-send), the honest note is the answer.
-        let entry = GUSModelManifest.brainVision
+        let entry = VisionRouting.activeVisionEntry() ?? GUSModelManifest.brainVision
         guard ModelStore.isPresent(entry),
               let projectorURL = ModelStore.projectorURL(for: entry) else {
             VisionTrail.note("failed-pair")

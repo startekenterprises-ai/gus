@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-13",
+ "updated": "2026-12-14",
  "notes": "Model delivery manifest for the GUS iOS app (v0.15.0 chunk 2, R4 M1). Weights are NEVER committed to git; the app downloads them on first launch into Application Support and verifies sha256 before use. Two delivery classes: 'downloads' are fetched and verified by the app's own ModelStore (Shared/ModelManifest.swift embeds the same entries; test/unit/ios-ondevice-models.test.ts keeps the two in sync). 'sdkManaged' assets are fetched and hash-verified by the pinned FluidAudio SDK against its own pinned manifest; they are inventoried here for the record.",
  "downloads": [
   {
@@ -24,11 +24,31 @@
    }
   },
   {
+   "id": "brain-qwen3-vl-4b-instruct-abliterated-q4km",
+   "plainName": "Smarter uncensored vision",
+   "plainDescription": "The uncensored one — tuned to almost never refuse, and it chats and sees photos. Requires download.",
+   "modelLabel": "Qwen3-VL 4B Instruct, abliterated — Q4_K_M",
+   "role": "Basics 'Smarter uncensored vision' card since v0.92.9 (Glenn's label) — huihui-ai's abliterated Qwen3-VL-4B-Instruct in mradermacher's GGUF conversion at Q4_K_M, paired with its Q8_0 projector; chats AND sees, photo turns route through its own pair when it is the brain in use. Combined 2,951,257,120 bytes, inside the 40%-of-RAM BrainFit cap on an 8 GB phone. Architecture qwen3vl (HF gguf metadata); pinned llama.cpp b10068 is past b6907 where Qwen3-VL support landed — on-device load is the field-test gate. Pins read from the Hugging Face API (siblings/lfs sha256 + size) on 2026-12-14.",
+   "fileName": "Huihui-Qwen3-VL-4B-Instruct-abliterated.Q4_K_M.gguf",
+   "url": "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.Q4_K_M.gguf",
+   "bytes": 2497282496,
+   "sha256": "20d58872549c13f5476622d2385027e1b346298558822eca8aa33cb8846d5765",
+   "license": "Apache-2.0 (Qwen3-VL; abliteration by huihui-ai, GGUF conversion by mradermacher)",
+   "runtime": "llama.cpp b10068 (LLM.swift 3.0.3) via the mtmd C API for vision; text path via LLM.swift",
+   "required": false,
+   "projector": {
+    "fileName": "Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf",
+    "url": "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf",
+    "bytes": 453974624,
+    "sha256": "cd4503cef5b48c55da5f04edd06e88f3c10344129f19bd9ebffdab32d0590a02"
+   }
+  },
+  {
    "id": "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km",
-   "plainName": "Most open — uncensored (text only, requires download)",
-   "plainDescription": "The uncensored one — tuned to almost never refuse. Text only; cannot see photos.",
+   "plainName": "Most open (text only)",
+   "plainDescription": "The uncensored text-only one — tuned to almost never refuse. Cannot see photos; kept under Advanced.",
    "modelLabel": "Qwen3 4B Instruct 2507, uncensored (HauhauCS Aggressive) — Q4_K_M",
-   "role": "Basics 'Most open' card since v0.90.8 — HauhauCS's 'Aggressive' uncensored Qwen3-4B-Instruct-2507 at Q4_K_M, the least filtered brain in the simple lineup; text only (no photo sight). Pins verified against the Hugging Face repo tree API on 2026-11-27.",
+   "role": "ADVANCED since v0.92.9 (Basics 'Most open' card through v0.92.8) — HauhauCS's 'Aggressive' uncensored Qwen3-4B-Instruct-2507 at Q4_K_M, text only. Still downloadable and usable; existing downloads and persona assignments keep resolving by this stable id. Pins verified against the Hugging Face repo tree API on 2026-11-27.",
    "fileName": "Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
    "url": "https://huggingface.co/HauhauCS/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive/resolve/main/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf",
    "bytes": 2497278912,
@@ -98,10 +118,10 @@
   "basics": [
    "Everyday vision (brain-qwen25-vl-3b-instruct-q4km) — chats and sees, shipped default",
    "Smarter vision (Qwen2.5-VL-7B-Instruct Q4_K_M + mmproj Q8_0) — bigger vision model; NOT a download entry on iPhone yet, see smarterVision; requires download on Mac",
-   "Most open — uncensored (text only, requires download) (brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km) — no uncensored vision brain catalogued yet; never labelled as vision",
+   "Smarter uncensored vision (brain-qwen3-vl-4b-instruct-abliterated-q4km) — uncensored Qwen3-VL 4B, chats and sees photos, requires download",
    "Smartest (text only) (brain-llama-31-8b-instruct-q4ks) — larger non-vision brain; you lose vision to get more smartness"
   ],
-  "advanced": "Advanced — download other models: Standard, Most open larger (text only), Open brain, plus Hugging Face search for any GGUF.",
+  "advanced": "Advanced — download other models: Standard, Most open (text only), Most open larger (text only), Open brain, plus Hugging Face search for any GGUF.",
   "smarterVision": {
    "repository": "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF",
    "fileName": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",

@@ -168,7 +168,7 @@ test("probe: ollama merges downloaded + running; unreachable is plain not-runnin
 });
 
 test("the curated Basics catalog: three plain names, tags + MLX ids, honesty flags", () => {
-  assert.deepEqual(CURATED_LOCAL_MODELS.map((m) => m.basics), ["Everyday vision", "Smarter vision", "Most open — uncensored (text only, requires download)", "Smartest (text only)"]);
+  assert.deepEqual(CURATED_LOCAL_MODELS.map((m) => m.basics), ["Everyday vision", "Smarter vision", "Smarter uncensored vision", "Smartest (text only)"]);
   assert.equal(CURATED_LOCAL_MODELS[0].ollamaTag, "qwen2.5vl:3b");
   assert.equal(CURATED_LOCAL_MODELS[1].ollamaTag, "qwen2.5vl:7b");
   assert.equal(CURATED_LOCAL_MODELS[2].ollamaTag, "dolphin3");
@@ -176,7 +176,7 @@ test("the curated Basics catalog: three plain names, tags + MLX ids, honesty fla
     assert.ok(m.mlxId.startsWith("mlx-community/"), `${m.basics} has an MLX id`);
     assert.equal(typeof m.verified, "boolean", "verification state is explicit data, not implied");
   }
-  assert.match(CURATED_LOCAL_MODELS[2].line, /no Mac twin/, "Most open does not pretend Dolphin is the iPhone model");
+  assert.match(CURATED_LOCAL_MODELS[2].line, /until a verified Mac twin is pinned/, "Smarter uncensored vision does not pretend Dolphin is the iPhone model");
   assert.deepEqual(LOCAL_ENGINES.map((e) => e.kind), ["ollama", "mlx", "cluster", "exo"]);
 });
 

@@ -1764,8 +1764,8 @@ final class CallSession: NSObject, ObservableObject {
             // one-tap offer instead of dead-ending.
             let activeBrain = ActiveBrain.resolved(
                 forPersonaID: LocalBrain.activeStarter?.id)
-            if activeBrain?.id == GUSModelManifest.brainVision.id,
-               ModelStore.isPresent(GUSModelManifest.brainVision) {
+            if let activeBrain, activeBrain.canSeePhotos,
+               ModelStore.isPresent(activeBrain) {
                 describePhotoLocally(data)
             } else {
                 visionBrainOffer = VisionBrainOffer(
@@ -2015,7 +2015,8 @@ final class CallSession: NSObject, ObservableObject {
         // missing pair offers its download inline.
         let activeBrain = ActiveBrain.resolved(
             forPersonaID: LocalBrain.activeStarter?.id)
-        if activeBrain?.id != GUSModelManifest.brainVision.id {
+        if !(activeBrain?.canSeePhotos == true
+             && activeBrain.map(ModelStore.isPresent) == true) {
             visionBrainOffer = VisionBrainOffer(
                 needsDownload: !ModelStore.isPresent(GUSModelManifest.brainVision),
                 photoData: nil)
@@ -2149,7 +2150,7 @@ final class CallSession: NSObject, ObservableObject {
     /// never slows a reply already being composed, because
     /// a look only starts into a listening call.
     private func startWatchLook(frame: CGImage, hash: String, quality: WatchQuality) {
-        let entry = GUSModelManifest.brainVision
+        let entry = VisionRouting.activeVisionEntry() ?? GUSModelManifest.brainVision
         guard let projectorURL = ModelStore.projectorURL(for: entry),
               let encoded = WatchFrameEncoder.encode(frame)
         else { return }
@@ -2876,7 +2877,7 @@ final class CallSession: NSObject, ObservableObject {
     /// vision pair answers, spoken through the canned
     /// turn path, transcript carrying "[Photo]".
     private func describePhotoLocally(_ data: Data) {
-        let entry = GUSModelManifest.brainVision
+        let entry = VisionRouting.activeVisionEntry() ?? GUSModelManifest.brainVision
         guard let projectorURL = ModelStore.projectorURL(for: entry) else {
             appendPhotoEntry(
                 imageData: data,

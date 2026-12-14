@@ -756,8 +756,9 @@ struct PersonaPickerView: View {
         // the same two factors the router checks on its
         // per-persona door, so the line can't claim
         // sight the engine doesn't have.
-        let vision = GUSModelManifest.brainVision
-        let canSeePhotos = current == vision.id && ModelStore.isPresent(vision)
+        let currentEntry = GUSModelManifest.entry(id: current)
+        let canSeePhotos = currentEntry?.canSeePhotos == true
+            && currentEntry.map(ModelStore.isPresent) == true
         return VStack(alignment: .leading, spacing: 8) {
             Text("Brain for \(starter.name)")
                 .font(.callout)
@@ -796,7 +797,7 @@ struct PersonaPickerView: View {
                         Text("\(GUSModelManifest.SmarterVision.plainName) — runs on the Mac today; too big for iPhone yet")
                     }
                     .disabled(true)
-                    brainMenuItem(GUSModelManifest.brainAggressive, current: current, starter: starter)
+                    brainMenuItem(GUSModelManifest.brainUncensoredVision, current: current, starter: starter)
                     brainMenuItem(GUSModelManifest.brainSmarter, current: current, starter: starter)
                 }
                 if let currentEntry = GUSModelManifest.entry(id: current),

@@ -42,15 +42,15 @@ const managerView = read("apps/ios/App/BrainManagerView.swift");
 const macSettings = read("hosts/mac-app/Sources/GusApp/SettingsSections.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("lineup: Basics is Everyday + Most open downloadable, Smarter a card", () => {
+test("lineup: Basics is Everyday + Smarter uncensored vision downloadable, Smarter a card", () => {
   const basics = swiftManifest.match(
     /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
   assert.ok(basics, "basicsEntries is a literal list");
   assert.deepEqual(
     basics[1].split(",").map((s) => s.trim()),
-    ["brainVision", "brainAggressive", "brainSmarter"],
-    "Everyday vision, Most open, and Smartest are the downloadable Basics brains (v0.91.7)",
+    ["brainVision", "brainUncensoredVision", "brainSmarter"],
+    "Everyday vision, Smarter uncensored vision, and Smartest are the downloadable Basics brains (v0.92.9)",
   );
   const advanced = swiftManifest.match(
     /static let advancedEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -58,7 +58,7 @@ test("lineup: Basics is Everyday + Most open downloadable, Smarter a card", () =
   assert.ok(advanced, "advancedEntries is a literal list");
   assert.deepEqual(
     advanced[1].split(",").map((s) => s.trim()),
-    ["brain", "brainMostOpenSmarter", "brainAbliterated"],
+    ["brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
     "the other curated brains live under Advanced, still in the library",
   );
   assert.ok(!swiftManifest.includes("static let pickerEntries"),
@@ -66,9 +66,9 @@ test("lineup: Basics is Everyday + Most open downloadable, Smarter a card", () =
   // Settings shows the three Basics cards in order.
   const everyday = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)");
   const smarter = settingsView.indexOf("SmarterVisionCard()");
-  const mostOpen = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainAggressive)");
+  const mostOpen = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)");
   assert.ok(everyday >= 0 && smarter > everyday && mostOpen > smarter,
-    "Basics cards stand Everyday, Smarter, Most open");
+    "Basics cards stand Everyday, Smarter, Smarter uncensored vision");
   assert.ok(settingsView.includes('Text("Basics")'));
   assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
 });
@@ -85,10 +85,11 @@ test("lineup: Everyday is the required default; older brains are not required", 
     manifest.downloads.map((d: { id: string; plainName: string }) => [d.id, d.plainName]));
   assert.equal(names["brain-qwen3-4b-instruct-2507-q4km"], "Standard");
   assert.equal(names["brain-llama-31-8b-instruct-q4ks"], "Smartest (text only)");
-  assert.equal(names["brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km"], "Most open — uncensored (text only, requires download)");
+  assert.equal(names["brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km"], "Most open (text only)");
+  assert.equal(names["brain-qwen3-vl-4b-instruct-abliterated-q4km"], "Smarter uncensored vision");
   assert.equal(names["brain-llama-31-8b-instruct-abliterated-q4ks"], "Most open, larger (text only)");
   // Swift plain names match the record.
-  for (const name of ["Everyday vision", "Most open — uncensored (text only, requires download)", "Standard", "Smartest (text only)"]) {
+  for (const name of ["Everyday vision", "Smarter uncensored vision", "Most open (text only)", "Standard", "Smartest (text only)"]) {
     assert.ok(swiftManifest.includes(`plainName: "${name}"`), `Swift carries ${name}`);
   }
 });
@@ -153,7 +154,7 @@ test("advanced: older brains, on-device inventory, and any-model search preserve
 });
 
 test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
-  for (const name of ['"Everyday vision"', '"Smarter vision (requires download)"', '"Most open — uncensored (text only, requires download)"', '"Smartest (text only)"']) {
+  for (const name of ['"Everyday vision"', '"Smarter vision (requires download)"', '"Smarter uncensored vision"', '"Smartest (text only)"']) {
     assert.ok(macSettings.includes(name), `Mac Basics card ${name}`);
   }
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:3b"'), "Everyday on Mac");

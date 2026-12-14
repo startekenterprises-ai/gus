@@ -108,7 +108,7 @@ export function localEnginePreset(kind: LocalEngineKind): LocalEnginePreset {
 
 export interface CuratedLocalModel {
   /** The Basics plain name this is the Mac twin of. */
-  basics: "Everyday vision" | "Smarter vision" | "Most open — uncensored (text only, requires download)" | "Smartest (text only)";
+  basics: "Everyday vision" | "Smarter vision" | "Smarter uncensored vision" | "Smartest (text only)";
   line: string;
   /** Ollama tag (ollama pull <tag>). */
   ollamaTag: string;
@@ -128,10 +128,10 @@ export interface CuratedLocalModel {
  *  plain names as the iPhone, the actual model in small print.
  *  Everyday/Smarter are the v0.90.8 Ollama tags; the MLX ids
  *  are mlx-community's 4-bit conversions of the same Qwen2.5-VL
- *  models. Most open on the Mac is Dolphin (the well-known
- *  uncensored line) — the iPhone's uncensored Qwen3 has no
- *  Ollama/MLX twin, and the card says so rather than
- *  pretending the twin is the same model. */
+ *  models. Smarter uncensored vision on the Mac is Dolphin (the
+ *  well-known uncensored line, text only) — the iPhone's
+ *  Qwen3-VL abliterated pair has no verified Ollama/MLX
+ *  twin pinned yet, and the card says so. */
 export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   {
     basics: "Everyday vision",
@@ -152,8 +152,8 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
     verified: false,
   },
   {
-    basics: "Most open — uncensored (text only, requires download)",
-    line: "The uncensored one — tuned to almost never refuse a topic. On the Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin, and there is no uncensored vision brain in the lineup yet. Text only.",
+    basics: "Smarter uncensored vision",
+    line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot is Qwen3-VL 4B abliterated and sees photos; on the Mac the card runs Dolphin, text only, until a verified Mac twin is pinned.",
     ollamaTag: "dolphin3",
     mlxId: "mlx-community/dolphin-2.9.4-llama3.1-8b-4bit",
     sizeNote: "about 5 GB",

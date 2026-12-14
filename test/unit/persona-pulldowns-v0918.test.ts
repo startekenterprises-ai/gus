@@ -46,12 +46,12 @@ test("brain pull-down: lineup order, state per brain", () => {
   const order = [
     card.indexOf("brainMenuItem(GUSModelManifest.brainVision"),
     card.indexOf("SmarterVision.plainName"),
-    card.indexOf("brainMenuItem(GUSModelManifest.brainAggressive"),
+    card.indexOf("brainMenuItem(GUSModelManifest.brainUncensoredVision"),
     card.indexOf("brainMenuItem(GUSModelManifest.brainSmarter"),
   ];
   assert.ok(order.every((i) => i >= 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order,
-    "Everyday vision, Smarter vision, Most open, Smartest");
+    "Everyday vision, Smarter vision, Smarter uncensored vision, Smartest");
   assert.ok(picker.includes('"Downloaded" : "Requires download"'),
     "each item states downloaded or requires-download");
   assert.ok(card.includes(".disabled(true)"),

@@ -121,8 +121,8 @@ struct SettingsProviderView: View {
                        line: "The bigger brain — chats and sees, thinks harder, slower. A Mac mini with 24 GB or more runs it comfortably.",
                        label: "Qwen2.5-VL 7B · Ollama qwen2.5vl:7b · about 6 GB",
                        ollamaModel: "qwen2.5vl:7b")
-            basicsCard(name: "Most open — uncensored (text only, requires download)",
-                       line: "The uncensored one — tuned to almost never refuse a topic. On this Mac that is Dolphin; the iPhone's uncensored Qwen3 has no Mac twin, and there is no uncensored vision brain in the lineup yet. Text only.",
+            basicsCard(name: "Smarter uncensored vision",
+                       line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot sees photos; on this Mac it runs Dolphin, text only, until a verified Mac twin is pinned.",
                        label: "Dolphin 3 (8B) · Ollama dolphin3 · about 5 GB",
                        ollamaModel: "dolphin3")
             basicsCard(name: "Smartest (text only)",

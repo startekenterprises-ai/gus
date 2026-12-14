@@ -22,7 +22,7 @@ import Foundation
 //     first-launch download because it chats AND sees —
 //     Smarter (the bigger vision model; its card below
 //     explains why the iPhone does not offer it yet), and
-//     Most open (the uncensored brain). The older brains
+//     Smarter uncensored vision (v0.92.9). The older brains
 //     (the text-only Standard and Smarter, Most open
 //     Smarter, the Open brain) stay downloadable and
 //     usable under Advanced — nothing already downloaded
@@ -130,6 +130,14 @@ struct ModelDownloadEntry: Equatable {
     /// memory must see them together too.
     var totalBytes: Int64 { bytes + (projector?.bytes ?? 0) }
 
+    /// Vision-capable (v0.92.9): an entry sees photos
+    /// exactly when it carries a projector pair — Everyday
+    /// vision and Smarter uncensored vision today. Every
+    /// photo/Watching gate asks THIS, never a hard-coded
+    /// entry id, so a seeing brain in use looks with its
+    /// own pair.
+    var canSeePhotos: Bool { projector != nil }
+
     /// Suffix marking a pair's projector leg in the
     /// download machinery (ModelLibrary keys its tasks,
     /// records, and per-leg states by leg id: the entry's
@@ -213,8 +221,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/HauhauCS/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive/resolve/main/Qwen3-4B-2507-Instruct-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf")!,
         bytes: 2_497_278_912,
         sha256: "6615b7b5184931e4df9c6d0ae9cd29ca9319b73908d4423283d4cc401a12a1cd",
-        plainName: "Most open — uncensored (text only, requires download)",
-        plainDescription: "The uncensored one — tuned to almost never refuse. Text only; cannot see photos.",
+        plainName: "Most open (text only)",
+        plainDescription: "The uncensored text-only one — tuned to almost never refuse. Cannot see photos; kept under Advanced.",
         modelLabel: "Qwen3 4B Instruct 2507, uncensored (HauhauCS Aggressive) — Q4_K_M"
     )
 
@@ -246,6 +254,41 @@ enum GUSModelManifest {
             url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf")!,
             bytes: 844_757_728,
             sha256: "980c9b2f78c04e6cff93d277ada09e768394f112d75db3b4e9dea8a69f9fb904")
+    )
+
+
+    /// Smarter uncensored vision (v0.92.9, Glenn's label
+    /// verbatim): huihui-ai's abliterated Qwen3-VL-4B-
+    /// Instruct — refusal direction removed, vision kept —
+    /// in mradermacher's GGUF conversion at Q4_K_M, paired
+    /// with its Q8_0 projector. It replaces the text-only
+    /// Most open card in Basics; that brain (brainAggressive)
+    /// stays downloadable under Advanced and every existing
+    /// download/assignment keeps resolving by its stable id.
+    /// Pins read from the Hugging Face API (siblings/lfs
+    /// sha256 + size) on 2026-12-14: model 2,497,282,496
+    /// bytes, projector 453,974,624, combined 2,951,257,120
+    /// — inside the 40%-of-RAM BrainFit cap on an 8 GB
+    /// phone. Architecture is qwen3vl (HF gguf metadata);
+    /// the pinned llama.cpp b10068 (LLM.swift 3.0.3) is far
+    /// past b6907, where llama.cpp added Qwen3-VL support,
+    /// and its mtmd API is the same door Everyday uses.
+    /// On-device load is Glenn's field-test gate, not
+    /// claimed here. Apache-2.0.
+    static let brainUncensoredVision = ModelDownloadEntry(
+        id: "brain-qwen3-vl-4b-instruct-abliterated-q4km",
+        fileName: "Huihui-Qwen3-VL-4B-Instruct-abliterated.Q4_K_M.gguf",
+        url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.Q4_K_M.gguf")!,
+        bytes: 2_497_282_496,
+        sha256: "20d58872549c13f5476622d2385027e1b346298558822eca8aa33cb8846d5765",
+        plainName: "Smarter uncensored vision",
+        plainDescription: "The uncensored one — tuned to almost never refuse, and it chats and sees photos. Requires download.",
+        modelLabel: "Qwen3-VL 4B Instruct, abliterated — Q4_K_M",
+        projector: ProjectorFile(
+            fileName: "Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf",
+            url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf")!,
+            bytes: 453_974_624,
+            sha256: "cd4503cef5b48c55da5f04edd06e88f3c10344129f19bd9ebffdab32d0590a02")
     )
 
     /// The smarter-tier brain (v0.53.0, roadmap item 30):
@@ -306,10 +349,10 @@ enum GUSModelManifest {
 
     /// Manifest order is also ActiveBrain's fallback
     /// order (v0.90.8): the Basics brains first — Everyday,
-    /// then Most open — then the older brains, so a phone
+    /// then Smarter uncensored vision — then the older brains, so a phone
     /// holding several resolves to the simple lineup
     /// before any legacy entry.
-    static let downloads: [ModelDownloadEntry] = [brainVision, brainAggressive, brain, brainSmarter, brainMostOpenSmarter, brainAbliterated]
+    static let downloads: [ModelDownloadEntry] = [brainVision, brainUncensoredVision, brainSmarter, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
 
     /// The Basics cards (v0.90.8): the ONE simple model
     /// surface, in the order a person meets them —
@@ -317,7 +360,7 @@ enum GUSModelManifest {
     /// Smarter (the bigger vision model — a card of its
     /// own, SmarterVisionCard, because the iPhone does
     /// not offer its download yet; see smarterVision
-    /// below), and Most open (uncensored, text only).
+    /// below), and Smarter uncensored vision (uncensored, chats and sees).
     /// The downloadable Basics entries are these two; the
     /// cards ARE the manifest entries, not a layer over
     /// them, so card, download records, and ActiveBrain
@@ -327,7 +370,7 @@ enum GUSModelManifest {
     /// vision brain IS the everyday brain now, so the
     /// separate card is gone and the older brains moved
     /// to Advanced.)
-    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainAggressive, brainSmarter]
+    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainUncensoredVision, brainSmarter]
 
     /// The Advanced list (v0.90.8): every older curated
     /// brain, still downloadable and usable — for anyone
@@ -335,7 +378,7 @@ enum GUSModelManifest {
     /// text-only brain. Manage brains shows these under
     /// "Advanced — download other models", above the Hugging Face
     /// search that can pull any GGUF at all.
-    static let advancedEntries: [ModelDownloadEntry] = [brain, brainMostOpenSmarter, brainAbliterated]
+    static let advancedEntries: [ModelDownloadEntry] = [brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
 
     /// The Smarter slot of the Basics lineup (v0.90.8):
     /// Qwen2.5-VL-7B-Instruct at Q4_K_M with its Q8_0
