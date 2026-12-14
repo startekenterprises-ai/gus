@@ -23,13 +23,13 @@ const view = read("apps/ios/Watch/WatchCommunicatorView.swift");
 const handler = read("apps/ios/App/WatchCommunicatorHandler.swift");
 const bridge = read("apps/ios/App/WatchBridge.swift");
 
-test("streaming call: continuous recognition, partials, silence sends", () => {
-  assert.match(model, /SFSpeechRecognizer\.requestAuthorization/);
-  assert.match(model, /shouldReportPartialResults = true/);
-  assert.match(model, /installTap\(onBus: 0/);
-  assert.match(model, /withTimeInterval: 1\.2/);
-  assert.match(model, /partialTranscript/);
-  assert.match(view, /model\.partialTranscript/);
+test("call records on wrist, silence sends (v0.92.6: no Speech on watchOS)", () => {
+  assert.doesNotMatch(model, /import Speech/);
+  assert.doesNotMatch(model, /SFSpeech/);
+  assert.match(model, /AVAudioRecorder/);
+  assert.match(model, /silenceSeconds: TimeInterval = 1\.2/);
+  assert.match(model, /listeningLevel/);
+  assert.match(view, /model\.listeningLevel/);
   // Denied/unavailable falls back to the dictation sheet, in words.
   assert.match(model, /using dictation instead/);
   assert.match(model, /needsDictation = true/);
@@ -86,17 +86,17 @@ test("jaw pulse is amplitude-driven and honestly scoped", () => {
   assert.match(entry!.body, /true lip-sync needs a rigged model/);
 });
 
-test("watch usage strings for mic and speech", () => {
+test("watch usage string for mic only (v0.92.6: no Speech on watchOS)", () => {
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal((pbxproj.match(/INFOPLIST_KEY_NSMicrophoneUsageDescription/g) ?? []).length, 2);
-  assert.equal((pbxproj.match(/INFOPLIST_KEY_NSSpeechRecognitionUsageDescription/g) ?? []).length, 2);
+  assert.equal((pbxproj.match(/INFOPLIST_KEY_NSSpeechRecognitionUsageDescription/g) ?? []).length, 0);
 });
 
-test("version 0.92.5 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.5"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.5/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.5"/);
+test("version 0.92.6 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.6"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.6/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.6"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.5;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.6;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

@@ -36,6 +36,16 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     var utteranceHandler: (@MainActor (String, String, String) async
         -> (ok: Bool, reply: String, personaName: String, detail: String))?
 
+    /// Answers a recorded wrist utterance (v0.92.6):
+    /// the audio file arrives by transfer (Speech does
+    /// not exist on watchOS), the handler transcribes
+    /// and answers, and the bridge sends the reply
+    /// back as a live message — a file transfer has
+    /// no reply handler of its own.
+    var utteranceAudioHandler: (@MainActor (URL, String, String) async
+        -> (ok: Bool, reply: String, personaName: String,
+            detail: String, userText: String))?
+
     private override init() { super.init() }
 
     func activate() {
@@ -170,6 +180,45 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     ) {
         if activationState == .activated, let lastSnapshot {
             publish(lastSnapshot)
+        }
+    }
+
+    /// A recorded utterance from the wrist (v0.92.6).
+    /// The system deletes the delivered file when this
+    /// returns, so copy it first; the reply rides back
+    /// as a live message carrying the exchange id.
+    func session(
+        _ session: WCSession,
+        didReceive file: WCSessionFile
+    ) {
+        let metadata = file.metadata ?? [:]
+        guard metadata[WatchLink.fileKindKey] as? String
+                == WatchLink.utteranceAudioFileKind,
+              let exchangeID = metadata[WatchLink.exchangeIDKey] as? String,
+              let personaID = metadata[WatchLink.personaIDKey] as? String
+        else { return }
+        let copy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gus-wrist-\(exchangeID).m4a")
+        guard (try? FileManager.default.copyItem(
+            at: file.fileURL, to: copy)) != nil else { return }
+        Task { @MainActor in
+            let result: (ok: Bool, reply: String, personaName: String,
+                         detail: String, userText: String)
+            if let utteranceAudioHandler {
+                result = await utteranceAudioHandler(copy, personaID, exchangeID)
+            } else {
+                result = (false, "", "Gus",
+                          "Open GUS on your iPhone to talk from your wrist.", "")
+            }
+            guard WCSession.default.activationState == .activated else { return }
+            WCSession.default.sendMessage(
+                [WatchLink.replyKey: [
+                    WatchLink.exchangeIDKey: exchangeID,
+                    "ok": result.ok, "reply": result.reply,
+                    "personaName": result.personaName,
+                    "detail": result.detail, "userText": result.userText,
+                ]],
+                replyHandler: nil, errorHandler: nil)
         }
     }
 

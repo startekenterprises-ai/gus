@@ -45,6 +45,10 @@ final class WatchSnapshotBuilder: ObservableObject {
             await WatchCommunicatorHandler.shared.answer(
                 text: text, personaID: personaID, exchangeID: exchangeID)
         }
+        WatchBridge.shared.utteranceAudioHandler = { url, personaID, exchangeID in
+            await WatchCommunicatorHandler.shared.answerAudio(
+                fileURL: url, personaID: personaID, exchangeID: exchangeID)
+        }
         WatchBridge.shared.approvalResolver = { [weak self] id, approve in
             guard let self else {
                 return (ok: false, detail: "GUS isn't ready on this iPhone — nothing was resolved.")

@@ -1,5 +1,4 @@
 import AVFoundation
-import Speech
 import Foundation
 import WatchConnectivity
 import WatchKit
@@ -58,10 +57,12 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// next dictation should open; the view observes and
     /// clears it. The model never presents UI itself.
     @Published var needsDictation = false
-    /// Live partial transcript while streaming (v0.92.3):
-    /// the words as the wrist hears them, before the
-    /// pause that sends them.
-    @Published private(set) var partialTranscript = ""
+    /// Mic level 0…1 while recording (v0.92.6). There
+    /// is no live transcript on the wrist — Speech does
+    /// not exist on watchOS — so the level meter is the
+    /// honest sign it is hearing you; your iPhone turns
+    /// the recording into words.
+    @Published private(set) var listeningLevel: Double = 0
     /// Which voice is speaking, honestly (v0.92.3): the
     /// persona's Kokoro voice from the phone, or the
     /// Watch system voice when Kokoro was unavailable
@@ -79,9 +80,10 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// distribution.
     @Published private(set) var customAvatarData: Data?
     private var callPersona: WatchPersona?
-    private var streaming = WatchSpeechStreamer()
-    private var streamingAvailable = true
+    private var recorder = WatchUtteranceRecorder()
+    private var recordingAvailable = true
     private var currentExchangeID: String?
+    private var pendingPersona: WatchPersona?
     private var fallbackExchangeID: String?
     private var audioQueue: [Int: URL] = [:]
     private var audioNextSequence = 0
@@ -110,26 +112,33 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
         customAvatarData = groupDefaults?.data(
             forKey: WatchLink.customAvatarDefaultsKey)
-        streaming.onPartial = { [weak self] text in
-            Task { @MainActor in self?.partialTranscript = text }
+        recorder.onLevel = { [weak self] level in
+            Task { @MainActor in self?.listeningLevel = level }
         }
-        streaming.onUtterance = { [weak self] text in
+        recorder.onUtteranceAudio = { [weak self] url in
             Task { @MainActor in
                 guard let self, let persona = self.callPersona else { return }
-                self.partialTranscript = ""
-                self.send(text, to: persona)
+                self.listeningLevel = 0
+                self.sendAudio(url, to: persona)
             }
         }
-        streaming.onUnavailable = { [weak self] words in
+        recorder.onUnavailable = { [weak self] words in
             Task { @MainActor in
                 guard let self else { return }
-                self.streamingAvailable = false
+                self.recordingAvailable = false
                 self.errorLine = words
+                self.listeningLevel = 0
                 self.phase = .idle
                 // Fall back to the dictation sheet — the
                 // call continues the v0.92.2 way.
                 if self.callActive { self.needsDictation = true }
             }
+        }
+        NotificationCenter.default.addObserver(
+            forName: .gusWatchReplyReceived, object: nil, queue: .main
+        ) { [weak self] note in
+            let info = note.userInfo ?? [:]
+            Task { @MainActor in self?.handleReplyMessage(info) }
         }
         NotificationCenter.default.addObserver(
             forName: .gusWatchFileReceived, object: nil, queue: .main
@@ -185,13 +194,14 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
-    /// Call mode (v0.92.3): streaming recognition —
-    /// speak naturally, a ~1.2 s pause sends the
-    /// utterance, the reply streams back sentence by
-    /// sentence in the persona's Kokoro voice, and
-    /// listening resumes. If speech recognition is
-    /// denied or unavailable, the dictation sheet loop
-    /// takes over and says why.
+    /// Call mode (v0.92.6): the wrist records — speak
+    /// naturally, a ~1.2 s pause ends the segment and
+    /// the audio rides to the iPhone, which transcribes
+    /// it (Speech does not exist on watchOS), answers,
+    /// and streams the reply back sentence by sentence
+    /// in the persona's Kokoro voice; listening resumes.
+    /// If the mic is denied or unavailable, the
+    /// dictation sheet loop takes over and says why.
     func startCall(to persona: WatchPersona) {
         callActive = true
         callPersona = persona
@@ -202,19 +212,19 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     func endCall() {
         callActive = false
         needsDictation = false
-        streaming.stop()
+        recorder.stop()
         stopPlayback()
         synthesizer.stopSpeaking(at: .immediate)
-        partialTranscript = ""
+        listeningLevel = 0
         phase = .idle
     }
 
     private func beginListening() {
         guard callActive else { return }
-        if streamingAvailable {
+        if recordingAvailable {
             phase = .listening
-            partialTranscript = ""
-            streaming.start()
+            listeningLevel = 0
+            recorder.start()
         } else {
             needsDictation = true
         }
@@ -282,10 +292,61 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         })
     }
 
+    /// Send one recorded utterance to the iPhone
+    /// (v0.92.6): the audio file transfers with the
+    /// exchange id; the phone transcribes, answers,
+    /// and sends the reply back as a live message.
+    /// The wrist shows Thinking until it lands.
+    private func sendAudio(_ url: URL, to persona: WatchPersona) {
+        errorLine = nil
+        phase = .thinking
+        let exchangeID = UUID().uuidString
+        currentExchangeID = exchangeID
+        pendingPersona = persona
+        audioQueue = [:]
+        audioNextSequence = 0
+        audioTotal = 0
+        let session = WCSession.default
+        guard WCSession.isSupported(), session.activationState == .activated else {
+            fail("iPhone unreachable — open GUS on iPhone.")
+            return
+        }
+        session.transferFile(url, metadata: [
+            WatchLink.fileKindKey: WatchLink.utteranceAudioFileKind,
+            WatchLink.exchangeIDKey: exchangeID,
+            WatchLink.personaIDKey: persona.id,
+        ])
+    }
+
+    /// The phone's reply to a recorded utterance
+    /// (v0.92.6), posted by the snapshot model which
+    /// owns the session delegate.
+    private func handleReplyMessage(_ info: [AnyHashable: Any]) {
+        guard let exchangeID = info[WatchLink.exchangeIDKey] as? String,
+              exchangeID == currentExchangeID,
+              let persona = pendingPersona else { return }
+        let ok = info["ok"] as? Bool ?? false
+        let replyText = info["reply"] as? String ?? ""
+        let userText = info["userText"] as? String ?? ""
+        let detail = info["detail"] as? String
+        if ok, !replyText.isEmpty {
+            recordTurn(
+                persona: persona,
+                userText: userText.isEmpty ? "(spoken)" : userText,
+                replyText: replyText)
+            WKInterfaceDevice.current().play(.success)
+            awaitPersonaVoice(
+                replyText: replyText, personaName: persona.name,
+                exchangeID: exchangeID)
+        } else {
+            fail(detail ?? "GUS didn't reply to that.")
+        }
+    }
+
     private func fail(_ line: String) {
         errorLine = line
         callActive = false
-        streaming.stop()
+        recorder.stop()
         needsDictation = false
         phase = .idle
         WKInterfaceDevice.current().play(.failure)
@@ -487,6 +548,10 @@ extension Notification.Name {
     /// model, which owns the session delegate.
     static let gusWatchFileReceived =
         Notification.Name("gus.watch.fileReceived")
+    /// The phone's reply to a recorded utterance
+    /// (v0.92.6); userInfo carries the reply payload.
+    static let gusWatchReplyReceived =
+        Notification.Name("gus.watch.replyReceived")
 }
 
 extension WatchCommunicatorModel: AVAudioPlayerDelegate {
@@ -511,33 +576,39 @@ extension WatchCommunicatorModel: AVAudioPlayerDelegate {
     }
 }
 
-/// Continuous wrist recognition for Call mode
-/// (v0.92.3): SFSpeechRecognizer over the watch mic,
-/// live partials, and a ~1.2 s silence that ends the
-/// utterance and sends it — no dictation sheet, no
-/// Done tap. Denied authorization or an unavailable
-/// recognizer reports in plain words and the model
-/// falls back to the sheet.
-final class WatchSpeechStreamer {
-    var onPartial: ((String) -> Void)?
-    var onUtterance: ((String) -> Void)?
+/// Wrist utterance recorder for Call mode (v0.92.6):
+/// Speech does not exist on watchOS, so the wrist
+/// records and the iPhone transcribes. AVAudioRecorder
+/// with metering — speech above the threshold arms
+/// the segment, ~1.2 s of quiet after it ends the
+/// segment and hands the audio file up. A 30 s cap
+/// keeps one segment one thought. Mic denied or a
+/// recorder that won't start reports in plain words
+/// and the model falls back to the dictation sheet.
+final class WatchUtteranceRecorder {
+    var onLevel: ((Double) -> Void)?
+    var onUtteranceAudio: ((URL) -> Void)?
     var onUnavailable: ((String) -> Void)?
 
-    private let engine = AVAudioEngine()
-    private var recognizer: SFSpeechRecognizer?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var task: SFSpeechRecognitionTask?
-    private var silenceTimer: Timer?
-    private var latest = ""
+    private var recorder: AVAudioRecorder?
+    private var meterTimer: Timer?
+    private var heardSpeech = false
+    private var quietSince: Date?
+    private var startedAt: Date?
     private var running = false
 
+    /// Average power (dBFS) that counts as speech.
+    private static let speechThreshold: Float = -35
+    private static let silenceSeconds: TimeInterval = 1.2
+    private static let maxSeconds: TimeInterval = 30
+
     func start() {
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                guard status == .authorized else {
+        Task {
+            let granted = await AVAudioApplication.requestRecordPermission()
+            await MainActor.run {
+                guard granted else {
                     self.onUnavailable?(
-                        "Speech recognition is off for GUS on this Watch — using dictation instead. Allow it in Watch Settings → Privacy to stream.")
+                        "The microphone is off for GUS on this Watch — using dictation instead. Allow it in Watch Settings → Privacy → Microphone to call hands-free.")
                     return
                 }
                 self.begin()
@@ -547,46 +618,34 @@ final class WatchSpeechStreamer {
 
     private func begin() {
         stop()
-        recognizer = SFSpeechRecognizer(locale: Locale.current)
-        guard let recognizer, recognizer.isAvailable else {
-            onUnavailable?(
-                "Speech recognition isn't available right now — using dictation instead.")
-            return
-        }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default)
             try session.setActive(true, options: .notifyOthersOnDeactivation)
-            let request = SFSpeechAudioBufferRecognitionRequest()
-            request.shouldReportPartialResults = true
-            self.request = request
-            latest = ""
-            let input = engine.inputNode
-            let format = input.outputFormat(forBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) {
-                [weak self] buffer, _ in
-                self?.request?.append(buffer)
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("gus-utterance-\(UUID().uuidString).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 16_000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+            ]
+            let recorder = try AVAudioRecorder(url: url, settings: settings)
+            recorder.isMeteringEnabled = true
+            guard recorder.record() else {
+                onUnavailable?(
+                    "The Watch microphone couldn't start — using dictation instead.")
+                return
             }
-            engine.prepare()
-            try engine.start()
+            self.recorder = recorder
+            heardSpeech = false
+            quietSince = nil
+            startedAt = Date()
             running = true
-            task = recognizer.recognitionTask(with: request) {
-                [weak self] result, error in
-                guard let self else { return }
-                if let result {
-                    let text = result.bestTranscription.formattedString
-                    DispatchQueue.main.async {
-                        self.latest = text
-                        self.onPartial?(text)
-                        self.armSilenceTimer()
-                        if result.isFinal { self.finish() }
-                    }
-                }
-                if error != nil {
-                    DispatchQueue.main.async {
-                        if !self.latest.isEmpty { self.finish() }
-                    }
-                }
+            meterTimer = Timer.scheduledTimer(
+                withTimeInterval: 0.1, repeats: true
+            ) { [weak self] _ in
+                self?.tick()
             }
         } catch {
             onUnavailable?(
@@ -594,33 +653,50 @@ final class WatchSpeechStreamer {
         }
     }
 
-    private func armSilenceTimer() {
-        silenceTimer?.invalidate()
-        guard !latest.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        silenceTimer = Timer.scheduledTimer(
-            withTimeInterval: 1.2, repeats: false
-        ) { [weak self] _ in
-            self?.finish()
+    private func tick() {
+        guard running, let recorder else { return }
+        recorder.updateMeters()
+        let power = recorder.averagePower(forChannel: 0)
+        onLevel?(min(1, max(0, Double((power + 60) / 60))))
+        let now = Date()
+        if power > Self.speechThreshold {
+            heardSpeech = true
+            quietSince = nil
+        } else if heardSpeech {
+            if quietSince == nil { quietSince = now }
+            if let quietSince,
+               now.timeIntervalSince(quietSince) >= Self.silenceSeconds {
+                finish()
+                return
+            }
+        }
+        if let startedAt,
+           now.timeIntervalSince(startedAt) >= Self.maxSeconds {
+            if heardSpeech {
+                finish()
+            } else {
+                // Half a minute of nothing is a hang-up
+                // in everything but name; restart the
+                // segment rather than sending silence.
+                begin()
+            }
         }
     }
 
     private func finish() {
-        let text = latest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let recorder else { return }
+        let url = recorder.url
         stop()
-        if !text.isEmpty { onUtterance?(text) }
+        onUtteranceAudio?(url)
     }
 
     func stop() {
-        silenceTimer?.invalidate()
-        if running {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            running = false
-        }
-        request?.endAudio()
-        task?.cancel()
-        request = nil
-        task = nil
-        latest = ""
+        meterTimer?.invalidate()
+        meterTimer = nil
+        recorder?.stop()
+        recorder = nil
+        running = false
+        heardSpeech = false
+        quietSince = nil
     }
 }

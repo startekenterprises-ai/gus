@@ -1,5 +1,6 @@
 import Foundation
 import ShieldKit
+import Speech
 
 /// The iPhone half of the wrist communicator (v0.92.2):
 /// an utterance dictated on the Watch arrives here and
@@ -62,6 +63,74 @@ final class WatchCommunicatorHandler {
         chain = task
         await task.value
         return result ?? (false, "", "Gus", "GUS didn't reply to that.")
+    }
+
+    /// Answer one recorded wrist utterance (v0.92.6):
+    /// Speech does not exist on watchOS, so the wrist
+    /// records and this phone transcribes with the same
+    /// recognizer the call screen uses — on-device when
+    /// the system allows it — then the words run the
+    /// ordinary exchange. Transcription failure is
+    /// plain words, never a guess.
+    func answerAudio(
+        fileURL: URL, personaID: String, exchangeID: String
+    ) async -> (ok: Bool, reply: String, personaName: String,
+                detail: String, userText: String) {
+        switch await transcribe(fileURL: fileURL) {
+        case .success(let text):
+            let result = await answer(
+                text: text, personaID: personaID, exchangeID: exchangeID)
+            return (result.ok, result.reply, result.personaName,
+                    result.detail, text)
+        case .failure(let words):
+            return (false, "", "Gus", words, "")
+        }
+    }
+
+    private enum Transcription {
+        case success(String)
+        case failure(String)
+    }
+
+    private func transcribe(fileURL: URL) async -> Transcription {
+        let status = await withCheckedContinuation {
+            (c: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in
+            SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) }
+        }
+        guard status == .authorized else {
+            return .failure(
+                "Speech recognition isn't allowed for GUS on your iPhone — enable it in Settings → GUS → Speech Recognition, then call again. The Mic button's dictation still works.")
+        }
+        guard let recognizer = SFSpeechRecognizer(
+                locale: Locale(identifier: "en-US")),
+              recognizer.isAvailable else {
+            return .failure(
+                "Speech recognition isn't available on your iPhone right now — the Mic button's dictation still works.")
+        }
+        let request = SFSpeechURLRecognitionRequest(url: fileURL)
+        if recognizer.supportsOnDeviceRecognition {
+            request.requiresOnDeviceRecognition = true
+        }
+        return await withCheckedContinuation { continuation in
+            var resumed = false
+            var task: SFSpeechRecognitionTask?
+            task = recognizer.recognitionTask(with: request) { result, error in
+                guard !resumed else { return }
+                if let result, result.isFinal {
+                    resumed = true
+                    let text = result.bestTranscription.formattedString
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    continuation.resume(returning: text.isEmpty
+                        ? .failure("I didn't catch that — try again, a little closer to the Watch.")
+                        : .success(text))
+                } else if error != nil {
+                    resumed = true
+                    continuation.resume(returning: .failure(
+                        "I didn't catch that — try again, a little closer to the Watch."))
+                }
+                _ = task
+            }
+        }
     }
 
     private func runExchange(

@@ -148,6 +148,21 @@ extension WatchSnapshotModel: WCSessionDelegate {
     /// deletes the delivered file when this returns, so
     /// copy it first, then hand kind + copy + metadata
     /// to the communicator model by notification.
+    /// The phone's reply to a recorded utterance
+    /// (v0.92.6) — hand it to the communicator model
+    /// by notification, like file transfers.
+    nonisolated func session(
+        _ session: WCSession,
+        didReceiveMessage message: [String: Any]
+    ) {
+        guard let payload = message[WatchLink.replyKey] as? [String: Any]
+        else { return }
+        var info: [AnyHashable: Any] = [:]
+        for (key, value) in payload { info[key] = value }
+        NotificationCenter.default.post(
+            name: .gusWatchReplyReceived, object: nil, userInfo: info)
+    }
+
     nonisolated func session(
         _ session: WCSession,
         didReceive file: WCSessionFile

@@ -46,6 +46,20 @@ extension WatchLink {
     /// for an exchange it already fell back from.
     static let fileKindKey = "gusWatchFileKind"
     static let audioFileKind = "replyAudio"
+    /// Watch → phone recorded utterance (v0.92.6):
+    /// Speech does not exist on watchOS, so Call mode
+    /// records on the wrist and the audio file rides
+    /// here for the iPhone to transcribe. Metadata
+    /// carries exchange + persona, like reply audio.
+    static let utteranceAudioFileKind = "utteranceAudio"
+    static let personaIDKey = "personaID"
+    /// Phone → Watch reply to a recorded utterance
+    /// (v0.92.6): a live message, since a file transfer
+    /// has no reply handler — "exchangeID", "ok",
+    /// "reply", "personaName", "detail", "userText"
+    /// (the transcript, so the wrist chat shows what
+    /// the phone heard).
+    static let replyKey = "gusWatchReply"
     static let avatarFileKind = "customAvatarPortrait"
     static let exchangeIDKey = "exchangeID"
     static let sequenceKey = "sequence"

@@ -40,13 +40,25 @@ struct WatchCommunicatorView: View {
                     .foregroundStyle(model.errorLine == nil ? Color.secondary : Color.orange)
                     .multilineTextAlignment(.center)
                     .shadow(color: .black.opacity(0.7), radius: 3)
-                if !model.partialTranscript.isEmpty {
-                    Text(model.partialTranscript)
-                        .font(.caption)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 6)
-                        .shadow(color: .black.opacity(0.8), radius: 3)
+                if model.phase == .listening {
+                    // No live transcript on the wrist —
+                    // Speech does not exist on watchOS.
+                    // The meter is the honest sign it
+                    // hears you; the iPhone makes words.
+                    VStack(spacing: 2) {
+                        HStack(spacing: 3) {
+                            ForEach(0..<7, id: \.self) { bar in
+                                Capsule()
+                                    .fill(Double(bar) / 7 < model.listeningLevel
+                                        ? Color.orange : Color.gray.opacity(0.4))
+                                    .frame(width: 4, height: 6 + CGFloat(bar) * 2)
+                            }
+                        }
+                        Text("Your iPhone turns this into words")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .shadow(color: .black.opacity(0.7), radius: 3)
+                    }
                 }
                 if let voiceLabel = model.voiceLabel, model.phase == .speaking {
                     Text(voiceLabel)
