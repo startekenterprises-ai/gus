@@ -365,7 +365,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "for f in "$SRCROOT"/WatchIconMasters/*.png.b64; do [ -f "$f" ] && base64 -d < "$f" > "$SRCROOT/Watch/Assets.xcassets/AppIcon.appiconset/$(basename "${f%.b64}")"; done; for f in "$SRCROOT"/Watch/Assets.xcassets/Avatar*.imageset/*.jpg.b64; do [ -f "$f" ] && base64 -d < "$f" > "${f%.b64}"; done";
+			shellScript = "for f in \"$SRCROOT\"/WatchIconMasters/*.png.b64; do [ -f \"$f\" ] && base64 -d < \"$f\" > \"$SRCROOT/Watch/Assets.xcassets/AppIcon.appiconset/$(basename \"${f%.b64}\")\"; done; for f in \"$SRCROOT\"/Watch/Assets.xcassets/Avatar*.imageset/*.jpg.b64; do [ -f \"$f\" ] && base64 -d < \"$f\" > \"${f%.b64}\"; done";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -451,7 +451,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -474,7 +474,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -498,7 +498,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.broadcast;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -524,7 +524,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.broadcast;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -549,7 +549,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GUS listens on your Watch while a communicator call you started is running — that is the call.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "GUS turns your speech into text on your Watch during a communicator call so it can answer you.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.startekenterprises.gus;
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -574,7 +574,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GUS listens on your Watch while a communicator call you started is running — that is the call.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "GUS turns your speech into text on your Watch during a communicator call so it can answer you.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.startekenterprises.gus;
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -599,7 +599,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp.complications;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -625,7 +625,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.92.4;
+				MARKETING_VERSION = 0.92.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp.complications;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
