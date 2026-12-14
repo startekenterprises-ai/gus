@@ -38,8 +38,8 @@ test("Everyday undeletable, others deletable, copy present", () => {
 test("watch: name/status on top scrim, pills un-truncated", () => {
   assert.ok(watch.includes("off the face"));
   assert.ok(watch.includes('case nameTag = "Name"'));
-  assert.ok(watch.includes('case message = "Msg"'));
-  assert.ok(watch.includes('case captions = "Caps"'));
+  assert.ok(watch.includes('case message = "Message"'));
+  assert.ok(watch.includes('case captions = "Captions"'));
   assert.ok(watch.includes(".fixedSize()"));
 });
 

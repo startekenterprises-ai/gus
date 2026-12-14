@@ -688,6 +688,7 @@ struct ChatView: View {
             }
             .padding(.top, 10)
         } else {
+            VStack(spacing: 2) {
             Button {
                 showPersonaPicker = true
             } label: {
@@ -726,6 +727,15 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Choose persona")
+            // Brain pull-down (v0.92.16, Glenn): switch
+            // brains from the chat header, outside the
+            // persona button so the menu is its own
+            // control; downloaded only, next message
+            // loads it.
+            if model.mode == .onDevice {
+                BrainPullDown()
+            }
+            }
             .padding(.top, 10)
         }
     }

@@ -31,10 +31,10 @@ const model = read("apps/ios/Watch/WatchCommunicatorModel.swift");
 const app = read("apps/ios/Watch/GUSWatchApp.swift");
 
 test("crown is volume during a call: rotation bound, focused only mid-call", () => {
-  assert.match(view, /@State private var crownVolume = 1\.0/);
+  assert.match(view, /@State private var crownRaw = 0\.0/);
   assert.match(view, /\.focusable\(model\.callActive\)/);
-  assert.match(view, /\.digitalCrownRotation\(\s*\n\s*\$crownVolume, from: 0, through: 1, by: 0\.05/);
-  assert.match(view, /if model\.callActive \{ model\.setCallVolume\(Float\(value\)\) \}/);
+  assert.match(view, /\.digitalCrownRotation\(\s*\n\s*\$crownRaw, from: 0, through: 1, by: 0\.05/);
+  assert.match(view, /if model\.callActive \{ model\.setCallVolume\(Float\(1 - value\)\) \}/);
   assert.match(view, /crownFocused = active/);
 });
 
@@ -108,11 +108,11 @@ test("help copy matches: crown volume, launch-into-call, Song mode limits", () =
   assert.match(entry!.body, /iOS does not share other apps' music/);
 });
 
-test("version 0.92.15 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.15"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.15/);
-  assert.equal((read("site-facts.json").match(/0\.92\.15/g) ?? []).length, 2);
+test("version 0.92.16 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.16"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.16/);
+  assert.equal((read("site-facts.json").match(/0\.92\.16/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.15/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.16/g) ?? []).length, 8);
 });

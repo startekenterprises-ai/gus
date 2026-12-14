@@ -285,3 +285,83 @@ struct BrainSetupSheet: View {
         }
     }
 }
+
+
+/// Brain pull-down (v0.92.16, Glenn): switch the active
+/// persona's brain from the call bar or the chat header
+/// without digging through Settings. Downloaded brains
+/// switch at once (the next turn loads them — the same
+/// per-persona assignment the persona card writes);
+/// brains not on the phone say so and point at the
+/// download instead of pretending to switch.
+struct BrainPullDown: View {
+    /// Bumped on every pick so the label re-reads the
+    /// assignment it just wrote.
+    @State private var pickCount = 0
+
+    private var current: ModelDownloadEntry? {
+        _ = pickCount
+        return ActiveBrain.resolved(
+            forPersonaID: LocalBrain.activeStarter?.id)
+    }
+
+    var body: some View {
+        Menu {
+            Section("Brain — switches on the next turn") {
+                ForEach(GUSModelManifest.basicsEntries, id: \.id) { entry in
+                    brainItem(entry)
+                }
+            }
+            if let current,
+               !GUSModelManifest.basicsEntries.contains(
+                   where: { $0.id == current.id }) {
+                Section("Current, from Advanced") {
+                    brainItem(current)
+                }
+            }
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.12))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "brain.head.profile")
+                        .font(.body)
+                        .foregroundColor(.secondary)
+                }
+                Text("Brain")
+                    .font(.caption)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityLabel(
+            "Brain — now \(current?.plainName ?? "none downloaded"). Tap to switch brain; it loads on the next turn.")
+    }
+
+    @ViewBuilder
+    private func brainItem(_ entry: ModelDownloadEntry) -> some View {
+        let downloaded = ModelStore.isPresent(entry)
+        Button {
+            guard downloaded else { return }
+            if let personaID = LocalBrain.activeStarter?.id {
+                PersonaBrainAssignment.setBrainID(
+                    entry.id, forPersona: personaID)
+            } else {
+                ActiveBrain.select(entry)
+            }
+            pickCount += 1
+        } label: {
+            if current?.id == entry.id {
+                Label("\(entry.plainName) — in use",
+                      systemImage: "checkmark")
+            } else if downloaded {
+                Text("\(entry.plainName) — Downloaded")
+            } else {
+                Label("\(entry.plainName) — download in Settings → Brain",
+                      systemImage: "arrow.down.circle")
+            }
+        }
+        .disabled(!downloaded)
+    }
+}

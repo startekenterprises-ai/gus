@@ -33,7 +33,7 @@ test("PiP hides in reflection mode; no-avatar falls back untouched", () => {
 
 test("two reflection circles, dragged as a pair, tap to resize", () => {
   const pair = callView.slice(callView.indexOf("eyeReflectionPair"));
-  assert.equal((pair.match(/eyeReflectionCircle\(diameter: diameter\)/g) ?? []).length, 2);
+  assert.equal((pair.match(/eyeReflectionCircle\(/g) ?? []).length >= 2, true);
   assert.match(pair, /DragGesture\(\)/);
   assert.match(pair, /setEyeAlignment\(/);
   assert.match(pair, /MagnificationGesture\(\)/);
@@ -45,7 +45,7 @@ test("front feed preferred, back only when that is all that runs", () => {
   assert.match(session, /let slot: WatchCameraSlot = eyeReflectionIsFront \? \.front : \.back/);
   assert.match(session, /watchCapture\.latestFrame\(for: slot\)/);
   // Reflection mirrors the front feed.
-  assert.match(callView, /scaleEffect\(x: call\.eyeReflectionIsFront \? -1 : 1, y: 1\)/);
+  assert.match(callView, /call\.eyeReflectionBoth \? front/);
 });
 
 test("help registry names the option", () => {

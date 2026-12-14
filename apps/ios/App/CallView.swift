@@ -974,13 +974,13 @@ struct CallView: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 170)
-                Button(eyeAutoActive ? "Auto ✓" : "Auto") {
+                Button(eyeAutoActive ? "Auto ✓" : "Auto — stays in his eyes") {
                     eyeAutoAlign = true
                     eyeManualOverride = false
                 }
                 .font(.caption).fontWeight(.semibold)
                 .fixedSize()
-                .accessibilityLabel("Auto-align on the avatar's eyes")
+                .accessibilityLabel("Auto — the pupils or glasses stay seated in his eyes on their own. Tap to re-enable after a manual drag.")
                 Button("Reset") { resetEyeAlignment() }
                     .font(.caption).fontWeight(.semibold)
                     .fixedSize()
@@ -1156,8 +1156,14 @@ struct CallView: View {
                            height: max(3, diameter * 0.10))
             }
             HStack(spacing: CGFloat(eyeSpacing)) {
-                eyeReflectionCircle(diameter: diameter)
-                eyeReflectionCircle(diameter: diameter)
+                // Dual lenses (v0.92.16): Both mode puts
+                // front in the left lens, rear in the
+                // right; otherwise both lenses mirror
+                // the one running camera.
+                eyeReflectionCircle(diameter: diameter, front: true)
+                eyeReflectionCircle(
+                    diameter: diameter,
+                    front: !call.eyeReflectionBoth)
             }
         }
         // Generous hit area (v0.92.0): the pair is the
@@ -1197,17 +1203,23 @@ struct CallView: View {
         .accessibilityLabel("Your reflection in the avatar's eyes — drag to align with his eyes, pinch to resize, spacing and size steppers below the stage")
     }
 
-    private func eyeReflectionCircle(diameter: CGFloat) -> some View {
+    private func eyeReflectionCircle(diameter: CGFloat, front: Bool) -> some View {
         TimelineView(.periodic(from: .now, by: 0.15)) { _ in
             Group {
-                if let image = call.eyeReflectionImage() {
+                if let image = call.eyeReflectionBoth
+                    ? call.eyeReflectionImage(front: front)
+                    : call.eyeReflectionImage() {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
                         // A reflection flips: the front
                         // feed mirrors, as the preview
-                        // layer mirrors it.
-                        .scaleEffect(x: call.eyeReflectionIsFront ? -1 : 1, y: 1)
+                        // layer mirrors it. The rear lens
+                        // does not flip.
+                        .scaleEffect(
+                            x: (call.eyeReflectionBoth ? front
+                                : call.eyeReflectionIsFront) ? -1 : 1,
+                            y: 1)
                 } else {
                     Color.black.opacity(0.85)
                 }
@@ -1856,9 +1868,9 @@ struct CallView: View {
                     ZStack {
                         Circle()
                             .fill(Color.secondary.opacity(0.12))
-                            .frame(width: 50, height: 50)
+                            .frame(width: 44, height: 44)
                         Image(systemName: "person.2.fill")
-                            .font(.title3)
+                            .font(.body)
                             .foregroundColor(.secondary)
                     }
                     Text("Persona")
@@ -1867,6 +1879,11 @@ struct CallView: View {
                 }
             }
             .accessibilityLabel("Persona — switch persona mid-call; voice and brain follow, the call keeps going")
+
+            // Brain pull-down (v0.92.16, Glenn): switch
+            // brains mid-call beside Persona/Voice;
+            // downloaded only, loads next turn.
+            BrainPullDown()
 
             CallControlButton(
                 title: "End",
@@ -3023,9 +3040,9 @@ private struct CallControlButton: View {
                 ZStack {
                     Circle()
                         .fill(filled ? fillColor : Color.secondary.opacity(0.12))
-                        .frame(width: 50, height: 50)
+                        .frame(width: 44, height: 44)
                     Image(systemName: systemImage)
-                        .font(.title3)
+                        .font(.body)
                         .foregroundColor(filled ? .white : .secondary)
                 }
                 Text(title)

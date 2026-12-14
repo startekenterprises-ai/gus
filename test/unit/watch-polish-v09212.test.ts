@@ -110,13 +110,13 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.92.15 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.15"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.15/);
-  assert.equal((read("site-facts.json").match(/0\.92\.15/g) ?? []).length, 2);
+test("version 0.92.16 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.16"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.16/);
+  assert.equal((read("site-facts.json").match(/0\.92\.16/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.15/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.16/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
@@ -128,10 +128,10 @@ test("board Image mode: picked on iPhone, synced by revision, full-screen on wri
   assert.match(face, /let maxEdge: CGFloat = 800/, "downscaled to wrist size");
   assert.match(face, /WatchBridge\.shared\.syncBoardImage/);
   const bridge = read("apps/ios/App/WatchBridge.swift");
-  assert.match(bridge, /func syncBoardImage\(revision: Int, jpeg: Data\?\)/);
+  assert.match(bridge, /func syncBoardImage\(revision: Int, jpeg: Data\?, force: Bool = false\)/);
   assert.match(bridge, /WatchLink\.boardImageFileKind/);
   assert.match(read("apps/ios/App/WatchSnapshotBuilder.swift"), /syncBoardImage\(/);
-  assert.match(view, /case image = "Img"/);
+  assert.match(view, /case image = "Image"/);
   assert.match(view, /model\.boardImageData/);
   assert.match(view, /Pick a board image on iPhone: Settings → Watch face/);
   assert.match(model, /kind == WatchLink\.boardImageFileKind/);

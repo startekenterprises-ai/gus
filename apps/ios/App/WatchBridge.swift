@@ -99,9 +99,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// sent device-to-device at runtime — never
     /// bundled. Personal-use license; replace with a
     /// licensed avatar before App Store distribution.
-    func syncCustomAvatarPortrait(revision: Int, jpeg: Data) {
+    func syncCustomAvatarPortrait(revision: Int, jpeg: Data, force: Bool = false) {
         let sentKey = "gus.watch.avatarPortraitSentRevision"
-        guard UserDefaults.standard.integer(forKey: sentKey) != revision,
+        guard force || UserDefaults.standard.integer(forKey: sentKey) != revision,
               WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else { return }
@@ -121,9 +121,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// downscaled on this phone, sent device-to-device
     /// at runtime — never bundled. Nil data at a newer
     /// revision removes it on the wrist.
-    func syncBoardImage(revision: Int, jpeg: Data?) {
+    func syncBoardImage(revision: Int, jpeg: Data?, force: Bool = false) {
         let sentKey = "gus.watch.boardImageSentRevision"
-        guard UserDefaults.standard.integer(forKey: sentKey) != revision,
+        guard force || UserDefaults.standard.integer(forKey: sentKey) != revision,
               WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else { return }

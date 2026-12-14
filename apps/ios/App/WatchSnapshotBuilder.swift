@@ -20,6 +20,13 @@ final class WatchSnapshotBuilder: ObservableObject {
     private var stateProvider: () -> SessionModel.State = { .checking }
     private var timer: Timer?
     private var started = false
+    /// First build after launch forces the avatar and
+    /// board-image transfers (v0.92.16): the revision
+    /// gate alone meant a reinstalled Watch app never
+    /// got the portrait back — the phone believed it
+    /// had already sent it. One small file per launch
+    /// is cheap insurance against a stock-face wrist.
+    private var forcedSyncDone = false
 
     /// Begin keeping the snapshot fresh. RootView calls this
     /// once, with a provider for the session model's current
@@ -65,6 +72,19 @@ final class WatchSnapshotBuilder: ObservableObject {
                 return (ok: false, detail: "Couldn't reach the core — nothing was resolved. (\(error.localizedDescription))")
             }
         }
+        // Song mode freshness (v0.92.16): rebuild the
+        // moment Apple Music changes track or state,
+        // not up to a minute later.
+        let player = MPMusicPlayerController.systemMusicPlayer
+        player.beginGeneratingPlaybackNotifications()
+        for name in [MPMusicPlayerController.nowPlayingItemDidChangeNotification,
+                     MPMusicPlayerController.playbackStateDidChangeNotification] {
+            NotificationCenter.default.addObserver(
+                forName: name, object: player, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshNow() }
+            }
+        }
         refreshNow()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             Task { @MainActor [weak self] in self?.refreshNow() }
@@ -74,14 +94,30 @@ final class WatchSnapshotBuilder: ObservableObject {
     /// The Apple Music track playing now, or nil —
     /// off, ungranted, paused, or another app's music
     /// all read the same honest nil.
-    private static func nowPlaying() -> (title: String, artist: String?)? {
-        guard UserDefaults.standard.bool(forKey: "gus.watch.nowPlayingEnabled"),
-              MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
+    /// Now Playing (v0.92.16): the system music player
+    /// IS the right API for Apple Music (the
+    /// MPNowPlayingInfoCenter only ever describes our
+    /// own app). The field failure was staleness and
+    /// silence about the reason: the snapshot rebuilt
+    /// once a minute and every nil read as "nothing
+    /// playing" — including the toggle being off or
+    /// access denied. Now the state rides the snapshot
+    /// in plain words, playback notifications rebuild
+    /// at once, and a paused-but-loaded track still
+    /// names itself.
+    private static func nowPlaying() -> (title: String?, artist: String?, state: String) {
+        guard UserDefaults.standard.bool(forKey: "gus.watch.nowPlayingEnabled") else {
+            return (nil, nil, "off")
+        }
+        guard MPMediaLibrary.authorizationStatus() == .authorized else {
+            return (nil, nil, "denied")
+        }
         let player = MPMusicPlayerController.systemMusicPlayer
-        guard player.playbackState == .playing,
-              let item = player.nowPlayingItem,
-              let title = item.title, !title.isEmpty else { return nil }
-        return (title, item.artist)
+        guard let item = player.nowPlayingItem,
+              let title = item.title, !title.isEmpty,
+              player.playbackState == .playing || player.playbackState == .paused
+        else { return (nil, nil, "nothing") }
+        return (title, item.artist, "playing")
     }
 
     func refreshNow() {
@@ -179,8 +215,9 @@ final class WatchSnapshotBuilder: ObservableObject {
             // Music access. iOS exposes the system music
             // player (Apple Music) and nothing else —
             // other apps' playback stays theirs.
-            nowPlayingTitle: Self.nowPlaying()?.title,
-            nowPlayingArtist: Self.nowPlaying()?.artist)
+            nowPlayingTitle: Self.nowPlaying().title,
+            nowPlayingArtist: Self.nowPlaying().artist,
+            nowPlayingState: Self.nowPlaying().state)
         WatchBridge.shared.publish(snapshot)
         // Imported-avatar portrait for the wrist
         // (v0.92.3): captured from the stage on this
@@ -192,11 +229,14 @@ final class WatchSnapshotBuilder: ObservableObject {
             revision: UserDefaults.standard.integer(
                 forKey: "gus.watch.boardImageRevision"),
             jpeg: UserDefaults.standard.data(
-                forKey: "gus.watch.boardImageJPEG"))
+                forKey: "gus.watch.boardImageJPEG"),
+            force: !forcedSyncDone)
         if CustomAvatarStore.shared.isActive,
            let portrait = CustomAvatarStore.shared.watchPortraitJPEG() {
             WatchBridge.shared.syncCustomAvatarPortrait(
-                revision: CustomAvatarStore.shared.revision, jpeg: portrait)
+                revision: CustomAvatarStore.shared.revision, jpeg: portrait,
+                force: !forcedSyncDone)
         }
+        forcedSyncDone = true
     }
 }

@@ -17,6 +17,10 @@ struct WatchCommunicatorView: View {
     @ObservedObject var model: WatchCommunicatorModel
     let snapshot: WatchSnapshot?
     var openChat: () -> Void
+    /// X close (v0.92.16, Glenn): end/reset any stale
+    /// session and land back on the display board, the
+    /// way Apple Music's X leaves Now Playing.
+    var closeToBoard: () -> Void = {}
 
     @State private var dictationOpen = false
     @State private var draft = ""
@@ -25,7 +29,13 @@ struct WatchCommunicatorView: View {
     /// Crown-as-volume (v0.92.13): while a call runs
     /// the crown turns this instead of paging (the app
     /// locks the page TabView away mid-call).
-    @State private var crownVolume = 1.0
+    /// Inverted crown storage (v0.92.16, Glenn's field
+    /// report): binding the crown straight to volume
+    /// moved the system indicator DOWN while scrolling
+    /// up raised the volume — opposite every other app.
+    /// The crown turns this raw value; volume is its
+    /// mirror, so scroll up = indicator up = louder.
+    @State private var crownRaw = 0.0
     @FocusState private var crownFocused: Bool
 
     private var shelf: [WatchPersona] { model.shelf(from: snapshot) }
@@ -36,6 +46,30 @@ struct WatchCommunicatorView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             avatar
+            // X close (v0.92.16): always reachable, ends
+            // and resets any live or stale session and
+            // returns to the board — a leftover call can
+            // no longer block double-tap-to-talk.
+            VStack {
+                HStack {
+                    Button {
+                        model.resetSession()
+                        closeToBoard()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption).fontWeight(.bold)
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Color.black.opacity(0.55)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close — end the session and return to the display board")
+                    Spacer()
+                }
+                Spacer()
+            }
+            .padding(.top, 16)
+            .padding(.leading, 4)
             // Name + status ride a top scrim, off the face
             // (v0.92.10, Glenn's screenshot: text sat across
             // the avatar's mouth).
@@ -133,14 +167,14 @@ struct WatchCommunicatorView: View {
         .focusable(model.callActive)
         .focused($crownFocused)
         .digitalCrownRotation(
-            $crownVolume, from: 0, through: 1, by: 0.05,
+            $crownRaw, from: 0, through: 1, by: 0.05,
             sensitivity: .medium, isContinuous: false,
             isHapticFeedbackEnabled: true)
-        .onChange(of: crownVolume) { _, value in
-            if model.callActive { model.setCallVolume(Float(value)) }
+        .onChange(of: crownRaw) { _, value in
+            if model.callActive { model.setCallVolume(Float(1 - value)) }
         }
         .onChange(of: model.callActive) { _, active in
-            crownVolume = Double(model.callVolume)
+            crownRaw = 1 - Double(model.callVolume)
             crownFocused = active
         }
         .gesture(
@@ -406,9 +440,9 @@ struct WatchDisplayBoardView: View {
 
     enum Mode: String, CaseIterable, Identifiable {
         case nameTag = "Name"
-        case message = "Msg"
-        case captions = "Caps"
-        case image = "Img"
+        case message = "Message"
+        case captions = "Captions"
+        case image = "Image"
         case nowPlaying = "Song"
         var id: String { rawValue }
     }
@@ -499,24 +533,54 @@ struct WatchDisplayBoardView: View {
             // Segmented style is unavailable on watchOS;
             // three capsule buttons give the same one-tap
             // mode switch in a watch-native shape.
-            HStack(spacing: 4) {
-                ForEach(Mode.allCases) { option in
-                    Button(option.rawValue) { mode = option }
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 6)
-                        .background(
-                            Capsule().fill(
-                                mode == option
-                                    ? Color.accentColor
-                                    : Color.gray.opacity(0.3)))
-                        .foregroundStyle(
-                            mode == option ? Color.white : Color.primary)
-                        .buttonStyle(.plain)
+            // Swipeable mode header (v0.92.16, Glenn's
+            // screenshot: five pills overflowed both
+            // edges, Song off-screen right, Name cut
+            // left). One full label at a time, chevrons
+            // and a left/right swipe move between modes,
+            // dots show where you are. Nothing truncates.
+            VStack(spacing: 3) {
+                HStack(spacing: 6) {
+                    Button { stepMode(by: -1) } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Previous board mode")
+                    Text(mode.rawValue)
+                        .font(.caption).fontWeight(.semibold)
+                        .lineLimit(1).fixedSize()
+                        .frame(minWidth: 76)
+                    Button { stepMode(by: 1) } label: {
+                        Image(systemName: "chevron.right")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Next board mode")
                 }
+                HStack(spacing: 4) {
+                    ForEach(Mode.allCases) { option in
+                        Circle()
+                            .fill(mode == option
+                                ? Color.accentColor
+                                : Color.gray.opacity(0.45))
+                            .frame(width: 5, height: 5)
+                    }
+                }
+                Text("Swipe for Name · Message · Captions · Image · Song")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        if value.translation.width < -24 {
+                            stepMode(by: 1)
+                        } else if value.translation.width > 24 {
+                            stepMode(by: -1)
+                        }
+                    })
 
             Spacer()
             if mode == .image {
@@ -570,6 +634,12 @@ struct WatchDisplayBoardView: View {
                 }
             }
         }
+    }
+
+    private func stepMode(by delta: Int) {
+        let all = Mode.allCases
+        guard let index = all.firstIndex(of: mode) else { return }
+        mode = all[(index + delta + all.count) % all.count]
     }
 
     private var boardCenterText: some View {
@@ -646,7 +716,17 @@ struct WatchDisplayBoardView: View {
             // shares; anything else honestly reads
             // as nothing playing.
             guard let title = snapshot?.nowPlayingTitle, !title.isEmpty else {
-                return "Nothing playing in Apple Music"
+                // Honest reason (v0.92.16): off, denied,
+                // and truly nothing playing are different
+                // facts and now read differently.
+                switch snapshot?.nowPlayingState {
+                case "off":
+                    return "Song is off — turn it on in iPhone Settings → Watch face"
+                case "denied":
+                    return "Music access not granted — allow it in iPhone Settings → Privacy → Media & Apple Music"
+                default:
+                    return "Nothing playing in Apple Music"
+                }
             }
             if let artist = snapshot?.nowPlayingArtist, !artist.isEmpty {
                 return "\(title) — \(artist)"

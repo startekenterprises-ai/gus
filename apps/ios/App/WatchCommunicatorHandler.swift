@@ -404,8 +404,16 @@ extension WatchCommunicatorHandler {
         append("fmt "); append32(16); append16(1); append16(1)
         append32(rate); append32(rate * 2); append16(2); append16(16)
         append("data"); append32(byteCount)
+        // Peak-normalize (v0.92.16, Glenn: wrist volume
+        // at 100% was still low — Kokoro sentences sit
+        // well under full scale). Gain brings the peak
+        // to 0.95, capped at 2.5x so a near-silent
+        // sentence isn't amplified into noise; the
+        // crown still turns it down from there.
+        let peak = samples.map { abs($0) }.max() ?? 0
+        let gain: Float = peak > 0.01 ? min(2.5, 0.95 / peak) : 1
         for sample in samples {
-            let clamped = min(1, max(-1, sample))
+            let clamped = min(1, max(-1, sample * gain))
             append16(UInt16(bitPattern: Int16(clamped * 32767)))
         }
         return data

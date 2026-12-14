@@ -174,6 +174,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
         customAvatarData = groupDefaults?.data(
             forKey: WatchLink.customAvatarDefaultsKey)
+            ?? Self.avatarPortraitFileData()
         boardImageData = groupDefaults?.data(
             forKey: WatchLink.boardImageDefaultsKey)
         recorder.onLevel = { [weak self] level in
@@ -210,6 +211,16 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             let info = note.userInfo ?? [:]
             Task { @MainActor in self?.handleReceivedFile(info) }
         }
+    }
+
+    private static var avatarPortraitFileURL: URL? {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: WatchLink.appGroup)?
+            .appendingPathComponent("custom-avatar-portrait.jpg")
+    }
+
+    private static func avatarPortraitFileData() -> Data? {
+        avatarPortraitFileURL.flatMap { try? Data(contentsOf: $0) }
     }
 
     // MARK: - Shelf
@@ -353,6 +364,24 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         chirpPlayer = try? AVAudioPlayer(data: wav)
         chirpPlayer?.volume = callVolume
         chirpPlayer?.play()
+    }
+
+    /// X close (v0.92.16, Glenn): end and reset
+    /// EVERYTHING a session holds — call, phase,
+    /// exchange ids, error — so re-entering the app
+    /// never finds a stale call blocking
+    /// double-tap-to-talk. The view returns to the
+    /// display board.
+    func resetSession() {
+        endCall()
+        currentExchangeID = nil
+        pendingPersona = nil
+        fallbackExchangeID = nil
+        errorLine = nil
+        voiceLabel = nil
+        audioTotal = 0
+        audioNextSequence = 0
+        fallbackTimer?.invalidate()
     }
 
     func endCall() {
@@ -552,6 +581,14 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             if let data = try? Data(contentsOf: url) {
                 customAvatarData = data
                 groupDefaults?.set(data, forKey: WatchLink.customAvatarDefaultsKey)
+                // File backup in the app group (v0.92.16):
+                // defaults alone lost the portrait across
+                // reinstalls; the file survives where the
+                // group container does, and the phone
+                // re-sends on launch regardless.
+                if let file = Self.avatarPortraitFileURL {
+                    try? data.write(to: file, options: .atomic)
+                }
                 if let revision = info[WatchLink.revisionKey] as? Int {
                     groupDefaults?.set(
                         revision, forKey: WatchLink.customAvatarRevisionKey)
@@ -591,6 +628,13 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback)
             try AVAudioSession.sharedInstance().setActive(true)
+            // Loud and clear (v0.92.16, Glenn: 100% was
+            // still quiet): route to the watch speaker
+            // explicitly; the Kokoro WAV itself is now
+            // peak-normalized on the phone before it
+            // rides over, which is the real gain.
+            try? AVAudioSession.sharedInstance()
+                .overrideOutputAudioPort(.speaker)
             let player = try AVAudioPlayer(contentsOf: url)
             player.delegate = self
             player.volume = callVolume

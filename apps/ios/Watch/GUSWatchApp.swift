@@ -33,7 +33,8 @@ struct GUSWatchApp: App {
                     WatchCommunicatorView(
                         model: communicator,
                         snapshot: snapshotModel.snapshot,
-                        openChat: {})
+                        openChat: {},
+                        closeToBoard: { page = 2 })
                 } else {
                     pages
                 }
@@ -78,7 +79,8 @@ struct GUSWatchApp: App {
                 WatchCommunicatorView(
                     model: communicator,
                     snapshot: snapshotModel.snapshot,
-                    openChat: { page = 1 })
+                    openChat: { page = 1 },
+                    closeToBoard: { page = 2 })
                     .tag(0)
                 WatchChatView(model: communicator)
                     .tag(1)

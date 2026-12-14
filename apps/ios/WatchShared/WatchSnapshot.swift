@@ -132,6 +132,11 @@ struct WatchSnapshot: Codable, Sendable {
     /// is not exposed to GUS at all.
     let nowPlayingTitle: String?
     let nowPlayingArtist: String?
+    /// Why Song mode has no title (v0.92.16): "off",
+    /// "denied", "nothing", or "playing" — the board
+    /// says the true one instead of always claiming
+    /// nothing is playing.
+    let nowPlayingState: String?
 
     /// How many highlights ride a snapshot — a wrist shows
     /// a handful, not a history.
@@ -171,5 +176,6 @@ extension WatchSnapshot {
         boardMessage = try c.decodeIfPresent(String.self, forKey: .boardMessage) ?? ""
         nowPlayingTitle = try c.decodeIfPresent(String.self, forKey: .nowPlayingTitle)
         nowPlayingArtist = try c.decodeIfPresent(String.self, forKey: .nowPlayingArtist)
+        nowPlayingState = try c.decodeIfPresent(String.self, forKey: .nowPlayingState)
     }
 }

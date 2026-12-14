@@ -438,6 +438,19 @@ final class CallSession: NSObject, ObservableObject {
         else { return nil }
         return UIImage(cgImage: frame)
     }
+
+    /// Dual-lens glasses (v0.92.16, Glenn): in Both
+    /// mode the left lens is the front camera and the
+    /// right lens is the rear — you in one mirror, the
+    /// room in the other. Outside Both both lenses
+    /// show the one running camera, as before.
+    var eyeReflectionBoth: Bool { watchMode == .both }
+    func eyeReflectionImage(front: Bool) -> UIImage? {
+        guard let frame = watchCapture.latestFrame(
+            for: front ? .front : .back)
+        else { return nil }
+        return UIImage(cgImage: frame)
+    }
     @Published private(set) var isMuted: Bool = false
     /// Output route: speaker (the default — calls start on
     /// speaker) or earpiece, toggled from the call screen.
