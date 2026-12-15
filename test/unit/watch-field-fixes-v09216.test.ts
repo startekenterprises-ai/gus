@@ -1,5 +1,5 @@
 /**
- * v0.92.19: Glenn's watch field report — board pills
+ * v0.92.20: Glenn's watch field report — board pills
  * overflowed, Song mode claimed nothing playing during
  * Apple Music, wrist volume low and crown indicator
  * inverted, stale call blocked double-tap, imported
@@ -21,8 +21,10 @@ test("board modes swipe, full labels, no pill overflow", () => {
   for (const label of ["Message", "Captions", "Image", "Song"]) {
     assert.ok(watchView.includes(`= "${label}"`), label);
   }
-  assert.match(watchView, /func stepMode\(by delta: Int\)/);
-  assert.match(watchView, /Tap to switch · double-tap to call/);
+  // v0.92.20: arrows/stepMode replaced by slideable pills.
+  assert.doesNotMatch(watchView, /func stepMode/);
+  assert.match(watchView, /ScrollView\(\.horizontal, showsIndicators: false\)/);
+  assert.match(watchView, /Tap for full screen · double-tap to call/);
   assert.ok(!watchView.includes('case message = "Msg"'));
 });
 
@@ -45,7 +47,7 @@ test("volume: Kokoro WAV peak-normalized, speaker route", () => {
   assert.ok(!watchModel.includes("try? AVAudioSession.sharedInstance().overrideOutputAudioPort"));
 });
 
-test("crown volume direct mapping (v0.92.19 un-inverted)", () => {
+test("crown volume direct mapping (v0.92.20 un-inverted)", () => {
   assert.match(watchView, /crownRaw/);
   assert.match(watchView, /setCallVolume\(Float\(value\)\)/);
   assert.match(watchView, /crownRaw = Double\(model\.callVolume\)/);
@@ -97,11 +99,11 @@ test("brain pull-down in call bar and chat header", () => {
   assert.match(read("apps/ios/App/ChatView.swift"), /BrainPullDown\(\)/);
 });
 
-test("version 0.92.19 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.19"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.19/);
-  assert.equal((read("site-facts.json").match(/0\.92\.19/g) ?? []).length, 2);
+test("version 0.92.20 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.20"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.20/);
+  assert.equal((read("site-facts.json").match(/0\.92\.20/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.19/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.92\.20/g) ?? []).length, 8);
 });

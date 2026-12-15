@@ -67,6 +67,12 @@ struct WatchFaceSection: View {
     @State private var boardImageNote: String?
     @State private var boardImageRevision =
         UserDefaults.standard.integer(forKey: "gus.watch.boardImageRevision")
+    /// Board type (v0.92.20, Glenn): family, size,
+    /// weight for the wrist sign, synced in the
+    /// snapshot (within a minute).
+    @AppStorage("gus.watch.boardFontFamily") private var boardFontFamily = "default"
+    @AppStorage("gus.watch.boardFontSize") private var boardFontSize = 36.0
+    @AppStorage("gus.watch.boardFontWeight") private var boardFontWeight = "bold"
 
     var body: some View {
         Section {
@@ -134,6 +140,29 @@ struct WatchFaceSection: View {
                     saveBoardImage(nil)
                 }
             }
+            Picker("Display board font", selection: $boardFontFamily) {
+                Text("Default").tag("default")
+                Text("Rounded").tag("rounded")
+                Text("Serif").tag("serif")
+                Text("Monospaced").tag("monospaced")
+            }
+            Picker("Display board size", selection: $boardFontSize) {
+                Text("Small").tag(28.0)
+                Text("Medium").tag(36.0)
+                Text("Large").tag(44.0)
+                Text("Extra large").tag(54.0)
+            }
+            Picker("Display board weight", selection: $boardFontWeight) {
+                Text("Regular").tag("regular")
+                Text("Semibold").tag("semibold")
+                Text("Bold").tag("bold")
+                Text("Heavy").tag("heavy")
+            }
+            Text(boardName.isEmpty ? "Glenn" : boardName)
+                .font(boardPreviewFont)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 4)
             Toggle("Display board — show Apple Music song", isOn: $nowPlayingEnabled)
                 .onChange(of: nowPlayingEnabled) { _, on in
                     guard on else { nowPlayingNote = nil; return }
@@ -156,12 +185,23 @@ struct WatchFaceSection: View {
                     .foregroundColor(.secondary)
             }
         } header: {
-            Text("Devices & Data — watch face")
+            shelfHeader("Devices & Data — watch face", "applewatch")
         } footer: {
             Text("No app can add a watch face or its complications automatically — Apple offers no such API, so Save to Photos plus the Watch app steps below are the whole route, for GUS and every face app. Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call records on the wrist — speak naturally, a short pause sends the recording to this iPhone to become words, and the reply speaks back sentence by sentence in the persona's own Kokoro voice from this iPhone (the Watch system voice, labeled, only if Kokoro is unavailable); tap the avatar to interrupt. Chat shows recent wrist exchanges, and the mic button is Mute — tap to stop listening, tap again to resume. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. If you imported your own avatar, its portrait syncs to the wrist for Gus — your own file, personal-use license, to be replaced with a licensed avatar before App Store distribution. Swipe up for the display board — name tag, message, live captions, or your image full-screen; set its words and image above (they reach the wrist within a minute) or dictate the words on the Watch. Tap the board text or image for full screen; Keep showing holds it front and full-contrast (watchOS still dims on its own schedule).")
         }
+        // No shared-library picker (v0.92.20,
+        // Glenn: change image crashed every time).
+        // Passing the shared library makes PhotosUI
+        // require NSPhotoLibraryUsageDescription and
+        // read-library authorization; without the
+        // usage string iOS kills the app on
+        // presentation. Nothing here needs item
+        // identifiers, so the plain out-of-process
+        // picker — no authorization, only the photo
+        // picked — is the right door. Same fix in
+        // Chat and Call.
         .photosPicker(isPresented: $boardImagePicker, selection: $boardImageItem,
-                      matching: .images, photoLibrary: .shared())
+                      matching: .images)
         .onChange(of: boardImageItem) { _, item in
             guard let item else { return }
             Task {
@@ -185,6 +225,26 @@ struct WatchFaceSection: View {
 }
 
 extension WatchFaceSection {
+    /// Live preview of the board type picks, at
+    /// wrist size, so the choice is made by eye.
+    fileprivate var boardPreviewFont: Font {
+        let weight: Font.Weight
+        switch boardFontWeight {
+        case "regular": weight = .regular
+        case "semibold": weight = .semibold
+        case "heavy": weight = .heavy
+        default: weight = .bold
+        }
+        let design: Font.Design
+        switch boardFontFamily {
+        case "rounded": design = .rounded
+        case "serif": design = .serif
+        case "monospaced": design = .monospaced
+        default: design = .default
+        }
+        return .system(size: boardFontSize, weight: weight, design: design)
+    }
+
     /// Keep or clear the board image and sync it to
     /// the wrist at once (the builder also re-syncs on
     /// its refresh, by revision).

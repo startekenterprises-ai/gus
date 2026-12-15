@@ -620,7 +620,7 @@ struct CallView: View {
                 Button("Choose from library") { showLibraryPicker = true }
                 Button("Cancel", role: .cancel) {}
             }
-            .photosPicker(isPresented: $showLibraryPicker, selection: $libraryPhotoItem, matching: .images, photoLibrary: .shared())
+            .photosPicker(isPresented: $showLibraryPicker, selection: $libraryPhotoItem, matching: .images)
             .onChange(of: libraryPhotoItem) { _, newItem in
                 guard let newItem else { return }
                 libraryPhotoItem = nil

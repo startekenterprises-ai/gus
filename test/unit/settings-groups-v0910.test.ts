@@ -82,8 +82,8 @@ test("settings groups: sidebar shows shelf headers; search matches group and sho
 });
 
 test("settings groups: iPhone headers aligned where they name the same shelves", () => {
-  assert.ok(iosSettings.includes('Text("Brain & Models")'));
-  assert.ok(iosSettings.includes('Text("Protection")'));
+  assert.ok(iosSettings.includes('shelfHeader("Brain & Models"'));
+  assert.ok(iosSettings.includes('shelfHeader("Protection"'));
   assert.ok(!iosSettings.includes('Text("Brains")'));
   assert.ok(!iosSettings.includes('Text("Shield & Privacy")'));
 });

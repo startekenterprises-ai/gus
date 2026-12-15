@@ -106,7 +106,7 @@ test("persona voice settable inside the persona, current assignment stated, both
 });
 
 test("main Settings is the default voice and lists who overrides it, both platforms", () => {
-  assert.match(iosSettings, /Text\("Voice"\)/);
+  assert.match(iosSettings, /shelfHeader\("Voice"/);
   assert.match(iosSettings, /Default now:/);
   assert.match(iosSettings, /Personas with their own voice/);
   assert.match(iosSettings, /ForEach\(LocalBrain\.allPersonas\)/);

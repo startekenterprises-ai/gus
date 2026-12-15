@@ -68,22 +68,12 @@ function section(src: string, from: string, to: string): string {
   return src.slice(a, b);
 }
 
-test("settings: the Version row stands at the About head again (v0.71.1)", () => {
-  // v0.62.0 removed the head row as a duplicate of the
-  // centered foot line. v0.71.1 (Glenn, in the field)
-  // brings it back: checking the installed build meant
-  // scrolling past every log to the very bottom. The
-  // row reads the same bundleVersion property the foot
-  // line uses, and the foot line itself is unchanged.
+test("settings: version pinned at top, About has no duplicate (v0.92.20)", () => {
   const about = settingsView.slice(settingsView.indexOf("struct AboutSection: View"));
-  const versionAt = about.indexOf('Text("Version")');
-  const buildAt = about.indexOf('Text("Build")');
-  assert.ok(versionAt >= 0 && buildAt > versionAt,
-    "the Version row is the About section's first row, above Build");
-  assert.ok(about.includes("Text(bundleVersion)"),
-    "the row reads the same bundle-sourced property the footer uses");
-  assert.ok(about.includes('Text("GUS v\\(bundleVersion)")'),
-    "the centered bottom line stays, unchanged");
+  assert.ok(settingsView.includes(".safeAreaInset(edge: .top)"));
+  assert.ok(settingsView.includes('Label("GUS v\\(bundleVersion)"'));
+  assert.ok(!about.includes('Text("Version")'));
+  assert.ok(about.indexOf('Text("Build")') >= 0);
 });
 
 test("brain line: the store holds only an explicit off, default on", () => {

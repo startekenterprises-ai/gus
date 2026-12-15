@@ -206,11 +206,11 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
   assert.match(mac, /GUS is now a communicator: full-screen persona, Call \/ Chat \/ Mic/);
 });
 
-test("version 0.92.19 in every spot (bumped)", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.19"/);
-  assert.equal((read("site-facts.json").match(/0\.92\.19/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.19"/);
+test("version 0.92.20 in every spot (bumped)", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.20"/);
+  assert.equal((read("site-facts.json").match(/0\.92\.20/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.92\.20"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.19;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.92\.20;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

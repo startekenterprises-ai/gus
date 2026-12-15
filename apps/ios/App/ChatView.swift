@@ -1416,7 +1416,7 @@ struct ChatView: View {
                         .font(.title3)
                 }
                 .accessibilityLabel("Add a photo or a persona")
-                .photosPicker(isPresented: $showPhotoPicker, selection: $model.photoItem, matching: .images, photoLibrary: .shared())
+                .photosPicker(isPresented: $showPhotoPicker, selection: $model.photoItem, matching: .images)
                 .onChange(of: model.photoItem) { _, newItem in
                     model.photoPicked(newItem)
                 }

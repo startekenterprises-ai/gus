@@ -102,6 +102,14 @@ struct SettingsView: View {
     /// keyword; empty search shows everything.
     @State private var settingsQuery = ""
     @AppStorage("gus.call.tones") private var callTones = true
+    /// Save/Done (v0.92.20, Glenn): Edit is gone —
+    /// changes were always live — and a Save button
+    /// gives the confidence tap on the way out.
+    @Environment(\.dismiss) private var dismiss
+    @State private var saveFlash = false
+    private var bundleVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
 
     private func shelfMatches(_ keywords: String) -> Bool {
         let query = settingsQuery
@@ -221,7 +229,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
-                    Text("Communications — connection & mode")
+                    shelfHeader("Communications — connection & mode", "antenna.radiowaves.left.and.right")
                 } footer: {
                     Text("On-device is the default: the call's brain and voice run on this iPhone and work with no network at all. Core mode hands the call to your GUS core — the workshop, with tools and the big model — exactly as before.")
                 }
@@ -271,7 +279,7 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("General — persona starters")
+                    shelfHeader("General — persona starters", "person.2")
                 } footer: {
                     Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
                 }
@@ -289,19 +297,45 @@ struct SettingsView: View {
                 // voice/brain/answer-style restore is the
                 // separate "Restore all settings" below.
                 Section {
-                    ForEach(personaShelf.visibleShelf) { starter in
-                        Text(starter.name)
-                    }
-                    .onMove { source, destination in
-                        personaShelf.moveVisible(
-                            fromOffsets: source, toOffset: destination)
-                    }
-                    .onDelete { offsets in
-                        let targets = offsets.map {
-                            personaShelf.visibleShelf[$0]
-                        }
-                        for starter in targets {
-                            personaShelf.hide(id: starter.id)
+                    // No Edit mode (v0.92.20, Glenn):
+                    // up/down arrows arrange, the eye
+                    // hides — every change live, the
+                    // same moveVisible record the
+                    // picker writes.
+                    ForEach(Array(personaShelf.visibleShelf.enumerated()),
+                            id: \.element.id) { index, starter in
+                        HStack {
+                            Text(starter.name)
+                            Spacer()
+                            Button {
+                                personaShelf.moveVisible(
+                                    fromOffsets: IndexSet(integer: index),
+                                    toOffset: index - 1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(index == 0)
+                            .accessibilityLabel("Move \(starter.name) up")
+                            Button {
+                                personaShelf.moveVisible(
+                                    fromOffsets: IndexSet(integer: index),
+                                    toOffset: index + 2)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(index == personaShelf.visibleShelf.count - 1)
+                            .accessibilityLabel("Move \(starter.name) down")
+                            if starter.id != "gus" {
+                                Button {
+                                    personaShelf.hide(id: starter.id)
+                                } label: {
+                                    Image(systemName: "eye.slash")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Hide \(starter.name)")
+                            }
                         }
                     }
                     if !personaShelf.hiddenShelf.isEmpty {
@@ -332,9 +366,9 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 } header: {
-                    Text("General — persona order")
+                    shelfHeader("General — persona order", "list.number")
                 } footer: {
-                    Text("Tap Edit, then drag to arrange the shelf the picker shows. Swipe a persona away to hide it — hiding keeps its words and memories, and anyone hidden can be brought back above. Gus always stays: he is the fallback. Restore default personas undoes the order and the hiding, and nothing else.")
+                    Text("Use the arrows to arrange the shelf the picker shows; the eye hides a persona — hiding keeps its words and memories, and anyone hidden can be brought back above. Gus always stays: he is the fallback. Restore default personas undoes the order and the hiding, and nothing else. Every change saves the moment you make it.")
                 }
                 .confirmationDialog(
                     "Restore default personas?",
@@ -600,7 +634,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {
-                    Text("Voice")
+                    shelfHeader("Voice", "waveform")
                 } footer: {
                     Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. Three voices sit up front; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
                 }
@@ -666,7 +700,7 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
                     kokoroRow
                 } header: {
-                    Text("Brain & Models")
+                    shelfHeader("Brain & Models", "brain")
                 } footer: {
                     Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you would rather have more smartness than sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
                 }
@@ -726,7 +760,7 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 } header: {
-                    Text("Protection")
+                    shelfHeader("Protection", "shield")
                 } footer: {
                     Text(shieldEnabled
                          ? "Shield scans on-device calls both ways — your words before the brain hears them, replies before the voice speaks them — and writes a signed receipt for every scan on this iPhone. Permissive only watches: everything is logged, nothing is stopped. Standard stops known injections and holds suspicious turns for your OK. Strict stops anything suspicious — and anything Shield can't evaluate. Rules are bundled with the app (\(ShieldScanner.rulesVersion)); they update with the app."
@@ -817,18 +851,57 @@ struct SettingsView: View {
                 AboutSection()
                     .modifier(ShelfFilter(show: shelfMatches("general about version build")))
             }
+            // Search pinned at the TOP (v0.92.20,
+            // Glenn's screenshot: it floated at the
+            // bottom over the rows). The drawer
+            // placement keeps it under the title.
             .searchable(text: $settingsQuery,
+                        placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search settings — brain, voice, watch…")
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            // v0.69.0: the Edit button is the Persona order
-            // list's door — edit mode is what shows its
-            // drag handles and hide buttons. No other
-            // section carries move/delete rows, so the
-            // rest of the form is untouched by it.
+            // One version display, pinned at the top
+            // (v0.92.20, Glenn: checking an update
+            // meant scrolling to the bottom). The
+            // About section keeps Build and the logs;
+            // its duplicate version lines are gone.
+            .safeAreaInset(edge: .top) {
+                HStack {
+                    Label("GUS v\(bundleVersion)", systemImage: "checkmark.seal")
+                        .font(.caption).fontWeight(.semibold)
+                    Spacer()
+                    if saveFlash {
+                        Label("Saved", systemImage: "checkmark")
+                            .font(.caption).fontWeight(.semibold)
+                            .foregroundColor(.green)
+                    } else {
+                        Text("Changes save as you make them")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .background(.bar)
+            }
+            // Save/Done, no Edit (v0.92.20, Glenn):
+            // changes were always live without Edit,
+            // so Edit only confused; Save persists
+            // the connection fields, flashes Saved,
+            // and closes — the confidence tap.
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
+                    Button("Save") {
+                        GUSSettings.baseURLString = coreAddress
+                        GUSSettings.token = coreToken
+                        savedNote = true
+                        saveFlash = true
+                        Task { await model.refresh() }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                            dismiss()
+                        }
+                    }
+                    .fontWeight(.semibold)
                 }
             }
             .onAppear {
@@ -944,12 +1017,6 @@ struct AboutSection: View {
     var body: some View {
         Section {
             HStack {
-                Text("Version")
-                Spacer()
-                Text(bundleVersion)
-                    .foregroundColor(.secondary)
-            }
-            HStack {
                 Text("Build")
                 Spacer()
                 Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")
@@ -1026,15 +1093,10 @@ struct AboutSection: View {
             }
             .padding(.vertical, 2)
         } header: {
-            Text("General — about")
+            shelfHeader("General — about", "info.circle")
         } footer: {
             VStack(spacing: 10) {
                 Text("The voice lines are the call path's own record — formats, route, and any playback failure with its error — kept so a silent call can say why. The download lines are the download path's own breadcrumbs — downloaded, verifying, verified, registered, ready — kept so a stopped download can say where. The vision lines are the photo path's own breadcrumbs — attempt, routed, refused, answered — kept so an unanswered photo can say why.")
-                // Perplexity's shape (v0.58.1): the form
-                // ends with the version, centered, quiet.
-                Text("GUS v\(bundleVersion)")
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
             }
         }
         .onAppear {
@@ -1052,4 +1114,16 @@ struct ShelfFilter: ViewModifier {
     func body(content: Content) -> some View {
         if show { content }
     }
+}
+
+/// Shelf header (v0.92.20, Glenn): the Mac
+/// Settings shelves, worn on iPhone — an icon and
+/// a bold title per shelf so the form reads as
+/// named shelves, not one long scroll.
+func shelfHeader(_ title: String, _ systemImage: String) -> some View {
+    Label(title, systemImage: systemImage)
+        .font(.title3).fontWeight(.bold)
+        .foregroundColor(.primary)
+        .textCase(nil)
+        .padding(.top, 8)
 }

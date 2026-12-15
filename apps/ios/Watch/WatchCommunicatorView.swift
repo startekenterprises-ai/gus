@@ -160,18 +160,19 @@ struct WatchCommunicatorView: View {
                         Image(systemName: "xmark")
                             .font(.caption).fontWeight(.bold)
                             .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
+                            .frame(width: 44, height: 44)
                             .background(Circle().fill(Color.black.opacity(0.55)))
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Close — end the session and return to the display board")
+                    .accessibilityLabel("Close — end everything and return to the display board. Press the Digital Crown to leave GUS; watchOS does not let apps quit themselves.")
                     Spacer()
                 }
                 Spacer()
             }
-            .padding(.top, 14)
+            .padding(.top, 10)
             .padding(.leading, 2)
+            .zIndex(10)
         }
         .ignoresSafeArea(edges: .bottom)
         // Crown volume (v0.92.13): focused only while
@@ -481,8 +482,8 @@ struct WatchDisplayBoardView: View {
     @State private var draft = ""
     @FocusState private var draftFocused: Bool
     /// Delayed single tap (v0.92.19, Glenn): single tap
-    /// on the board is the mode switcher (Name →
-    /// Message → Captions → Image → Song), double tap
+    /// on the board is full screen (big words,
+    /// settings hidden), double tap
     /// goes to the voice call. The single tap waits a
     /// beat so a double tap can cancel it — both
     /// firing would switch mode AND start a call.
@@ -529,7 +530,6 @@ struct WatchDisplayBoardView: View {
     private var fullScreenText: some View {
         Text(boardText)
                 .font(boardFont)
-                .fontWeight(.bold)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.4)
                 .padding(.horizontal, 4)
@@ -559,62 +559,57 @@ struct WatchDisplayBoardView: View {
 
     private var board: some View {
         VStack(spacing: 6) {
-            // Segmented style is unavailable on watchOS;
-            // three capsule buttons give the same one-tap
-            // mode switch in a watch-native shape.
-            // Swipeable mode header (v0.92.16, Glenn's
-            // screenshot: five pills overflowed both
-            // edges, Song off-screen right, Name cut
-            // left). One full label at a time, chevrons
-            // and a left/right swipe move between modes,
-            // dots show where you are. Nothing truncates.
+            // Mode pills (v0.92.20, Glenn): slideable
+            // pill buttons at the top — NOT arrows.
+            // The row scrolls horizontally, every label
+            // whole (fixedSize, no truncation), and the
+            // picked pill scrolls itself into view.
             VStack(spacing: 3) {
-                HStack(spacing: 6) {
-                    Button { stepMode(by: -1) } label: {
-                        Image(systemName: "chevron.left")
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(Mode.allCases) { option in
+                                Button {
+                                    mode = option
+                                } label: {
+                                    Text(option.rawValue)
+                                        .font(.caption)
+                                        .fontWeight(mode == option ? .bold : .regular)
+                                        .lineLimit(1)
+                                        .fixedSize()
+                                        .padding(.vertical, 5)
+                                        .padding(.horizontal, 10)
+                                        .background(Capsule().fill(
+                                            mode == option
+                                                ? Color.accentColor
+                                                : Color.gray.opacity(0.35)))
+                                        .foregroundStyle(.white)
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .id(option)
+                                .accessibilityLabel("Board mode \(option.rawValue)")
+                            }
+                        }
+                        .padding(.horizontal, 4)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Previous board mode")
-                    Text(mode.rawValue)
-                        .font(.caption).fontWeight(.semibold)
-                        .lineLimit(1).fixedSize()
-                        .frame(minWidth: 76)
-                    Button { stepMode(by: 1) } label: {
-                        Image(systemName: "chevron.right")
+                    .onChange(of: mode) { _, picked in
+                        withAnimation { proxy.scrollTo(picked, anchor: .center) }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Next board mode")
-                    Button { fullScreen = true } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Full screen board")
                 }
-                HStack(spacing: 4) {
-                    ForEach(Mode.allCases) { option in
-                        Circle()
-                            .fill(mode == option
-                                ? Color.accentColor
-                                : Color.gray.opacity(0.45))
-                            .frame(width: 5, height: 5)
-                    }
-                }
-                Text("Tap to switch · double-tap to call")
+                Text("Tap for full screen · double-tap to call")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                if let closedNote = model.closedNote {
+                    Text(closedNote)
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 4)
+                }
             }
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 24)
-                    .onEnded { value in
-                        if value.translation.width < -24 {
-                            stepMode(by: 1)
-                        } else if value.translation.width > 24 {
-                            stepMode(by: -1)
-                        }
-                    })
 
             Spacer()
             if mode == .image {
@@ -678,25 +673,18 @@ struct WatchDisplayBoardView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
-    private func stepMode(by delta: Int) {
-        let all = Mode.allCases
-        guard let index = all.firstIndex(of: mode) else { return }
-        mode = all[(index + delta + all.count) % all.count]
-    }
-
     private var boardCenterText: some View {
         Text(boardText)
             .font(boardFont)
-            .fontWeight(.bold)
             .multilineTextAlignment(.center)
             .minimumScaleFactor(0.4)
             .padding(.horizontal, 4)
             .foregroundStyle(boardForeground)
             .opacity(boardOpacity)
             .contentShape(Rectangle())
-            .onTapGesture { boardSingleTap { stepMode(by: 1) } }
+            .onTapGesture { boardSingleTap { fullScreen = true } }
             .simultaneousGesture(boardCallGestures)
-            .accessibilityLabel("\(boardText). Tap to switch board mode. Double-tap to call.")
+            .accessibilityLabel("\(boardText). Tap for full screen. Double-tap to call.")
     }
 
     /// The synced photo/logo (v0.92.12), full-bleed
@@ -713,16 +701,16 @@ struct WatchDisplayBoardView: View {
                 .frame(height: 150)
                 .clipped()
                 .contentShape(Rectangle())
-                .onTapGesture { boardSingleTap { stepMode(by: 1) } }
+                .onTapGesture { boardSingleTap { fullScreen = true } }
                 .simultaneousGesture(boardCallGestures)
-                .accessibilityLabel("Board image. Tap to switch board mode. Double-tap to call.")
+                .accessibilityLabel("Board image. Tap for full screen. Double-tap to call.")
         } else {
             Text("Pick a board image on iPhone: Settings → Watch face")
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 4)
                 .contentShape(Rectangle())
-                .onTapGesture { boardSingleTap { stepMode(by: 1) } }
+                .onTapGesture { boardSingleTap { fullScreen = true } }
                 .simultaneousGesture(boardCallGestures)
         }
     }
@@ -777,14 +765,28 @@ struct WatchDisplayBoardView: View {
         }
     }
 
+    /// Board type (v0.92.20, Glenn): family, size,
+    /// and weight are picked on the iPhone (Settings
+    /// → Watch face) and ride the snapshot here.
+    /// Captions run smaller than the sign modes.
     private var boardFont: Font {
-        switch mode {
-        case .nameTag: return .title
-        case .message: return .title3
-        case .captions: return .headline
-        case .image: return .headline
-        case .nowPlaying: return .title3
+        let base = snapshot?.boardFontSize ?? 36
+        let size = mode == .captions ? base * 0.6 : base
+        let weight: Font.Weight
+        switch snapshot?.boardFontWeight {
+        case "regular": weight = .regular
+        case "semibold": weight = .semibold
+        case "heavy": weight = .heavy
+        default: weight = .bold
         }
+        let design: Font.Design
+        switch snapshot?.boardFontFamily {
+        case "rounded": design = .rounded
+        case "serif": design = .serif
+        case "monospaced": design = .monospaced
+        default: design = .default
+        }
+        return .system(size: size, weight: weight, design: design)
     }
 
     private func saveDraft() {

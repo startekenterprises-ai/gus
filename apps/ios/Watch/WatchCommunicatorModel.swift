@@ -76,6 +76,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// Plain words when watchOS would not keep the
     /// board session — never a silent no-op.
     @Published private(set) var boardSessionNote: String?
+    /// Shown on the board after X (v0.92.20): the
+    /// honest platform truth, in plain words.
+    @Published private(set) var closedNote: String?
     private var boardVisible = false
     /// The synced display-board image (v0.92.12).
     @Published private(set) var boardImageData: Data?
@@ -314,6 +317,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// If the mic is denied or unavailable, the
     /// dictation sheet loop takes over and says why.
     func startCall(to persona: WatchPersona) {
+        closedNote = nil
         callActive = true
         callPersona = persona
         errorLine = nil
@@ -381,15 +385,40 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// double-tap-to-talk. The view returns to the
     /// display board.
     func resetSession() {
+        // Maximum close (v0.92.20, Glenn: "X still
+        // is not working to completely close the Gus
+        // app"). watchOS gives no app a way to quit
+        // itself — the Digital Crown is the exit,
+        // for every app. So X does everything an
+        // app CAN do: end the call, stop recording,
+        // playback, speech, and tones, drop the
+        // board's keep-showing session, clear all
+        // session state, land on the board, and say
+        // plainly that the crown leaves GUS.
         endCall()
+        recorder.stop()
+        stopPlayback()
+        synthesizer.stopSpeaking(at: .immediate)
+        chirpPlayer?.stop()
+        chirpPlayer = nil
+        audioPlayer?.stop()
+        audioPlayer = nil
+        stopBoardSession()
+        boardAlwaysOn = false
         currentExchangeID = nil
         pendingPersona = nil
         fallbackExchangeID = nil
         errorLine = nil
         voiceLabel = nil
+        audioQueue = [:]
         audioTotal = 0
         audioNextSequence = 0
         fallbackTimer?.invalidate()
+        meterTimer?.invalidate()
+        listeningLevel = 0
+        jawLevel = 0
+        phase = .idle
+        closedNote = "Session closed — everything stopped. Press the Digital Crown to leave GUS; watchOS doesn't let apps quit themselves."
     }
 
     func endCall() {

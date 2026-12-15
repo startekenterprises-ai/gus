@@ -257,13 +257,13 @@ test("mode switch: shallow in Chat's header and on the call screen, one state", 
 
 test("settings: five named groups — the one-long-scroll headers are gone", () => {
   for (const header of [
-    'Text("Communications — connection & mode")',
+    'shelfHeader("Communications — connection & mode"',
     // v0.91.2: the Voice group is titled for what it
     // holds — the default (main GUS) voice.
-    'Text("Voice")',
-    'Text("Brain & Models")',
-    'Text("Protection")',
-    'Text("General — persona starters")',
+    'shelfHeader("Voice"',
+    'shelfHeader("Brain & Models"',
+    'shelfHeader("Protection"',
+    'shelfHeader("General — persona starters"',
   ]) {
     assert.ok(settings.includes(header), `Settings carries the ${header} group`);
   }

@@ -122,21 +122,23 @@ test("restore clears order + hidden only — never the assignment keys", () => {
 });
 
 test("Settings: the Persona order section — drag, swipe-to-hide, bring back, restore", () => {
-  assert.match(settings, /Text\("General — persona order"\)/);
-  assert.match(settings, /ForEach\(personaShelf\.visibleShelf\)/);
-  assert.match(settings, /\.onMove \{ source, destination in/);
+  assert.match(settings, /shelfHeader\("General — persona order"/);
+  assert.match(settings, /ForEach\(Array\(personaShelf\.visibleShelf\.enumerated\(\)\)/);
+  // v0.92.20: no Edit mode — arrows move, eye hides.
+  assert.match(settings, /moveVisible\(\s*fromOffsets: IndexSet\(integer: index\),/);
   assert.match(settings, /personaShelf\.moveVisible\(/);
-  assert.match(settings, /\.onDelete \{ offsets in/);
+  assert.match(settings, /personaShelf\.hide\(id: starter\.id\)/);
   assert.match(settings, /personaShelf\.hide\(id: starter\.id\)/);
   assert.match(settings, /Text\("Hidden"\)/);
   assert.match(settings, /Button\("Bring back"\)/);
   assert.match(settings, /personaShelf\.unhide\(id: starter\.id\)/);
   assert.match(settings, /Text\("Restore default personas"\)/);
   assert.match(settings, /personaShelf\.restoreDefaults\(\)/);
-  // The EditButton door for the drag handles.
-  assert.match(settings, /EditButton\(\)/);
+  // v0.92.20: EditButton gone, Save/Done instead.
+  assert.doesNotMatch(settings, /EditButton\(\)/);
+  assert.match(settings, /Button\("Save"\)/);
   // Plain words: what the section promises.
-  assert.match(settings, /Drag to arrange the shelf|drag to arrange the shelf/);
+  assert.match(settings, /arrows to arrange the shelf/);
 });
 
 test("the Mac arrangement is its own store (v0.91.8), never the iPhone shelf", () => {

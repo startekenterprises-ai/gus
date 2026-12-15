@@ -93,7 +93,7 @@ test("one surface: Settings' Brains section is the Basics cards, once", () => {
     settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
     "Smartest (text only) is the fourth Basics card (v0.91.7)",
   );
-  assert.ok(settingsView.includes('Text("Brain & Models")'), "the section is Brain & Models (v0.91.0 grouping)");
+  assert.ok(settingsView.includes('shelfHeader("Brain & Models"'), "the section is Brain & Models (v0.91.0 grouping)");
 });
 
 test("one source of truth: the Basics list is the manifest entries, in order", () => {

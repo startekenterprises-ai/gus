@@ -84,24 +84,23 @@ test("about: the FINAL section of Settings, after Sign out", () => {
     "the call site precedes the section's own definition");
 });
 
-test("about: centered version line at the very bottom, bundle-sourced", () => {
-  assert.ok(about.includes('Text("GUS v\\(bundleVersion)")'),
-    "the footer's version line names the app and the version");
-  assert.ok(about.includes(".multilineTextAlignment(.center)"),
-    "the version line is centered, Perplexity-style");
-  assert.ok(about.includes('Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")'),
-    "the version comes from the bundle, never a literal");
+test("about: one version display, pinned at Settings top (v0.92.20)", () => {
+  // Glenn: checking an update meant scrolling to the
+  // bottom. The single display is pinned under the
+  // title; About keeps Build + logs, no duplicates.
+  assert.ok(settingsView.includes('Label("GUS v\\(bundleVersion)"'),
+    "pinned version bar names app and version");
+  assert.ok(settingsView.includes(".safeAreaInset(edge: .top)"));
+  assert.ok(!about.includes('Text("GUS v\\(bundleVersion)")'),
+    "no duplicate centered line in About");
   assert.ok(about.includes('Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")'),
-    "the Build row still reads the bundle too");
+    "the Build row still reads the bundle");
 });
 
-test("about: the Version row stands first, above Build, bundle-sourced (v0.71.1)", () => {
-  const versionAt = about.indexOf('Text("Version")');
-  const buildAt = about.indexOf('Text("Build")');
-  assert.ok(versionAt >= 0 && buildAt > versionAt,
-    "Version is the section's first row, Build below it — no scroll to check the build");
-  assert.ok(about.includes("Text(bundleVersion)"),
-    "the row shows the same bundleVersion the centered footer line uses");
+test("about: Build row stands first, no Version duplicate (v0.92.20)", () => {
+  assert.ok(!about.includes('Text("Version")'),
+    "Version lives pinned at the top, not duplicated here");
+  assert.ok(about.indexOf('Text("Build")') >= 0);
 });
 
 test("about: Chat carries no About path anymore — one door only", () => {

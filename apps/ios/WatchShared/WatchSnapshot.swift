@@ -137,6 +137,15 @@ struct WatchSnapshot: Codable, Sendable {
     /// says the true one instead of always claiming
     /// nothing is playing.
     let nowPlayingState: String?
+    /// Board type (v0.92.20, Glenn): family
+    /// ("default"/"rounded"/"serif"/"monospaced"),
+    /// size in points, weight
+    /// ("regular"/"semibold"/"bold"/"heavy") —
+    /// picked on the iPhone, worn on the wrist.
+    /// Nil in older snapshots; the board defaults.
+    let boardFontFamily: String?
+    let boardFontSize: Double?
+    let boardFontWeight: String?
 
     /// How many highlights ride a snapshot — a wrist shows
     /// a handful, not a history.
@@ -177,5 +186,8 @@ extension WatchSnapshot {
         nowPlayingTitle = try c.decodeIfPresent(String.self, forKey: .nowPlayingTitle)
         nowPlayingArtist = try c.decodeIfPresent(String.self, forKey: .nowPlayingArtist)
         nowPlayingState = try c.decodeIfPresent(String.self, forKey: .nowPlayingState)
+        boardFontFamily = try c.decodeIfPresent(String.self, forKey: .boardFontFamily)
+        boardFontSize = try c.decodeIfPresent(Double.self, forKey: .boardFontSize)
+        boardFontWeight = try c.decodeIfPresent(String.self, forKey: .boardFontWeight)
     }
 }

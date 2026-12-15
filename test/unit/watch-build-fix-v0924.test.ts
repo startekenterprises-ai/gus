@@ -24,7 +24,9 @@ test("no segmented picker style in watch targets", () => {
   }
   // Display board keeps one-tap mode switching via capsules.
   const view = read("apps/ios/Watch/WatchCommunicatorView.swift");
-  assert.match(view, /Segmented style is unavailable on watchOS/);
+  // v0.92.20: pills are slideable capsules, still no segmented.
+  assert.match(view, /slideable/);
+  assert.doesNotMatch(view, /\.pickerStyle\(\.segmented\)/);
   assert.match(view, /Capsule\(\)\.fill\(/);
 });
 

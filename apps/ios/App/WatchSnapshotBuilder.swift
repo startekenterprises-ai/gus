@@ -220,7 +220,13 @@ final class WatchSnapshotBuilder: ObservableObject {
             // other apps' playback stays theirs.
             nowPlayingTitle: Self.nowPlaying().title,
             nowPlayingArtist: Self.nowPlaying().artist,
-            nowPlayingState: Self.nowPlaying().state)
+            nowPlayingState: Self.nowPlaying().state,
+            boardFontFamily: UserDefaults.standard.string(
+                forKey: "gus.watch.boardFontFamily") ?? "default",
+            boardFontSize: UserDefaults.standard.object(
+                forKey: "gus.watch.boardFontSize") as? Double ?? 36,
+            boardFontWeight: UserDefaults.standard.string(
+                forKey: "gus.watch.boardFontWeight") ?? "bold")
         WatchBridge.shared.publish(snapshot)
         // Imported-avatar portrait for the wrist
         // (v0.92.3): captured from the stage on this

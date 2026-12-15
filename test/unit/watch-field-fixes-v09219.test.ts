@@ -1,5 +1,5 @@
 /**
- * v0.92.19: Glenn's field report — watch icon still
+ * v0.92.20: Glenn's field report — watch icon still
  * placeholder (unassigned children), X close dead,
  * crown volume backwards, call tones spec, Talk
  * complication landed on text, watch-face export
@@ -41,11 +41,11 @@ test("watch icon: every entry has role, subtypes where required", () => {
 });
 
 test("X close is topmost, scrim ignores hits", () => {
-  const xAt = watchView.indexOf("Close — end the session");
+  const xAt = watchView.indexOf("Close — end everything");
   const buttonsAt = watchView.indexOf("                buttons\n");
   assert.ok(xAt > buttonsAt, "X must render after (above) the button stack");
   assert.match(watchView, /\.allowsHitTesting\(false\)/);
-  assert.match(watchView, /frame\(width: 36, height: 36\)/);
+  assert.match(watchView, /frame\(width: 44, height: 44\)/);
 });
 
 test("crown volume direct: scroll up = louder, bar fills up", () => {
@@ -104,7 +104,7 @@ test("iPhone Settings search + Mac shelves", () => {
   for (const shelf of ["Protection", "Brain & Models",
                        "Communications — connection & mode", "Voice",
                        "General — persona starters"]) {
-    assert.ok(settings.includes(`Text("${shelf}")`), shelf);
+    assert.ok(settings.includes(`shelfHeader("${shelf}"`), shelf);
   }
   assert.match(read("apps/ios/App/WatchFaceView.swift"),
     /Devices & Data — watch face/);
@@ -112,19 +112,20 @@ test("iPhone Settings search + Mac shelves", () => {
 });
 
 test("board: single tap switches mode, double tap calls/ends", () => {
-  assert.match(watchView, /boardSingleTap \{ stepMode\(by: 1\) \}/);
+  // v0.92.20: single tap is full screen again, not mode switch.
+  assert.match(watchView, /boardSingleTap \{ fullScreen = true \}/);
   assert.match(watchView, /pendingSingleTap\?\.cancel\(\)/);
-  assert.match(watchView, /Tap to switch · double-tap to call/);
+  assert.match(watchView, /Tap for full screen · double-tap to call/);
   // Double-tap avatar ends a live call (safer than
   // single-tap-to-end, which is barge-in).
   assert.match(watchView, /Double-tap ends \(v0\.92\.19\)/);
 });
 
-test("version 0.92.19 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.19"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.19/);
+test("version 0.92.20 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.92\.20"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.92\.20/);
   const facts = read("site-facts.json");
-  assert.equal((facts.match(/0\.92\.19/g) ?? []).length, 2);
+  assert.equal((facts.match(/0\.92\.20/g) ?? []).length, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.19;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.20;/g) ?? []).length, 8);
 });
