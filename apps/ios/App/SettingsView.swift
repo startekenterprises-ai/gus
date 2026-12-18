@@ -78,7 +78,6 @@ struct SettingsView: View {
     @State private var captureFlash: Bool = VisionMode.captureFlashEnabled
     @State private var shieldEnabled: Bool = ShieldSettings.enabled
     @State private var shieldPosture: ShieldPosture = ShieldSettings.posture
-    @State private var savedNote = false
     /// v0.34.0: the delete-history confirm, and the line
     /// that says it landed.
     @State private var confirmDeleteHistory = false
@@ -106,49 +105,174 @@ struct SettingsView: View {
     /// changes were always live — and a Save button
     /// gives the confidence tap on the way out.
     @Environment(\.dismiss) private var dismiss
-    @State private var saveFlash = false
     private var bundleVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
-    private func shelfMatches(_ keywords: String) -> Bool {
+
+    /// v0.93.3 (Glenn): Settings is a popup of 100%
+    /// collapsed rooms — the main list is section rows
+    /// only (icon + name + chevron, Muse's pattern),
+    /// search pinned on the main list filters rooms,
+    /// each room carries its own search, and an X
+    /// top-right closes. No Save button: every change
+    /// applies as made, connection fields included
+    /// (written on change, refreshed on close).
+    private struct Room: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let keywords: String
+    }
+
+    private var rooms: [Room] {
+        [
+            Room(id: "communications", title: "Communications",
+                 symbol: "antenna.radiowaves.left.and.right",
+                 keywords: "communications connection core mode call hang token tailscale input"),
+            Room(id: "personas", title: "Personas",
+                 symbol: "person.2",
+                 keywords: "personas starters prompt order shelf hide general"),
+            Room(id: "voice", title: "Voice & Avatar",
+                 symbol: "waveform",
+                 keywords: "voice kokoro avatar face tones speed call transcript"),
+            Room(id: "brains", title: "Brains",
+                 symbol: "brain",
+                 keywords: "brain models download vision smarter uncensored everyday advanced storage"),
+            Room(id: "protection", title: "Protection",
+                 symbol: "shield",
+                 keywords: "protection shield security delete history data"),
+            Room(id: "watch", title: "Watch",
+                 symbol: "applewatch",
+                 keywords: "watch face board song image devices"),
+            Room(id: "general", title: "General",
+                 symbol: "gearshape",
+                 keywords: "general sign out account restore reset about version build"),
+        ]
+    }
+
+    private var visibleRooms: [Room] {
         let query = settingsQuery
             .trimmingCharacters(in: .whitespaces).lowercased()
-        return query.isEmpty || keywords.contains(query)
+        guard !query.isEmpty else { return rooms }
+        return rooms.filter {
+            $0.title.lowercased().contains(query)
+                || $0.keywords.contains(query)
+        }
+    }
+
+    private func roomMatches(_ query: String, _ keywords: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty || keywords.contains(q)
     }
 
     var body: some View {
         NavigationStack {
-            // v0.50.0 (Glenn: Settings felt like one long
-            // muddy scroll): the same settings, regrouped
-            // into named sections — Connection & Mode,
-            // Persona starters, Persona order (v0.69.0),
-            // Voice, Brain & Models, Protection (renamed
-            // v0.91.0 to match the Mac Settings shelves)
-            // — plus About
-            // and sign-out.
-            // Where two old sections merged, the absorbed
-            // section's footer rides as a caption row
-            // inside, so no words were lost.
-            Form {
+            List {
+                Section {
+                    Label("GUS v\(bundleVersion)", systemImage: "checkmark.seal")
+                        .font(.callout).fontWeight(.semibold)
+                    Text("Changes apply as you make them — tap a section to open it.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Section {
+                    ForEach(visibleRooms) { room in
+                        NavigationLink {
+                            roomDestination(room.id)
+                        } label: {
+                            Label(room.title, systemImage: room.symbol)
+                        }
+                    }
+                    if visibleRooms.isEmpty {
+                        Text("No settings match \"\(settingsQuery)\". Try a plainer word — brain, voice, watch.")
+                            .font(.callout)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $settingsQuery,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search settings — brain, voice, watch…")
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        GUSSettings.baseURLString = coreAddress
+                        GUSSettings.token = coreToken
+                        Task { await model.refresh() }
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundColor(.secondary)
+                    }
+                    .accessibilityLabel("Close settings")
+                }
+            }
+            .onAppear {
+                personaText = LocalBrain.customPrompt ?? ""
+                kokoroVoice = KokoroVoice.selected
+                shieldEnabled = ShieldSettings.enabled
+                shieldPosture = ShieldSettings.posture
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func roomDestination(_ id: String) -> some View {
+        switch id {
+        case "communications":
+            SettingsRoom(title: "Communications") { query in
+                communicationsSection(query)
+            }
+        case "personas":
+            SettingsRoom(title: "Personas") { query in
+                personaStartersSection(query)
+                personaOrderSection(query)
+            }
+        case "voice":
+            SettingsRoom(title: "Voice & Avatar") { query in
+                voiceSection(query)
+            }
+        case "brains":
+            SettingsRoom(title: "Brains") { query in
+                brainsSection(query)
+            }
+        case "protection":
+            SettingsRoom(title: "Protection") { query in
+                protectionSection(query)
+            }
+        case "watch":
+            SettingsRoom(title: "Watch") { query in
+                watchSection(query)
+            }
+        default:
+            SettingsRoom(title: "General") { query in
+                accountSection(query)
+                aboutSection(query)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func communicationsSection(_ query: String) -> some View {
                 Section {
                     TextField("Core address", text: $coreAddress)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .onChange(of: coreAddress) { newValue in
+                            GUSSettings.baseURLString = newValue
+                        }
                     SecureField("Panel token", text: $coreToken)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    Button("Save connection") {
-                        GUSSettings.baseURLString = coreAddress
-                        GUSSettings.token = coreToken
-                        savedNote = true
-                        Task { await model.refresh() }
-                    }
-                    if savedNote {
-                        Text("Saved. The token lives in this iPhone's Keychain — never in defaults, source, or logs.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
+                        .onChange(of: coreToken) { newValue in
+                            GUSSettings.token = newValue
+                        }
+                    Text("Connection changes apply as you type them; closing Settings refreshes the connection. The token lives in this iPhone's Keychain — never in defaults, source, or logs.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text("The Mac's Tailscale address is the reliable route (e.g. https://your-mac.<tailnet>:8731); the token is ~/.gus/state/panel-token on the Mac. Never expose the panel to the open internet.")
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -233,8 +357,11 @@ struct SettingsView: View {
                 } footer: {
                     Text("On-device is the default: the call's brain and voice run on this iPhone and work with no network at all. Core mode hands the call to your GUS core — the workshop, with tools and the big model — exactly as before.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("communications connection core mode call hang token tailscale")))
+                .modifier(ShelfFilter(show: roomMatches(query, "communications connection core mode call hang token tailscale")))
+    }
 
+    @ViewBuilder
+    private func personaStartersSection(_ query: String) -> some View {
                 // v0.22.0: persona starters — beginnings, not
                 // locks. A starter fills the prompt field; the
                 // field stays editable and whatever it holds is
@@ -283,8 +410,11 @@ struct SettingsView: View {
                 } footer: {
                     Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("general persona starters prompt")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general persona starters prompt")))
+    }
 
+    @ViewBuilder
+    private func personaOrderSection(_ query: String) -> some View {
                 // v0.69.0: the shelf, arranged — the
                 // operator's own order for the picker, and
                 // the soft delete (PersonaShelf): a swipe
@@ -382,8 +512,11 @@ struct SettingsView: View {
                 } message: {
                     Text("The shelf goes back to its shipped order and every hidden persona returns. Your own personas, their words, and every other setting are not touched.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("general persona order shelf hide")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general persona order shelf hide")))
+    }
 
+    @ViewBuilder
+    private func voiceSection(_ query: String) -> some View {
                 Section {
                     // v0.91.2 (voice clarity): this section
                     // is the DEFAULT voice — main GUS's own
@@ -638,8 +771,11 @@ struct SettingsView: View {
                 } footer: {
                     Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. Three voices sit up front; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("voice kokoro avatar face tones speed call")))
+                .modifier(ShelfFilter(show: roomMatches(query, "voice kokoro avatar face tones speed call")))
+    }
 
+    @ViewBuilder
+    private func brainsSection(_ query: String) -> some View {
                 Section {
                     // v0.90.8: the Basics lineup — four
                     // cards and nothing else to figure out.
@@ -704,8 +840,11 @@ struct SettingsView: View {
                 } footer: {
                     Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you want all its memory on thinking instead of sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Medical knowledge (Doctor), under Advanced, is MedGemma 1.5: HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms — by downloading it you agree to those terms and their use restrictions (general information only; not for diagnosis, treatment, or any clinical use; no use that could make Google a medical-device manufacturer).")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("brain models download vision smarter uncensored everyday")))
+                .modifier(ShelfFilter(show: roomMatches(query, "brain models download vision smarter uncensored everyday")))
+    }
 
+    @ViewBuilder
+    private func protectionSection(_ query: String) -> some View {
                 Section {
                     Toggle("Agent Shield", isOn: $shieldEnabled)
                         .onChange(of: shieldEnabled) { newValue in
@@ -778,8 +917,11 @@ struct SettingsView: View {
                 } message: {
                     Text("Every chat message on this iPhone is deleted now, and the deletion reaches your Mac on the next sync — the messages are removed there too, not just hidden. Shield security receipts are not chat content and are kept: they're your audit trail. This cannot be undone.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("protection shield security delete history data devices")))
+                .modifier(ShelfFilter(show: roomMatches(query, "protection shield security delete history data devices")))
+    }
 
+    @ViewBuilder
+    private func accountSection(_ query: String) -> some View {
                 Section {
                     Button(role: .destructive) {
                         Task { await model.signOut() }
@@ -789,7 +931,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Signs this install out of the GUS identity (the core ends its session). The connection above stays, so signing back in is one step.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("general sign out account")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general sign out account")))
 
                 // v0.59.0: Restore all settings — the one
                 // door back to shipped for every per-persona
@@ -827,8 +969,11 @@ struct SettingsView: View {
                 } message: {
                     Text("Every persona goes back to its shipped voice, brain, and answer style. Your chats, persona memories, downloaded brains, and your own personas are not touched — and neither is anything else in Settings.")
                 }
-                .modifier(ShelfFilter(show: shelfMatches("general restore reset settings")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general restore reset settings")))
+    }
 
+    @ViewBuilder
+    private func watchSection(_ query: String) -> some View {
                 // v0.22.0: About — "which version is this
                 // phone running?" had no answer anywhere in
                 // the app. v0.35.0: the section became its own
@@ -846,86 +991,13 @@ struct SettingsView: View {
                 // to Photos from here (WatchFaceView.swift
                 // carries the honest shape of the feature).
                 WatchFaceSection()
-                    .modifier(ShelfFilter(show: shelfMatches("devices data watch face board song image")))
+                    .modifier(ShelfFilter(show: roomMatches(query, "devices data watch face board song image")))
+    }
 
+    @ViewBuilder
+    private func aboutSection(_ query: String) -> some View {
                 AboutSection()
-                    .modifier(ShelfFilter(show: shelfMatches("general about version build")))
-            }
-            // Search pinned at the TOP (v0.92.20,
-            // Glenn's screenshot: it floated at the
-            // bottom over the rows). The drawer
-            // placement keeps it under the title.
-            .searchable(text: $settingsQuery,
-                        placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Search settings — brain, voice, watch…")
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            // One version display, pinned at the top
-            // (v0.92.20, Glenn: checking an update
-            // meant scrolling to the bottom). The
-            // About section keeps Build and the logs;
-            // its duplicate version lines are gone.
-            .safeAreaInset(edge: .top) {
-                HStack {
-                    Label("GUS v\(bundleVersion)", systemImage: "checkmark.seal")
-                        .font(.caption).fontWeight(.semibold)
-                    Spacer()
-                    if saveFlash {
-                        Label("Saved", systemImage: "checkmark")
-                            .font(.caption).fontWeight(.semibold)
-                            .foregroundColor(.green)
-                    } else {
-                        Text("Changes save as you make them")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 6)
-                .background(.bar)
-            }
-            // Save/Done, no Edit (v0.92.20, Glenn):
-            // changes were always live without Edit,
-            // so Edit only confused; Save persists
-            // the connection fields, flashes Saved,
-            // and closes — the confidence tap.
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Save") {
-                        GUSSettings.baseURLString = coreAddress
-                        GUSSettings.token = coreToken
-                        savedNote = true
-                        saveFlash = true
-                        Task { await model.refresh() }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                            dismiss()
-                        }
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-            .onAppear {
-                // v0.30.0: the persona picker (the avatar
-                // tap, the Personas tab) writes the same key
-                // this editor holds — re-read it on appear so
-                // a pick made there is the text shown here.
-                // The editor writes every keystroke through
-                // to the key, so this can only ever catch the
-                // field up, never clobber an edit.
-                personaText = LocalBrain.customPrompt ?? ""
-                // v0.31.0: the same coherence for the voice —
-                // a persona pick sets the persona's voice
-                // (gus.voice.kokoroVoice), and this picker's
-                // state was loaded when the view was built.
-                kokoroVoice = KokoroVoice.selected
-                // v0.35.0: the same coherence for Shield —
-                // the Shield hub's toggles write the same
-                // persisted settings this section holds, so
-                // re-read them on appear too.
-                shieldEnabled = ShieldSettings.enabled
-                shieldPosture = ShieldSettings.posture
-            }
-        }
+                    .modifier(ShelfFilter(show: roomMatches(query, "general about version build")))
     }
 
     /// The line a Settings voice preview speaks (v0.33.0):
@@ -1126,4 +1198,24 @@ func shelfHeader(_ title: String, _ systemImage: String) -> some View {
         .foregroundColor(.primary)
         .textCase(nil)
         .padding(.top, 8)
+}
+
+/// One collapsed Settings room (v0.93.3): a Form of
+/// that section's items with its own search pinned at
+/// the top filtering the room's groups by keyword.
+struct SettingsRoom<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: (String) -> Content
+    @State private var roomQuery = ""
+
+    var body: some View {
+        Form {
+            content(roomQuery)
+        }
+        .searchable(text: $roomQuery,
+                    placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Search in \(title)…")
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
 }

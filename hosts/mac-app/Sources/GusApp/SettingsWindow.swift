@@ -1258,6 +1258,14 @@ struct HelpMark: View {
 struct SettingsRootView: View {
     @ObservedObject var model: SettingsModel
     @Binding var section: SettingsSection?
+    /// v0.93.3 (Glenn): the popup's X — closes Settings
+    /// back to the app. No Save button; changes apply
+    /// as made (pane commits for secrets/policy aside).
+    var onClose: (() -> Void)? = nil
+    /// v0.93.3: search inside each pane — filters the
+    /// settings index from within the room; picking a
+    /// result jumps to that section.
+    @State private var paneQuery = ""
     /// v0.90.6: the Settings search — typing filters the
     /// section list by title + plain-words keywords
     /// (SettingsSection.searchMatches); picking a result is
@@ -1343,12 +1351,61 @@ struct SettingsRootView: View {
             Divider()
 
             VStack(spacing: 0) {
-                // The Advanced section (v0.75.0) is the one
-                // pane that is not a scrolling form: it hosts
-                // the control panel's web page full-bleed, and
-                // the page does its own scrolling. Every other
-                // pane rides the ScrollView below.
-                if (section ?? .protection) == .advanced {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(.secondary)
+                    TextField("Search in \((section ?? .protection).title)…",
+                              text: $paneQuery)
+                        .textFieldStyle(.plain)
+                        .onSubmit {
+                            if let first = SettingsSection
+                                .searchMatches(paneQuery).first {
+                                section = first
+                                paneQuery = ""
+                            }
+                        }
+                    if !paneQuery.isEmpty {
+                        Button {
+                            paneQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clear search")
+                    }
+                    Spacer()
+                    if let onClose {
+                        Button {
+                            onClose()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.title3)
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
+                        .help("Close settings")
+                        .accessibilityLabel("Close settings")
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                Divider()
+                if !paneQuery.isEmpty {
+                    // In-room search results: matching
+                    // sections, one click to jump.
+                    List(SettingsSection.searchMatches(paneQuery)) { match in
+                        Button {
+                            section = match
+                            paneQuery = ""
+                        } label: {
+                            Label(match.title, systemImage: match.symbol)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .listStyle(.inset)
+                } else if (section ?? .protection) == .advanced {
                     SettingsAdvancedView(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {

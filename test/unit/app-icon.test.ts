@@ -1,6 +1,6 @@
 /**
  * v0.67.0: the app icon — the Didone G.
- * v0.93.2: squared ring G, curved corners, 90% of
+ * v0.93.3: squared ring G, curved corners, 90% of
  * the icon, gold-leaf texture kept (Glenn).
  * v0.68.0: per-platform geometry.
  *

@@ -39,6 +39,31 @@ struct BrainManagerView: View {
 
     @State private var downloadedSort: DownloadedSort = .size
 
+    /// v0.93.3 (Glenn, Muse's Connectors pattern):
+    /// Available / Downloaded toggle over the two
+    /// lists, storage bar on top.
+    enum BrainShelf: String, CaseIterable, Identifiable {
+        case available = "Available"
+        case downloaded = "Downloaded"
+        var id: String { rawValue }
+    }
+
+    @State private var shelf: BrainShelf = .downloaded
+
+    /// Free space on this iPhone, for the storage bar
+    /// and the tight-space suggestion.
+    private var freeBytes: Int64 {
+        let attrs = try? FileManager.default.attributesOfFileSystem(
+            forPath: NSHomeDirectory())
+        return (attrs?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+    }
+
+    private var usedFraction: Double {
+        let used = Double(library.downloadedBytes)
+        let total = used + Double(freeBytes)
+        return total > 0 ? min(1, used / total) : 0
+    }
+
     /// Every brain on this iPhone, in the picked order.
     /// Sizes are the pinned totals (presence IS the size
     /// check), the same numbers the cards show.
@@ -72,6 +97,29 @@ struct BrainManagerView: View {
     var body: some View {
         List {
             Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Brains on this iPhone: \(library.downloadedSizeText)")
+                        .font(.callout).fontWeight(.semibold)
+                    ProgressView(value: usedFraction)
+                    Text("\(ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file)) free on this iPhone")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    if freeBytes > 0 && freeBytes < 10_000_000_000,
+                       let biggest = downloadedBrains.first {
+                        Text("Space is tight. If you need room, \(biggest.plainName) is the biggest downloaded brain — deleting it frees \(biggest.sizeText), and you can download it again later. Nothing is deleted for you.")
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                    }
+                }
+                Picker("Brains", selection: $shelf) {
+                    ForEach(BrainShelf.allCases) { shelf in
+                        Text(shelf.rawValue).tag(shelf)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+            if shelf == .downloaded {
+            Section {
                 if downloadedBrains.isEmpty {
                     Text("No brains on this iPhone yet — download Everyday vision from Settings, or find one in the search below.")
                         .font(.callout)
@@ -94,7 +142,8 @@ struct BrainManagerView: View {
                     Text("Brains are using \(library.downloadedSizeText) on this iPhone. Downloaded brains stay on the phone — switching between them never downloads again. Everyday vision always stays; delete any other brain to free its space, and download it again later if you want it back.")
                 }
             }
-            if !notDownloadedBrains.isEmpty {
+            }
+            if shelf == .available && !notDownloadedBrains.isEmpty {
                 Section {
                     ForEach(notDownloadedBrains, id: \.id) { entry in
                         BrainRowView(entry: entry)
@@ -105,7 +154,9 @@ struct BrainManagerView: View {
                     Text("Brains you could download — the Basics brains and the other curated brains. They use no space until you download one.")
                 }
             }
-            BrainSearchSections()
+            if shelf == .available {
+                BrainSearchSections()
+            }
         }
         .navigationTitle("Advanced — download other models")
         .navigationBarTitleDisplayMode(.inline)

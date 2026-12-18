@@ -49,6 +49,21 @@ struct RootView: View {
         .sheet(isPresented: $model.setupPresented) {
             SetupFlowView(model: model)
         }
+        // v0.93.3 (Glenn): Settings popup — modal sheet
+        // over the app with an X to close, replacing the
+        // embedded section. Selecting Settings anywhere
+        // (rail, menu, deep link) presents it; the X (or
+        // Esc) returns to Chat. Changes apply as made;
+        // pane Save buttons that commit secrets/policy
+        // to the panel remain, by design.
+        .sheet(isPresented: settingsPresentedBinding) {
+            SettingsRootView(
+                model: settingsModel,
+                section: settingsSectionBinding,
+                onClose: { model.section = .chat }
+            )
+            .frame(width: 920, height: 640)
+        }
     }
 
     /// The launch placeholder: shown for the moment between
@@ -104,10 +119,11 @@ struct RootView: View {
                             case .gateways:
                                 GatewaysView(model: model)
                             case .settings:
-                                SettingsRootView(
-                                    model: settingsModel,
-                                    section: settingsSectionBinding
-                                )
+                                // v0.93.3 (Glenn): Settings is a
+                                // popup over the app (Muse's
+                                // pattern), not an embedded
+                                // section — chat stays behind it.
+                                ChatView(model: model)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -116,7 +132,7 @@ struct RootView: View {
                     // v0.14.0: the Settings section needs the
                     // width — its own pane list rides inside it —
                     // so the right sidebar stands down there.
-                    if proxy.size.width >= 780 && model.section != .settings {
+                    if proxy.size.width >= 780 {
                         Divider()
                         SidebarView(model: model)
                     }
@@ -153,6 +169,13 @@ struct RootView: View {
     /// non-optional settingsSection underneath (a nil selection
     /// in the List reads as General, exactly as the old
     /// window's `section ?? .general` did).
+    private var settingsPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { model.section == .settings },
+            set: { if !$0 { model.section = .chat } }
+        )
+    }
+
     private var settingsSectionBinding: Binding<SettingsSection?> {
         Binding(
             get: { model.settingsSection },
