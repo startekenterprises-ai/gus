@@ -58,6 +58,20 @@ enum AvatarOutfit: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
+/// The avatar's greeting move (v0.94.7, the Mac
+/// stepped creator's Action step): chosen at creation
+/// and stored in the .vrm's asset extras as
+/// "gusAction", so the choice travels with the file.
+/// Raw values are the plain stored words.
+enum AvatarAction: String, CaseIterable, Identifiable, Sendable {
+    case idle
+    case wave
+    case bow
+    case nod
+    case spin
+    var id: String { rawValue }
+}
+
 struct AvatarCreatorOptions: Equatable, Sendable {
     var presetName: String
     var skinIndex: Int
@@ -83,6 +97,9 @@ struct AvatarCreatorOptions: Equatable, Sendable {
     /// the writer sniffs the magic for the mime type.
     var leftPhotoJPEG: Data? = nil
     var rightPhotoJPEG: Data? = nil
+    /// Greeting move stored with the avatar
+    /// (v0.94.7); presets keep the calm default.
+    var action: AvatarAction = .idle
 }
 
 enum AvatarCreatorPalette {
@@ -217,8 +234,8 @@ private struct MeshBuilder {
         let lat = 18
         let theta0 = thetaCenter - thetaSpan / 2
         let theta1 = thetaCenter + thetaSpan / 2
-        let phi0 = 0.52
-        let phi1 = 2.18
+        let phi0 = 0.45
+        let phi1 = 2.30
         var grid: [[UInt32]] = []
         for i in 0...lat {
             let phi = phi0 + (phi1 - phi0)
@@ -376,6 +393,100 @@ private struct MeshBuilder {
             triangle(ids[0], ids[2], ids[3])
         }
     }
+
+    /// A continuous tapered form of elliptical rings
+    /// (v0.94.7): the torso and hips as ONE surface
+    /// each, profiled shoulder-to-hem, instead of
+    /// stacked ellipsoids that read as segmented
+    /// Michelin rings in Glenn's full-body shot.
+    /// Profile rows are (height, half-width, depth),
+    /// bottom first; caps fan to the axis.
+    mutating func lathe(
+        profile: [(y: Double, rx: Double, rz: Double)],
+        color: AvatarSwatch, bone: Int
+    ) {
+        let seg = 28
+        var rings: [[UInt32]] = []
+        for row in profile {
+            var ring: [UInt32] = []
+            for j in 0...seg {
+                let t = 2 * Double.pi * Double(j)
+                    / Double(seg)
+                let p = Vec3(x: cos(t) * row.rx,
+                             y: row.y,
+                             z: sin(t) * row.rz)
+                let n = Vec3(x: cos(t) / max(row.rx, 0.001),
+                             y: 0,
+                             z: sin(t) / max(row.rz, 0.001))
+                ring.append(vertex(p, n, color, bone: bone))
+            }
+            rings.append(ring)
+        }
+        for i in 0..<(rings.count - 1) {
+            for j in 0..<seg {
+                triangle(rings[i][j], rings[i + 1][j],
+                         rings[i][j + 1])
+                triangle(rings[i][j + 1],
+                         rings[i + 1][j],
+                         rings[i + 1][j + 1])
+            }
+        }
+        if let first = profile.first,
+           let last = profile.last,
+           let bottom = rings.first,
+           let top = rings.last {
+            let capB = vertex(
+                Vec3(x: 0, y: first.y, z: 0),
+                Vec3(x: 0, y: -1, z: 0),
+                color, bone: bone)
+            let capT = vertex(
+                Vec3(x: 0, y: last.y, z: 0),
+                Vec3(x: 0, y: 1, z: 0),
+                color, bone: bone)
+            for j in 0..<seg {
+                triangle(capB, bottom[j + 1], bottom[j])
+                triangle(capT, top[j], top[j + 1])
+            }
+        }
+    }
+
+    /// A front panel following the chest curve
+    /// (v0.94.7): rows of (height, half-width, edge
+    /// depth, center depth) with a center column, so
+    /// the shirt V, tie, and tee hug the torso
+    /// instead of floating as flat slabs whose edges
+    /// read as two white stripes. Rows top first;
+    /// a zero half-width row is the V point.
+    mutating func frontStrip(
+        rows: [(y: Double, halfWidth: Double,
+                edgeZ: Double, centerZ: Double)],
+        color: AvatarSwatch, bone: Int
+    ) {
+        var grid: [[UInt32]] = []
+        for row in rows {
+            let normal = Vec3(x: 0, y: 0, z: 1)
+            grid.append([
+                vertex(Vec3(x: -row.halfWidth, y: row.y,
+                            z: row.edgeZ),
+                       normal, color, bone: bone),
+                vertex(Vec3(x: 0, y: row.y,
+                            z: row.centerZ),
+                       normal, color, bone: bone),
+                vertex(Vec3(x: row.halfWidth, y: row.y,
+                            z: row.edgeZ),
+                       normal, color, bone: bone),
+            ])
+        }
+        for i in 0..<(grid.count - 1) {
+            for j in 0..<2 {
+                triangle(grid[i][j], grid[i + 1][j],
+                         grid[i][j + 1])
+                triangle(grid[i][j + 1],
+                         grid[i + 1][j],
+                         grid[i + 1][j + 1])
+            }
+        }
+    }
 }
 
 // MARK: - The writer
@@ -493,8 +604,8 @@ enum AvatarCreator {
         if o.facePhotoJPEG != nil {
             face.facePatch(
                 center: Vec3(x: 0, y: 1.675, z: 0),
-                radii: Vec3(x: 0.0945, y: 0.1205, z: 0.1005),
-                bone: head)
+                radii: Vec3(x: 0.107, y: 0.135, z: 0.113),
+                bone: head, thetaSpan: 2.05)
         }
         // Side photo patches (v0.94.6): angled around
         // the head so turning shows profile likeness,
@@ -503,34 +614,35 @@ enum AvatarCreator {
         if o.leftPhotoJPEG != nil {
             leftFace.facePatch(
                 center: Vec3(x: 0, y: 1.675, z: 0),
-                radii: Vec3(x: 0.0935, y: 0.1195, z: 0.0995),
+                radii: Vec3(x: 0.106, y: 0.134, z: 0.112),
                 bone: head,
                 thetaCenter: Double.pi / 2 + 0.98,
-                thetaSpan: 0.95)
+                thetaSpan: 1.05)
         }
         if o.rightPhotoJPEG != nil {
             rightFace.facePatch(
                 center: Vec3(x: 0, y: 1.675, z: 0),
-                radii: Vec3(x: 0.0935, y: 0.1195, z: 0.0995),
+                radii: Vec3(x: 0.106, y: 0.134, z: 0.112),
                 bone: head,
                 thetaCenter: Double.pi / 2 - 0.98,
-                thetaSpan: 0.95)
+                thetaSpan: 1.05)
         }
 
-        // Head and face (v0.94.1 proportions: head
-        // ~1/7.5 of the 1.79 m figure, jaw tapered,
-        // features sized to the face — Glenn's field
-        // shot read as a giant face with oversized
-        // nose/mouth/eyes).
+        // Head and face (v0.94.7 proportions: head
+        // height 0.264 m, ~1/7 of the ~1.81 m figure
+        // — Glenn's full-body field shot read the
+        // v0.94.1 head small against the torso, so
+        // the head grew and the torso narrowed).
+        let headRadii = Vec3(x: 0.104, y: 0.132, z: 0.110)
         m.ellipsoid(center: Vec3(x: 0, y: 1.675, z: 0),
-                    radii: Vec3(x: 0.092, y: 0.118, z: 0.098),
+                    radii: headRadii,
                     color: skin, bone: head)
-        m.ellipsoid(center: Vec3(x: 0, y: 1.585, z: 0.012),
-                    radii: Vec3(x: 0.064, y: 0.064, z: 0.072),
+        m.ellipsoid(center: Vec3(x: 0, y: 1.580, z: 0.012),
+                    radii: Vec3(x: 0.072, y: 0.070, z: 0.080),
                     color: skin, bone: head)
         let hasPhoto = o.facePhotoJPEG != nil
         for side in [1.0, -1.0] {
-            m.ellipsoid(center: Vec3(x: side * 0.092, y: 1.66, z: 0),
+            m.ellipsoid(center: Vec3(x: side * 0.104, y: 1.66, z: 0),
                         radii: Vec3(x: 0.016, y: 0.030, z: 0.026),
                         color: skin, bone: head)
             // With a front photo the photo carries the
@@ -538,41 +650,41 @@ enum AvatarCreator {
             // poke through it. The mouth stays modeled
             // below the patch so lips still move.
             if hasPhoto { continue }
-            m.ellipsoid(center: Vec3(x: side * 0.034, y: 1.69, z: 0.086),
-                        radii: Vec3(x: 0.016, y: 0.011, z: 0.009),
+            m.ellipsoid(center: Vec3(x: side * 0.038, y: 1.69, z: 0.096),
+                        radii: Vec3(x: 0.017, y: 0.012, z: 0.009),
                         color: white, bone: head, tag: .eye)
-            m.ellipsoid(center: Vec3(x: side * 0.034, y: 1.69, z: 0.094),
+            m.ellipsoid(center: Vec3(x: side * 0.038, y: 1.69, z: 0.104),
                         radii: Vec3(x: 0.007, y: 0.0085, z: 0.005),
                         color: iris, bone: head, tag: .eye)
-            m.box(center: Vec3(x: side * 0.036, y: 1.72, z: 0.088),
-                  size: Vec3(x: 0.044, y: 0.007, z: 0.010),
+            m.box(center: Vec3(x: side * 0.040, y: 1.725, z: 0.098),
+                  size: Vec3(x: 0.048, y: 0.007, z: 0.010),
                   color: hair, bone: head, tag: .brow)
         }
         if !hasPhoto {
-            m.ellipsoid(center: Vec3(x: 0, y: 1.642, z: 0.098),
-                        radii: Vec3(x: 0.016, y: 0.028, z: 0.024),
+            m.ellipsoid(center: Vec3(x: 0, y: 1.640, z: 0.108),
+                        radii: Vec3(x: 0.017, y: 0.030, z: 0.026),
                         color: skin, bone: head)
         }
-        m.ellipsoid(center: Vec3(x: 0, y: 1.59, z: 0.082),
-                    radii: Vec3(x: 0.026, y: 0.008, z: 0.010),
+        m.ellipsoid(center: Vec3(x: 0, y: 1.588, z: 0.090),
+                    radii: Vec3(x: 0.028, y: 0.008, z: 0.010),
                     color: lip, bone: head, tag: .mouth)
 
         // Facial hair shell over the jaw; the mouth
         // protrudes past it so speech shapes still read.
         if o.facialHair == .stubble {
-            m.ellipsoid(center: Vec3(x: 0, y: 1.588, z: 0.004),
-                        radii: Vec3(x: 0.072, y: 0.072, z: 0.074),
+            m.ellipsoid(center: Vec3(x: 0, y: 1.583, z: 0.004),
+                        radii: Vec3(x: 0.080, y: 0.078, z: 0.082),
                         color: stubble, bone: head)
         } else if o.facialHair == .beard {
-            m.ellipsoid(center: Vec3(x: 0, y: 1.562, z: 0.008),
-                        radii: Vec3(x: 0.078, y: 0.10, z: 0.080),
+            m.ellipsoid(center: Vec3(x: 0, y: 1.556, z: 0.008),
+                        radii: Vec3(x: 0.086, y: 0.108, z: 0.088),
                         color: hair, bone: head)
         }
 
         // Hair. Bald is a choice, not a missing part.
         if o.hairStyle == .short || o.hairStyle == .long {
-            m.ellipsoid(center: Vec3(x: 0, y: 1.71, z: -0.026),
-                        radii: Vec3(x: 0.098, y: 0.106, z: 0.100),
+            m.ellipsoid(center: Vec3(x: 0, y: 1.72, z: -0.028),
+                        radii: Vec3(x: 0.110, y: 0.118, z: 0.112),
                         color: hair, bone: head)
         }
         if o.hairStyle == .long {
@@ -581,7 +693,7 @@ enum AvatarCreator {
                         color: hair, bone: chest)
             for side in [1.0, -1.0] {
                 m.ellipsoid(
-                    center: Vec3(x: side * 0.092, y: 1.52, z: -0.01),
+                    center: Vec3(x: side * 0.104, y: 1.52, z: -0.01),
                     radii: Vec3(x: 0.030, y: 0.20, z: 0.055),
                     color: hair, bone: head)
             }
@@ -589,72 +701,117 @@ enum AvatarCreator {
 
         // Glasses: rectangular frames (the Founder
         // photo), bridge, temples to the ears; lenses
-        // ride a transparent second mesh.
+        // ride a transparent second mesh. Thinner
+        // bars (v0.94.7 — the field shot's frames
+        // read boxy over the photo) centered on the
+        // eye line y 1.692 so they sit on the photo's
+        // eyes, not above them.
         if o.glasses {
             for side in [1.0, -1.0] {
-                let cx = side * 0.037
+                let cx = side * 0.038
                 let z = 0.108
-                m.box(center: Vec3(x: cx, y: 1.716, z: z),
-                      size: Vec3(x: 0.064, y: 0.006, z: 0.006),
+                m.box(center: Vec3(x: cx, y: 1.714, z: z),
+                      size: Vec3(x: 0.058, y: 0.0035, z: 0.004),
                       color: dark, bone: head)
-                m.box(center: Vec3(x: cx, y: 1.666, z: z),
-                      size: Vec3(x: 0.064, y: 0.006, z: 0.006),
+                m.box(center: Vec3(x: cx, y: 1.670, z: z),
+                      size: Vec3(x: 0.058, y: 0.0035, z: 0.004),
                       color: dark, bone: head)
-                m.box(center: Vec3(x: cx - 0.030, y: 1.691, z: z),
-                      size: Vec3(x: 0.006, y: 0.052, z: 0.006),
+                m.box(center: Vec3(x: cx - 0.027, y: 1.692, z: z),
+                      size: Vec3(x: 0.0035, y: 0.046, z: 0.004),
                       color: dark, bone: head)
-                m.box(center: Vec3(x: cx + 0.030, y: 1.691, z: z),
-                      size: Vec3(x: 0.006, y: 0.052, z: 0.006),
+                m.box(center: Vec3(x: cx + 0.027, y: 1.692, z: z),
+                      size: Vec3(x: 0.0035, y: 0.046, z: 0.004),
                       color: dark, bone: head)
-                m.cylinder(from: Vec3(x: side * 0.069, y: 1.71, z: z),
-                           to: Vec3(x: side * 0.092, y: 1.68, z: 0.0),
-                           radius: 0.0035, color: dark, bone: head)
-                lenses.box(center: Vec3(x: cx, y: 1.691, z: z),
-                           size: Vec3(x: 0.058, y: 0.046, z: 0.002),
+                m.cylinder(from: Vec3(x: side * 0.067, y: 1.708, z: z),
+                           to: Vec3(x: side * 0.104, y: 1.675, z: 0.0),
+                           radius: 0.0025, color: dark, bone: head)
+                lenses.box(center: Vec3(x: cx, y: 1.692, z: z),
+                           size: Vec3(x: 0.052, y: 0.040, z: 0.002),
                            color: white, bone: head)
             }
-            m.box(center: Vec3(x: 0, y: 1.706, z: 0.108),
-                  size: Vec3(x: 0.020, y: 0.006, z: 0.006),
+            m.box(center: Vec3(x: 0, y: 1.704, z: 0.108),
+                  size: Vec3(x: 0.020, y: 0.0035, z: 0.004),
                   color: dark, bone: head)
         }
 
         // Neck and torso.
         m.cylinder(from: Vec3(x: 0, y: 1.46, z: 0),
                    to: Vec3(x: 0, y: 1.58, z: 0),
-                   radius: 0.040, color: skin, bone: neck)
-        // Torso taper (v0.94.1): shoulders, chest,
-        // waist, hips as stacked ellipsoids instead of
-        // one barrel.
-        m.ellipsoid(center: Vec3(x: 0, y: 1.425, z: 0),
-                    radii: Vec3(x: 0.205 * w, y: 0.095, z: 0.105),
-                    color: outfit, bone: chest)
-        m.ellipsoid(center: Vec3(x: 0, y: 1.28, z: 0),
-                    radii: Vec3(x: 0.185 * w, y: 0.165, z: 0.110),
-                    color: outfit, bone: chest)
-        m.ellipsoid(center: Vec3(x: 0, y: 1.09, z: 0),
-                    radii: Vec3(x: 0.158 * w, y: 0.145, z: 0.100),
-                    color: outfit, bone: hips)
-        m.ellipsoid(center: Vec3(x: 0, y: 0.965, z: 0),
-                    radii: Vec3(x: 0.162 * w, y: 0.125, z: 0.105),
-                    color: pants, bone: hips)
+                   radius: 0.042, color: skin, bone: neck)
+        // Continuous tapered torso (v0.94.7): ONE
+        // lathed surface, shoulders 0.344 m wide at
+        // build 1.0 narrowing to a 0.276 m waist —
+        // the stacked ellipsoids read segmented and
+        // too wide in Glenn's full-body shot. Hips
+        // are their own narrower lathe under the hem.
+        m.lathe(profile: [
+            (y: 0.955, rx: 0.146 * w, rz: 0.094),
+            (y: 1.02, rx: 0.142 * w, rz: 0.092),
+            (y: 1.10, rx: 0.138 * w, rz: 0.090),
+            (y: 1.20, rx: 0.148 * w, rz: 0.096),
+            (y: 1.30, rx: 0.162 * w, rz: 0.102),
+            (y: 1.40, rx: 0.172 * w, rz: 0.104),
+            (y: 1.46, rx: 0.168 * w, rz: 0.098),
+            (y: 1.50, rx: 0.128 * w, rz: 0.082),
+            (y: 1.525, rx: 0.070 * w, rz: 0.060),
+        ], color: outfit, bone: chest)
+        m.lathe(profile: [
+            (y: 0.86, rx: 0.128 * w, rz: 0.088),
+            (y: 0.92, rx: 0.140 * w, rz: 0.094),
+            (y: 0.98, rx: 0.146 * w, rz: 0.096),
+            (y: 1.03, rx: 0.140 * w, rz: 0.092),
+        ], color: pants, bone: hips)
 
         if o.outfit == .suit {
-            // Shirt front, tie, pocket square, buttons.
-            m.box(center: Vec3(x: 0, y: 1.34, z: 0.10),
-                  size: Vec3(x: 0.090, y: 0.30, z: 0.035),
+            // Shirt V, tie, pocket square, buttons
+            // (v0.94.7): the shirt is a V panel hugging
+            // the chest curve — the old flat slab read
+            // as two white stripes with the tie lost
+            // between them. The tie is wider and a
+            // contrasting color (burgundy, or navy on
+            // a burgundy suit), with a real knot.
+            let tie = o.outfitColorIndex == 3
+                ? AvatarSwatch(name: "Tie", r: 0.07,
+                               g: 0.13, b: 0.34)
+                : AvatarSwatch(name: "Tie", r: 0.42,
+                               g: 0.08, b: 0.14)
+            m.frontStrip(rows: [
+                (y: 1.505, halfWidth: 0.058,
+                 edgeZ: 0.076, centerZ: 0.084),
+                (y: 1.42, halfWidth: 0.050,
+                 edgeZ: 0.104, centerZ: 0.108),
+                (y: 1.32, halfWidth: 0.040,
+                 edgeZ: 0.104, centerZ: 0.106),
+                (y: 1.22, halfWidth: 0.024,
+                 edgeZ: 0.100, centerZ: 0.101),
+                (y: 1.16, halfWidth: 0,
+                 edgeZ: 0.098, centerZ: 0.098),
+            ], color: white, bone: chest)
+            m.frontStrip(rows: [
+                (y: 1.46, halfWidth: 0.015,
+                 edgeZ: 0.110, centerZ: 0.112),
+                (y: 1.36, halfWidth: 0.018,
+                 edgeZ: 0.112, centerZ: 0.114),
+                (y: 1.26, halfWidth: 0.021,
+                 edgeZ: 0.107, centerZ: 0.109),
+                (y: 1.19, halfWidth: 0.020,
+                 edgeZ: 0.104, centerZ: 0.106),
+                (y: 1.15, halfWidth: 0,
+                 edgeZ: 0.102, centerZ: 0.102),
+            ], color: tie, bone: chest)
+            // Tie knot at the collar.
+            m.box(center: Vec3(x: 0, y: 1.485, z: 0.092),
+                  size: Vec3(x: 0.042, y: 0.050, z: 0.025),
+                  color: tie, bone: chest)
+            // Pocket square seated ON the chest
+            // surface (z 0.088 at x 0.092 is the
+            // lathe surface there), not floating.
+            m.box(center: Vec3(x: 0.092 * w, y: 1.375, z: 0.088),
+                  size: Vec3(x: 0.045, y: 0.030, z: 0.012),
                   color: white, bone: chest)
-            m.box(center: Vec3(x: 0, y: 1.30, z: 0.122),
-                  size: Vec3(x: 0.038, y: 0.34, z: 0.015),
-                  color: pants, bone: chest)
-            m.box(center: Vec3(x: 0, y: 1.468, z: 0.118),
-                  size: Vec3(x: 0.05, y: 0.06, z: 0.02),
-                  color: pants, bone: chest)
-            m.box(center: Vec3(x: 0.100 * w, y: 1.365, z: 0.100),
-                  size: Vec3(x: 0.05, y: 0.035, z: 0.015),
-                  color: white, bone: chest)
-            for y in [1.14, 1.06] {
-                m.ellipsoid(center: Vec3(x: 0.045, y: y, z: 0.125),
-                            radii: Vec3(x: 0.012, y: 0.012, z: 0.008),
+            for y in [1.12, 1.04] {
+                m.ellipsoid(center: Vec3(x: 0, y: y, z: 0.092),
+                            radii: Vec3(x: 0.011, y: 0.011, z: 0.006),
                             color: dark, bone: chest)
             }
         } else {
@@ -665,9 +822,18 @@ enum AvatarCreator {
                 r: min(outfit.r + 0.35, 1),
                 g: min(outfit.g + 0.35, 1),
                 b: min(outfit.b + 0.35, 1))
-            m.box(center: Vec3(x: 0, y: 1.30, z: 0.10),
-                  size: Vec3(x: 0.16 * w, y: 0.36, z: 0.035),
-                  color: tee, bone: chest)
+            m.frontStrip(rows: [
+                (y: 1.48, halfWidth: 0.070 * w,
+                 edgeZ: 0.090, centerZ: 0.098),
+                (y: 1.38, halfWidth: 0.080 * w,
+                 edgeZ: 0.096, centerZ: 0.107),
+                (y: 1.26, halfWidth: 0.078 * w,
+                 edgeZ: 0.094, centerZ: 0.103),
+                (y: 1.14, halfWidth: 0.070 * w,
+                 edgeZ: 0.090, centerZ: 0.096),
+                (y: 1.04, halfWidth: 0.068 * w,
+                 edgeZ: 0.089, centerZ: 0.095),
+            ], color: tee, bone: chest)
         }
 
         // Arms and legs, both sides.
@@ -684,35 +850,81 @@ enum AvatarCreator {
                                           : "rightLowerLeg")
             let foot = boneIndex(side > 0 ? "leftFoot"
                                           : "rightFoot")
-            m.ellipsoid(center: Vec3(x: side * 0.20 * w, y: 1.44, z: 0),
-                        radii: Vec3(x: 0.072 * w, y: 0.068, z: 0.075),
+            // Arms (v0.94.7): slimmer segments tucked
+            // closer, and the forearm bends FORWARD
+            // (+z) in bind geometry. The stage lowers
+            // the upper arm by rotating about z, which
+            // leaves +z untouched — so the bend
+            // survives as a natural elbow instead of
+            // the stiff angled hang in the field shot.
+            // Bind bones stay T-pose; only the flesh
+            // shapes change.
+            m.ellipsoid(center: Vec3(x: side * 0.185 * w, y: 1.44, z: 0),
+                        radii: Vec3(x: 0.060 * w, y: 0.062, z: 0.066),
                         color: outfit, bone: upper)
             m.cylinder(from: Vec3(x: side * 0.22, y: 1.46, z: 0),
                        to: Vec3(x: side * 0.50, y: 1.46, z: 0),
-                       radius: 0.055 * w, color: outfit,
+                       radius: 0.047 * w, color: outfit,
                        bone: upper)
+            m.ellipsoid(center: Vec3(x: side * 0.50, y: 1.46, z: 0),
+                        radii: Vec3(x: 0.042, y: 0.042, z: 0.042),
+                        color: o.outfit == .suit ? outfit : skin,
+                        bone: lower)
             m.cylinder(from: Vec3(x: side * 0.50, y: 1.46, z: 0),
-                       to: Vec3(x: side * 0.76, y: 1.46, z: 0),
-                       radius: 0.045 * w,
+                       to: Vec3(x: side * 0.74, y: 1.46, z: 0.085),
+                       radius: 0.038 * w,
                        color: o.outfit == .suit ? outfit : skin,
                        bone: lower)
-            m.ellipsoid(center: Vec3(x: side * 0.815, y: 1.46, z: 0),
-                        radii: Vec3(x: 0.062, y: 0.030, z: 0.040),
+            if o.outfit == .suit {
+                // Shirt cuff at the wrist.
+                m.cylinder(from: Vec3(x: side * 0.695, y: 1.46, z: 0.069),
+                           to: Vec3(x: side * 0.74, y: 1.46, z: 0.085),
+                           radius: 0.040 * w, color: white,
+                           bone: lower)
+            }
+            // Hand (v0.94.7): skin-tone, tapered —
+            // palm, narrower fingers, a thumb hint —
+            // instead of one flat paddle.
+            m.ellipsoid(center: Vec3(x: side * 0.795, y: 1.455, z: 0.105),
+                        radii: Vec3(x: 0.058, y: 0.020, z: 0.038),
+                        color: skin, bone: hand)
+            m.ellipsoid(center: Vec3(x: side * 0.852, y: 1.455, z: 0.115),
+                        radii: Vec3(x: 0.032, y: 0.016, z: 0.032),
+                        color: skin, bone: hand)
+            m.ellipsoid(center: Vec3(x: side * 0.775, y: 1.440, z: 0.145),
+                        radii: Vec3(x: 0.030, y: 0.014, z: 0.016),
                         color: skin, bone: hand)
             m.cylinder(from: Vec3(x: side * 0.10, y: 0.94, z: 0),
                        to: Vec3(x: side * 0.10, y: 0.50, z: 0),
-                       radius: 0.076 * w, color: pants,
+                       radius: 0.068 * w, color: pants,
                        bone: thigh)
             m.cylinder(from: Vec3(x: side * 0.10, y: 0.50, z: 0),
                        to: Vec3(x: side * 0.10, y: 0.10, z: 0),
-                       radius: 0.053 * w, color: pants,
+                       radius: 0.047 * w, color: pants,
                        bone: shin)
-            m.box(center: Vec3(x: side * 0.10, y: 0.045, z: 0.05),
-                  size: Vec3(x: 0.10, y: 0.078, z: 0.25),
+            // Sneaker (v0.94.7): white sole strip,
+            // upper, rounded toe box, heel, laces —
+            // not a grey blob. The sole is always
+            // light, the way sneakers read.
+            let sole = AvatarSwatch(name: "Sole",
+                                    r: 0.92, g: 0.92, b: 0.90)
+            m.box(center: Vec3(x: side * 0.10, y: 0.018, z: 0.055),
+                  size: Vec3(x: 0.105, y: 0.036, z: 0.27),
+                  color: sole, bone: foot)
+            m.box(center: Vec3(x: side * 0.10, y: 0.062, z: 0.045),
+                  size: Vec3(x: 0.098, y: 0.055, z: 0.24),
                   color: shoes, bone: foot)
-            m.ellipsoid(center: Vec3(x: side * 0.10, y: 0.04, z: 0.17),
-                        radii: Vec3(x: 0.055, y: 0.04, z: 0.05),
+            m.ellipsoid(center: Vec3(x: side * 0.10, y: 0.055, z: 0.155),
+                        radii: Vec3(x: 0.050, y: 0.038, z: 0.055),
                         color: shoes, bone: foot)
+            m.ellipsoid(center: Vec3(x: side * 0.10, y: 0.065, z: -0.065),
+                        radii: Vec3(x: 0.048, y: 0.045, z: 0.035),
+                        color: shoes, bone: foot)
+            for laceZ in [0.06, 0.09, 0.12] {
+                m.box(center: Vec3(x: side * 0.10, y: 0.092, z: laceZ),
+                      size: Vec3(x: 0.055, y: 0.008, z: 0.018),
+                      color: white, bone: foot)
+            }
         }
 
         return assemble(mesh: m, lenses: lenses,
@@ -1015,6 +1227,9 @@ enum AvatarCreator {
             "asset": [
                 "version": "2.0",
                 "generator": "GUS Avatar Creator (StarTek)",
+                // v0.94.7: the chosen greeting move
+                // travels inside the file.
+                "extras": ["gusAction": o.action.rawValue],
             ],
             "extensionsUsed": ["VRMC_vrm"],
             "extensions": [

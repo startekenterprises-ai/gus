@@ -32,8 +32,9 @@ test("framing: stage opens at the host's framing, full width capped", () => {
 });
 
 test("proportions: human head, tapered torso, smoother mesh", () => {
-  assert.match(creator, /radii: Vec3\(x: 0\.092, y: 0\.118, z: 0\.098\)/);
-  assert.match(creator, /Torso taper \(v0\.94\.1\)/);
+  // v0.94.7: bigger head (~1/7), lathed torso.
+  assert.match(creator, /let headRadii = Vec3\(x: 0\.104, y: 0\.132, z: 0\.110\)/);
+  assert.match(creator, /Continuous tapered torso \(v0\.94\.7\)/);
   assert.match(creator, /let lon = 28/);
   assert.match(creator, /let seg = 20/);
 });
@@ -59,16 +60,20 @@ test("voices: pull-down with current + Hear, All voices stays", () => {
 
 test("Mac parity: same creator file, choices, describe, create", () => {
   assert.equal(macCreator, creator);
-  assert.match(macSidebar, /MacAvatarCreatorSection/);
-  assert.match(macSidebar, /Create this avatar/);
+  // v0.94.7: the section became the stepped
+  // creator in its own file; the sheet hosts it.
+  assert.match(macSidebar, /MacAvatarCreatorView\(model: model\)/);
+  assert.match(
+    read("hosts/mac-app/Sources/GusApp/MacAvatarCreatorView.swift"),
+    /Create this avatar/);
   assert.match(macModel, /func createAvatar\(options: AvatarCreatorOptions\)/);
 });
 
-test("version 0.94.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.6"'));
+test("version 0.94.8 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.8"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.6"'));
+    .includes('GUS_VERSION = "0.94.8"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.8;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.8"').length - 1, 2);
 });

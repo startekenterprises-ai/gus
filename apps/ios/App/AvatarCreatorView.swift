@@ -9,6 +9,70 @@ import Vision
 /// preview on the real call stage, then "Use this
 /// avatar" puts it on stage for every persona, and
 /// "Export .vrm" shares the file anywhere.
+
+/// The creator steps, same labels, icons, and order
+/// as the Mac sheet's MacAvatarCreatorTab.
+enum AvatarCreatorTab: String, CaseIterable,
+    Identifiable {
+    case photos = "Photos"
+    case body = "Body"
+    case head = "Head"
+    case outfit = "Outfit"
+    case glasses = "Glasses"
+    case shoes = "Shoes"
+    case action = "Action"
+
+    var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .photos: return "camera"
+        case .body: return "figure.stand"
+        case .head: return "person.crop.circle"
+        case .outfit: return "tshirt"
+        case .glasses: return "eyeglasses"
+        case .shoes: return "shoeprints.fill"
+        case .action: return "hand.wave"
+        }
+    }
+}
+
+extension AvatarAction {
+    /// Plain names for the Action step; the stored
+    /// raw values stay the plain words the stage's
+    /// playAction knows (wave/bow/nod/spin).
+    var stepLabel: String {
+        switch self {
+        case .idle: return "Idle"
+        case .wave: return "Wave"
+        case .bow: return "Bow"
+        case .nod: return "Nod"
+        case .spin: return "Spin"
+        }
+    }
+
+    var stepBlurb: String {
+        switch self {
+        case .idle: return "Stands calmly, breathing."
+        case .wave: return "Raises a hand and waves hello."
+        case .bow: return "Bows from the waist."
+        case .nod: return "Nods, friendly and brief."
+        case .spin: return "Turns all the way around once."
+        }
+    }
+}
+
+/// Stepped tabs (v0.94.8, mirroring the Mac creator
+/// of v0.94.7): Photos → Body → Head → Outfit →
+/// Glasses → Shoes → Action, starting on Photos,
+/// with the live preview stage and framing picker
+/// pinned above the tabs — the full-body preview is
+/// this screen's advantage over the Mac sheet, so it
+/// never scrolls away behind a step. Preview / Use /
+/// Export stay below the tabs, always visible.
+/// Step content lives in separate computed views
+/// (the v0.93.6 lesson: one giant body expression
+/// times the type checker out at archive time).
 ///
 /// Preview mechanics, honestly: the stage serves one
 /// custom model (custom.vrm), so previewing writes
@@ -61,6 +125,13 @@ struct AvatarCreatorView: View {
     /// equal prominence, same generation after.
     @State private var photoSource = "selfies"
     @State private var showGuidedSelfies = false
+    /// Current step (v0.94.8); the creator opens on
+    /// Photos, like the Mac sheet.
+    @State private var tab: AvatarCreatorTab = .photos
+    /// Rising sequence for the Action step's "Try
+    /// it": each tap bumps it and the preview stage
+    /// plays options.action once. Idle plays nothing.
+    @State private var actionSeq = 0
 
     var body: some View {
         NavigationStack {
@@ -69,12 +140,8 @@ struct AvatarCreatorView: View {
                     introText
                     previewStage
                     framingPicker
-                    presetPicker
-                    describeBox
-                    photoSlots
-                    appearanceControls
-                    outfitControls
-                    buildControls
+                    tabBar
+                    tabContent
                     actionButtons
                     if let error {
                         Text(error)
@@ -178,7 +245,7 @@ struct AvatarCreatorView: View {
     }
 
     private var introText: some View {
-        Text("Made on this iPhone from fully original StarTek meshes — no cloud, no account, no license strings. The avatar you make is yours to use commercially. Pick a preset, adjust, preview, and it stands on the call stage for every persona.")
+        Text("Made on this iPhone from fully original StarTek meshes — no cloud, no account, no license strings. The avatar you make is yours to use commercially. Start with photos or skip them, then step through body, head, outfit, glasses, shoes, and action — preview as you go, and it stands on the call stage for every persona.")
             .font(.subheadline)
             .foregroundColor(.secondary)
     }
@@ -232,8 +299,10 @@ struct AvatarCreatorView: View {
             VRMFaceView(
                 level: 0, speaking: false, listening: false,
                 visemes: [], utteranceStart: nil,
-                framing: framing, actionName: nil,
-                actionSeq: 0,
+                framing: framing,
+                actionName: options.action == .idle
+                    ? nil : options.action.rawValue,
+                actionSeq: actionSeq,
                 modelFile: CustomAvatarStore.stageModelFile(
                     customActive: previewed,
                     revision: previewRevision,
@@ -252,6 +321,162 @@ struct AvatarCreatorView: View {
         .pickerStyle(.segmented)
     }
 
+    /// Step chips (v0.94.8): a horizontal scroll row
+    /// of icon + label pills, same steps as the Mac
+    /// sheet. The selected step is filled; every chip
+    /// is a plain button VoiceOver can name.
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(AvatarCreatorTab.allCases) { step in
+                    tabChip(step)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func tabChip(
+        _ step: AvatarCreatorTab) -> some View {
+        Button {
+            tab = step
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: step.icon)
+                Text(step.rawValue)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                Capsule().fill(tab == step
+                               ? Color.accentColor
+                               : Color.secondary
+                                   .opacity(0.14)))
+            .foregroundColor(tab == step
+                             ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Step: \(step.rawValue)")
+        .accessibilityAddTraits(tab == step
+                                ? [.isSelected] : [])
+    }
+
+    /// One step at a time; each step is its own
+    /// computed view so no single body expression
+    /// grows giant (the type-check timeout lesson).
+    @ViewBuilder
+    private var tabContent: some View {
+        switch tab {
+        case .photos:
+            photosTab
+        case .body:
+            bodyTab
+        case .head:
+            headTab
+        case .outfit:
+            outfitTab
+        case .glasses:
+            glassesTab
+        case .shoes:
+            shoesTab
+        case .action:
+            actionTab
+        }
+    }
+
+    /// Body step: preset, build/height, skin tone.
+    private var bodyTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            presetPicker
+            buildControls
+            swatchRow(title: "Skin tone",
+                      swatches: AvatarCreatorPalette.skins,
+                      selection: $options.skinIndex)
+        }
+    }
+
+    /// Head step: hair, facial hair, and the
+    /// describe-it box (words can set more than the
+    /// head; it lives here like the Mac sheet).
+    private var headTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            headControls
+            describeBox
+        }
+    }
+
+    /// Outfit step: outfit and its color. Shoes get
+    /// their own step, like the Mac sheet.
+    private var outfitTab: some View {
+        outfitControls
+    }
+
+    /// Glasses step: the toggle, plainly explained.
+    private var glassesTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Glasses").font(.headline)
+            Toggle("Glasses", isOn: $options.glasses)
+            Text("Frames are drawn on the avatar's face. If your front photo already shows glasses, leaving this off avoids doubling them. Tap Preview to see the change on the stage.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    /// Shoes step: shoe color.
+    private var shoesTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Shoes").font(.headline)
+            swatchRow(title: "Shoe color",
+                      swatches: AvatarCreatorPalette.shoeColors,
+                      selection: $options.shoeColorIndex)
+            Text("Tap Preview to see the change on the stage.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    /// Action step (v0.94.8): the greeting move,
+    /// stored inside the avatar file itself (the
+    /// v0.94.7 extras), with "Try it" playing it on
+    /// the preview stage above. Picking regenerates
+    /// so the stored file always matches the pick;
+    /// idle is the calm default and plays nothing.
+    private var actionTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Action").font(.headline)
+            Text("The avatar's greeting move. Your choice is stored inside the avatar file itself, so it travels with the avatar wherever the file goes.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Picker("Action", selection: $options.action) {
+                ForEach(AvatarAction.allCases) { action in
+                    Text(action.stepLabel).tag(action)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: options.action) { _, _ in
+                regenerate()
+            }
+            Text(options.action.stepBlurb)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Button {
+                actionSeq += 1
+            } label: {
+                Label("Try it", systemImage: "hand.wave")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(generating || !previewed
+                      || options.action == .idle)
+            if options.action == .idle {
+                Text("Idle needs no trying — pick Wave, Bow, Nod, or Spin and tap Try it to see it on the stage.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
     private var presetPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Preset").font(.headline)
@@ -262,10 +487,12 @@ struct AvatarCreatorView: View {
                         let photo = options.facePhotoJPEG
                         let left = options.leftPhotoJPEG
                         let right = options.rightPhotoJPEG
+                        let action = options.action
                         options = preset
                         options.facePhotoJPEG = photo
                         options.leftPhotoJPEG = left
                         options.rightPhotoJPEG = right
+                        options.action = action
                         regenerate()
                     }
                     .buttonStyle(.bordered)
@@ -273,7 +500,7 @@ struct AvatarCreatorView: View {
                           ? .accentColor : .secondary)
                 }
             }
-            Text("Founder is the house look: bald, glasses, light stubble, navy suit, white sneakers. Every preset is a starting point — adjust anything below, then tap Preview.")
+            Text("Founder is the house look: bald, glasses, light stubble, navy suit, white sneakers. Every preset is a starting point — picking one keeps your photos and your chosen action. Adjust anything in the steps, then tap Preview.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -322,7 +549,7 @@ struct AvatarCreatorView: View {
     /// with the avatar and the front photo's tone
     /// sets the skin pick. On-device only, honestly
     /// a photo likeness — not cloud generation.
-    private var photoSlots: some View {
+    private var photosTab: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Make it look like you (photos)")
                 .font(.headline)
@@ -364,6 +591,10 @@ struct AvatarCreatorView: View {
                  ?? "Front photo does the likeness — face forward, good light, no sunglasses. Side photos wrap the sides of the head. Either way, photos stay on this iPhone; they are baked into the avatar file you make, so exporting the avatar shares that likeness. This is a photo-textured likeness made on-device, not a cloud-generated scan.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            Button("Skip photos (preset only)") {
+                skipPhotos()
+            }
+            .buttonStyle(.bordered)
             if frontPhoto != nil {
                 Button("Remove photos", role: .destructive) {
                     frontPhoto = nil
@@ -378,6 +609,25 @@ struct AvatarCreatorView: View {
                 .font(.caption)
             }
         }
+    }
+
+    /// Skip the photos and build from a preset
+    /// (v0.94.8, the Mac sheet's shape): any photos
+    /// already taken are cleared, so "preset only"
+    /// means what it says, then on to Body.
+    private func skipPhotos() {
+        if frontPhoto != nil || leftPhoto != nil
+            || rightPhoto != nil {
+            frontPhoto = nil
+            leftPhoto = nil
+            rightPhoto = nil
+            options.facePhotoJPEG = nil
+            options.leftPhotoJPEG = nil
+            options.rightPhotoJPEG = nil
+            photoNote = nil
+            regenerate()
+        }
+        tab = .body
     }
 
     private func photoSlotView(_ title: String,
@@ -605,12 +855,9 @@ struct AvatarCreatorView: View {
         }
     }
 
-    private var appearanceControls: some View {
+    private var headControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Appearance").font(.headline)
-            swatchRow(title: "Skin tone",
-                      swatches: AvatarCreatorPalette.skins,
-                      selection: $options.skinIndex)
+            Text("Head").font(.headline)
             Picker("Hair", selection: $options.hairStyle) {
                 ForEach(AvatarHairStyle.allCases) { style in
                     Text(style.rawValue).tag(style)
@@ -623,7 +870,6 @@ struct AvatarCreatorView: View {
                           swatches: AvatarCreatorPalette.hairColors,
                           selection: $options.hairColorIndex)
             }
-            Toggle("Glasses", isOn: $options.glasses)
             Picker("Facial hair",
                    selection: $options.facialHair) {
                 ForEach(AvatarFacialHair.allCases) { style in
@@ -646,9 +892,6 @@ struct AvatarCreatorView: View {
             swatchRow(title: "Outfit color",
                       swatches: AvatarCreatorPalette.outfitColors,
                       selection: $options.outfitColorIndex)
-            swatchRow(title: "Shoe color",
-                      swatches: AvatarCreatorPalette.shoeColors,
-                      selection: $options.shoeColorIndex)
             if options.outfit == .suit {
                 Text("Suit comes with shirt, tie, and pocket square.")
                     .font(.caption)

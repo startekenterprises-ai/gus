@@ -420,7 +420,7 @@ struct IdentityTabView: View {
             // Gus). Off, calls keep the portraits.
             Toggle("3D avatars in calls", isOn: $vrmAvatar)
                 .controlSize(.small)
-                .help("Show the persona as a living 3D character during voice calls in Chat — lips, blinking, a full body on a click. Bring your own model or a photo persona from \"Make me an avatar…\".")
+                .help("Show the persona as a living 3D character during voice calls in Chat — lips, blinking, a full body on a click. Make one from three photos, or bring your own model, from \"Make me an avatar…\".")
             // v0.83.0: no-avatar mode — the stage
             // collapses and the transcript takes the
             // window; with the camera on (v0.90.7)
@@ -796,45 +796,67 @@ struct AnimatedAvatarView: View {
     }
 }
 
-/// "Make me an avatar" (v0.14.0): the Identity tab's sheet.
-/// Honest shape: GUS makes the avatar as an ordinary job —
-/// the operator describes it, DesktopModel.requestAvatar
-/// posts the request to chat, and the finished image must
-/// land in the desktop avatar slot
-/// (~/.gus/state/desktop/avatar.png), which the header picks
-/// up on its own when the file changes. A photo always works
-/// as the fallback, and the sheet says all of that in words
-/// rather than promising magic.
+/// "Make me an avatar" (v0.14.0; stepped creator
+/// v0.94.7): the Identity tab's sheet. Top to
+/// bottom, one job each, separated so nothing
+/// confuses: the stepped creator (three photos,
+/// then Body/Head/Outfit/Glasses/Shoes/Action,
+/// made on this Mac), bring your own .vrm, and —
+/// clearly its own thing — asking GUS to draw a
+/// picture avatar as an ordinary job. The old
+/// dense sheet also carried a photo-persona door
+/// (persona creation lives elsewhere now) and an
+/// ambiguous photo-instead button (a photo now
+/// feeds Create, in the Photos step);
+/// both are gone from this sheet. Scrollable and
+/// wide, with wrapping text — Glenn's screenshot
+/// of the old sheet was truncated and overlapping.
 struct MakeAvatarView: View {
     @ObservedObject var model: DesktopModel
     @Environment(\.dismiss) private var dismiss
     @State private var description = ""
-    @State private var photoPersonaPresented = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Make me an avatar")
-                .font(.title3)
-                .fontWeight(.semibold)
-            Text("Describe the avatar you want, and GUS works on it as an ordinary job — scanned, capped, and receipted like any other. When the finished image lands in the desktop avatar slot (~/.gus/state/desktop/avatar.png), the header picks it up automatically. If GUS can't produce one, a photo always works.")
-                .font(.callout)
-                .foregroundColor(.secondary)
-            TextField("e.g. a calm brass robot owl, face-forward, deep navy background", text: $description)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { askGus() }
-            Divider()
-            MacAvatarCreatorSection(model: model)
-            Divider()
-            // v0.79.0: bring your own — a 3D model for
-            // Gus himself, or a plain photo that becomes
-            // a whole new persona, for anyone who has a
-            // picture but no model.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Make me an avatar")
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                Text("Start with three photos, shape the body, head, outfit, glasses, shoes, and action, then Create makes your full-body avatar on this Mac.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false,
+                               vertical: true)
+                MacAvatarCreatorView(model: model) {
+                    dismiss()
+                }
+                Divider()
+                bringYourOwn
+                Divider()
+                askGusToDraw
+                HStack {
+                    Spacer()
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .padding(20)
+            .frame(width: 600, alignment: .leading)
+        }
+        .frame(width: 640, height: 720)
+    }
+
+    /// Bring your own (v0.79.0, kept): a ready-made
+    /// 3D model becomes Gus's face in calls.
+    private var bringYourOwn: some View {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Bring your own")
                 .font(.headline)
-            Text("Your own 3D model (a .vrm from Avaturn, VRoid Studio, anywhere) becomes Gus's face in calls while 3D avatars are on. No model? A photo becomes a new persona on the shelf, with a voice you pick.")
+            Text("Already have a 3D model — a .vrm from Avaturn, VRoid Studio, anywhere? It becomes Gus's face in calls while 3D avatars are on.")
                 .font(.callout)
                 .foregroundColor(.secondary)
-            HStack {
+                .fixedSize(horizontal: false,
+                           vertical: true)
+            HStack(spacing: 8) {
                 Button("Use your own 3D model (.vrm)…") {
                     model.chooseCustomModel()
                     dismiss()
@@ -847,239 +869,42 @@ struct MakeAvatarView: View {
                     }
                     .help("Delete the kept copy — Gus goes back to the shared 3D model.")
                 }
-                Spacer()
-                Button("New persona from a photo…") {
-                    photoPersonaPresented = true
-                }
-                .help("Create a persona from any picture — name it, pick its voice, and it joins the persona strip.")
             }
-            .sheet(isPresented: $photoPersonaPresented) {
-                PhotoPersonaView(model: model)
-            }
-            HStack {
-                Button("Use a photo instead…") {
-                    model.chooseAvatarImage()
-                    dismiss()
-                }
-                .help("Skip the job — pick any image on this Mac as the avatar, the way Change photo always has.")
-                Spacer()
-                Button("Cancel") { dismiss() }
+        }
+    }
+
+    /// The describe-a-picture job (v0.14.0), kept
+    /// but labeled for what it is, below the creator
+    /// and apart from the creator's own describe
+    /// words: GUS draws a flat picture avatar as an
+    /// ordinary job, and the finished image lands in
+    /// the desktop avatar slot the header reads.
+    private var askGusToDraw: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Or ask GUS to draw a picture avatar")
+                .font(.headline)
+            Text("Describe a picture, and GUS works on it as an ordinary job — scanned, capped, and receipted like any other. When the finished image lands in the desktop avatar slot (~/.gus/state/desktop/avatar.png), the header picks it up automatically. This makes a flat picture, not the 3D avatar above.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false,
+                           vertical: true)
+            HStack(spacing: 8) {
+                TextField("e.g. a calm brass robot owl, face-forward, deep navy background", text: $description)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { askGus() }
                 Button("Ask GUS to create it") { askGus() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(description
+                        .trimmingCharacters(
+                            in: .whitespacesAndNewlines)
+                        .isEmpty)
                     .help("Send the request as a chat job — GUS creates the image and saves the final PNG into the avatar slot.")
             }
         }
-        .padding(20)
-        .frame(width: 520)
     }
 
     private func askGus() {
         model.requestAvatar(description: description)
         dismiss()
-    }
-}
-
-/// A new persona from a photo (v0.79.0): the no-model
-/// door from the "Make me an avatar" sheet — a name, a
-/// voice from the standard set, and a picture. The
-/// photo is kept as a copy in the faces folder and the
-/// persona joins the shelf through the custom store;
-/// its words start as a friendly default in its name
-/// and can be edited later like any created persona's.
-struct PhotoPersonaView: View {
-    @ObservedObject var model: DesktopModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var voiceID = "af_heart"
-    @State private var photoURL: URL?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("New persona from a photo")
-                .font(.title3)
-                .fontWeight(.semibold)
-            Text("Anyone with a picture can have a persona — no 3D model needed. The photo becomes their face everywhere the portraits show; in calls with 3D avatars on, they borrow the shared model for their voice's gender.")
-                .font(.callout)
-                .foregroundColor(.secondary)
-            TextField("Name — e.g. Grandma Rose", text: $name)
-                .textFieldStyle(.roundedBorder)
-            Picker("Voice for this persona", selection: $voiceID) {
-                ForEach(MacKokoroVoices.all, id: \.id) { voice in
-                    Text("\(voice.displayName) · \(voice.sourceLabel)").tag(voice.id)
-                }
-            }
-            .pickerStyle(.menu)
-            HStack {
-                Button("Choose photo…") { choosePhoto() }
-                if let photoURL {
-                    Text(photoURL.lastPathComponent)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Create persona") { create() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photoURL == nil)
-            }
-        }
-        .padding(20)
-        .frame(width: 460)
-    }
-
-    private func choosePhoto() {
-        let panel = NSOpenPanel()
-        panel.title = "Choose the persona's photo"
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        photoURL = url
-    }
-
-    private func create() {
-        guard let photoURL else { return }
-        model.createPhotoPersona(name: name, voiceID: voiceID, imageURL: photoURL)
-        dismiss()
-    }
-}
-
-
-/// Avatar Creator choices on the Mac (v0.94.1): the
-/// same presets, controls, and describe-words parser
-/// as the iPhone creator — Glenn's Mac could type but
-/// had fewer choices. Generating writes the custom
-/// 3D model slot directly; no job, no cloud.
-struct MacAvatarCreatorSection: View {
-    @ObservedObject var model: DesktopModel
-    @State private var options =
-        AvatarCreatorPalette.presets[0]
-    @State private var describeText = ""
-    @State private var describeNote: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Create a 3D avatar here")
-                .font(.headline)
-            Text("Presets and choices, made on this Mac from fully original StarTek meshes — no cloud, no license strings, yours to use commercially. It becomes Gus's 3D model in calls.")
-                .font(.callout)
-                .foregroundColor(.secondary)
-            HStack(spacing: 8) {
-                ForEach(AvatarCreatorPalette.presets,
-                        id: \.presetName) { preset in
-                    Button(preset.presetName) {
-                        options = preset
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(options.presetName
-                          == preset.presetName
-                          ? .accentColor : .secondary)
-                }
-            }
-            HStack(spacing: 8) {
-                TextField(
-                    "Describe: bald man, glasses, navy suit, white sneakers",
-                    text: $describeText)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { applyDescription() }
-                Button("Use words") { applyDescription() }
-                    .disabled(describeText
-                        .trimmingCharacters(
-                            in: .whitespacesAndNewlines)
-                        .isEmpty)
-            }
-            if let describeNote {
-                Text(describeNote)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            creatorPickers
-            HStack {
-                Text("Slim").font(.caption)
-                Slider(value: $options.build, in: 0.8...1.25)
-                Text("Broad").font(.caption)
-                Text("Shorter").font(.caption)
-                Slider(value: $options.height, in: 0.92...1.08)
-                Text("Taller").font(.caption)
-            }
-            Button("Create this avatar") {
-                model.createAvatar(options: options)
-            }
-            .buttonStyle(.borderedProminent)
-        }
-    }
-
-    private var creatorPickers: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12,
-             verticalSpacing: 8) {
-            GridRow {
-                Picker("Skin", selection: $options.skinIndex) {
-                    ForEach(Array(AvatarCreatorPalette.skins
-                        .enumerated()), id: \.offset) {
-                        index, swatch in
-                        Text(swatch.name).tag(index)
-                    }
-                }
-                Picker("Hair", selection: $options.hairStyle) {
-                    ForEach(AvatarHairStyle.allCases) { style in
-                        Text(style.rawValue).tag(style)
-                    }
-                }
-            }
-            GridRow {
-                Picker("Facial hair",
-                       selection: $options.facialHair) {
-                    ForEach(AvatarFacialHair.allCases) { style in
-                        Text(style.rawValue).tag(style)
-                    }
-                }
-                Toggle("Glasses", isOn: $options.glasses)
-            }
-            GridRow {
-                Picker("Outfit", selection: $options.outfit) {
-                    ForEach(AvatarOutfit.allCases) { style in
-                        Text(style.rawValue).tag(style)
-                    }
-                }
-                Picker("Outfit color",
-                       selection: $options.outfitColorIndex) {
-                    ForEach(Array(AvatarCreatorPalette
-                        .outfitColors.enumerated()),
-                        id: \.offset) { index, swatch in
-                        Text(swatch.name).tag(index)
-                    }
-                }
-            }
-            GridRow {
-                Picker("Hair color",
-                       selection: $options.hairColorIndex) {
-                    ForEach(Array(AvatarCreatorPalette
-                        .hairColors.enumerated()),
-                        id: \.offset) { index, swatch in
-                        Text(swatch.name).tag(index)
-                    }
-                }
-                Picker("Shoes",
-                       selection: $options.shoeColorIndex) {
-                    ForEach(Array(AvatarCreatorPalette
-                        .shoeColors.enumerated()),
-                        id: \.offset) { index, swatch in
-                        Text(swatch.name).tag(index)
-                    }
-                }
-            }
-        }
-    }
-
-    private func applyDescription() {
-        let applied = AvatarDescribeParser.apply(
-            describeText, to: &options)
-        options.presetName = "Custom"
-        describeNote = applied.isEmpty
-            ? "No words I know in that yet — try bald, glasses, beard, navy suit, white sneakers."
-            : "Set from your words: "
-                + applied.joined(separator: ", ") + "."
     }
 }

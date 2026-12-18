@@ -60,7 +60,9 @@ test("source labels: Mac engines and voices say where they live", () => {
   assert.match(macPersona, /On-device Kokoro · this Mac/);
   assert.match(macPersona, /Kokoro · external speech endpoint/);
   assert.match(macPersonaViews, /voice\.sourceLabel/);
-  assert.match(macSidebar, /Voice for this persona/);
+  // v0.94.7: the photo-persona voice picker left
+  // the Make me an avatar sheet with its door.
+  assert.doesNotMatch(macSidebar, /Voice for this persona/);
 });
 
 test("iPhone preview: labeled Hear button, session first with real throws, state in words", () => {

@@ -67,15 +67,19 @@ test("the stage rides in Chat during calls, under the shared switch", () => {
   assert.ok(sidebar.includes('Toggle("3D avatars in calls", isOn: $vrmAvatar)'), "the Identity tab carries the toggle");
 });
 
-test("bring your own: a VRM for Gus, a photo for a new persona", () => {
+test("bring your own: a VRM for Gus; photo-persona door left the sheet (v0.94.7)", () => {
   assert.ok(desktop.includes('"/.gus/state/desktop/model.vrm"'), "the brought model lives in the state folder");
   assert.ok(desktop.includes("func chooseCustomModel()"), "the model pick exists");
   assert.ok(desktop.includes("func createPhotoPersona(name: String, voiceID: String, imageURL: URL)"), "the photo-persona creation exists");
   assert.ok(desktop.includes("MacCustomPersonaStore.shared.create("), "the photo persona joins through the ordinary store");
   assert.ok(persona.includes('DesktopModel.personaFacesDir + "/" + name + ".png"'), "brought faces resolve from the faces folder");
   assert.ok(sidebar.includes('Button("Use your own 3D model (.vrm)…")'), "the sheet offers the model door");
-  assert.ok(sidebar.includes('Button("New persona from a photo…")'), "the sheet offers the photo door");
-  assert.ok(sidebar.includes("MacKokoroVoices.all"), "the photo persona picks from the standard voices");
+  // v0.94.7: the photo-persona door left the Make
+  // me an avatar sheet (persona creation lives
+  // elsewhere; a photo now feeds Create). The
+  // model method stays for that other home.
+  assert.ok(!sidebar.includes('Button("New persona from a photo…")'), "the sheet no longer offers the photo-persona door");
+  assert.ok(chat.includes("MacKokoroVoices.all"), "the standard voices still pick in Chat");
 });
 
 test("v0.79.2: a Mac stage failure says why, and the deadline fits the hardware", () => {

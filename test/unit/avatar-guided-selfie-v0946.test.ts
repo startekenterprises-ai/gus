@@ -69,11 +69,11 @@ test("camera permission copy covers guided selfies", () => {
   assert.match(plist, /stay on this iPhone/);
 });
 
-test("version 0.94.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.6"'));
+test("version 0.94.8 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.8"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.6"'));
+    .includes('GUS_VERSION = "0.94.8"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.8;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.8"').length - 1, 2);
 });

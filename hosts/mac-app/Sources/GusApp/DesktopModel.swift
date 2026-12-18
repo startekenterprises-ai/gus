@@ -3140,7 +3140,14 @@ final class DesktopModel: ObservableObject {
     /// kept byte-identical on both sides), generated
     /// here and saved into the custom-model slot.
     func createAvatar(options: AvatarCreatorOptions) {
-        let data = AvatarCreator.makeVRM(options)
+        saveCreatedAvatar(data: AvatarCreator.makeVRM(options))
+    }
+
+    /// Save an already-generated avatar (v0.94.7):
+    /// the stepped creator generates off the main
+    /// actor and hands the bytes here; the slot and
+    /// the notice words are createAvatar's own.
+    func saveCreatedAvatar(data: Data) {
         do {
             try FileManager.default.createDirectory(
                 atPath: (customModelFilePath as NSString)

@@ -12,7 +12,7 @@
 <plist version="1.0">
 <dict>
   <key>NSCameraUsageDescription</key>
-  <string>GUS uses the camera only during a voice call, and only when you turn it on: snapshots ground the conversation, frames live in memory only and are never saved, and the camera stops when the call ends.</string>
+  <string>GUS uses the camera only when you turn it on: during a voice call, snapshots ground the conversation, frames live in memory only and are never saved, and the camera stops when the call ends. In Make me an avatar, the camera takes the three avatar photos only when you tap to turn it on and capture each one; those photos stay on this Mac and are textured into the avatar made here.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>GUS uses the microphone only while you hold a voice call: the recording goes to the speech service on your own machine, and the transcript is treated exactly like a typed message.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
