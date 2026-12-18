@@ -100,19 +100,21 @@ test("smarter tier: the manifest entry is pinned exactly", () => {
   assert.equal(
     manifest.downloads.filter((d: { required: boolean }) => d.required).length,
     1,
-    "still exactly one required download: the standard brain",
+    "still exactly one required download: Everyday vision",
   );
 });
 
 test("smarter tier: the Swift manifest embeds the same pins", () => {
-  assert.ok(swiftManifest.includes("static let brainSmarter"));
+  assert.ok(swiftManifest.includes("static let brainSmarterBigger"),
+    "the Llama 8B entry is Smartest — bigger since v0.93.0");
+  assert.ok(swiftManifest.includes('plainName: "Smartest — bigger (8B, text only)"'));
   assert.ok(swiftManifest.includes(smarter.url));
   assert.ok(swiftManifest.includes(smarter.sha256));
   assert.ok(swiftManifest.includes("4_692_673_952"));
   assert.ok(swiftManifest.includes(smarter.fileName));
   assert.ok(
-    swiftManifest.includes("brainSmarter, brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"),
-    "brainSmarter stands in the downloads list among the older brains (v0.90.8 order)",
+    swiftManifest.includes("brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"),
+    "the downloads list is Basics then Advanced, in lineup order (v0.93.0)",
   );
 });
 
@@ -143,12 +145,12 @@ test("smarter tier: the fit math — Q4_K_S fits a 12 GB phone, Q4_K_M does not"
 test("smarter tier: the older Smarter is an Advanced entry over the same library — no tier layer", () => {
   assert.ok(pickerListRegion.length > 0, "the Basics list exists");
   assert.ok(
-    pickerListRegion.includes("[brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter]"),
-    "the downloadable Basics cards are the manifest entries themselves (v0.90.8)",
+    pickerListRegion.includes("[brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"),
+    "the downloadable Basics cards are the manifest entries themselves (v0.93.0)",
   );
   assert.ok(
-    pickerListRegion.includes("[brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"),
-    "Smartest is a Basics card now (v0.91.7); the rest stand in Advanced",
+    pickerListRegion.includes("[brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"),
+    "the 8B brains and MedGemma stand in Advanced (v0.93.0)",
   );
   assert.ok(
     !swiftManifest.includes("enum BrainTier"),
@@ -185,7 +187,7 @@ test("smarter tier: the card names the model from the record, never a literal", 
 test("smarter tier: the trade is stated plainly on the card", () => {
   assert.ok(
     swiftManifest.includes("thinks harder, slower"),
-    "the older Smarter's cost is in the entry's own one-line description",
+    "the bigger Smartest's cost is in the entry's own one-line description",
   );
   assert.ok(
     cardRegion.includes("entry.plainDescription"),

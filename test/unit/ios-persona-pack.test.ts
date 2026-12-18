@@ -221,17 +221,17 @@ test("personas: six starters pair with a brain, and every pairing is a real mani
   const paired = [...block.matchAll(/pairedBrainID: "([^"]+)"/g)].map(
     (m) => m[1],
   );
-  // v0.65.0, in shelf order: the Secret Agent, Therapist,
-  // Doctor, and Priest pair with the Smarter brain;
-  // Nicole and the Devil (his since v0.58.0) pair with
-  // the Most open Smarter brain.
+  // v0.93.0, in shelf order: the Secret Agent, Therapist,
+  // Doctor, and Priest pair with Smartest (text only);
+  // Nicole and the Devil pair with Smarter uncensored
+  // vision. No persona ships on an 8B Advanced brain.
   assert.deepEqual(paired, [
-    "brain-llama-31-8b-instruct-q4ks",
-    "brain-llama-31-8b-instruct-q4ks",
-    "brain-llama-31-8b-instruct-q4ks",
-    "brain-llama-31-8b-instruct-q4ks",
-    "brain-llama-31-8b-instruct-abliterated-q4ks",
-    "brain-llama-31-8b-instruct-abliterated-q4ks",
+    "brain-qwen3-4b-instruct-2507-q5km",
+    "brain-qwen3-4b-instruct-2507-q5km",
+    "brain-qwen3-4b-instruct-2507-q5km",
+    "brain-qwen3-4b-instruct-2507-q5km",
+    "brain-qwen3-vl-4b-instruct-abliterated-q4km",
+    "brain-qwen3-vl-4b-instruct-abliterated-q4km",
   ]);
   for (const id of new Set(paired)) {
     assert.ok(
@@ -367,10 +367,16 @@ test("personas: the v0.65.0 swap — voices AND faces trade places, jobs stay pu
   // The jobs do not move with the faces.
   assert.ok(chunkOf("therapist").includes("supportive listener"));
   assert.ok(chunkOf("ai-doctor").includes("health explainer"));
+  // v0.93.0: the Doctor is a second opinion, in the
+  // blurb and in the prompt's first words.
+  assert.ok(chunkOf("ai-doctor").includes(
+    'blurb: "A second opinion in plain words — health information, never a replacement for a clinician."'));
+  assert.ok(chunkOf("ai-doctor").includes(
+    "You are GUS as a second-opinion health explainer — not a real doctor,"));
   // Nicole: her voice, her brain, her preview line.
   const nicole = chunkOf("nicole");
   assert.ok(nicole.includes('name: "Nicole"'));
-  assert.ok(nicole.includes('pairedBrainID: "brain-llama-31-8b-instruct-abliterated-q4ks"'));
+  assert.ok(nicole.includes('pairedBrainID: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'));
   assert.ok(nicole.includes('imageName: "AvatarNicole"'));
   assert.ok(
     localBrain.includes('return "Hi, I\'m Nicole. Stay up a little late with me."'),

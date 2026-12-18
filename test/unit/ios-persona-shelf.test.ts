@@ -124,7 +124,7 @@ test("restore clears order + hidden only — never the assignment keys", () => {
 test("Settings: the Persona order section — drag, swipe-to-hide, bring back, restore", () => {
   assert.match(settings, /shelfHeader\("General — persona order"/);
   assert.match(settings, /ForEach\(Array\(personaShelf\.visibleShelf\.enumerated\(\)\)/);
-  // v0.92.20: no Edit mode — arrows move, eye hides.
+  // v0.93.0: no Edit mode — arrows move, eye hides.
   assert.match(settings, /moveVisible\(\s*fromOffsets: IndexSet\(integer: index\),/);
   assert.match(settings, /personaShelf\.moveVisible\(/);
   assert.match(settings, /personaShelf\.hide\(id: starter\.id\)/);
@@ -134,7 +134,7 @@ test("Settings: the Persona order section — drag, swipe-to-hide, bring back, r
   assert.match(settings, /personaShelf\.unhide\(id: starter\.id\)/);
   assert.match(settings, /Text\("Restore default personas"\)/);
   assert.match(settings, /personaShelf\.restoreDefaults\(\)/);
-  // v0.92.20: EditButton gone, Save/Done instead.
+  // v0.93.0: EditButton gone, Save/Done instead.
   assert.doesNotMatch(settings, /EditButton\(\)/);
   assert.match(settings, /Button\("Save"\)/);
   // Plain words: what the section promises.

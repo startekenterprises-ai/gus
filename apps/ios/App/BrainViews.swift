@@ -312,11 +312,16 @@ struct BrainPullDown: View {
                     brainItem(entry)
                 }
             }
-            if let current,
-               !GUSModelManifest.basicsEntries.contains(
-                   where: { $0.id == current.id }) {
-                Section("Current, from Advanced") {
-                    brainItem(current)
+            // v0.93.0: downloaded Advanced brains switch
+            // here too, not only when already current.
+            let downloadedAdvanced = GUSModelManifest.advancedEntries.filter {
+                ModelStore.isPresent($0) || $0.id == current?.id
+            }
+            if !downloadedAdvanced.isEmpty {
+                Section("Downloaded, from Advanced") {
+                    ForEach(downloadedAdvanced, id: \.id) { entry in
+                        brainItem(entry)
+                    }
                 }
             }
         } label: {

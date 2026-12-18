@@ -1,5 +1,5 @@
 /**
- * v0.92.20: Glenn's field report — watch icon still
+ * v0.93.0: Glenn's field report — watch icon still
  * placeholder (unassigned children), X close dead,
  * crown volume backwards, call tones spec, Talk
  * complication landed on text, watch-face export
@@ -112,7 +112,7 @@ test("iPhone Settings search + Mac shelves", () => {
 });
 
 test("board: single tap switches mode, double tap calls/ends", () => {
-  // v0.92.20: single tap is full screen again, not mode switch.
+  // v0.93.0: single tap is full screen again, not mode switch.
   assert.match(watchView, /boardSingleTap \{ fullScreen = true \}/);
   assert.match(watchView, /pendingSingleTap\?\.cancel\(\)/);
   assert.match(watchView, /Tap for full screen · double-tap to call/);
@@ -121,11 +121,11 @@ test("board: single tap switches mode, double tap calls/ends", () => {
   assert.match(watchView, /Double-tap ends \(v0\.92\.19\)/);
 });
 
-test("version 0.92.20 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.20"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.20/);
+test("version 0.93.0 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.0"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.0/);
   const facts = read("site-facts.json");
-  assert.equal((facts.match(/0\.92\.20/g) ?? []).length, 2);
+  assert.equal((facts.match(/0\.93\.0/g) ?? []).length, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.20;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.0;/g) ?? []).length, 8);
 });

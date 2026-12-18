@@ -131,15 +131,15 @@ test("most open smarter: the fit gate treats it exactly as it treats Smarter", (
   );
 });
 
-test("most open smarter: the Advanced order and the Devil's default", () => {
+test("most open smarter: the Advanced order; the Devil moved to uncensored vision", () => {
   const listMatch = swiftManifest.match(
     /static let advancedEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
   assert.ok(listMatch, "advancedEntries is a literal list");
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
-    ["brainUncensoredVision", "brain", "brainAggressive", "brainMostOpenSmarter", "brainAbliterated"],
-    "Most open Smarter rides under Advanced since v0.90.8, still downloadable (the smaller uncensored vision brain joined it v0.92.11)",
+    ["brainVisionLegacy", "brainSmarterVisionBigger", "brainSmarterUncensoredVisionBigger", "brainSmarterBigger", "brainMostOpenSmarter", "brainMedGemma", "brain", "brainAggressive", "brainAbliterated"],
+    "Most open, larger rides under Advanced (v0.93.0 order), still downloadable",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -154,8 +154,8 @@ test("most open smarter: the Advanced order and the Devil's default", () => {
   assert.ok(devilPair, "the Devil declares his pairing");
   assert.equal(
     devilPair[1],
-    NEW_ID,
-    "the Devil's shipped default brain is the Most open Smarter entry",
+    "brain-qwen3-vl-4b-instruct-abliterated-q4km",
+    "the Devil's shipped default is Smarter uncensored vision since v0.93.0 (Most open, larger stays Advanced)",
   );
 });
 
@@ -178,15 +178,15 @@ const swiftIds = [
 ].map((m) => m[1]);
 
 test("model labels: every curated entry carries one, in both sources", () => {
-  assert.equal(swiftLabels.size, 9, "all nine curated entries carry a label in Swift");
-  assert.equal(swiftIds.length, 9, "nine curated entries parsed");
+  assert.equal(swiftLabels.size, 13, "all 13 curated entries carry a label in Swift (v0.93.0)");
+  assert.equal(swiftIds.length, 13, "13 curated entries parsed");
   const jsonById = new Map(
     (manifest.downloads as { id: string; modelLabel: string }[]).map((d) => [
       d.id,
       d.modelLabel,
     ]),
   );
-  assert.equal(jsonById.size, 9, "all nine downloads carry a label in manifest.json");
+  assert.equal(jsonById.size, 13, "all 13 downloads carry a label in manifest.json");
   const labelById = new Map(
     swiftIds.map((id, i) => [id, [...swiftLabels.values()][i]]),
   );
@@ -199,7 +199,7 @@ test("model labels: every curated entry carries one, in both sources", () => {
       `${id}: manifest.json carries the same label as the Swift manifest`,
     );
     assert.ok(
-      label.includes("Q4_K_M") || label.includes("Q4_K_S") || label.includes("IQ3_M"),
+      label.includes("Q4_K_M") || label.includes("Q4_K_S") || label.includes("IQ3_M") || label.includes("Q5_K_M"),
       `${id}: the label names the quant — the small print is the actual model, not a slogan`,
     );
   }
@@ -211,7 +211,12 @@ test("model labels: every curated entry carries one, in both sources", () => {
   assert.equal(
     labelById.get("brain-qwen25-vl-3b-instruct-q4km"),
     "Qwen2.5-VL 3B Instruct — Q4_K_M",
-    "the Vision pair is labeled by its main model",
+    "the older Everyday pair keeps its label under Advanced",
+  );
+  assert.equal(
+    labelById.get("brain-qwen3-vl-2b-instruct-q4km"),
+    "Qwen3-VL 2B Instruct — Q4_K_M",
+    "the Everyday vision pair is labeled by its main model (v0.93.0)",
   );
 });
 

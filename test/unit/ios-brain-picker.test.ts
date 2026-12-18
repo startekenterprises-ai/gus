@@ -104,8 +104,8 @@ test("one source of truth: the Basics list is the manifest entries, in order", (
   const cards = listMatch[1].split(",").map((s) => s.trim());
   assert.deepEqual(
     cards,
-    ["brainVision", "brainSmarterVision", "brainSmarterUncensoredVision", "brainSmarter"],
-    "the four Basics brains are all downloadable entries (v0.92.11)",
+    ["brainVision", "brainSmarterVision", "brainUncensoredVision", "brainSmarter"],
+    "the four Basics brains are all downloadable entries (v0.93.0 phone-sized lineup)",
   );
   const downloadsMatch = swiftManifest.match(
     /static let downloads: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
@@ -188,13 +188,19 @@ test("persistence: downloaded brains stay on device across restarts", () => {
 });
 
 test("cards stay cards: every curated description is one short line", () => {
-  const descriptions = [...swiftManifest.matchAll(/plainDescription: "([^"]*)"/g)]
-    .map((m) => m[1])
-    .filter((d) => d.length > 0);
-  assert.ok(descriptions.length >= 5, "the five curated descriptions are found");
-  for (const line of descriptions) {
+  const entries = [...swiftManifest.matchAll(
+    /plainName: "([^"]*)",\s*plainDescription: "([^"]*)"/g,
+  )].map((m) => ({ name: m[1], line: m[2] })).filter((e) => e.line.length > 0);
+  assert.equal(entries.length, 13, "the 13 curated descriptions are found (v0.93.0)");
+  const basics = ["Everyday vision", "Smarter vision",
+    "Smarter uncensored vision", "Smartest (text only)"];
+  for (const { name, line } of entries) {
+    // Basics cards stay one short line; Advanced entries
+    // may carry their warning (slower, warmer, not
+    // recommended) in the same single line (v0.93.0).
+    const cap = basics.includes(name) ? 115 : 180;
     assert.ok(
-      line.length <= 115,
+      line.length <= cap,
       `one line, not a paragraph (${line.length} chars): ${line.slice(0, 40)}…`,
     );
   }
@@ -224,6 +230,8 @@ test("the manager: on-device list, storage total, the rest of the library, the s
     modelDownloader.includes("var downloadedBytes: Int64"),
     "the storage total derives from the same inventory",
   );
+  assert.ok(brainViews.includes('Section("Downloaded, from Advanced")'),
+    "the brain pull-down offers downloaded Advanced brains (v0.93.0)");
   assert.ok(
     managerView.includes("GUSModelManifest.advancedEntries"),
     "the older curated library has its home here under Advanced, not duplicated in Settings",

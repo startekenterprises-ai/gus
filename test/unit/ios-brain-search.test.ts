@@ -115,19 +115,48 @@ test("filters: Type reads the siblings signal; Size reuses BrainFit purely (v0.4
   assert.ok(brainSearch.includes("static func repoMatchesType(_ repo: HFRepoResult, type: BrainTypeFilter) -> Bool"));
   assert.ok(brainSearch.includes("case .vision: return repo.hasVisionFiles"));
   assert.ok(brainSearch.includes("case .textOnly: return !repo.hasVisionFiles"));
+  // v0.93.0: the Size menu is all / fits / under4 /
+  // under8, and nothing over 8 GB is ever shown. The old
+  // fitsOnly wrapper remains, delegating to the filter.
+  const sizeEnum = brainSearch.slice(
+    brainSearch.indexOf("enum BrainSizeFilter"),
+    brainSearch.indexOf("// MARK: - Hugging Face catalog shapes"),
+  );
+  assert.deepEqual(
+    [...sizeEnum.matchAll(/case (\w+)/g)].map((m) => m[1]).slice(0, 4),
+    ["all", "fits", "under4", "under8"],
+    "the four size cases, in menu order",
+  );
+  assert.ok(sizeEnum.includes('"Under 4 GB"'), "under4 label");
+  assert.ok(sizeEnum.includes('"Under 8 GB"'), "under8 label");
   assert.ok(
     brainSearch.includes(
       "static func visibleFiles(\n        _ files: [HFBrainFile], fitsOnly: Bool, physicalMemory: UInt64\n    ) -> [HFBrainFile]",
     ),
-    "visibleFiles is pure in (files, fitsOnly, physicalMemory)",
+    "the old fitsOnly wrapper remains",
+  );
+  assert.ok(
+    brainSearch.includes("visibleFiles(files, sizeFilter: fitsOnly ? .fits : .all,"),
+    "the wrapper delegates to the size filter",
   );
   assert.ok(
     brainSearch.includes(
-      "!$0.isSplitShard && BrainFit.fits(fileBytes: $0.bytes, physicalMemory: physicalMemory)",
+      "static func visibleFiles(\n        _ files: [HFBrainFile], sizeFilter: BrainSizeFilter,",
     ),
-    "the Fits view drops shards and non-fitting files by the one fit rule",
+    "visibleFiles is pure in (files, sizeFilter, physicalMemory)",
   );
-  assert.ok(brainSearch.includes("guard fitsOnly else { return files }"));
+  assert.ok(
+    brainSearch.includes("guard !file.isSplitShard, file.bytes <= 8_000_000_000"),
+    "shards and anything over 8 GB are never shown, whatever the filter",
+  );
+  assert.ok(
+    brainSearch.includes("return file.bytes < sizeFilter.maxBytes"),
+    "under 4 GB reads the filter's byte ceiling",
+  );
+  assert.ok(
+    brainSearch.includes("BrainFit.fits(fileBytes: file.bytes,"),
+    "the Fits view drops non-fitting files by the one fit rule",
+  );
 });
 
 test("popular: the screen opens onto content, headed Popular (v0.47.0)", () => {
@@ -149,6 +178,10 @@ test("popular: the screen opens onto content, headed Popular (v0.47.0)", () => {
   assert.ok(
     brainSearchView.includes("BrainCatalog.visibleFiles("),
     "an opened repo's files pass through the Size filter",
+  );
+  assert.ok(
+    brainSearchView.includes("sizeFilter: search.sizeFilter,"),
+    "the view passes the picked size filter through (v0.93.0)",
   );
 });
 

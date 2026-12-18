@@ -183,7 +183,7 @@ struct BrainSearchSections: View {
         } else if let files = search.filesByRepo[repo.id] {
             let visible = BrainCatalog.visibleFiles(
                 files,
-                fitsOnly: search.sizeFilter == .fits,
+                sizeFilter: search.sizeFilter,
                 physicalMemory: BrainFit.thisDeviceMemory)
             if visible.isEmpty {
                 Text(files.isEmpty

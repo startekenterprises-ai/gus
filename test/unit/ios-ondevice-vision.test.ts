@@ -221,31 +221,37 @@ const brainViews = read("apps/ios/App/BrainViews.swift");
 const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
 
 const vision = manifest.downloads.find(
+  (d: { id: string }) => d.id === "brain-qwen3-vl-2b-instruct-q4km",
+);
+const legacyVision = manifest.downloads.find(
   (d: { id: string }) => d.id === "brain-qwen25-vl-3b-instruct-q4km",
 );
 
 test("manifest: the vision brain is a pinned pair, not a lone file", () => {
   assert.ok(vision, "the vision entry exists in manifest.json");
-  assert.equal(vision.required, true, "the required Everyday brain since v0.90.8 — it chats and sees");
+  assert.equal(vision.required, true, "the required Everyday brain since v0.93.0 (Qwen3-VL 2B) — it chats and sees");
+  assert.ok(legacyVision, "the older Everyday entry still resolves for existing downloads");
+  assert.equal(legacyVision.required, false, "the older Everyday is no longer required (v0.93.0)");
+  assert.equal(legacyVision.plainName, "Everyday vision — older (3B)");
   assert.equal(
     manifest.downloads.filter((d: { required: boolean }) => d.required).length,
     1,
     "still exactly one required download",
   );
-  assert.equal(manifest.downloads[0].id, "brain-qwen25-vl-3b-instruct-q4km",
-    "the Everyday brain leads the manifest since v0.90.8");
-  assert.ok(vision.url.startsWith("https://huggingface.co/ggml-org/"), "the llama.cpp project's own repo");
+  assert.equal(manifest.downloads[0].id, "brain-qwen3-vl-2b-instruct-q4km",
+    "the Everyday brain leads the manifest (Qwen3-VL 2B since v0.93.0)");
+  assert.ok(vision.url.startsWith("https://huggingface.co/Qwen/"), "Qwen's own GGUF repo");
   assert.match(vision.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(vision.bytes, 1_929_901_056);
+  assert.equal(vision.bytes, 1_107_409_952);
   const projector = vision.projector;
   assert.ok(projector, "the entry carries its projector");
-  assert.equal(projector.fileName, "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf");
-  assert.ok(projector.url.startsWith("https://huggingface.co/ggml-org/"));
+  assert.equal(projector.fileName, "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf");
+  assert.ok(projector.url.startsWith("https://huggingface.co/Qwen/"));
   assert.match(projector.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(projector.bytes, 844_757_728);
+  assert.equal(projector.bytes, 445_053_216);
   assert.equal(
     vision.bytes + projector.bytes,
-    2_774_658_784,
+    1_552_463_168,
     "the combined pair size the fit gate judges",
   );
 });

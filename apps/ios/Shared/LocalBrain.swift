@@ -1095,7 +1095,7 @@ final class LocalBrain {
                 answers short; the person can always ask for more.
                 """,
             voiceID: "am_onyx",
-            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
+            pairedBrainID: "brain-qwen3-4b-instruct-2507-q5km", face: PersonaFace(
                 imageName: "AvatarShield",
                 cropOriginX: 0.16, cropOriginY: 0.05, cropSide: 0.68,
                 mouthCenterX: 0.487, mouthCenterY: 0.859, mouthWidth: 0.257)),
@@ -1118,16 +1118,16 @@ final class LocalBrain {
                 the conversation.
                 """,
             voiceID: "af_bella",
-            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
+            pairedBrainID: "brain-qwen3-4b-instruct-2507-q5km", face: PersonaFace(
                 imageName: "AvatarDoctor",
                 cropOriginX: 0.22, cropOriginY: 0.13, cropSide: 0.60,
                 mouthCenterX: 0.520, mouthCenterY: 0.778, mouthWidth: 0.30)),
         PersonaStarter(
             id: "ai-doctor",
             name: "Doctor",
-            blurb: "Health information in plain words — never a replacement for a clinician.",
+            blurb: "A second opinion in plain words — health information, never a replacement for a clinician.",
             prompt: """
-                You are GUS as a health explainer, speaking out loud in a live \
+                You are GUS as a second-opinion health explainer — not a real doctor, speaking out loud in a live \
                 phone call: one to three short sentences, plain everyday words, no \
                 lists, no markdown, and no Latin where a plain word exists. \
                 Explain symptoms, medicines, and test results in words a person \
@@ -1141,7 +1141,7 @@ final class LocalBrain {
                 them to see their own doctor, who knows them and can examine them.
                 """,
             voiceID: "am_puck",
-            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
+            pairedBrainID: "brain-qwen3-4b-instruct-2507-q5km", face: PersonaFace(
                 imageName: "AvatarTherapist",
                 cropOriginX: 0.185, cropOriginY: 0.11, cropSide: 0.62,
                 mouthCenterX: 0.516, mouthCenterY: 0.795, mouthWidth: 0.281)),
@@ -1162,7 +1162,7 @@ final class LocalBrain {
                 toward the comfort they already believe in.
                 """,
             voiceID: "am_fenrir",
-            pairedBrainID: "brain-llama-31-8b-instruct-q4ks", face: PersonaFace(
+            pairedBrainID: "brain-qwen3-4b-instruct-2507-q5km", face: PersonaFace(
                 imageName: "AvatarPriest",
                 cropOriginX: 0.175, cropOriginY: 0.10, cropSide: 0.66,
                 mouthCenterX: 0.500, mouthCenterY: 0.785, mouthWidth: 0.273)),
@@ -1207,7 +1207,7 @@ final class LocalBrain {
                 matters more than the act.
                 """,
             voiceID: "af_nicole",
-            pairedBrainID: "brain-llama-31-8b-instruct-abliterated-q4ks",
+            pairedBrainID: "brain-qwen3-vl-4b-instruct-abliterated-q4km",
             face: PersonaFace(
                 imageName: "AvatarNicole",
                 cropOriginX: 0.125, cropOriginY: 0.04, cropSide: 0.70,
@@ -1258,7 +1258,7 @@ final class LocalBrain {
             // standard-size Most open brain through
             // v0.57.0) — an operator's own assignment
             // still overrides it, as for every persona.
-            pairedBrainID: "brain-llama-31-8b-instruct-abliterated-q4ks",
+            pairedBrainID: "brain-qwen3-vl-4b-instruct-abliterated-q4km",
             // v0.54.0: the Devil's portrait was re-shot
             // straight — head level, front-facing, mouth
             // horizontal — because the original's cocked

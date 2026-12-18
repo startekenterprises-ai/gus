@@ -791,18 +791,21 @@ struct PersonaPickerView: View {
                 Section("The lineup") {
                     brainMenuItem(GUSModelManifest.brainVision, current: current, starter: starter)
                     brainMenuItem(GUSModelManifest.brainSmarterVision, current: current, starter: starter)
-                    brainMenuItem(GUSModelManifest.brainSmarterUncensoredVision, current: current, starter: starter)
+                    brainMenuItem(GUSModelManifest.brainUncensoredVision, current: current, starter: starter)
                     brainMenuItem(GUSModelManifest.brainSmarter, current: current, starter: starter)
                 }
-                if let currentEntry = GUSModelManifest.entry(id: current),
-                   !GUSModelManifest.basicsEntries.contains(where: { $0.id == currentEntry.id }) {
-                    Section("Current, from Advanced") {
-                        Button {
-                            pickBrain(entryID: currentEntry.id,
-                                      plainName: currentEntry.plainName,
-                                      starter: starter)
-                        } label: {
-                            Label(currentEntry.plainName, systemImage: "checkmark")
+                // v0.93.0: downloaded Advanced brains are
+                // selectable here too — before, an Advanced
+                // brain only appeared if it was already the
+                // current one, so downloading one changed
+                // nothing a persona could pick.
+                let downloadedAdvanced = GUSModelManifest.advancedEntries.filter {
+                    ModelStore.isPresent($0) || $0.id == current
+                }
+                if !downloadedAdvanced.isEmpty {
+                    Section("Downloaded, from Advanced") {
+                        ForEach(downloadedAdvanced, id: \.id) { entry in
+                            brainMenuItem(entry, current: current, starter: starter)
                         }
                     }
                 }

@@ -45,15 +45,19 @@ test("labels: the four Basics names, honest about vision", () => {
         `${d.plainName} does not pretend to see`);
     }
   }
-  assert.ok(help.includes("Smarter uncensored vision is the abliterated Qwen3-VL 8B"),
+  assert.ok(help.includes("Smarter uncensored vision is the abliterated Qwen3-VL 4B"),
     "the help names the uncensored vision brain");
 });
 
 test("labels: Smartest carries the vision trade-off disclaimer", () => {
+  // v0.93.0: the iPhone Smartest is Qwen3 4B Q5_K_M and
+  // says where its memory goes; the Mac card keeps its
+  // larger Llama brain and says so (Mac lineup unchanged).
   assert.ok(swiftManifest.includes(
-    "You lose vision to get more smartness — text only, cannot see photos."));
-  assert.ok(macSettings.includes("You lose vision to get more smartness"));
-  assert.ok(help.includes("you lose vision to get more smartness"));
+    "All its memory goes to thinking — text only, cannot see photos. Requires download."));
+  assert.ok(macSettings.includes(
+    "The larger brain on this Mac — thinks harder, slower. Text only, cannot see photos. Requires download."));
+  assert.ok(help.includes("all its memory goes to thinking"));
 });
 
 test("labels: no older/techies naming on main surfaces", () => {
@@ -76,7 +80,7 @@ test("lineup: four Basics cards in order on iPhone and Mac", () => {
   const order = [
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)"),
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"),
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterUncensoredVision)"),
+    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)"),
     settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
   ];
   assert.ok(order.every((i) => i >= 0), "all four cards stand in Settings");
@@ -100,7 +104,9 @@ test("persona picker: the four lineup brains, not just downloaded ones", () => {
   assert.ok(card.includes("GUSModelManifest.brainVision"), "Everyday vision row");
   assert.ok(card.includes("brainSmarterVision"),
     "Smarter vision row, pickable since v0.92.11");
-  assert.ok(card.includes("brainSmarterUncensoredVision"), "Smarter uncensored vision row");
+  assert.ok(card.includes("brainUncensoredVision"), "Smarter uncensored vision row (v0.93.0: the 4B brain is Basics again)");
+  assert.ok(card.includes('Section("Downloaded, from Advanced")'),
+    "downloaded Advanced brains are selectable in the persona menu (v0.93.0)");
   assert.ok(card.includes("brainSmarter"), "Smartest row");
   assert.ok(!card.includes("library.downloadedEntries"),
     "the picker no longer lists only downloaded brains");

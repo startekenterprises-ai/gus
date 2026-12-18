@@ -31,15 +31,17 @@ platform, and the card says which one it is:
 | Smarter uncensored vision (uncensored; text only on Mac) | `dolphin3` | `mlx-community/dolphin-2.9.4-llama3.1-8b-4bit` | ~5 GB |
 | Smartest (text only) | `llama3.1:8b` | `mlx-community/Meta-Llama-3.1-8B-Instruct-4bit` | ~5 GB |
 
-On the iPhone, Smarter vision and Smarter uncensored
-vision are Qwen3-VL 8B pairs at IQ3_M (about 4.65 GB each
-with the vision projector — lower precision is what fits
-an 8B on a phone; offered only where the phone's memory
-can hold them). On the Mac, Smarter vision stays the 7B
-above, and Smarter uncensored vision is Dolphin, the
-well-known uncensored line; the iPhone's abliterated
-Qwen3-VL 8B has no Ollama/MLX twin yet, and the card says
-so rather than pretending otherwise. Any other model
+On the iPhone (v0.93.0), Everyday vision is Qwen3-VL 2B
+(about 1.55 GB), Smarter vision and Smarter uncensored
+vision are Qwen3-VL 4B pairs (about 2.95 GB each with the
+vision projector), and Smartest (text only) is Qwen3 4B
+at Q5_K_M — all sized to run well on a phone. The bigger
+8B brains live under Advanced on the iPhone, slower and
+warmer, not recommended for most people. On the Mac,
+Smarter vision stays the 7B above, and Smarter uncensored
+vision is Dolphin, the well-known uncensored line; the
+iPhone's abliterated Qwen3-VL 4B has no Ollama/MLX twin
+yet, and the card says so rather than pretending otherwise. Any other model
 either engine carries can be typed in under Advanced.
 On the iPhone, Settings → Advanced — download other
 models leads with Downloaded brains: every downloaded

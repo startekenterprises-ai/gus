@@ -126,7 +126,7 @@ struct SettingsProviderView: View {
                        label: "Dolphin 3 (8B) · Ollama dolphin3 · about 5 GB",
                        ollamaModel: "dolphin3")
             basicsCard(name: "Smartest (text only)",
-                       line: "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos. Requires download.",
+                       line: "The larger brain on this Mac — thinks harder, slower. Text only, cannot see photos. Requires download.",
                        label: "Llama 3.1 8B · Ollama llama3.1:8b · about 5 GB",
                        ollamaModel: "llama3.1:8b")
             // MLX: Apple's own framework on this Mac.

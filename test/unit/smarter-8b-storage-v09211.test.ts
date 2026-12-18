@@ -1,6 +1,10 @@
 /**
  * v0.92.11: the 8B seeing brains take the Basics slots
  * and Downloaded brains becomes a storage manager.
+ * v0.93.0 streamline: the 8B pair moves to Advanced as
+ * the "bigger (8B)" options (same stable ids/pins) and
+ * the 4B pair takes the Basics slots — assertions below
+ * track the current lineup, history stays in git.
  *
  * Smarter vision = Qwen3-VL-8B-Instruct at IQ3_M +
  * Q8_0 projector (mradermacher i1 GGUF); Smarter
@@ -61,8 +65,8 @@ const UNCENSORED = {
   total: 4648912544,
 };
 
-for (const [label, pin] of [["Smarter vision", SMARTER], ["Smarter uncensored vision", UNCENSORED]] as const) {
-  test(`manifest: ${label} 8B exact HF pins, pair, BrainFit`, () => {
+for (const [label, pin] of [["Smarter vision — bigger (8B)", SMARTER], ["Smarter uncensored vision — bigger (8B)", UNCENSORED]] as const) {
+  test(`manifest: ${label} exact HF pins, pair, BrainFit`, () => {
     const e = manifest.downloads.find((d: { id: string }) => d.id === pin.id);
     assert.ok(e, "entry in manifest.json");
     assert.equal(e.plainName, label);
@@ -88,25 +92,35 @@ for (const [label, pin] of [["Smarter vision", SMARTER], ["Smarter uncensored vi
     // Plain copy: lower precision to fit, thinks
     // harder, slower, warmer — said, not hidden.
     assert.ok(e.plainDescription.includes("Squeezed to fit") && e.plainDescription.includes("slower, warmer"));
+    assert.ok(e.plainDescription.includes("Not recommended"),
+      "v0.93.0: the bigger 8B carries the not-recommended warning");
     assert.ok(e.modelLabel.includes("IQ3_M"));
   });
 }
 
-test("lineup: 8B pair in Basics, 4B demoted to Advanced by stable id", () => {
+test("lineup: 4B pair in Basics, 8B pair Advanced bigger by stable id (v0.93.0)", () => {
   assert.ok(swift.includes(
-    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter]"));
+    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"));
   assert.ok(swift.includes(
-    "advancedEntries: [ModelDownloadEntry] = [brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"));
+    "advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
+  assert.ok(swift.includes('id: "brain-qwen3-vl-4b-instruct-q4km"'),
+    "Smarter vision Basics is the 4B pair");
   assert.ok(swift.includes('id: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'),
     "4B downloads/assignments keep resolving");
-  assert.ok(swift.includes('plainName: "Uncensored vision — smaller, faster"'));
+  assert.ok(swift.includes('id: "brain-qwen3-vl-8b-instruct-iq3m"')
+    && swift.includes('id: "brain-qwen3-vl-8b-instruct-abliterated-iq3m"'),
+    "8B downloads/assignments keep resolving under Advanced");
+  assert.ok(swift.includes('plainName: "Smarter vision — bigger (8B)"'));
+  assert.ok(swift.includes('plainName: "Smarter uncensored vision — bigger (8B)"'));
+  assert.ok(!swift.includes('plainName: "Uncensored vision — smaller, faster"'),
+    "the v0.92.11 demoted-4B name is gone; the 4B is Basics again");
   assert.ok(!swift.includes("SmarterVisionCard") && !settings.includes("SmarterVisionCard()"),
     "the not-offered 7B card is gone from the iPhone");
   assert.ok(settings.includes("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"));
-  assert.ok(settings.includes("BrainRowView(entry: GUSModelManifest.brainSmarterUncensoredVision)"));
+  assert.ok(settings.includes("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)"));
   assert.ok(picker.includes("brainMenuItem(GUSModelManifest.brainSmarterVision"),
     "Smarter vision is pickable per persona now");
-  assert.ok(picker.includes("brainMenuItem(GUSModelManifest.brainSmarterUncensoredVision"));
+  assert.ok(picker.includes("brainMenuItem(GUSModelManifest.brainUncensoredVision"));
   // Mac keeps the 7B behind the same plain name.
   assert.ok(localModels.includes('ollamaTag: "qwen2.5vl:7b"'));
   assert.equal(manifest.lineup.smarterVision.pinsVerified, false,
@@ -190,11 +204,11 @@ test("watch icon: 41/45/49mm home sizes present, icon named, build gate loud", (
     "build refuses to ship a placeholder watch icon");
 });
 
-test("version 0.92.20 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.20"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.20/);
-  assert.equal((read("site-facts.json").match(/0\.92\.20/g) ?? []).length, 2);
+test("version 0.93.0 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.0"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.0/);
+  assert.equal((read("site-facts.json").match(/0\.93\.0/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.20/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.93\.0/g) ?? []).length, 8);
 });

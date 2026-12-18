@@ -662,7 +662,7 @@ struct SettingsView: View {
                         .font(.headline)
                     BrainRowView(entry: GUSModelManifest.brainVision)
                     BrainRowView(entry: GUSModelManifest.brainSmarterVision)
-                    BrainRowView(entry: GUSModelManifest.brainSmarterUncensoredVision)
+                    BrainRowView(entry: GUSModelManifest.brainUncensoredVision)
                     BrainRowView(entry: GUSModelManifest.brainSmarter)
                     NavigationLink("Advanced — download other models") {
                         BrainManagerView()
@@ -702,7 +702,7 @@ struct SettingsView: View {
                 } header: {
                     shelfHeader("Brain & Models", "brain")
                 } footer: {
-                    Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you would rather have more smartness than sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch.")
+                    Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you want all its memory on thinking instead of sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Medical knowledge (Doctor), under Advanced, is MedGemma 1.5: HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms — by downloading it you agree to those terms and their use restrictions (general information only; not for diagnosis, treatment, or any clinical use; no use that could make Google a medical-device manufacturer).")
                 }
                 .modifier(ShelfFilter(show: shelfMatches("brain models download vision smarter uncensored everyday")))
 

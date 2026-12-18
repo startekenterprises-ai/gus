@@ -68,7 +68,7 @@ function section(src: string, from: string, to: string): string {
   return src.slice(a, b);
 }
 
-test("settings: version pinned at top, About has no duplicate (v0.92.20)", () => {
+test("settings: version pinned at top, About has no duplicate (v0.93.0)", () => {
   const about = settingsView.slice(settingsView.indexOf("struct AboutSection: View"));
   assert.ok(settingsView.includes(".safeAreaInset(edge: .top)"));
   assert.ok(settingsView.includes('Label("GUS v\\(bundleVersion)"'));

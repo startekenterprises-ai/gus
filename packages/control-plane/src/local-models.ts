@@ -147,7 +147,7 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   },
   {
     basics: "Smarter vision",
-    line: "The bigger brain — chats and sees, thinks harder, slower. Requires download. On this Mac it runs the 7B; the iPhone\u2019s same-named card is the 8B squeezed to fit a phone. A Mac mini with 24 GB or more runs it comfortably.",
+    line: "The bigger brain — chats and sees, thinks harder, slower. Requires download. On this Mac it runs the 7B; the iPhone\u2019s same-named card is Qwen3-VL 4B, sized to run well on a phone. A Mac mini with 24 GB or more runs it comfortably.",
     ollamaTag: "qwen2.5vl:7b",
     mlxId: "mlx-community/Qwen2.5-VL-7B-Instruct-4bit",
     sizeNote: "about 6 GB",
@@ -156,7 +156,7 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   },
   {
     basics: "Smarter uncensored vision",
-    line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot is Qwen3-VL 8B abliterated and sees photos; on the Mac the card runs Dolphin, text only, until a verified Mac twin is pinned.",
+    line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot is Qwen3-VL 4B abliterated and sees photos; on the Mac the card runs Dolphin, text only, until a verified Mac twin is pinned.",
     ollamaTag: "dolphin3",
     mlxId: "mlx-community/dolphin-2.9.4-llama3.1-8b-4bit",
     sizeNote: "about 5 GB",
@@ -165,7 +165,7 @@ export const CURATED_LOCAL_MODELS: CuratedLocalModel[] = [
   },
   {
     basics: "Smartest (text only)",
-    line: "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos. Requires download.",
+    line: "The larger brain on this Mac — thinks harder, slower. Text only, cannot see photos. Requires download.",
     ollamaTag: "llama3.1:8b",
     mlxId: "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
     sizeNote: "about 5 GB",

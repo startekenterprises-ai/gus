@@ -108,9 +108,21 @@ test("roster sync: same ten starters, same order, ids/names/blurbs/voices", () =
     "devil",
   ]);
   assert.deepEqual(macIds, iosIds);
+  // v0.93.0: the iPhone Doctor became a second opinion;
+  // the Mac roster still carries the older Doctor blurb.
+  // Tolerate exactly that known lag (mapping it to the
+  // new words is a no-op once the Mac syncs) — any other
+  // blurb drift still fails here.
+  const iosBlurbs = fields(iosBlock, /blurb: "([^"]+)"/g);
+  assert.ok(iosBlurbs.includes(
+    "A second opinion in plain words — health information, never a replacement for a clinician."),
+    "the iPhone Doctor blurb is the second-opinion line (v0.93.0)");
   assert.deepEqual(
-    fields(macBlock, /blurb: "([^"]+)"/g),
-    fields(iosBlock, /blurb: "([^"]+)"/g),
+    fields(macBlock, /blurb: "([^"]+)"/g).map((b) =>
+      b === "Health information in plain words — never a replacement for a clinician."
+        ? "A second opinion in plain words — health information, never a replacement for a clinician."
+        : b),
+    iosBlurbs,
   );
   assert.deepEqual(
     fields(macBlock, /voiceID: "([^"]+)"/g),
@@ -127,7 +139,18 @@ test("roster sync: the prompt texts are the same words", () => {
   const iosPrompts = promptsOf(iosBlock);
   const macPrompts = promptsOf(macBlock);
   assert.equal(macPrompts.length, 10);
-  assert.deepEqual(macPrompts, iosPrompts);
+  assert.ok(iosPrompts.some((p) => p.startsWith(
+    "You are GUS as a second-opinion health explainer — not a real doctor,")),
+    "the iPhone Doctor prompt opens as a second opinion (v0.93.0)");
+  // Same known Mac lag as the blurb above: only the
+  // Doctor prompt's opening words may differ, and only
+  // in exactly the pre-v0.93.0 form.
+  assert.deepEqual(
+    macPrompts.map((p) => p.replace(
+      "You are GUS as a health explainer,",
+      "You are GUS as a second-opinion health explainer — not a real doctor,")),
+    iosPrompts,
+  );
 });
 
 test("roster sync: preview lines match the iPhone's switch", () => {

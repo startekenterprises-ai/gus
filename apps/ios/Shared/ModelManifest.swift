@@ -181,7 +181,7 @@ enum GUSModelManifest {
         bytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
         plainName: "Standard",
-        plainDescription: "Text only. Kept under Advanced for anyone who has it; Everyday vision replaces it.",
+        plainDescription: "Text only. Older standard brain, kept under Advanced for anyone who has it.",
         modelLabel: "Qwen3 4B Instruct 2507 — Q4_K_M"
     )
 
@@ -240,14 +240,14 @@ enum GUSModelManifest {
     /// through the isolated vision engine (VisionEngine
     /// .swift); as a text brain it loads through the
     /// ordinary text path like the other three.
-    static let brainVision = ModelDownloadEntry(
+    static let brainVisionLegacy = ModelDownloadEntry(
         id: "brain-qwen25-vl-3b-instruct-q4km",
         fileName: "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf",
         url: URL(string: "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf")!,
         bytes: 1_929_901_056,
         sha256: "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12",
-        plainName: "Everyday vision",
-        plainDescription: "The everyday brain — chats with you and can see photos, right here on this iPhone.",
+        plainName: "Everyday vision — older (3B)",
+        plainDescription: "The older everyday brain, kept for existing downloads. The new Everyday vision is smaller and faster; this one can be deleted once the new one is downloaded.",
         modelLabel: "Qwen2.5-VL 3B Instruct — Q4_K_M",
         projector: ProjectorFile(
             fileName: "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf",
@@ -284,8 +284,8 @@ enum GUSModelManifest {
         url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF/resolve/main/Huihui-Qwen3-VL-4B-Instruct-abliterated.Q4_K_M.gguf")!,
         bytes: 2_497_282_496,
         sha256: "20d58872549c13f5476622d2385027e1b346298558822eca8aa33cb8846d5765",
-        plainName: "Uncensored vision — smaller, faster",
-        plainDescription: "Smaller uncensored one — almost never refuses, chats and sees photos, answers faster. Requires download.",
+        plainName: "Smarter uncensored vision",
+        plainDescription: "Uncensored brain — almost never refuses, chats and sees photos. Requires download.",
         modelLabel: "Qwen3-VL 4B Instruct, abliterated — Q4_K_M",
         projector: ProjectorFile(
             fileName: "Huihui-Qwen3-VL-4B-Instruct-abliterated.mmproj-Q8_0.gguf",
@@ -312,14 +312,14 @@ enum GUSModelManifest {
     /// b10068 is past b6907 (Qwen3-VL support) — on-device
     /// load is Glenn's field-test gate, not claimed here.
     /// Apache-2.0.
-    static let brainSmarterVision = ModelDownloadEntry(
+    static let brainSmarterVisionBigger = ModelDownloadEntry(
         id: "brain-qwen3-vl-8b-instruct-iq3m",
         fileName: "Qwen3-VL-8B-Instruct.i1-IQ3_M.gguf",
         url: URL(string: "https://huggingface.co/mradermacher/Qwen3-VL-8B-Instruct-i1-GGUF/resolve/main/Qwen3-VL-8B-Instruct.i1-IQ3_M.gguf")!,
         bytes: 3_896_621_984,
         sha256: "c44e15b3bd896afe54f8e61d6269da39ac2767c5896c8fc1b1cd7cde47f70c3c",
-        plainName: "Smarter vision",
-        plainDescription: "Bigger brain — chats and sees, thinks harder. Squeezed to fit, so less precise; slower, warmer. Requires download.",
+        plainName: "Smarter vision — bigger (8B)",
+        plainDescription: "Bigger 8B brain — chats and sees, thinks harder. Squeezed to fit, so less precise; slower, warmer, best on 12 GB phones. Not recommended for most people. Requires download.",
         modelLabel: "Qwen3-VL 8B Instruct — IQ3_M",
         projector: ProjectorFile(
             fileName: "Qwen3-VL-8B-Instruct.mmproj-Q8_0.gguf",
@@ -341,14 +341,14 @@ enum GUSModelManifest {
     /// against Hugging Face on 2026-12-14; architecture
     /// qwen3vl, llama.cpp b10068 past b6907 — on-device
     /// load is Glenn's field-test gate. Apache-2.0.
-    static let brainSmarterUncensoredVision = ModelDownloadEntry(
+    static let brainSmarterUncensoredVisionBigger = ModelDownloadEntry(
         id: "brain-qwen3-vl-8b-instruct-abliterated-iq3m",
         fileName: "Huihui-Qwen3-VL-8B-Instruct-abliterated.i1-IQ3_M.gguf",
         url: URL(string: "https://huggingface.co/mradermacher/Huihui-Qwen3-VL-8B-Instruct-abliterated-i1-GGUF/resolve/main/Huihui-Qwen3-VL-8B-Instruct-abliterated.i1-IQ3_M.gguf")!,
         bytes: 3_896_622_368,
         sha256: "393db40086e0b3b5802586c9bf93c92500590bbd1c58d387674c8be8dd532891",
-        plainName: "Smarter uncensored vision",
-        plainDescription: "Uncensored bigger brain — almost never refuses, chats and sees, thinks harder. Squeezed to fit; slower, warmer.",
+        plainName: "Smarter uncensored vision — bigger (8B)",
+        plainDescription: "Uncensored bigger 8B brain — almost never refuses, chats and sees. Squeezed to fit; slower, warmer, best on 12 GB phones. Not recommended for most people.",
         modelLabel: "Qwen3-VL 8B Instruct, abliterated — IQ3_M",
         projector: ProjectorFile(
             fileName: "Huihui-Qwen3-VL-8B-Instruct-abliterated.mmproj-Q8_0.gguf",
@@ -370,14 +370,14 @@ enum GUSModelManifest {
     /// is the sha256, the size the byte count) on 2026-12-03.
     /// License is Meta's Llama 3.1 Community License, not
     /// Apache — the manifest records it.
-    static let brainSmarter = ModelDownloadEntry(
+    static let brainSmarterBigger = ModelDownloadEntry(
         id: "brain-llama-31-8b-instruct-q4ks",
         fileName: "Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf",
         url: URL(string: "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_S.gguf")!,
         bytes: 4_692_673_952,
         sha256: "7b04439ae150b98bb52c219bcbbd6838d0e8d796d5295560d7d9c1f3fa836578",
-        plainName: "Smartest (text only)",
-        plainDescription: "The larger brain — thinks harder, slower. You lose vision to get more smartness — text only, cannot see photos.",
+        plainName: "Smartest — bigger (8B, text only)",
+        plainDescription: "The larger 8B text brain — thinks harder, slower and warmer, best on 12 GB phones. Text only, cannot see photos. Not recommended for most people.",
         modelLabel: "Llama 3.1 8B Instruct — Q4_K_S"
     )
 
@@ -409,8 +409,99 @@ enum GUSModelManifest {
         bytes: 4_692_669_632,
         sha256: "3099c080610574ce930829fa7b5f8c8aa9386f512aa6f5d8b45ee80d3dc2848c",
         plainName: "Most open, larger (text only)",
-        plainDescription: "The uncensored one at the larger size — almost never refuses; slower. Text only.",
+        plainDescription: "The uncensored one at the larger 8B size — almost never refuses; slower and warmer, best on 12 GB phones. Text only. Not recommended for most people.",
         modelLabel: "Llama 3.1 8B Instruct, abliterated — Q4_K_S"
+    )
+
+
+    /// Everyday vision (v0.93.0 streamline): Qwen3-VL-2B-
+    /// Instruct Q4_K_M + Q8_0 projector, official Qwen GGUF,
+    /// Apache-2.0 — replacing Qwen2.5-VL-3B, whose research
+    /// (non-commercial) license cannot ship in a paid app.
+    /// Combined 1,552,463,168 bytes. Pins verified against
+    /// the Hugging Face API 2026-12-17. On-device load and
+    /// chat quality are the field-test gate.
+    static let brainVision = ModelDownloadEntry(
+        id: "brain-qwen3-vl-2b-instruct-q4km",
+        fileName: "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+        url: URL(string: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/Qwen3VL-2B-Instruct-Q4_K_M.gguf")!,
+        bytes: 1_107_409_952,
+        sha256: "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae",
+        plainName: "Everyday vision",
+        plainDescription: "The everyday brain — fast, chats with you and can see photos, right here on this iPhone.",
+        modelLabel: "Qwen3-VL 2B Instruct — Q4_K_M",
+        projector: ProjectorFile(
+            fileName: "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+            url: URL(string: "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf")!,
+            bytes: 445_053_216,
+            sha256: "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82")
+    )
+
+    /// Smarter vision (v0.93.0): Qwen3-VL-4B-Instruct
+    /// Q4_K_M + Q8_0 projector, official Qwen GGUF,
+    /// Apache-2.0. Combined 2,951,255,968 bytes — fits the
+    /// BrainFit cap on 8 GB phones, unlike the 8B pair it
+    /// replaces in Basics (kept in Advanced as bigger).
+    /// Pins verified against Hugging Face 2026-12-17.
+    static let brainSmarterVision = ModelDownloadEntry(
+        id: "brain-qwen3-vl-4b-instruct-q4km",
+        fileName: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        url: URL(string: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf")!,
+        bytes: 2_497_281_664,
+        sha256: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+        plainName: "Smarter vision",
+        plainDescription: "Bigger brain — chats and sees photos, thinks harder than Everyday. Requires download.",
+        modelLabel: "Qwen3-VL 4B Instruct — Q4_K_M",
+        projector: ProjectorFile(
+            fileName: "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+            url: URL(string: "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf")!,
+            bytes: 453_974_304,
+            sha256: "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d")
+    )
+
+    /// Smartest (v0.93.0): Qwen3-4B-Instruct-2507 at
+    /// Q5_K_M (unsloth GGUF, Apache-2.0), 2,889,514,080
+    /// bytes. Same class as Smarter vision with no
+    /// projector eating memory and higher precision —
+    /// copy says so honestly. The Llama 8B it replaces
+    /// stays in Advanced as bigger. Pins verified
+    /// against Hugging Face 2026-12-17.
+    static let brainSmarter = ModelDownloadEntry(
+        id: "brain-qwen3-4b-instruct-2507-q5km",
+        fileName: "Qwen3-4B-Instruct-2507-Q5_K_M.gguf",
+        url: URL(string: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q5_K_M.gguf")!,
+        bytes: 2_889_514_080,
+        sha256: "5bde5e9d883622acb02bf77fe7dcbc56a8b9a9ad4be78a72ca23a532658b4ecb",
+        plainName: "Smartest (text only)",
+        plainDescription: "All its memory goes to thinking — text only, cannot see photos. Requires download.",
+        modelLabel: "Qwen3 4B Instruct 2507 — Q5_K_M"
+    )
+
+    /// Medical knowledge (v0.93.0, Advanced only):
+    /// MedGemma 1.5 4B-it Q4_K_M + Q8_0 projector
+    /// (mradermacher GGUF), combined 3,081,272,512 bytes.
+    /// The Doctor persona's optional specialist brain —
+    /// a second opinion, never a diagnosis. License is
+    /// Google's Health AI Developer Foundations terms
+    /// (not Apache): commercial use permitted with the
+    /// Notice and use restrictions shown in Settings
+    /// credits; keep this entry removable. Pins verified
+    /// against Hugging Face 2026-12-17; on-device load
+    /// is the field-test gate.
+    static let brainMedGemma = ModelDownloadEntry(
+        id: "brain-medgemma-15-4b-it-q4km",
+        fileName: "medgemma-1.5-4b-it.Q4_K_M.gguf",
+        url: URL(string: "https://huggingface.co/mradermacher/medgemma-1.5-4b-it-GGUF/resolve/main/medgemma-1.5-4b-it.Q4_K_M.gguf")!,
+        bytes: 2_489_894_624,
+        sha256: "ee5121f1b6ffda000f65bcf14b86a653f1beae2438663381f61980e3cf639454",
+        plainName: "Medical knowledge (Doctor)",
+        plainDescription: "Medical knowledge for the Doctor persona — general information and a second opinion only, not a doctor and not a diagnosis. Chats and sees photos. Requires download.",
+        modelLabel: "MedGemma 1.5 4B-it — Q4_K_M",
+        projector: ProjectorFile(
+            fileName: "medgemma-1.5-4b-it.mmproj-Q8_0.gguf",
+            url: URL(string: "https://huggingface.co/mradermacher/medgemma-1.5-4b-it-GGUF/resolve/main/medgemma-1.5-4b-it.mmproj-Q8_0.gguf")!,
+            bytes: 591_377_888,
+            sha256: "51b3afea721c89e03e83abe7e80a536271016554aaf853ed5c587230c4dc0cf0")
     )
 
     /// Manifest order is also ActiveBrain's fallback
@@ -418,7 +509,7 @@ enum GUSModelManifest {
     /// Smarter vision, Smarter uncensored vision, Smartest
     /// — then the older brains, so a phone holding several
     /// resolves to the simple lineup before any legacy entry.
-    static let downloads: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter, brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
+    static let downloads: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]
 
     /// The Basics cards (v0.90.8): the ONE simple model
     /// surface, in the order a person meets them —
@@ -430,7 +521,7 @@ enum GUSModelManifest {
     /// manifest entries, not a layer over them, so card,
     /// download records, and ActiveBrain can never
     /// disagree.
-    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter]
+    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]
 
     /// The Advanced list (v0.90.8): every older curated
     /// brain, still downloadable and usable — the smaller
@@ -439,7 +530,7 @@ enum GUSModelManifest {
     /// one, and for techies. Manage brains shows these
     /// under "Advanced — download other models", above
     /// the Hugging Face search that can pull any GGUF.
-    static let advancedEntries: [ModelDownloadEntry] = [brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]
+    static let advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]
 
     // The Mac's Smarter vision is a different model —
     // Qwen2.5-VL-7B through Ollama (qwen2.5vl:7b, ~5.5 GB
@@ -580,6 +671,12 @@ enum ActiveBrain {
         // saved pick above still wins exactly as before.
         if ModelStore.isPresent(GUSModelManifest.brainVision) {
             return GUSModelManifest.brainVision
+        }
+        // v0.93.0 migration: a phone holding only the
+        // older Everyday keeps resolving to it until the
+        // new Everyday is downloaded.
+        if ModelStore.isPresent(GUSModelManifest.brainVisionLegacy) {
+            return GUSModelManifest.brainVisionLegacy
         }
         if ModelStore.isPresent(GUSModelManifest.brain) {
             return GUSModelManifest.brain

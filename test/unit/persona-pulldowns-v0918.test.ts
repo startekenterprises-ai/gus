@@ -46,7 +46,7 @@ test("brain pull-down: lineup order, state per brain", () => {
   const order = [
     card.indexOf("brainMenuItem(GUSModelManifest.brainVision"),
     card.indexOf("brainMenuItem(GUSModelManifest.brainSmarterVision"),
-    card.indexOf("brainMenuItem(GUSModelManifest.brainSmarterUncensoredVision"),
+    card.indexOf("brainMenuItem(GUSModelManifest.brainUncensoredVision"),
     card.indexOf("brainMenuItem(GUSModelManifest.brainSmarter,"),
   ];
   assert.ok(order.every((i) => i >= 0));
@@ -56,8 +56,10 @@ test("brain pull-down: lineup order, state per brain", () => {
     "each item states downloaded or requires-download");
   assert.ok(!card.includes("runs on the Mac today; too big for iPhone yet"),
     "Smarter vision is pickable on iPhone since v0.92.11");
-  assert.ok(card.includes('Section("Current, from Advanced")'),
-    "an Advanced current brain keeps its checkmark");
+  assert.ok(card.includes('Section("Downloaded, from Advanced")'),
+    "downloaded Advanced brains are selectable, and an Advanced current brain keeps its checkmark (v0.93.0)");
+  assert.ok(card.includes("advancedEntries.filter"),
+    "the Advanced section reads the manifest's Advanced list");
 });
 
 test("reorder iPhone: hold, wiggle, drag, persisted", () => {

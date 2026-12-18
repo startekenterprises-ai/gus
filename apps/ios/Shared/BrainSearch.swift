@@ -135,6 +135,8 @@ enum BrainTypeFilter: String, CaseIterable, Identifiable {
 enum BrainSizeFilter: String, CaseIterable, Identifiable {
     case all
     case fits
+    case under4
+    case under8
 
     var id: String { rawValue }
 
@@ -142,6 +144,20 @@ enum BrainSizeFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: return "All sizes"
         case .fits: return "Fits this iPhone"
+        case .under4: return "Under 4 GB"
+        case .under8: return "Under 8 GB"
+        }
+    }
+
+    /// The byte ceiling this filter shows (v0.93.0).
+    /// Nothing over 8 GB is ever shown in Find a brain —
+    /// a file that size cannot run on a phone and only
+    /// earns bad reviews; the Mac is the place for it.
+    var maxBytes: Int64 {
+        switch self {
+        case .all, .under8: return 8_000_000_000
+        case .under4: return 4_000_000_000
+        case .fits: return Int64.max
         }
     }
 }
@@ -308,9 +324,29 @@ enum BrainCatalog {
     static func visibleFiles(
         _ files: [HFBrainFile], fitsOnly: Bool, physicalMemory: UInt64
     ) -> [HFBrainFile] {
-        guard fitsOnly else { return files }
-        return files.filter {
-            !$0.isSplitShard && BrainFit.fits(fileBytes: $0.bytes, physicalMemory: physicalMemory)
+        visibleFiles(files, sizeFilter: fitsOnly ? .fits : .all,
+                     physicalMemory: physicalMemory)
+    }
+
+    /// v0.93.0: the Size menu's full verdict — under
+    /// 4 GB, under 8 GB, fits-this-iPhone, and never
+    /// anything over 8 GB in Find a brain.
+    static func visibleFiles(
+        _ files: [HFBrainFile], sizeFilter: BrainSizeFilter,
+        physicalMemory: UInt64
+    ) -> [HFBrainFile] {
+        files.filter { file in
+            guard !file.isSplitShard, file.bytes <= 8_000_000_000
+            else { return false }
+            switch sizeFilter {
+            case .all, .under8:
+                return true
+            case .under4:
+                return file.bytes < sizeFilter.maxBytes
+            case .fits:
+                return BrainFit.fits(fileBytes: file.bytes,
+                                     physicalMemory: physicalMemory)
+            }
         }
     }
 

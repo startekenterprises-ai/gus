@@ -1,5 +1,5 @@
 /**
- * v0.92.20: Glenn's field report — board fullscreen
+ * v0.93.0: Glenn's field report — board fullscreen
  * restored, slideable pills not arrows, board font
  * options, X maximum close (watchOS cannot quit),
  * Watch settings photo crash, iPhone Settings
@@ -74,10 +74,10 @@ test("Settings: search top, version pinned, Save not Edit, shelves", () => {
   assert.equal((settings.match(/GUS v\\\(bundleVersion\)/g) ?? []).length, 1);
 });
 
-test("version 0.92.20 in every spot", () => {
+test("version 0.93.0 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.92\.20/, p);
+    assert.match(read(p), /0\.93\.0/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.92\.20;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.0;/g) ?? []).length, 8);
 });

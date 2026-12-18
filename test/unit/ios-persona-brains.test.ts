@@ -81,9 +81,9 @@ const swiftEntries = [
 
 const byVar = new Map(swiftEntries.map((e) => [e.varName, e]));
 
-test("the lineup: nine curated entries, parsed from the Swift manifest", () => {
-  assert.equal(swiftEntries.length, 9, "the seven through v0.92.10 plus the two 8B seeing brains (v0.92.11)");
-  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainUncensoredVision", "brainSmarterVision", "brainSmarterUncensoredVision", "brainSmarter", "brainMostOpenSmarter"]) {
+test("the lineup: 13 curated entries, parsed from the Swift manifest", () => {
+  assert.equal(swiftEntries.length, 13, "four Basics + nine Advanced (v0.93.0 streamline)");
+  for (const varName of ["brain", "brainAbliterated", "brainAggressive", "brainVision", "brainVisionLegacy", "brainUncensoredVision", "brainSmarterVision", "brainSmarterVisionBigger", "brainSmarterUncensoredVisionBigger", "brainSmarter", "brainSmarterBigger", "brainMostOpenSmarter", "brainMedGemma"]) {
     assert.ok(byVar.has(varName), `${varName} is a curated entry`);
   }
 });
@@ -93,8 +93,12 @@ test("renames: the plain names are the four-brain lineup, ids untouched", () => 
   assert.equal(byVar.get("brainSmarter")!.plainName, "Smartest (text only)");
   assert.equal(byVar.get("brainAggressive")!.plainName, "Most open (text only)");
   assert.equal(byVar.get("brainSmarterVision")!.plainName, "Smarter vision");
-  assert.equal(byVar.get("brainSmarterUncensoredVision")!.plainName, "Smarter uncensored vision");
-  assert.equal(byVar.get("brainUncensoredVision")!.plainName, "Uncensored vision — smaller, faster");
+  assert.equal(byVar.get("brainUncensoredVision")!.plainName, "Smarter uncensored vision");
+  assert.equal(byVar.get("brainVisionLegacy")!.plainName, "Everyday vision — older (3B)");
+  assert.equal(byVar.get("brainSmarterVisionBigger")!.plainName, "Smarter vision — bigger (8B)");
+  assert.equal(byVar.get("brainSmarterUncensoredVisionBigger")!.plainName, "Smarter uncensored vision — bigger (8B)");
+  assert.equal(byVar.get("brainSmarterBigger")!.plainName, "Smartest — bigger (8B, text only)");
+  assert.equal(byVar.get("brainMedGemma")!.plainName, "Medical knowledge (Doctor)");
   assert.equal(byVar.get("brainMostOpenSmarter")!.plainName, "Most open, larger (text only)");
   assert.equal(byVar.get("brainVision")!.plainName, "Everyday vision");
   assert.equal(
@@ -105,17 +109,21 @@ test("renames: the plain names are the four-brain lineup, ids untouched", () => 
   // The ids are the same strings the library has always
   // keyed downloads, records, and assignments by.
   assert.equal(byVar.get("brain")!.id, "brain-qwen3-4b-instruct-2507-q4km");
-  assert.equal(byVar.get("brainSmarter")!.id, "brain-llama-31-8b-instruct-q4ks");
+  assert.equal(byVar.get("brainSmarter")!.id, "brain-qwen3-4b-instruct-2507-q5km");
+  assert.equal(byVar.get("brainSmarterBigger")!.id, "brain-llama-31-8b-instruct-q4ks");
   assert.equal(byVar.get("brainMostOpenSmarter")!.id, "brain-llama-31-8b-instruct-abliterated-q4ks");
   assert.equal(byVar.get("brainAggressive")!.id, "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km");
-  assert.equal(byVar.get("brainVision")!.id, "brain-qwen25-vl-3b-instruct-q4km");
+  assert.equal(byVar.get("brainVision")!.id, "brain-qwen3-vl-2b-instruct-q4km");
+  assert.equal(byVar.get("brainVisionLegacy")!.id, "brain-qwen25-vl-3b-instruct-q4km");
+  assert.equal(byVar.get("brainUncensoredVision")!.id, "brain-qwen3-vl-4b-instruct-abliterated-q4km");
   assert.equal(byVar.get("brainAbliterated")!.id, "brain-qwen3-4b-instruct-2507-abliterated-q4km");
 });
 
 test("renames: the descriptions carry the lineup's facts", () => {
   const smarter = byVar.get("brainSmarter")!.plainDescription;
-  assert.ok(smarter.includes("slower"), "Smarter says slower");
-  assert.ok(smarter.includes("larger"), "Smarter says larger");
+  assert.equal(smarter,
+    "All its memory goes to thinking — text only, cannot see photos. Requires download.",
+    "Smartest (v0.93.0) says where its memory goes");
   assert.ok(
     byVar.get("brainAggressive")!.plainDescription.includes("uncensored"),
     "Most open is the uncensored text brain under Advanced (v0.92.10)",
@@ -130,7 +138,7 @@ test("renames: the descriptions carry the lineup's facts", () => {
   );
   const mostOpenSmarter = byVar.get("brainMostOpenSmarter")!.plainDescription;
   assert.ok(mostOpenSmarter.includes("uncensored"), "Most open Smarter says uncensored");
-  assert.ok(mostOpenSmarter.includes("larger size"), "Most open Smarter says the larger size");
+  assert.ok(mostOpenSmarter.includes("larger 8B size"), "Most open, larger says the larger 8B size");
   assert.ok(mostOpenSmarter.includes("slower"), "Most open Smarter carries the larger brain's cost, like Smarter");
 });
 
@@ -247,16 +255,16 @@ test("resolution never downloads: a missing assignment falls back, silently and 
   assert.ok(!card.includes("useBrain"), "the brain card never touches the global pick");
 });
 
-test("defaults: the shipped pairings — Smarter for the thinkers, Most open Smarter for Nicole and the Devil", () => {
-  const mostOpenSmarterID = byVar.get("brainMostOpenSmarter")!.id;
+test("defaults: the shipped pairings — Smartest for the thinkers, uncensored vision for Nicole and the Devil", () => {
+  const uncensoredVisionID = byVar.get("brainUncensoredVision")!.id;
   const smarterID = byVar.get("brainSmarter")!.id;
   const devil = localBrain.slice(localBrain.indexOf('id: "devil"'));
   const devilPair = devil.match(/pairedBrainID: "([^"]+)"/);
   assert.ok(devilPair, "the Devil declares his pairing");
   assert.equal(
     devilPair[1],
-    mostOpenSmarterID,
-    "the Devil's default brain is the Most open Smarter brain (v0.58.0; it was the standard-size Most open brain through v0.57.0)",
+    uncensoredVisionID,
+    "the Devil's default brain is Smarter uncensored vision (v0.93.0; Most open, larger through v0.92.x)",
   );
   const shelf = localBrain.slice(
     localBrain.indexOf("static let personaStarters"),
@@ -273,19 +281,19 @@ test("defaults: the shipped pairings — Smarter for the thinkers, Most open Sma
     const pair = /pairedBrainID: "([^"]+)"/.exec(chunk)?.[1];
     pairById.set(id, pair ?? null);
   }
-  assert.equal(pairById.get("agent-shield"), smarterID, "the Secret Agent ships with Smarter");
-  assert.equal(pairById.get("therapist"), smarterID, "the Therapist ships with Smarter");
-  assert.equal(pairById.get("ai-doctor"), smarterID, "the Doctor ships with Smarter");
-  assert.equal(pairById.get("ai-priest"), smarterID, "the Priest ships with Smarter");
-  assert.equal(pairById.get("nicole"), mostOpenSmarterID, "Nicole ships with Most open Smarter");
-  assert.equal(pairById.get("devil"), mostOpenSmarterID, "the Devil keeps Most open Smarter");
+  assert.equal(pairById.get("agent-shield"), smarterID, "the Secret Agent ships with Smartest");
+  assert.equal(pairById.get("therapist"), smarterID, "the Therapist ships with Smartest");
+  assert.equal(pairById.get("ai-doctor"), smarterID, "the Doctor ships with Smartest");
+  assert.equal(pairById.get("ai-priest"), smarterID, "the Priest ships with Smartest");
+  assert.equal(pairById.get("nicole"), uncensoredVisionID, "Nicole ships with Smarter uncensored vision");
+  assert.equal(pairById.get("devil"), uncensoredVisionID, "the Devil ships with Smarter uncensored vision");
   assert.equal(pairById.get("gus"), null, "Gus declares no pairing");
   assert.equal(pairById.get("debbie-downer"), null, "Debbie declares no pairing");
   assert.equal(pairById.get("santa"), null, "Santa declares no pairing");
   const pairs = [...shelf.matchAll(/pairedBrainID: "([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(
     pairs,
-    [smarterID, smarterID, smarterID, smarterID, mostOpenSmarterID, mostOpenSmarterID],
+    [smarterID, smarterID, smarterID, smarterID, uncensoredVisionID, uncensoredVisionID],
     "six shipped pairings stand, in shelf order",
   );
   // And the fallback under every unpaired starter is the
@@ -378,9 +386,11 @@ test("the picker: a brain card beside the voice card, rows from the four-brain l
   assert.ok(
     picker.includes("GUSModelManifest.brainVision") &&
     picker.includes("brainSmarterVision") &&
-    picker.includes("brainSmarterUncensoredVision") && picker.includes("brainSmarter"),
-    "the rows are the four lineup brains (v0.91.7), downloaded or not",
+    picker.includes("brainUncensoredVision") && picker.includes("brainSmarter"),
+    "the rows are the four lineup brains (v0.93.0), downloaded or not",
   );
+  assert.ok(picker.includes('Section("Downloaded, from Advanced")'),
+    "downloaded Advanced brains are selectable too (v0.93.0)");
   assert.ok(
     picker.includes("pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)"),
     "a tap goes through the one pick path (v0.62.0: it holds the vision-losing pick for its warning)",

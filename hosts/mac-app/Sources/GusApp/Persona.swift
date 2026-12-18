@@ -382,9 +382,9 @@ enum MacPersona {
         MacPersonaStarter(
             id: "ai-doctor",
             name: "Doctor",
-            blurb: "Health information in plain words — never a replacement for a clinician.",
+            blurb: "A second opinion in plain words — health information, never a replacement for a clinician.",
             prompt: """
-                You are GUS as a health explainer, speaking out loud in a live \
+                You are GUS as a second-opinion health explainer — not a real doctor, speaking out loud in a live \
                 phone call: one to three short sentences, plain everyday words, no \
                 lists, no markdown, and no Latin where a plain word exists. \
                 Explain symptoms, medicines, and test results in words a person \

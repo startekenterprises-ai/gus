@@ -11,6 +11,12 @@
  * its own pair. Pinned llama.cpp b10068 >> b6907 (where
  * Qwen3-VL support landed); on-device load is the field
  * gate, not claimed here.
+ *
+ * v0.93.0 streamline: this 4B pair is back in Basics
+ * as "Smarter uncensored vision" (the v0.92.11 8B that
+ * took the slot is now the Advanced "bigger (8B)"
+ * option, same stable id) — assertions below track the
+ * current lineup.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,10 +34,14 @@ const manifest = JSON.parse(read("apps/ios/Models/manifest.json"));
 const MODEL_SHA = "20d58872549c13f5476622d2385027e1b346298558822eca8aa33cb8846d5765";
 const PROJ_SHA = "cd4503cef5b48c55da5f04edd06e88f3c10344129f19bd9ebffdab32d0590a02";
 
-test("label: 4B demoted to smaller/faster in v0.92.11, Glenn's label moved to the 8B", () => {
+test("label: 4B is Basics Smarter uncensored vision again (v0.93.0), 8B is bigger", () => {
   assert.ok(swift.includes('plainName: "Smarter uncensored vision"'));
-  assert.ok(swift.includes('plainName: "Uncensored vision — smaller, faster"'));
-  assert.ok(swift.includes("chats and sees photos, answers faster. Requires download."));
+  assert.ok(swift.includes('plainName: "Smarter uncensored vision — bigger (8B)"'),
+    "the 8B keeps Glenn's label with the bigger suffix, under Advanced");
+  assert.ok(!swift.includes('plainName: "Uncensored vision — smaller, faster"'),
+    "the v0.92.11 demoted-4B name is gone (a doc comment still mentions it)");
+  assert.ok(swift.includes(
+    "Uncensored brain — almost never refuses, chats and sees photos. Requires download."));
   assert.ok(swift.includes('modelLabel: "Qwen3-VL 4B Instruct, abliterated — Q4_K_M"'));
   assert.ok(!swift.includes("Most open — uncensored (text only, requires download)"),
     "the old Basics label is gone");
@@ -55,11 +65,15 @@ test("manifest: exact HF pins, pair, BrainFit", () => {
   assert.ok(swift.includes("453_974_624") && swift.includes(PROJ_SHA));
 });
 
-test("lineup: Basics slot swapped, old brain kept under Advanced by stable id", () => {
+test("lineup: 4B in Basics, 8B bigger + old brain under Advanced by stable id (v0.93.0)", () => {
   assert.ok(swift.includes(
-    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainSmarterUncensoredVision, brainSmarter]"));
+    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"));
   assert.ok(swift.includes(
-    "advancedEntries: [ModelDownloadEntry] = [brainUncensoredVision, brain, brainAggressive, brainMostOpenSmarter, brainAbliterated]"));
+    "advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
+  assert.ok(swift.includes('id: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'),
+    "the Basics entry keeps its stable id");
+  assert.ok(swift.includes('id: "brain-qwen3-vl-8b-instruct-abliterated-iq3m"'),
+    "existing 8B downloads/assignments keep resolving");
   assert.ok(swift.includes('id: "brain-qwen3-4b-instruct-2507-hauhaucs-aggressive-q4km"'),
     "existing downloads/assignments keep resolving");
   assert.ok(swift.includes('plainName: "Most open (text only)"'));
@@ -83,11 +97,11 @@ test("arch evidence recorded honestly, no load claim", () => {
   assert.ok(swift.includes("field-test gate"));
 });
 
-test("version 0.92.20 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.92\.20"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.92\.20/);
-  assert.equal((read("site-facts.json").match(/0\.92\.20/g) ?? []).length, 2);
+test("version 0.93.0 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.0"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.0/);
+  assert.equal((read("site-facts.json").match(/0\.93\.0/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.92\.20/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.93\.0/g) ?? []).length, 8);
 });

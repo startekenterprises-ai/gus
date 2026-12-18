@@ -1169,7 +1169,7 @@ struct ChatView: View {
     /// the refusal note has always named).
     private func visionDownloadControls(_ message: ChatMessage) -> some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text("The Everyday vision brain downloads once and stays on this iPhone — about 2.8 GB.")
+            Text("The Everyday vision brain downloads once and stays on this iPhone — about 1.6 GB.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.trailing)
