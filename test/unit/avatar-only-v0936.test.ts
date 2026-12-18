@@ -1,5 +1,5 @@
 /**
- * v0.93.6 (Glenn 2026-12-18): upper-body avatar eyes
+ * v0.93.7 (Glenn 2026-12-18): upper-body avatar eyes
  * stay on screen (camera pulled back), iPhone
  * avatar-only (double-tap / button, single tap
  * cycles, tap restores, CC toggle persisted), Watch
@@ -68,10 +68,10 @@ test("logo crash: bounded decode, no full-size body decode, data-based Photos sa
   assert.match(face, /Champagne G/);
 });
 
-test("version 0.93.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.93.6"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.93.6"'));
+test("version 0.93.7 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.93.7"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.93.7"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.93.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.93.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.93.7;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.93.7"').length - 1, 2);
 });

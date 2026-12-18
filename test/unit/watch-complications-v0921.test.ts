@@ -56,11 +56,11 @@ function pngSize(bytes: Buffer): { width: number; height: number } {
 test("watch faces v0.92.1: recentered masters, 800x1000, both platforms", () => {
   // The regenerated centered masters, pinned by hash so
   // the off-center v0.91.9 art cannot quietly return.
-  // G hash updated v0.93.6: squared-G champagne/gunmetal face.
+  // G hash updated v0.93.7: satin champagne, thinner gunmetal outline.
   const hashes: Record<string, string> = {
     Gus: "b9a493421014ce3d1525e9c3971d555ea4b94d0abae29de676c9a62797aa46e3",
     Shield: "b81a44385d243cbf05b09c3fa64e8ce02c541d3963f5e6e4b7344e7330b9c121",
-    G: "c7958cc84d0189c229257339f32421c6dce02a617a60214507f2df552aabf28d",
+    G: "0e06d19fe0573a6c7d905b9ee54f681d47173693fc1b0f6f442678cd691c50db",
     Dog: "9591db5a80d376e499cd22027923f35cb0e4701bb944deb516cac88657b209f6",
   };
   for (const [face, hash] of Object.entries(hashes)) {

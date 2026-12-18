@@ -54,159 +54,213 @@ struct WatchCommunicatorView: View {
         model.selectedPersona(in: shelf, snapshot: snapshot)
     }
 
+    // v0.93.7: body split into named subviews — the
+    // one-expression body (avatar-only chrome added
+    // v0.93.6) timed out the Swift type checker on
+    // Glenn's archive ("unable to type-check this
+    // expression in reasonable time", line 57). Each
+    // piece below type-checks on its own; behavior
+    // is unchanged.
     var body: some View {
+        screen
+            .ignoresSafeArea(edges: .bottom)
+            .modifier(CrownVolumeModifier(
+                model: model,
+                crownRaw: $crownRaw,
+                crownFocused: $crownFocused))
+            .gesture(shelfSwipe)
+            .sheet(isPresented: $dictationOpen, onDismiss: dictationDismissed) {
+                dictationSheet
+            }
+            .onChange(of: model.needsDictation) { _, needs in
+                if needs {
+                    model.needsDictation = false
+                    openDictation()
+                }
+            }
+            .onChange(of: model.phase) { _, phase in
+                pulse = phase == .speaking
+            }
+    }
+
+    private var screen: some View {
         ZStack(alignment: .bottom) {
             avatar
-            // Name + status ride a top scrim, off the face
-            // (v0.92.10, Glenn's screenshot: text sat across
-            // the avatar's mouth).
             if !chromeHidden {
-            VStack(spacing: 0) {
-                VStack(spacing: 1) {
-                    Text(persona.name).font(.headline)
-                    Text(model.errorLine ?? model.statusLabel)
-                        .font(.caption2)
-                        .foregroundStyle(model.errorLine == nil ? Color.white.opacity(0.85) : Color.orange)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 18)
-                .padding(.bottom, 10)
-                .background(LinearGradient(
-                    colors: [.black.opacity(0.65), .clear],
-                    startPoint: .top, endPoint: .bottom))
-                Spacer()
-            }
-            .allowsHitTesting(false)
+                nameScrim
             }
             if !avatarOnly {
-            VStack(spacing: 2) {
-                if model.phase == .listening {
-                    // No live transcript on the wrist —
-                    // Speech does not exist on watchOS.
-                    // The meter is the honest sign it
-                    // hears you; the iPhone makes words.
-                    VStack(spacing: 2) {
-                        HStack(spacing: 3) {
-                            ForEach(0..<7, id: \.self) { bar in
-                                Capsule()
-                                    .fill(Double(bar) / 7 < model.listeningLevel
-                                        ? Color.orange : Color.gray.opacity(0.4))
-                                    .frame(width: 4, height: 6 + CGFloat(bar) * 2)
-                            }
-                        }
-                        Text("Your iPhone turns this into words")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .shadow(color: .black.opacity(0.7), radius: 3)
-                    }
-                }
-                if let voiceLabel = model.voiceLabel, model.phase == .speaking {
-                    Text(voiceLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .shadow(color: .black.opacity(0.7), radius: 3)
-                }
-                if !hideMainText, let last = model.turns.last, model.phase == .speaking || model.phase == .idle {
-                    Text(last.replyText)
-                        .font(.caption)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 6)
-                        .shadow(color: .black.opacity(0.8), radius: 3)
-                }
-                if model.callActive, let changed = model.volumeChangedAt,
-                   Date().timeIntervalSince(changed) < 2 {
-                    // Volume indicator (v0.92.13): shown
-                    // for two seconds after the crown
-                    // turns, then gone — a call screen,
-                    // not a mixer.
-                    HStack(spacing: 4) {
-                        Image(systemName: model.callVolume == 0
-                            ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        // Bar fills UPWARD with volume
-                        // (v0.92.19): scroll up, bar up.
-                        ZStack(alignment: .bottom) {
-                            Capsule().fill(Color.white.opacity(0.3))
-                                .frame(width: 5, height: 22)
-                            Capsule().fill(Color.white)
-                                .frame(width: 5, height: 22 * CGFloat(model.callVolume))
-                        }
-                        Text("\(Int(model.callVolume * 100))%")
-                    }
-                    .font(.caption2)
-                    .fontWeight(.bold)
-                    .foregroundStyle(.white)
-                    .padding(.vertical, 2)
-                    .padding(.horizontal, 8)
-                    .background(Capsule().fill(Color.black.opacity(0.7)))
-                }
-                if model.muted {
-                    Text("Muted")
-                        .font(.caption2)
-                        .fontWeight(.bold)
-                        .foregroundStyle(.white)
-                        .padding(.vertical, 2)
-                        .padding(.horizontal, 8)
-                        .background(Capsule().fill(Color.red.opacity(0.85)))
-                }
-                buttons
-            }
-            .frame(maxWidth: .infinity)
-            }
-            .padding(.top, 12)
-            .padding(.bottom, 2)
-            .background(LinearGradient(
-                colors: [.clear, .black.opacity(0.65)],
-                startPoint: .top, endPoint: .bottom))
-        }
-        .ignoresSafeArea(edges: .bottom)
-        // Crown volume (v0.92.13): focused only while
-        // a call runs, so outside a call the crown
-        // pages as before and inside one it is volume.
-        .focusable(model.callActive)
-        .focused($crownFocused)
-        .digitalCrownRotation(
-            $crownRaw, from: 0, through: 1, by: 0.05,
-            sensitivity: .medium, isContinuous: false,
-            isHapticFeedbackEnabled: true)
-        .onChange(of: crownRaw) { _, value in
-            if model.callActive { model.setCallVolume(Float(value)) }
-        }
-        .onChange(of: model.callActive) { _, active in
-            crownRaw = Double(model.callVolume)
-            crownFocused = active
-        }
-        .gesture(
-            DragGesture(minimumDistance: 30)
-                .onEnded { value in
-                    // Swipe the shelf: left for the next
-                    // persona, right for the one before.
-                    if value.translation.width < -30 {
-                        model.stepPersona(by: 1, in: shelf, snapshot: snapshot)
-                    } else if value.translation.width > 30 {
-                        model.stepPersona(by: -1, in: shelf, snapshot: snapshot)
-                    }
-                }
-        )
-        .sheet(isPresented: $dictationOpen, onDismiss: {
-            model.setListening(false)
-            if model.callActive, model.phase == .idle {
-                // Dictation dismissed empty mid-call ends
-                // the call — silence is a hang-up.
-                model.endCall()
-            }
-        }) {
-            dictationSheet
-        }
-        .onChange(of: model.needsDictation) { _, needs in
-            if needs {
-                model.needsDictation = false
-                openDictation()
+                bottomChrome
             }
         }
-        .onChange(of: model.phase) { _, phase in
-            pulse = phase == .speaking
+    }
+
+    /// Name + status ride a top scrim, off the face
+    /// (v0.92.10, Glenn's screenshot: text sat across
+    /// the avatar's mouth).
+    private var nameScrim: some View {
+        VStack(spacing: 0) {
+            nameStatus
+            Spacer()
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var nameStatus: some View {
+        VStack(spacing: 1) {
+            Text(persona.name).font(.headline)
+            statusLine
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 18)
+        .padding(.bottom, 10)
+        .background(LinearGradient(
+            colors: [.black.opacity(0.65), .clear],
+            startPoint: .top, endPoint: .bottom))
+    }
+
+    private var statusLine: some View {
+        Text(model.errorLine ?? model.statusLabel)
+            .font(.caption2)
+            .foregroundStyle(statusColor)
+            .multilineTextAlignment(.center)
+    }
+
+    private var statusColor: Color {
+        model.errorLine == nil ? Color.white.opacity(0.85) : Color.orange
+    }
+
+    private var bottomChrome: some View {
+        VStack(spacing: 2) {
+            if model.phase == .listening {
+                listeningMeter
+            }
+            voiceLine
+            replyLine
+            volumePill
+            mutedPill
+            buttons
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
+        .padding(.bottom, 2)
+        .background(LinearGradient(
+            colors: [.clear, .black.opacity(0.65)],
+            startPoint: .top, endPoint: .bottom))
+    }
+
+    /// No live transcript on the wrist — Speech does
+    /// not exist on watchOS. The meter is the honest
+    /// sign it hears you; the iPhone makes words.
+    private var listeningMeter: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 3) {
+                ForEach(0..<7, id: \.self) { bar in
+                    meterBar(bar)
+                }
+            }
+            Text("Your iPhone turns this into words")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .shadow(color: .black.opacity(0.7), radius: 3)
+        }
+    }
+
+    private func meterBar(_ bar: Int) -> some View {
+        Capsule()
+            .fill(Double(bar) / 7 < model.listeningLevel
+                ? Color.orange : Color.gray.opacity(0.4))
+            .frame(width: 4, height: 6 + CGFloat(bar) * 2)
+    }
+
+    @ViewBuilder
+    private var voiceLine: some View {
+        if let voiceLabel = model.voiceLabel, model.phase == .speaking {
+            Text(voiceLabel)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .shadow(color: .black.opacity(0.7), radius: 3)
+        }
+    }
+
+    @ViewBuilder
+    private var replyLine: some View {
+        if !hideMainText, let last = model.turns.last,
+           model.phase == .speaking || model.phase == .idle {
+            Text(last.replyText)
+                .font(.caption)
+                .lineLimit(3)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 6)
+                .shadow(color: .black.opacity(0.8), radius: 3)
+        }
+    }
+
+    /// Volume indicator (v0.92.13): shown for two
+    /// seconds after the crown turns, then gone — a
+    /// call screen, not a mixer.
+    @ViewBuilder
+    private var volumePill: some View {
+        if model.callActive, let changed = model.volumeChangedAt,
+           Date().timeIntervalSince(changed) < 2 {
+            HStack(spacing: 4) {
+                Image(systemName: model.callVolume == 0
+                    ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                volumeBar
+                Text("\(Int(model.callVolume * 100))%")
+            }
+            .font(.caption2)
+            .fontWeight(.bold)
+            .foregroundStyle(.white)
+            .padding(.vertical, 2)
+            .padding(.horizontal, 8)
+            .background(Capsule().fill(Color.black.opacity(0.7)))
+        }
+    }
+
+    /// Bar fills UPWARD with volume (v0.92.19):
+    /// scroll up, bar up.
+    private var volumeBar: some View {
+        ZStack(alignment: .bottom) {
+            Capsule().fill(Color.white.opacity(0.3))
+                .frame(width: 5, height: 22)
+            Capsule().fill(Color.white)
+                .frame(width: 5, height: 22 * CGFloat(model.callVolume))
+        }
+    }
+
+    @ViewBuilder
+    private var mutedPill: some View {
+        if model.muted {
+            Text("Muted")
+                .font(.caption2)
+                .fontWeight(.bold)
+                .foregroundStyle(.white)
+                .padding(.vertical, 2)
+                .padding(.horizontal, 8)
+                .background(Capsule().fill(Color.red.opacity(0.85)))
+        }
+    }
+
+    private var shelfSwipe: some Gesture {
+        DragGesture(minimumDistance: 30)
+            .onEnded { value in
+                // Swipe the shelf: left for the next
+                // persona, right for the one before.
+                if value.translation.width < -30 {
+                    model.stepPersona(by: 1, in: shelf, snapshot: snapshot)
+                } else if value.translation.width > 30 {
+                    model.stepPersona(by: -1, in: shelf, snapshot: snapshot)
+                }
+            }
+    }
+
+    private func dictationDismissed() {
+        model.setListening(false)
+        if model.callActive, model.phase == .idle {
+            // Dictation dismissed empty mid-call ends
+            // the call — silence is a hang-up.
+            model.endCall()
         }
     }
 
@@ -821,5 +875,32 @@ struct WatchSettingsView: View {
             }
             .padding(.horizontal, 4)
         }
+    }
+}
+
+/// Crown-as-volume (v0.92.13), split out v0.93.7
+/// for the type checker: focused only while a call
+/// runs, so outside a call the crown pages as
+/// before and inside one it is volume.
+private struct CrownVolumeModifier: ViewModifier {
+    @ObservedObject var model: WatchCommunicatorModel
+    @Binding var crownRaw: Double
+    var crownFocused: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        content
+            .focusable(model.callActive)
+            .focused(crownFocused)
+            .digitalCrownRotation(
+                $crownRaw, from: 0, through: 1, by: 0.05,
+                sensitivity: .medium, isContinuous: false,
+                isHapticFeedbackEnabled: true)
+            .onChange(of: crownRaw) { _, value in
+                if model.callActive { model.setCallVolume(Float(value)) }
+            }
+            .onChange(of: model.callActive) { _, active in
+                crownRaw = Double(model.callVolume)
+                crownFocused.wrappedValue = active
+            }
     }
 }

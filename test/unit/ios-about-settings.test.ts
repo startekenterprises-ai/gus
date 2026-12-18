@@ -84,13 +84,13 @@ test("about: the FINAL section of Settings, after Sign out", () => {
     "the call site precedes the section's own definition");
 });
 
-test("about: one version display, pinned at Settings top (v0.93.6)", () => {
+test("about: one version display, pinned at Settings top (v0.93.7)", () => {
   // Glenn: checking an update meant scrolling to the
   // bottom. The single display is pinned under the
   // title; About keeps Build + logs, no duplicates.
   assert.ok(settingsView.includes('Label("GUS v\\(bundleVersion)"'),
     "pinned version bar names app and version");
-  assert.ok(settingsView.includes("Changes apply as you make them")); // v0.93.6 rooms: version row tops the list
+  assert.ok(settingsView.includes("Changes apply as you make them")); // v0.93.7 rooms: version row tops the list
   assert.ok(!about.includes('Text("GUS v\\(bundleVersion)")'),
     "no duplicate centered line in About");
   assert.ok(about.includes('Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")'),

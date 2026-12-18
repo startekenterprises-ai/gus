@@ -1492,27 +1492,33 @@ struct ConnectorsRoomView: View {
             if !rows.isEmpty {
                 Section {
                     ForEach(rows) { entry in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(entry.name).fontWeight(.medium)
-                                Spacer()
-                                Text(entry.connected ? "Connected" : entry.actionLabel)
-                                    .font(.callout)
-                                    .foregroundColor(entry.connected ? .green : .secondary)
-                            }
-                            Text(entry.blurb)
-                                .font(.caption).foregroundColor(.secondary)
-                            Label("Agent-Shield protected by default",
-                                  systemImage: "shield.fill")
-                                .font(.caption2).foregroundColor(.secondary)
-                        }
-                        .padding(.vertical, 4)
+                        connectorRow(entry)
                     }
                 } header: {
                     shelfHeader(section, "powerplug")
                 }
             }
         }
+    }
+    // v0.93.7: row split out so the body expression
+    // stays small for the type checker (Watch body
+    // timed out on archive at v0.93.6).
+    private func connectorRow(_ entry: Entry) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(entry.name).fontWeight(.medium)
+                Spacer()
+                Text(entry.connected ? "Connected" : entry.actionLabel)
+                    .font(.callout)
+                    .foregroundColor(entry.connected ? .green : .secondary)
+            }
+            Text(entry.blurb)
+                .font(.caption).foregroundColor(.secondary)
+            Label("Agent-Shield protected by default",
+                  systemImage: "shield.fill")
+                .font(.caption2).foregroundColor(.secondary)
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -1536,6 +1542,18 @@ struct OrchestrationRoomView: View {
         ("delegates", "GUS delegates (MCP)", "Agents already named as delegates — the live front door on your Mac."),
     ]
 
+    // v0.93.7: row split out for the type checker.
+    private func agentRow(
+        _ agent: (id: String, name: String, blurb: String)
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle(agent.name, isOn: shieldBinding(agent.id))
+            Text("\(agent.blurb) Shield switch on = scanned both ways.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+
     private func shieldBinding(_ id: String) -> Binding<Bool> {
         Binding(
             get: { shieldOn[id] ?? true },
@@ -1553,12 +1571,7 @@ struct OrchestrationRoomView: View {
         }
         Section {
             ForEach(agents, id: \.id) { agent in
-                VStack(alignment: .leading, spacing: 3) {
-                    Toggle(agent.name, isOn: shieldBinding(agent.id))
-                    Text("\(agent.blurb) Shield switch on = scanned both ways.")
-                        .font(.caption).foregroundColor(.secondary)
-                }
-                .padding(.vertical, 2)
+                agentRow(agent)
             }
         } header: {
             shelfHeader("Agents — Shield by default", "shield.fill")

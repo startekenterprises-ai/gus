@@ -1,5 +1,5 @@
 /**
- * v0.93.6 (Glenn 2026-12-18): Settings in Muse's shape —
+ * v0.93.7 (Glenn 2026-12-18): Settings in Muse's shape —
  * curved popup corners + generous margins, Browser /
  * Connectors / Computer use / File system access /
  * Wallet / Secure credentials store / Data controls
@@ -93,10 +93,10 @@ test("honest wallet/secure-store/browser copy, no fake surfaces", () => {
   assert.match(ios, /GUS holds no card and no balance/);
 });
 
-test("version 0.93.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.93.6"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.93.6"'));
+test("version 0.93.7 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.93.7"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.93.7"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.93.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.93.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.93.7;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.93.7"').length - 1, 2);
 });

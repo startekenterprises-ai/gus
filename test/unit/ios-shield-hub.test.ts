@@ -170,7 +170,7 @@ test("hamburger: New chat and Settings — and New Chat's honest reset", () => {
 });
 
 test("mac: badge + protection shortcut on the main screen", () => {
-  assert.ok(macRoot.includes("DEFCON"), "v0.93.6: DEFCON+Protection one button");
+  assert.ok(macRoot.includes("DEFCON"), "v0.93.7: DEFCON+Protection one button");
   assert.ok(!macRoot.includes("ProtectionStatusBadge(status: status)"), "badge merged into the button");
   assert.ok(macRoot.includes("model.settingsSection = .protection"));
   assert.ok(macRoot.includes("model.section = .settings"));

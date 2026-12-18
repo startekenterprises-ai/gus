@@ -68,9 +68,9 @@ function section(src: string, from: string, to: string): string {
   return src.slice(a, b);
 }
 
-test("settings: version pinned at top, About has no duplicate (v0.93.6)", () => {
+test("settings: version pinned at top, About has no duplicate (v0.93.7)", () => {
   const about = settingsView.slice(settingsView.indexOf("struct AboutSection: View"));
-  assert.ok(settingsView.includes("Changes apply as you make them")); // v0.93.6 rooms: version row tops the list
+  assert.ok(settingsView.includes("Changes apply as you make them")); // v0.93.7 rooms: version row tops the list
   assert.ok(settingsView.includes('Label("GUS v\\(bundleVersion)"'));
   assert.ok(!about.includes('Text("Version")'));
   assert.ok(about.indexOf('Text("Build")') >= 0);
