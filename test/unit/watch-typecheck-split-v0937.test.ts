@@ -67,10 +67,10 @@ test("iPhone connector/agent rows split out for the type checker", () => {
   assert.ok(settings.includes("private func agentRow("));
 });
 
-test("version 0.93.8 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.93.8"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.93.8"'));
+test("version 0.94.0 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.94.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.93.8;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.93.8"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.0;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.0"').length - 1, 2);
 });

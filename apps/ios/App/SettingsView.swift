@@ -62,6 +62,8 @@ struct SettingsView: View {
     @ObservedObject private var customAvatar = CustomAvatarStore.shared
     @State private var customAvatarPicker = false
     @State private var customAvatarError: String?
+    /// v0.94.0: the Avatar Creator sheet.
+    @State private var avatarCreatorPresented = false
     /// v0.83.0: no-avatar mode — hide the avatar in
     /// calls (portrait and 3D alike) and the camera
     /// takes the stage. Same key discipline as the
@@ -731,6 +733,22 @@ struct SettingsView: View {
                         .onChange(of: vrmAvatar) { newValue in
                             UserDefaults.standard.set(newValue, forKey: "gus.avatar.vrm3d")
                         }
+                    // v0.94.0: Avatar Creator Tier 1 —
+                    // make your own avatar on this iPhone
+                    // from fully original StarTek meshes:
+                    // no cloud, no account, no license
+                    // strings, yours to use commercially.
+                    // It lands through the same custom-
+                    // avatar door as an imported .vrm.
+                    Button("Create my avatar…") {
+                        avatarCreatorPresented = true
+                    }
+                    .sheet(isPresented: $avatarCreatorPresented) {
+                        AvatarCreatorView()
+                    }
+                    Text("Presets and sliders, previewed on the real stage. Made on this iPhone — nothing uploaded, and the avatar is yours, commercially too.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     // v0.87.0: bring your own 3D avatar —
                     // import a .vrm (Avaturn, VRoid Studio)
                     // from Files; it stands on the call

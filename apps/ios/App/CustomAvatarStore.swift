@@ -125,6 +125,16 @@ final class CustomAvatarStore: ObservableObject {
         } catch {
             return "That file couldn't be read — try picking it again from Files."
         }
+        return importModel(data: data)
+    }
+
+    /// Import model bytes already in hand (v0.94.0:
+    /// the Avatar Creator generates its .vrm on this
+    /// iPhone and lands it through the same door —
+    /// same validation, same copy, same switch-on).
+    /// Returns a plain-English problem, or nil.
+    @discardableResult
+    func importModel(data: Data) -> String? {
         if let problem = Self.validationProblem(in: data) {
             return problem
         }
