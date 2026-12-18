@@ -84,7 +84,7 @@ test("about: the FINAL section of Settings, after Sign out", () => {
     "the call site precedes the section's own definition");
 });
 
-test("about: one version display, pinned at Settings top (v0.93.0)", () => {
+test("about: one version display, pinned at Settings top (v0.93.1)", () => {
   // Glenn: checking an update meant scrolling to the
   // bottom. The single display is pinned under the
   // title; About keeps Build + logs, no duplicates.

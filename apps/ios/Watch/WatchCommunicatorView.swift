@@ -17,10 +17,10 @@ struct WatchCommunicatorView: View {
     @ObservedObject var model: WatchCommunicatorModel
     let snapshot: WatchSnapshot?
     var openChat: () -> Void
-    /// X close (v0.92.16, Glenn): end/reset any stale
-    /// session and land back on the display board, the
-    /// way Apple Music's X leaves Now Playing.
-    var closeToBoard: () -> Void = {}
+    // No X (v0.93.1, Glenn): it was in the way and
+    // only dropped him on the board — watchOS apps
+    // cannot quit themselves, so the Digital Crown
+    // is the exit, said plainly in Watch Settings.
 
     @State private var dictationOpen = false
     @State private var draft = ""
@@ -144,35 +144,6 @@ struct WatchCommunicatorView: View {
             .background(LinearGradient(
                 colors: [.clear, .black.opacity(0.65)],
                 startPoint: .top, endPoint: .bottom))
-            // X close (v0.92.16; fixed v0.92.19, Glenn:
-            // "x to close is not working"). It sat UNDER
-            // the name scrim in the ZStack, and the
-            // scrim's full-width gradient ate every tap.
-            // Now it is the TOPMOST layer with a 36pt
-            // hit target, and the scrim below ignores
-            // hits entirely.
-            VStack {
-                HStack {
-                    Button {
-                        model.resetSession()
-                        closeToBoard()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption).fontWeight(.bold)
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(Circle().fill(Color.black.opacity(0.55)))
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close — end everything and return to the display board. Press the Digital Crown to leave GUS; watchOS does not let apps quit themselves.")
-                    Spacer()
-                }
-                Spacer()
-            }
-            .padding(.top, 10)
-            .padding(.leading, 2)
-            .zIndex(10)
         }
         .ignoresSafeArea(edges: .bottom)
         // Crown volume (v0.92.13): focused only while
@@ -602,13 +573,6 @@ struct WatchDisplayBoardView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                if let closedNote = model.closedNote {
-                    Text(closedNote)
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 4)
-                }
             }
 
             Spacer()
@@ -818,7 +782,7 @@ struct WatchSettingsView: View {
                 Toggle("Call tones", isOn: $model.chirpOnCallStart)
                 Toggle("Board keep showing", isOn: $model.boardAlwaysOn)
                 Toggle("Start call on open", isOn: $model.launchIntoCall)
-                Text("Double-tap or long-press the avatar or the display board to start a call. Call tones: two tones (1500 then 2200 Hz) when a call opens, one low tone (700 Hz) when it closes — same on iPhone and Mac. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
+                Text("Double-tap or long-press the avatar or the display board to start a call. Call tones: two tones (1500 then 2200 Hz) when a call opens, one low tone (700 Hz) when it closes — same on iPhone and Mac. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. To leave GUS, press the Digital Crown — watchOS doesn't let apps quit themselves, so there is no X to hunt for. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

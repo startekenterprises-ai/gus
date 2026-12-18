@@ -42,13 +42,11 @@ test("board font options sync phone -> snapshot -> wrist", () => {
   assert.match(watchView, /\.system\(size: size, weight: weight, design: design\)/);
 });
 
-test("X: maximum close + honest crown truth", () => {
-  assert.match(watchModel, /watchOS gives no app a way to quit/);
-  assert.match(watchModel, /Press the Digital Crown to leave GUS/);
-  assert.match(watchModel, /chirpPlayer\?\.stop\(\)/);
-  assert.match(watchModel, /stopBoardSession\(\)/);
-  assert.match(watchView, /\.frame\(width: 44, height: 44\)/);
-  assert.match(watchView, /\.zIndex\(10\)/);
+test("no X; honest crown truth in Watch Settings (v0.93.1)", () => {
+  assert.doesNotMatch(watchView, /xmark/);
+  assert.match(watchView,
+    /To leave GUS, press the Digital Crown/);
+  assert.match(watchView, /no X to hunt for/);
 });
 
 test("photo crash: no shared() picker anywhere, usage strings present", () => {
@@ -74,10 +72,10 @@ test("Settings: search top, version pinned, Save not Edit, shelves", () => {
   assert.equal((settings.match(/GUS v\\\(bundleVersion\)/g) ?? []).length, 1);
 });
 
-test("version 0.93.0 in every spot", () => {
+test("version 0.93.1 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.93\.0/, p);
+    assert.match(read(p), /0\.93\.1/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.0;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.1;/g) ?? []).length, 8);
 });

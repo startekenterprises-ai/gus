@@ -1,3 +1,4 @@
+import ImageIO
 import Photos
 import PhotosUI
 import MediaPlayer
@@ -206,8 +207,25 @@ struct WatchFaceSection: View {
             guard let item else { return }
             Task {
                 let raw = try? await item.loadTransferable(type: Data.self)
+                // Raw cap (v0.93.1): a huge original is
+                // refused in plain words before any
+                // decode, never a jetsam crash.
+                if let raw, raw.count > BoardImageCodec.maxRawBytes {
+                    await MainActor.run {
+                        boardImageNote = "That image is too large to put on the Watch (over 25 MB) — pick a smaller copy. Nothing was changed."
+                        boardImageItem = nil
+                    }
+                    return
+                }
+                // Thumbnail decode off the main actor
+                // (v0.93.1): ImageIO subsamples to wrist
+                // size, so a 48 MP pick never becomes a
+                // full-size bitmap in memory.
+                let jpeg: Data? = await Task.detached(priority: .userInitiated) {
+                    raw.flatMap { BoardImageCodec.boardJPEG(from: $0) }
+                }.value
                 await MainActor.run {
-                    if let raw, let jpeg = Self.boardJPEG(from: raw) {
+                    if let jpeg {
                         saveBoardImage(jpeg)
                     } else {
                         boardImageNote = "That image couldn't be read — nothing was changed."
@@ -262,25 +280,38 @@ extension WatchFaceSection {
             ? "Board image removed — the wrist clears it on sync."
             : "Board image saved — it reaches the wrist within a minute, in the board's Img mode."
     }
+}
+
+/// Board-image codec (v0.93.1 hardening). The old
+/// path decoded the full picked photo with
+/// UIImage(data:) on the main actor — a 48 MP pick
+/// is a ~190 MB bitmap and a jetsam crash after
+/// picking. ImageIO thumbnail decode subsamples
+/// straight to wrist size, off the main actor, and
+/// the raw pick is capped before any decode.
+enum BoardImageCodec {
+    /// 25 MB: generous for a phone photo, far below
+    /// anything that can pressure memory as raw data.
+    static let maxRawBytes = 25_000_000
 
     /// Downscale a picked photo/logo to wrist size:
-    /// long edge capped at 800 px, JPEG. A pick that
-    /// won't decode returns nil and changes nothing.
-    fileprivate static func boardJPEG(from raw: Data) -> Data? {
-        guard let image = UIImage(data: raw) else { return nil }
-        let maxEdge: CGFloat = 800
-        let longest = max(image.size.width, image.size.height)
-        var out = image
-        if longest > maxEdge {
-            let scale = maxEdge / longest
-            let size = CGSize(width: image.size.width * scale,
-                              height: image.size.height * scale)
-            let renderer = UIGraphicsImageRenderer(size: size)
-            out = renderer.image { _ in
-                image.draw(in: CGRect(origin: .zero, size: size))
-            }
-        }
-        return out.jpegData(compressionQuality: 0.8)
+    /// long edge capped at 800 px, JPEG, orientation
+    /// baked in. A pick that won't decode returns
+    /// nil and changes nothing.
+    static func boardJPEG(from raw: Data) -> Data? {
+        guard raw.count <= maxRawBytes,
+              let source = CGImageSourceCreateWithData(raw as CFData, nil)
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 800,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(
+            source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: thumb).jpegData(compressionQuality: 0.8)
     }
 }
 

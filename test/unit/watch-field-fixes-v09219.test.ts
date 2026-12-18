@@ -40,12 +40,9 @@ test("watch icon: every entry has role, subtypes where required", () => {
   assert.match(build, /no AppIcon renditions/);
 });
 
-test("X close is topmost, scrim ignores hits", () => {
-  const xAt = watchView.indexOf("Close — end everything");
-  const buttonsAt = watchView.indexOf("                buttons\n");
-  assert.ok(xAt > buttonsAt, "X must render after (above) the button stack");
+test("no X on call screen, scrim ignores hits (v0.93.1)", () => {
+  assert.doesNotMatch(watchView, /xmark/);
   assert.match(watchView, /\.allowsHitTesting\(false\)/);
-  assert.match(watchView, /frame\(width: 44, height: 44\)/);
 });
 
 test("crown volume direct: scroll up = louder, bar fills up", () => {
@@ -121,11 +118,11 @@ test("board: single tap switches mode, double tap calls/ends", () => {
   assert.match(watchView, /Double-tap ends \(v0\.92\.19\)/);
 });
 
-test("version 0.93.0 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.93\.0"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.93\.0/);
+test("version 0.93.1 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.1"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.1/);
   const facts = read("site-facts.json");
-  assert.equal((facts.match(/0\.93\.0/g) ?? []).length, 2);
+  assert.equal((facts.match(/0\.93\.1/g) ?? []).length, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.0;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.1;/g) ?? []).length, 8);
 });
