@@ -1,7 +1,7 @@
 /**
  * v0.67.0: the app icon — the Didone G.
- * v0.93.7: squared ring G, curved corners, 90% of
- * the icon, satin brushed champagne gold, thinner gunmetal outline (Glenn 2026-12-18 refinement; gold leaf retired).
+ * v0.93.8: squared ring G, curved corners, 90% of
+ * the icon, brushed champagne gold, thicker gunmetal outline — v0.93.5 art restored (Glenn 2026-12-18: liked it better than the v0.93.8 satin refinement; gold leaf retired).
  * v0.68.0: per-platform geometry.
  *
  * The "Pure Spark" brush G is retired on both surfaces.
@@ -47,9 +47,9 @@ const MAC_ICON = "hosts/mac-app/Resources/AppIcon-1024.png.b64";
 
 /** The Didone G masters, as rebuilt in v0.68.0. */
 const IOS_ICON_SHA256 =
-  "651041f72a8f90aaec2d95120244a03acafbb1cba9302a9d86774d364ad2a1f4";
+  "6876e6122fef28f4089520fecdceb56c9313f1de333be9371921de9b62278a0f";
 const MAC_ICON_SHA256 =
-  "16ff701d525d11844d477f83e5d4972e648bc142fa3d58f8971fa1be2a6b88a3";
+  "0663d28cb960a652c519a2521a0214da8ce6d24c8caad1bb71801ccffe78baef";
 
 function decode(p: string): Buffer {
   return Buffer.from(read(p).trim(), "base64");

@@ -1500,7 +1500,7 @@ struct ConnectorsRoomView: View {
             }
         }
     }
-    // v0.93.7: row split out so the body expression
+    // v0.93.8: row split out so the body expression
     // stays small for the type checker (Watch body
     // timed out on archive at v0.93.6).
     private func connectorRow(_ entry: Entry) -> some View {
@@ -1542,7 +1542,7 @@ struct OrchestrationRoomView: View {
         ("delegates", "GUS delegates (MCP)", "Agents already named as delegates — the live front door on your Mac."),
     ]
 
-    // v0.93.7: row split out for the type checker.
+    // v0.93.8: row split out for the type checker.
     private func agentRow(
         _ agent: (id: String, name: String, blurb: String)
     ) -> some View {

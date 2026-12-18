@@ -65,7 +65,7 @@ test("watch icon catalog: every Contents size has a master", () => {
     (i: any) => i.idiom === "watch-marketing" && i.size === "1024x1024"));
 });
 
-test("no X on the call screen (v0.93.7, Glenn)", () => {
+test("no X on the call screen (v0.93.8, Glenn)", () => {
   assert.doesNotMatch(watchView, /xmark/);
   assert.doesNotMatch(watchView, /closeToBoard/);
   assert.doesNotMatch(watchModel, /func resetSession\(\)/);
@@ -99,11 +99,11 @@ test("brain pull-down in call bar and chat header", () => {
   assert.match(read("apps/ios/App/ChatView.swift"), /BrainPullDown\(\)/);
 });
 
-test("version 0.93.7 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.93\.7"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.93\.7/);
-  assert.equal((read("site-facts.json").match(/0\.93\.7/g) ?? []).length, 2);
+test("version 0.93.8 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.8"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.8/);
+  assert.equal((read("site-facts.json").match(/0\.93\.8/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.93\.7/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.93\.8/g) ?? []).length, 8);
 });

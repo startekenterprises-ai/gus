@@ -54,7 +54,7 @@ struct WatchCommunicatorView: View {
         model.selectedPersona(in: shelf, snapshot: snapshot)
     }
 
-    // v0.93.7: body split into named subviews — the
+    // v0.93.8: body split into named subviews — the
     // one-expression body (avatar-only chrome added
     // v0.93.6) timed out the Swift type checker on
     // Glenn's archive ("unable to type-check this
@@ -878,7 +878,7 @@ struct WatchSettingsView: View {
     }
 }
 
-/// Crown-as-volume (v0.92.13), split out v0.93.7
+/// Crown-as-volume (v0.92.13), split out v0.93.8
 /// for the type checker: focused only while a call
 /// runs, so outside a call the crown pages as
 /// before and inside one it is volume.

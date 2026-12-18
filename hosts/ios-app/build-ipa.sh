@@ -317,10 +317,25 @@ APP_IN_IPA="$VERIFY_DIR/Payload/$SCHEME.app"
 ICON_IN_IPA="$APP_IN_IPA/AppIcon60x60@3x.png"
 [ -f "$ICON_IN_IPA" ] || fail "the exported app has no AppIcon60x60@3x.png at its root — the loose-icon wiring (Info.plist CFBundleIconFiles + the PNGs generated in step 1.5) did not reach the bundle. Refusing to ship a placeholder icon."
 ICON_BYTES=$(stat -f %z "$ICON_IN_IPA")
-[ "$ICON_BYTES" -ge 20480 ] || fail "AppIcon60x60@3x.png in the exported app is $ICON_BYTES bytes — implausibly small for the photographic icon art (a placeholder is not); refusing to ship it."
+# v0.93.8: byte size alone is the wrong placeholder test —
+# flat/satin icon art compresses legitimately small (the
+# v0.93.8 satin G exported at 14,642 bytes and this guard
+# false-positived after a successful archive). Demand the
+# real properties instead: exact 180x180 dimensions (sips,
+# already used in step 1.5), a low sanity byte floor, and
+# actual pixel variety (a placeholder is blank/single-color;
+# decode via sips to BMP and count distinct colors in node,
+# also already required). Real art has thousands.
+ICON_W=$(sips -g pixelWidth "$ICON_IN_IPA" 2>/dev/null | awk '/pixelWidth/{print $2}')
+ICON_H=$(sips -g pixelHeight "$ICON_IN_IPA" 2>/dev/null | awk '/pixelHeight/{print $2}')
+[ "$ICON_W" = "180" ] && [ "$ICON_H" = "180" ] || fail "AppIcon60x60@3x.png in the exported app is ${ICON_W}x${ICON_H}, expected 180x180 — refusing to ship a wrong-size/placeholder icon."
+[ "$ICON_BYTES" -ge 4096 ] || fail "AppIcon60x60@3x.png in the exported app is $ICON_BYTES bytes — below the sanity floor for real icon art; refusing to ship it."
+sips -s format bmp "$ICON_IN_IPA" --out "$WORK/icon-verify.bmp" >/dev/null 2>&1 || fail "could not decode AppIcon60x60@3x.png to verify its pixels — refusing to ship an unverified icon."
+ICON_COLORS=$(node -e 'const fs=require("fs");const b=fs.readFileSync(process.argv[1]);const off=b.readUInt32LE(10),bpp=b.readUInt16LE(28);const seen=new Set();for(let i=off;i+2<b.length;i+=Math.max(3,bpp/8)){seen.add(b[i]<<16|b[i+1]<<8|b[i+2]);if(seen.size>=4096)break}console.log(seen.size)' "$WORK/icon-verify.bmp")
+[ "$ICON_COLORS" -ge 32 ] || fail "AppIcon60x60@3x.png in the exported app has only $ICON_COLORS distinct colors — that is a blank/placeholder icon; refusing to ship it."
 plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconFiles xml1 -o - "$APP_IN_IPA/Info.plist" 2>/dev/null | grep -q "AppIcon60x60" \
   || fail "the exported app's Info.plist does not name AppIcon60x60 in CFBundleIconFiles — the physical Info.plist wiring did not reach the bundle."
-echo "build-ipa: icon verified in the exported .ipa — AppIcon60x60@3x.png ($ICON_BYTES bytes) + CFBundleIconFiles wiring."
+echo "build-ipa: icon verified in the exported .ipa — AppIcon60x60@3x.png (180x180, $ICON_BYTES bytes, $ICON_COLORS+ distinct colors) + CFBundleIconFiles wiring."
 # v0.92.11: the same loud gate for the Watch icon — the wrist
 # showed the placeholder target while every wiring check on
 # paper passed (the set also lacked the 41/45/49mm home sizes,

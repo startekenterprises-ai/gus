@@ -35,7 +35,7 @@ test("crown is volume during a call: rotation bound, focused only mid-call", () 
   assert.match(view, /\.focusable\(model\.callActive\)/);
   assert.match(view, /\.digitalCrownRotation\(\s*\n\s*\$crownRaw, from: 0, through: 1, by: 0\.05/);
   assert.match(view, /if model\.callActive \{ model\.setCallVolume\(Float\(value\)\) \}/);
-  assert.match(view, /crownFocused\.wrappedValue = active/); // v0.93.7: CrownVolumeModifier split
+  assert.match(view, /crownFocused\.wrappedValue = active/); // v0.93.8: CrownVolumeModifier split
 });
 
 test("page swiping locked until the call ends; pages return after", () => {
@@ -108,11 +108,11 @@ test("help copy matches: crown volume, launch-into-call, Song mode limits", () =
   assert.match(entry!.body, /iOS does not share other apps' music/);
 });
 
-test("version 0.93.7 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.93\.7"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.93\.7/);
-  assert.equal((read("site-facts.json").match(/0\.93\.7/g) ?? []).length, 2);
+test("version 0.93.8 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.8"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.8/);
+  assert.equal((read("site-facts.json").match(/0\.93\.8/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.93\.7/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.93\.8/g) ?? []).length, 8);
 });
