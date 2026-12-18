@@ -1,6 +1,8 @@
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
+import Vision
 
 /// Avatar Creator (v0.94.0): Settings → Voice →
 /// "Create my avatar…" — presets and sliders, a live
@@ -17,10 +19,20 @@ import UIKit
 /// this avatar" makes the new one permanent.
 struct AvatarCreatorView: View {
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var customAvatar =
-        CustomAvatarStore.shared
+    // v0.94.5: NO observed store in this sheet's
+    // init — Glenn's crash was immediate on tapping
+    // Create, before the screen appeared. The store
+    // is touched only from actions, after first
+    // frame; its revision is mirrored into state.
+    @State private var previewRevision = 0
     @State private var options =
-        AvatarCreatorPalette.presets[0]
+        AvatarCreatorPalette.presets.first
+        ?? AvatarCreatorOptions(
+            presetName: "Custom", skinIndex: 1,
+            hairStyle: .bald, hairColorIndex: 4,
+            glasses: true, facialHair: .stubble,
+            outfit: .suit, outfitColorIndex: 0,
+            shoeColorIndex: 0, build: 1.0, height: 1.0)
     @State private var framing = "full"
     @State private var error: String?
     @State private var previewed = false
@@ -37,6 +49,18 @@ struct AvatarCreatorView: View {
     @State private var showPhotoPicker = false
     @State private var showCamera = false
     @State private var photoNote: String?
+    /// v0.94.5 crash hardening: generation runs off
+    /// the main actor; the token drops stale results
+    /// and results landing after dismissal.
+    @State private var generating = false
+    @State private var generationToken = 0
+    @State private var lastGenerated: Data?
+    @State private var dismissed = false
+    /// Photo source (Glenn 2026-12-18): guided
+    /// selfies OR uploaded photos — user's choice,
+    /// equal prominence, same generation after.
+    @State private var photoSource = "selfies"
+    @State private var showGuidedSelfies = false
 
     var body: some View {
         NavigationStack {
@@ -66,20 +90,52 @@ struct AvatarCreatorView: View {
             .onChange(of: libraryItem) { _, item in
                 guard let item else { return }
                 libraryItem = nil
+                let slot = photoSlot
                 Task {
-                    if let data = try? await item
-                        .loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        acceptPhoto(image)
-                    } else {
-                        photoNote = "That photo couldn't be read — try another."
+                    // v0.94.5: raw cap + ImageIO
+                    // thumbnail decode off the main
+                    // actor (the v0.93.1 board pattern).
+                    // The old path decoded the full
+                    // 48 MP pick with UIImage(data:) and
+                    // mutated state off the main actor —
+                    // a jetsam/crash after picking.
+                    let raw = try? await item
+                        .loadTransferable(type: Data.self)
+                    let image: UIImage? =
+                        await Task.detached(
+                            priority: .userInitiated) {
+                            raw.flatMap {
+                                AvatarPhotoCodec
+                                    .boundedImage(from: $0)
+                            }
+                        }.value
+                    await MainActor.run {
+                        if let raw,
+                           raw.count
+                               > AvatarPhotoCodec.maxRawBytes {
+                            photoNote = "That photo is too large (over 25 MB) — pick a smaller copy. Nothing was changed."
+                        } else if let image {
+                            photoSlot = slot
+                            acceptPhoto(image)
+                        } else {
+                            photoNote = "That photo couldn't be read — try another."
+                        }
                     }
+                }
+            }
+            .fullScreenCover(
+                isPresented: $showGuidedSelfies) {
+                GuidedSelfieView { photos in
+                    showGuidedSelfies = false
+                    acceptGuidedPhotos(photos)
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
                 AvatarCameraPicker { image in
                     showCamera = false
-                    if let image { acceptPhoto(image) }
+                    if let image {
+                        acceptCameraPhoto(image)
+                    }
                 }
                 .ignoresSafeArea()
             }
@@ -92,13 +148,31 @@ struct AvatarCreatorView: View {
             }
         }
         .onAppear {
-            if !previewed {
-                backup = try? Data(
-                    contentsOf: CustomAvatarStore.fileURL)
-                regenerate()
+            dismissed = false
+            guard !previewed && !generating else { return }
+            // Deferred past first frame (v0.94.5):
+            // presentation does no generation and no
+            // file IO; the placeholder shows first.
+            Task {
+                try? await Task.sleep(
+                    nanoseconds: 350_000_000)
+                let existing = await Task.detached(
+                    priority: .utility) {
+                    try? Data(contentsOf:
+                        CustomAvatarStore.fileURL)
+                }.value
+                await MainActor.run {
+                    guard !dismissed, !previewed,
+                          !generating else { return }
+                    backup = existing
+                    regenerate()
+                }
             }
         }
         .onDisappear {
+            dismissed = true
+            generationToken += 1
+            generating = false
             if previewed && !confirmed { restoreBackup() }
         }
     }
@@ -112,14 +186,57 @@ struct AvatarCreatorView: View {
     private var previewStage: some View {
         HStack {
             Spacer()
+            if previewed {
+                stageView
+            } else {
+                // First frame is a placeholder (v0.94.5):
+                // no web view, no generation, no file
+                // IO while the sheet is presenting.
+                RoundedRectangle(cornerRadius: 28)
+                    .fill(Color.secondary.opacity(0.12))
+                    .frame(width: 220, height: 320)
+                    .overlay {
+                        VStack(spacing: 10) {
+                            Image(systemName:
+                                "person.crop.circle")
+                                .font(.largeTitle)
+                                .foregroundColor(.secondary)
+                            Text(generating
+                                 ? "Making your avatar…"
+                                 : "Your avatar will appear here")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+            }
+            Spacer()
+        }
+        .overlay {
+            if generating && previewed {
+                VStack(spacing: 8) {
+                    ProgressView()
+                    Text("Making your avatar…")
+                        .font(.caption)
+                }
+                .padding(12)
+                .background(.ultraThinMaterial,
+                            in: RoundedRectangle(
+                                cornerRadius: 14))
+            }
+        }
+    }
+
+    private var stageView: some View {
+        HStack {
+            Spacer()
             VRMFaceView(
                 level: 0, speaking: false, listening: false,
                 visemes: [], utteranceStart: nil,
                 framing: framing, actionName: nil,
                 actionSeq: 0,
                 modelFile: CustomAvatarStore.stageModelFile(
-                    customActive: true,
-                    revision: customAvatar.revision,
+                    customActive: previewed,
+                    revision: previewRevision,
                     stockModelFile: "seed.vrm"),
                 side: 320)
             Spacer()
@@ -143,8 +260,12 @@ struct AvatarCreatorView: View {
                         id: \.presetName) { preset in
                     Button(preset.presetName) {
                         let photo = options.facePhotoJPEG
+                        let left = options.leftPhotoJPEG
+                        let right = options.rightPhotoJPEG
                         options = preset
                         options.facePhotoJPEG = photo
+                        options.leftPhotoJPEG = left
+                        options.rightPhotoJPEG = right
                         regenerate()
                     }
                     .buttonStyle(.bordered)
@@ -205,6 +326,32 @@ struct AvatarCreatorView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Make it look like you (photos)")
                 .font(.headline)
+            Picker("Photo source",
+                   selection: $photoSource) {
+                Text("Take selfies").tag("selfies")
+                Text("Upload photos").tag("upload")
+            }
+            .pickerStyle(.segmented)
+            Text(photoSource == "selfies"
+                 ? "GUS walks you through three quick selfies — front, left, right. Your choice; nothing is forced."
+                 : "Pick photos you already have — front is required, sides are optional. Your choice; nothing is forced.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if photoSource == "selfies" {
+                Button {
+                    if UIImagePickerController
+                        .isSourceTypeAvailable(.camera) {
+                        showGuidedSelfies = true
+                    } else {
+                        photoNote = "The camera isn't available right now — upload photos instead."
+                    }
+                } label: {
+                    Label("Start guided selfies",
+                          systemImage: "camera")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
             HStack(spacing: 12) {
                 photoSlotView("Front", image: frontPhoto,
                               slot: "front")
@@ -214,7 +361,7 @@ struct AvatarCreatorView: View {
                               image: rightPhoto, slot: "right")
             }
             Text(photoNote
-                 ?? "Front photo does the likeness — face forward, good light, no sunglasses. Side photos are saved with the avatar for later shape work. Photos never leave this iPhone; the front one is baked into the avatar file you make, so exporting the avatar shares that likeness.")
+                 ?? "Front photo does the likeness — face forward, good light, no sunglasses. Side photos wrap the sides of the head. Either way, photos stay on this iPhone; they are baked into the avatar file you make, so exporting the avatar shares that likeness. This is a photo-textured likeness made on-device, not a cloud-generated scan.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             if frontPhoto != nil {
@@ -223,6 +370,8 @@ struct AvatarCreatorView: View {
                     leftPhoto = nil
                     rightPhoto = nil
                     options.facePhotoJPEG = nil
+                    options.leftPhotoJPEG = nil
+                    options.rightPhotoJPEG = nil
                     photoNote = nil
                     regenerate()
                 }
@@ -255,7 +404,12 @@ struct AvatarCreatorView: View {
             Menu("Add") {
                 Button("Take photo") {
                     photoSlot = slot
-                    showCamera = true
+                    if UIImagePickerController
+                        .isSourceTypeAvailable(.camera) {
+                        showCamera = true
+                    } else {
+                        photoNote = "The camera isn't available right now — choose a photo from the library instead."
+                    }
                 }
                 Button("Choose from library") {
                     photoSlot = slot
@@ -266,45 +420,156 @@ struct AvatarCreatorView: View {
         }
     }
 
-    private func acceptPhoto(_ image: UIImage) {
-        switch photoSlot {
-        case "left": leftPhoto = image
-        case "right": rightPhoto = image
-        default:
-            frontPhoto = image
-            options.facePhotoJPEG =
-                Self.faceTextureJPEG(from: image)
-            if let skin = Self.nearestSkinIndex(
-                for: image) {
-                options.skinIndex = skin
+    /// Camera captures arrive full-resolution; bound
+    /// them through the same codec before any use
+    /// (v0.94.5), off the main actor.
+    private func acceptCameraPhoto(_ image: UIImage) {
+        let slot = photoSlot
+        Task {
+            let bounded: UIImage? =
+                await Task.detached(
+                    priority: .userInitiated) {
+                    image.jpegData(
+                        compressionQuality: 0.9).flatMap {
+                        AvatarPhotoCodec.boundedImage(
+                            from: $0)
+                    }
+                }.value
+            await MainActor.run {
+                if let bounded {
+                    photoSlot = slot
+                    acceptPhoto(bounded)
+                } else {
+                    photoNote = "That photo couldn't be read — try again."
+                }
             }
         }
-        photoNote = photoSlot == "front"
-            ? "Front photo set — preview shows your likeness on the face. Add the side photos too if you like."
-            : "Side photo saved with the avatar."
-        regenerate()
     }
 
-    /// Center square crop at 512px, JPEG — the face
-    /// texture the writer embeds.
-    private static func faceTextureJPEG(
-        from image: UIImage) -> Data? {
-        let side = min(image.size.width, image.size.height)
-        guard side > 0 else { return nil }
-        let crop = CGRect(
-            x: (image.size.width - side) / 2,
-            y: (image.size.height - side) / 2,
-            width: side, height: side)
-        let renderer = UIGraphicsImageRenderer(
-            size: CGSize(width: 512, height: 512))
-        let squared = renderer.image { _ in
-            image.draw(in: CGRect(
-                x: -crop.origin.x * 512 / side,
-                y: -crop.origin.y * 512 / side,
-                width: image.size.width * 512 / side,
-                height: image.size.height * 512 / side))
+    private func acceptGuidedPhotos(
+        _ photos: [String: UIImage]) {
+        guard !photos.isEmpty else { return }
+        for slot in ["front", "left", "right"] {
+            if let image = photos[slot] {
+                photoSlot = slot
+                acceptPhoto(image)
+            }
         }
-        return squared.jpegData(compressionQuality: 0.85)
+        photoNote = "Selfies set — preview shows your likeness. Retake any slot below if you like."
+    }
+
+    private func acceptPhoto(_ image: UIImage) {
+        let slot = photoSlot
+        switch slot {
+        case "left": leftPhoto = image
+        case "right": rightPhoto = image
+        default: frontPhoto = image
+        }
+        if let skin = Self.nearestSkinIndex(for: image),
+           slot == "front" {
+            options.skinIndex = skin
+        }
+        // Face-centered, feathered texture off the
+        // main actor (v0.94.6); same path whether the
+        // photo came from guided selfies or upload.
+        Task {
+            let texture = await Task.detached(
+                priority: .userInitiated) {
+                Self.faceTexturePNG(from: image)
+            }.value
+            await MainActor.run {
+                guard let texture else {
+                    photoNote = "That photo couldn't be used — try another."
+                    return
+                }
+                switch slot {
+                case "left":
+                    options.leftPhotoJPEG = texture
+                case "right":
+                    options.rightPhotoJPEG = texture
+                default:
+                    options.facePhotoJPEG = texture
+                }
+                photoNote = slot == "front"
+                    ? "Front photo set — preview shows your likeness on the face. Add the side photos too if you like."
+                    : "Side photo set — it wraps that side of the head."
+                regenerate()
+            }
+        }
+    }
+
+    /// Face-centered square crop with a feathered
+    /// alpha edge (v0.94.6): Vision finds the face so
+    /// the likeness lands centered even in an
+    /// off-center selfie; no face found falls back to
+    /// center crop. PNG keeps the feather. Runs off
+    /// the main actor; image is already bounded.
+    nonisolated private static func faceTexturePNG(
+        from image: UIImage) -> Data? {
+        let size = image.size
+        guard size.width > 0, size.height > 0
+        else { return nil }
+        var cropSide = min(size.width, size.height)
+        var center = CGPoint(x: size.width / 2,
+                             y: size.height / 2)
+        if let cg = image.cgImage {
+            let request = VNDetectFaceRectanglesRequest()
+            let handler = VNImageRequestHandler(
+                cgImage: cg, options: [:])
+            if (try? handler.perform([request])) != nil,
+               let face = request.results?.first {
+                // Vision boxes are normalized with a
+                // bottom-left origin.
+                let box = face.boundingBox
+                center = CGPoint(
+                    x: box.midX * size.width,
+                    y: (1 - box.midY) * size.height)
+                cropSide = min(
+                    max(box.width * size.width,
+                        box.height * size.height) * 1.9,
+                    min(size.width, size.height))
+            }
+        }
+        let origin = CGPoint(
+            x: min(max(center.x - cropSide / 2, 0),
+                   max(size.width - cropSide, 0)),
+            y: min(max(center.y - cropSide / 2, 0),
+                   max(size.height - cropSide, 0)))
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: 512, height: 512),
+            format: format)
+        let squared = renderer.image { context in
+            let scale = 512 / cropSide
+            image.draw(in: CGRect(
+                x: -origin.x * scale,
+                y: -origin.y * scale,
+                width: size.width * scale,
+                height: size.height * scale))
+            // Feather: erase toward the edges with a
+            // radial gradient so photo blends to skin.
+            let cg = context.cgContext
+            cg.setBlendMode(.destinationIn)
+            let colors = [
+                UIColor.white.cgColor,
+                UIColor.white.cgColor,
+                UIColor.clear.cgColor,
+            ] as CFArray
+            if let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                colors: colors,
+                locations: [0, 0.72, 1]) {
+                cg.drawRadialGradient(
+                    gradient,
+                    startCenter: CGPoint(x: 256, y: 256),
+                    startRadius: 0,
+                    endCenter: CGPoint(x: 256, y: 256),
+                    endRadius: 256,
+                    options: [])
+            }
+        }
+        return squared.pngData()
     }
 
     /// Average tone of the photo's center, matched to
@@ -313,15 +578,15 @@ struct AvatarCreatorView: View {
         for image: UIImage) -> Int? {
         let renderer = UIGraphicsImageRenderer(
             size: CGSize(width: 1, height: 1))
+        // Draw scaled INTO the 1x1 target (v0.94.5:
+        // the old rect drew at full photo size).
         let pixel = renderer.image { _ in
             image.draw(in: CGRect(
-                x: -image.size.width / 2,
-                y: -image.size.height / 2,
-                width: image.size.width,
-                height: image.size.height))
+                x: -0.5, y: -0.5, width: 1, height: 1))
         }
         guard let cg = pixel.cgImage,
               let data = cg.dataProvider?.data,
+              CFDataGetLength(data) >= 3,
               let bytes = CFDataGetBytePtr(data)
         else { return nil }
         let r = Double(bytes[0]) / 255
@@ -419,6 +684,7 @@ struct AvatarCreatorView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
+            .disabled(generating)
             Button {
                 useAvatar()
             } label: {
@@ -427,7 +693,10 @@ struct AvatarCreatorView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            if let exportURL {
+            .disabled(generating)
+            if let exportURL,
+               FileManager.default.fileExists(
+                   atPath: exportURL.path) {
                 ShareLink(item: exportURL) {
                     Label("Export .vrm",
                           systemImage: "square.and.arrow.up")
@@ -486,53 +755,92 @@ struct AvatarCreatorView: View {
 
     /// Generate from the current controls and put it
     /// on the preview stage through the custom-avatar
-    /// door; also refresh the export file.
+    /// door; also refresh the export file. Runs off
+    /// the main actor (v0.94.5: synchronous generation
+    /// on appear froze/crashed the sheet on device);
+    /// stale or post-dismissal results are dropped,
+    /// and failure is plain words, never a crash.
     private func regenerate() {
-        let data = AvatarCreator.makeVRM(options)
-        error = customAvatar.importModel(data: data)
-        if error == nil {
-            previewed = true
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("my-gus-avatar.vrm")
-            try? data.write(to: url, options: .atomic)
-            exportURL = url
+        generationToken += 1
+        let token = generationToken
+        let snapshot = options
+        generating = true
+        Task {
+            let data = await Task.detached(
+                priority: .userInitiated) {
+                AvatarCreator.makeVRM(snapshot)
+            }.value
+            await MainActor.run {
+                guard token == generationToken,
+                      !dismissed else { return }
+                generating = false
+                let problem =
+                    CustomAvatarStore.shared.importModel(data: data)
+                if let problem {
+                    error = "The preview couldn't be made: "
+                        + problem
+                    return
+                }
+                error = nil
+                previewRevision =
+                    CustomAvatarStore.shared.revision
+                previewed = true
+                lastGenerated = data
+                let url = FileManager.default
+                    .temporaryDirectory
+                    .appendingPathComponent(
+                        "my-gus-avatar.vrm")
+                do {
+                    try data.write(to: url,
+                                   options: .atomic)
+                    exportURL = url
+                } catch {
+                    exportURL = nil
+                }
+            }
         }
     }
 
     private func useAvatar() {
-        regenerate()
-        if error == nil {
-            // v0.94.2: keep it in the library by name
-            // and make it the default — earlier avatars
-            // stay saved, like downloaded brains.
-            let data = AvatarCreator.makeVRM(options)
-            let added = AvatarLibraryStore.shared.add(
-                data: data,
-                name: options.presetName == "Custom"
-                    ? "My avatar" : options.presetName)
-            if let entry = added.entry {
-                AvatarLibraryStore.shared
-                    .setDefault(entry.id)
-                // Side photos ride beside the avatar
-                // file for later shape work.
-                for (suffix, photo) in
-                    [("left", leftPhoto),
-                     ("right", rightPhoto)] {
-                    if let photo,
-                       let jpeg = photo.jpegData(
-                           compressionQuality: 0.85) {
-                        let url = AvatarLibraryStore
-                            .libraryDir
-                            .appendingPathComponent(
-                                "\(entry.id)-\(suffix).jpg")
-                        try? jpeg.write(to: url,
-                                        options: .atomic)
-                    }
+        guard let data = lastGenerated else {
+            regenerate()
+            error = "Still making your avatar — tap Use this avatar again in a moment."
+            return
+        }
+        // v0.94.2: keep it in the library by name
+        // and make it the default — earlier avatars
+        // stay saved, like downloaded brains.
+        let added = AvatarLibraryStore.shared.add(
+            data: data,
+            name: options.presetName == "Custom"
+                ? "My avatar" : options.presetName)
+        if let problem = added.problem {
+            error = problem
+            return
+        }
+        if let entry = added.entry {
+            AvatarLibraryStore.shared
+                .setDefault(entry.id)
+            // Side photos ride beside the avatar
+            // file for later shape work. Bounded
+            // already at accept time (v0.94.5).
+            for (suffix, photo) in
+                [("left", leftPhoto),
+                 ("right", rightPhoto)] {
+                if let photo,
+                   let jpeg = AvatarPhotoCodec
+                       .boundedJPEG(from: photo) {
+                    let url = AvatarLibraryStore
+                        .libraryDir
+                        .appendingPathComponent(
+                            "\(entry.id)-\(suffix).jpg")
+                    try? jpeg.write(to: url,
+                                    options: .atomic)
                 }
             }
-            confirmed = true
-            dismiss()
         }
+        confirmed = true
+        dismiss()
     }
 
     private func cancel() {
@@ -543,9 +851,10 @@ struct AvatarCreatorView: View {
 
     private func restoreBackup() {
         if let backup {
-            _ = customAvatar.importModel(data: backup)
+            _ = CustomAvatarStore.shared
+                .importModel(data: backup)
         } else if previewed {
-            customAvatar.removeModel()
+            CustomAvatarStore.shared.removeModel()
         }
         previewed = false
     }
@@ -554,22 +863,58 @@ struct AvatarCreatorView: View {
 
 /// System camera for avatar photos (v0.94.3) — the
 /// same stock picker pattern the call screen uses.
-private struct AvatarCameraPicker:
+struct AvatarCameraPicker:
     UIViewControllerRepresentable {
+    var guidance: String? = nil
     let onCapture: (UIImage?) -> Void
 
     func makeUIViewController(
         context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
+        picker.cameraDevice = .front
         picker.allowsEditing = false
         picker.delegate = context.coordinator
+        if let guidance {
+            picker.cameraOverlayView =
+                Self.guidanceOverlay(guidance)
+        }
         return picker
     }
 
     func updateUIViewController(
         _ uiViewController: UIImagePickerController,
         context: Context) {}
+
+    /// Guidance words + face oval over the camera
+    /// preview (v0.94.6). Display only — touches pass
+    /// through to the shutter controls.
+    private static func guidanceOverlay(
+        _ guidance: String) -> UIView {
+        let screen = UIScreen.main.bounds
+        let overlay = UIView(frame: screen)
+        overlay.isUserInteractionEnabled = false
+        let oval = UIView(frame: CGRect(
+            x: screen.midX - 110, y: screen.midY - 190,
+            width: 220, height: 290))
+        oval.layer.borderColor =
+            UIColor.systemBlue.cgColor
+        oval.layer.borderWidth = 3
+        oval.layer.cornerRadius = 110
+        overlay.addSubview(oval)
+        let label = UILabel(frame: CGRect(
+            x: 24, y: 70, width: screen.width - 48,
+            height: 64))
+        label.text = guidance
+        label.font = .boldSystemFont(ofSize: 26)
+        label.textColor = .white
+        label.textAlignment = .center
+        label.numberOfLines = 2
+        label.shadowColor = .black
+        label.shadowOffset = CGSize(width: 0, height: 1)
+        overlay.addSubview(label)
+        return overlay
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onCapture: onCapture)
@@ -579,8 +924,20 @@ private struct AvatarCameraPicker:
         UIImagePickerControllerDelegate,
         UINavigationControllerDelegate {
         let onCapture: (UIImage?) -> Void
+        private var finished = false
         init(onCapture: @escaping (UIImage?) -> Void) {
             self.onCapture = onCapture
+        }
+
+        /// One callback, on the main actor (v0.94.5:
+        /// dismissal safety — a double or off-main
+        /// callback could tear the cover down twice).
+        private func finish(_ image: UIImage?) {
+            guard !finished else { return }
+            finished = true
+            DispatchQueue.main.async { [onCapture] in
+                onCapture(image)
+            }
         }
 
         func imagePickerController(
@@ -588,12 +945,227 @@ private struct AvatarCameraPicker:
             didFinishPickingMediaWithInfo info:
                 [UIImagePickerController.InfoKey: Any]
         ) {
-            onCapture(info[.originalImage] as? UIImage)
+            finish(info[.originalImage] as? UIImage)
         }
 
         func imagePickerControllerDidCancel(
             _ picker: UIImagePickerController) {
-            onCapture(nil)
+            finish(nil)
+        }
+    }
+}
+
+/// Bounded photo decode for avatar photos (v0.94.5,
+/// the v0.93.1 board pattern): raw cap before any
+/// decode, ImageIO thumbnail subsample to 1024 px,
+/// orientation baked in. A 48 MP selfie never becomes
+/// a full-size bitmap in this screen.
+enum AvatarPhotoCodec {
+    static let maxRawBytes = 25_000_000
+    static let maxPixelSize = 1024
+
+    static func boundedImage(from raw: Data) -> UIImage? {
+        guard raw.count <= maxRawBytes,
+              let source = CGImageSourceCreateWithData(
+                  raw as CFData, nil)
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize:
+                maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(
+            source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: thumb)
+    }
+
+    static func boundedJPEG(from image: UIImage) -> Data? {
+        let longest = max(image.size.width,
+                          image.size.height)
+        guard longest > 0 else { return nil }
+        if longest <= CGFloat(maxPixelSize) {
+            return image.jpegData(
+                compressionQuality: 0.85)
+        }
+        let scale = CGFloat(maxPixelSize) / longest
+        let size = CGSize(
+            width: image.size.width * scale,
+            height: image.size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let scaled = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero,
+                                  size: size))
+        }
+        return scaled.jpegData(compressionQuality: 0.85)
+    }
+}
+
+/// Guided selfies (v0.94.6, Glenn: "allow gus to
+/// use the camera to take some selfies of me,
+/// front/left/right"): one step at a time with plain
+/// guidance, retake or skip the sides, then the
+/// same generation path uploaded photos take.
+/// Photos stay on this iPhone.
+struct GuidedSelfieView: View {
+    let onFinish: ([String: UIImage]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var step = 0
+    @State private var photos: [String: UIImage] = [:]
+    @State private var showCamera = false
+    @State private var pending: UIImage?
+
+    private struct Step {
+        let slot: String
+        let title: String
+        let guidance: String
+        let optional: Bool
+    }
+    private let steps = [
+        Step(slot: "front", title: "Front",
+             guidance: "Look straight at the camera",
+             optional: false),
+        Step(slot: "left", title: "Left side",
+             guidance: "Turn your head left",
+             optional: true),
+        Step(slot: "right", title: "Right side",
+             guidance: "Turn your head right",
+             optional: true),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                if step < steps.count {
+                    stepBody(steps[step])
+                } else {
+                    doneBody
+                }
+            }
+            .padding()
+            .navigationTitle("Guided selfies")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { onFinish([:]) }
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                if step < steps.count {
+                    AvatarCameraPicker(
+                        guidance: steps[step].guidance
+                    ) { image in
+                        showCamera = false
+                        if let image {
+                            bound(image)
+                        }
+                    }
+                    .ignoresSafeArea()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func stepBody(_ current: Step) -> some View {
+        Text("Step \(step + 1) of \(steps.count) — \(current.title)")
+            .font(.headline)
+        Text(current.guidance)
+            .font(.title3)
+            .multilineTextAlignment(.center)
+        ZStack {
+            Ellipse()
+                .stroke(Color.accentColor, lineWidth: 3)
+                .frame(width: 220, height: 290)
+            if let pending {
+                Image(uiImage: pending)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 220, height: 290)
+                    .clipShape(Ellipse())
+            } else {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 72))
+                    .foregroundColor(.secondary)
+            }
+        }
+        Text("Good light helps. Line your face up in the oval. Photos stay on this iPhone.")
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .multilineTextAlignment(.center)
+        if pending == nil {
+            Button {
+                showCamera = true
+            } label: {
+                Label("Take \(current.title.lowercased()) selfie",
+                      systemImage: "camera")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            if current.optional {
+                Button("Skip this side") { advance() }
+            }
+        } else {
+            Button {
+                if let pending {
+                    photos[current.slot] = pending
+                }
+                pending = nil
+                advance()
+            } label: {
+                Label(step == steps.count - 1
+                      ? "Use these selfies"
+                      : "Use this one — next",
+                      systemImage: "checkmark")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            Button("Retake") {
+                pending = nil
+                showCamera = true
+            }
+        }
+    }
+
+    private var doneBody: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "checkmark.circle")
+                .font(.system(size: 56))
+                .foregroundColor(.accentColor)
+            Text("Selfies ready — making your avatar from them now.")
+                .multilineTextAlignment(.center)
+            Button("Done") { onFinish(photos) }
+                .buttonStyle(.borderedProminent)
+        }
+        .onAppear { onFinish(photos) }
+    }
+
+    private func advance() {
+        if step + 1 < steps.count {
+            step += 1
+        } else {
+            onFinish(photos)
+        }
+    }
+
+    /// Bound the capture before it is kept (v0.94.5
+    /// codec), off the main actor.
+    private func bound(_ image: UIImage) {
+        Task {
+            let bounded: UIImage? =
+                await Task.detached(
+                    priority: .userInitiated) {
+                    image.jpegData(
+                        compressionQuality: 0.9).flatMap {
+                        AvatarPhotoCodec.boundedImage(
+                            from: $0)
+                    }
+                }.value
+            await MainActor.run {
+                pending = bounded ?? image
+            }
         }
     }
 }

@@ -39,11 +39,11 @@ test("icon art is the v0.93.5 brushed champagne master", () => {
   assert.match(appIcon, /v0\.93\.5 art restored/);
 });
 
-test("version 0.94.4 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.4"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.4/);
-  assert.equal((read("site-facts.json").match(/0\.94\.4/g) ?? []).length, 2);
+test("version 0.94.6 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.6"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.6/);
+  assert.equal((read("site-facts.json").match(/0\.94\.6/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.4/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.6/g) ?? []).length, 8);
 });

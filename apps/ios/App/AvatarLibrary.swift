@@ -64,7 +64,15 @@ final class AvatarLibraryStore: ObservableObject {
     }
 
     static func fileURL(for id: String) -> URL {
-        libraryDir.appendingPathComponent("\(id).vrm")
+        // v0.94.5: ids come from library.json — keep
+        // only path-safe characters so a damaged or
+        // hostile index can never point outside the
+        // library folder.
+        let safe = id.filter {
+            $0.isLetter || $0.isNumber || $0 == "-"
+        }
+        return libraryDir.appendingPathComponent(
+            "\(safe.isEmpty ? "unknown" : safe).vrm")
     }
 
     /// Stage name for a library avatar — the scheme

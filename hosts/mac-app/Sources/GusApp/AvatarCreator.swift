@@ -30,7 +30,7 @@ import Foundation
 /// creator is a follow-up; the .vrm made here exports
 /// and imports anywhere VRM does.
 
-struct AvatarSwatch: Equatable, Identifiable {
+struct AvatarSwatch: Equatable, Identifiable, Sendable {
     let name: String
     let r: Double
     let g: Double
@@ -38,27 +38,27 @@ struct AvatarSwatch: Equatable, Identifiable {
     var id: String { name }
 }
 
-enum AvatarHairStyle: String, CaseIterable, Identifiable {
+enum AvatarHairStyle: String, CaseIterable, Identifiable, Sendable {
     case bald = "Bald"
     case short = "Short"
     case long = "Long"
     var id: String { rawValue }
 }
 
-enum AvatarFacialHair: String, CaseIterable, Identifiable {
+enum AvatarFacialHair: String, CaseIterable, Identifiable, Sendable {
     case none = "None"
     case stubble = "Stubble"
     case beard = "Beard"
     var id: String { rawValue }
 }
 
-enum AvatarOutfit: String, CaseIterable, Identifiable {
+enum AvatarOutfit: String, CaseIterable, Identifiable, Sendable {
     case suit = "Suit"
     case casual = "Casual"
     var id: String { rawValue }
 }
 
-struct AvatarCreatorOptions: Equatable {
+struct AvatarCreatorOptions: Equatable, Sendable {
     var presetName: String
     var skinIndex: Int
     var hairStyle: AvatarHairStyle
@@ -78,6 +78,11 @@ struct AvatarCreatorOptions: Equatable {
     /// makes — it never leaves the phone unless they
     /// export the avatar themselves.
     var facePhotoJPEG: Data? = nil
+    /// Side photos (v0.94.6), textured onto the sides
+    /// of the head the same way. PNG or JPEG bytes;
+    /// the writer sniffs the magic for the mime type.
+    var leftPhotoJPEG: Data? = nil
+    var rightPhotoJPEG: Data? = nil
 }
 
 enum AvatarCreatorPalette {
@@ -203,13 +208,15 @@ private struct MeshBuilder {
     /// on the model's face. Slightly proud of the
     /// head shell so it never z-fights.
     mutating func facePatch(center: Vec3, radii: Vec3,
-                            bone: Int) {
+                            bone: Int,
+                            thetaCenter: Double = Double.pi / 2,
+                            thetaSpan: Double = 1.76) {
         let white = AvatarSwatch(name: "White",
                                  r: 1, g: 1, b: 1)
         let lon = 24
         let lat = 18
-        let theta0 = Double.pi / 2 - 0.88
-        let theta1 = Double.pi / 2 + 0.88
+        let theta0 = thetaCenter - thetaSpan / 2
+        let theta1 = thetaCenter + thetaSpan / 2
         let phi0 = 0.52
         let phi1 = 2.18
         var grid: [[UInt32]] = []
@@ -364,6 +371,7 @@ private struct MeshBuilder {
                                   color, bone: bone, tag: tag,
                                   center: center))
             }
+            guard ids.count == 4 else { continue }
             triangle(ids[0], ids[1], ids[2])
             triangle(ids[0], ids[2], ids[3])
         }
@@ -480,11 +488,33 @@ enum AvatarCreator {
         var m = MeshBuilder()
         var lenses = MeshBuilder()
         var face = MeshBuilder()
+        var leftFace = MeshBuilder()
+        var rightFace = MeshBuilder()
         if o.facePhotoJPEG != nil {
             face.facePatch(
                 center: Vec3(x: 0, y: 1.675, z: 0),
                 radii: Vec3(x: 0.0945, y: 0.1205, z: 0.1005),
                 bone: head)
+        }
+        // Side photo patches (v0.94.6): angled around
+        // the head so turning shows profile likeness,
+        // slightly under the front patch radius so
+        // overlaps never z-fight.
+        if o.leftPhotoJPEG != nil {
+            leftFace.facePatch(
+                center: Vec3(x: 0, y: 1.675, z: 0),
+                radii: Vec3(x: 0.0935, y: 0.1195, z: 0.0995),
+                bone: head,
+                thetaCenter: Double.pi / 2 + 0.98,
+                thetaSpan: 0.95)
+        }
+        if o.rightPhotoJPEG != nil {
+            rightFace.facePatch(
+                center: Vec3(x: 0, y: 1.675, z: 0),
+                radii: Vec3(x: 0.0935, y: 0.1195, z: 0.0995),
+                bone: head,
+                thetaCenter: Double.pi / 2 - 0.98,
+                thetaSpan: 0.95)
         }
 
         // Head and face (v0.94.1 proportions: head
@@ -686,7 +716,8 @@ enum AvatarCreator {
         }
 
         return assemble(mesh: m, lenses: lenses,
-                        face: face, options: o)
+                        face: face, leftFace: leftFace,
+                        rightFace: rightFace, options: o)
     }
 
     /// Expression deltas from vertex tags: mouth
@@ -739,6 +770,8 @@ enum AvatarCreator {
     private static func assemble(mesh: MeshBuilder,
                                  lenses: MeshBuilder,
                                  face: MeshBuilder,
+                                 leftFace: MeshBuilder,
+                                 rightFace: MeshBuilder,
                                  options o: AvatarCreatorOptions)
         -> Data {
         let h = min(max(o.height, 0.85), 1.15)
@@ -865,16 +898,24 @@ enum AvatarCreator {
         // No glasses, no lens mesh at all — an empty
         // primitive (zero-length buffer views) is a
         // loader hazard for no benefit.
-        let hasFace = !face.positions.isEmpty
-            && o.facePhotoJPEG != nil
-        let facePrimitive: [String: Any]? = hasFace
-            ? meshPrimitive(face, material: 2,
-                            withMorphs: false)
-            : nil
-        var imageView: Int? = nil
-        if hasFace, let jpeg = o.facePhotoJPEG {
-            imageView = addView(jpeg)
+        // Photo patches (front/left/right, v0.94.6):
+        // material 2+i, texture i, in that order.
+        let photoParts: [(MeshBuilder, Data?)] = [
+            (face, o.facePhotoJPEG),
+            (leftFace, o.leftPhotoJPEG),
+            (rightFace, o.rightPhotoJPEG),
+        ]
+        var photoPrimitives: [[String: Any]] = []
+        var photoImageViews: [(Int, Data)] = []
+        for (part, data) in photoParts {
+            guard !part.positions.isEmpty,
+                  let data else { continue }
+            photoPrimitives.append(meshPrimitive(
+                part, material: 2 + photoPrimitives.count,
+                withMorphs: false))
+            photoImageViews.append((addView(data), data))
         }
+        let hasFace = !photoPrimitives.isEmpty
         let hasLenses = !lenses.positions.isEmpty
         let lensPrimitive: [String: Any]? = hasLenses
             ? meshPrimitive(lenses, material: 1,
@@ -924,10 +965,14 @@ enum AvatarCreator {
         if hasLenses {
             nodes.append(["name": "Lenses", "mesh": 1, "skin": 0])
         }
-        let faceNode = nodes.count
-        if hasFace {
-            nodes.append(["name": "FacePhoto",
-                          "mesh": 1 + (hasLenses ? 1 : 0), "skin": 0])
+        var photoNodes: [Int] = []
+        for i in photoPrimitives.indices {
+            photoNodes.append(nodes.count)
+            nodes.append([
+                "name": "FacePhoto\(i)",
+                "mesh": 1 + (hasLenses ? 1 : 0) + i,
+                "skin": 0,
+            ])
         }
         var meshes: [[String: Any]] = [[
             "name": "Body",
@@ -940,10 +985,11 @@ enum AvatarCreator {
                 "primitives": [lensPrimitive],
             ])
         }
-        if let facePrimitive {
+        for (i, primitive) in
+            photoPrimitives.enumerated() {
             meshes.append([
-                "name": "FacePhoto",
-                "primitives": [facePrimitive],
+                "name": "FacePhoto\(i)",
+                "primitives": [primitive],
             ])
         }
 
@@ -1005,7 +1051,7 @@ enum AvatarCreator {
                 "name": "Scene",
                 "nodes": [0, bodyNode]
                     + (hasLenses ? [lensNode] : [])
-                    + (hasFace ? [faceNode] : []),
+                    + photoNodes,
             ]],
             "nodes": nodes,
             "meshes": meshes,
@@ -1029,17 +1075,21 @@ enum AvatarCreator {
                         "metallicFactor": 0,
                     ],
                 ],
+            ] + photoPrimitives.indices.map { i in
                 [
-                    "name": "FacePhoto",
+                    "name": "FacePhoto\(i)",
                     "doubleSided": true,
+                    // Feathered alpha edge (v0.94.6)
+                    // blends the photo into skin tone.
+                    "alphaMode": "BLEND",
                     "pbrMetallicRoughness": [
                         "baseColorFactor": [1, 1, 1, 1],
-                        "baseColorTexture": ["index": 0],
+                        "baseColorTexture": ["index": i],
                         "roughnessFactor": 0.65,
                         "metallicFactor": 0,
                     ],
-                ],
-            ],
+                ] as [String: Any]
+            },
             "skins": [[
                 "name": "Humanoid",
                 "joints": Array(0..<bones.count),
@@ -1051,14 +1101,20 @@ enum AvatarCreator {
             "buffers": [["byteLength": bin.count]],
         ]
 
-        if hasFace, let imageView {
-            gltf["images"] = [[
-                "mimeType": "image/jpeg",
-                "bufferView": imageView,
-            ]]
-            gltf["textures"] = [[
-                "source": 0, "sampler": 0,
-            ]]
+        if hasFace {
+            gltf["images"] = photoImageViews.map {
+                view, data in
+                [
+                    "mimeType": data.prefix(4)
+                        == Data([0x89, 0x50, 0x4E, 0x47])
+                        ? "image/png" : "image/jpeg",
+                    "bufferView": view,
+                ] as [String: Any]
+            }
+            gltf["textures"] =
+                photoImageViews.indices.map { i in
+                    ["source": i, "sampler": 0]
+                }
             gltf["samplers"] = [[
                 "magFilter": 9729, "minFilter": 9729,
                 "wrapS": 33071, "wrapT": 33071,

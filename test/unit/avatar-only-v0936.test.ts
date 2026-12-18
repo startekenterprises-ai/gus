@@ -25,7 +25,7 @@ const plist = read("apps/ios/Info.plist");
 test("VRM framing: upper pulled back, eyes on screen", () => {
   assert.ok(stage.includes("gusUpperFrame={pos:new R(c.x,c.y+.02,c.z+.92),look:new R(c.x,c.y-.10,c.z)}"));
   assert.ok(stage.includes("gusFaceFrame={pos:new R(c.x,c.y+.03,c.z+.58)"));
-  assert.ok(stage.includes("gusFullFrame={pos:new R(h.x,h.y,h.z+f*1.02)")); // v0.94.4 width-capped full frame
+  assert.ok(stage.includes("gusFullFrame={pos:new R(h.x,h.y,h.z+f*1.02)")); // v0.94.6 width-capped full frame
   assert.ok(!stage.includes("c.z+.66"));
 });
 
@@ -68,10 +68,10 @@ test("logo crash: bounded decode, no full-size body decode, data-based Photos sa
   assert.match(face, /Champagne G/);
 });
 
-test("version 0.94.4 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.4"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.94.4"'));
+test("version 0.94.6 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.6"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.94.6"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.4;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.4"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.6;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.6"').length - 1, 2);
 });

@@ -61,7 +61,9 @@ final class CustomAvatarStore: ObservableObject {
     /// Where the imported copy lives.
     static var fileURL: URL {
         let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            for: .applicationSupportDirectory,
+            in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
         return support
             .appendingPathComponent("CustomAvatar", isDirectory: true)
             .appendingPathComponent(stageFileName)

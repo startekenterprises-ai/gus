@@ -64,11 +64,11 @@ test("Mac parity: same creator file, choices, describe, create", () => {
   assert.match(macModel, /func createAvatar\(options: AvatarCreatorOptions\)/);
 });
 
-test("version 0.94.4 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.4"'));
+test("version 0.94.6 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.6"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.4"'));
+    .includes('GUS_VERSION = "0.94.6"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.4;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.4"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.6;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.6"').length - 1, 2);
 });
