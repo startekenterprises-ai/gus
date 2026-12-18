@@ -42,7 +42,7 @@ test("board font options sync phone -> snapshot -> wrist", () => {
   assert.match(watchView, /\.system\(size: size, weight: weight, design: design\)/);
 });
 
-test("no X; honest crown truth in Watch Settings (v0.93.1)", () => {
+test("no X; honest crown truth in Watch Settings (v0.93.2)", () => {
   assert.doesNotMatch(watchView, /xmark/);
   assert.match(watchView,
     /To leave GUS, press the Digital Crown/);
@@ -72,10 +72,10 @@ test("Settings: search top, version pinned, Save not Edit, shelves", () => {
   assert.equal((settings.match(/GUS v\\\(bundleVersion\)/g) ?? []).length, 1);
 });
 
-test("version 0.93.1 in every spot", () => {
+test("version 0.93.2 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.93\.1/, p);
+    assert.match(read(p), /0\.93\.2/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.1;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.2;/g) ?? []).length, 8);
 });

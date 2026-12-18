@@ -1,5 +1,7 @@
 /**
  * v0.67.0: the app icon — the Didone G.
+ * v0.93.2: squared ring G, curved corners, 90% of
+ * the icon, gold-leaf texture kept (Glenn).
  * v0.68.0: per-platform geometry.
  *
  * The "Pure Spark" brush G is retired on both surfaces.
@@ -45,9 +47,9 @@ const MAC_ICON = "hosts/mac-app/Resources/AppIcon-1024.png.b64";
 
 /** The Didone G masters, as rebuilt in v0.68.0. */
 const IOS_ICON_SHA256 =
-  "06313c5a54e3222681756300a35815fa73b43ebd4f1c163c35494f6eff9fb99e";
+  "6423573fe123568e7546e0f1148e616eb4c072b7a71be707fe81b23abac73a3f";
 const MAC_ICON_SHA256 =
-  "9f04e6ac12227a634ecc48d4ca6bbd2a87b315196ee7ae1f921021b0a33fdf72";
+  "68d3bd61514ed750c72db7349773857831fbd4fd57cb9107fb5208914e70c4e3";
 
 function decode(p: string): Buffer {
   return Buffer.from(read(p).trim(), "base64");
@@ -65,7 +67,7 @@ function assertPng(buf: Buffer, width: number, height: number, colorType: number
   assert.equal(buf[25], colorType, "icon color type");
 }
 
-test("app icon: each surface carries its own Didone G master, built for its platform", () => {
+test("app icon: each surface carries its own squared-G master, built for its platform", () => {
   const ios = decode(IOS_ICON);
   const mac = decode(MAC_ICON);
   assert.ok(
@@ -78,7 +80,7 @@ test("app icon: each surface carries its own Didone G master, built for its plat
   assert.equal(
     createHash("sha256").update(ios).digest("hex"),
     IOS_ICON_SHA256,
-    "the shipped iOS icon is the full-bleed Didone G artwork",
+    "the shipped iOS icon is the full-bleed squared-G gold-leaf artwork",
   );
   // Mac: color type 6 (RGBA) — the alpha channel is what carries the
   // transparent margin and corners of the standard Dock geometry.
@@ -86,7 +88,7 @@ test("app icon: each surface carries its own Didone G master, built for its plat
   assert.equal(
     createHash("sha256").update(mac).digest("hex"),
     MAC_ICON_SHA256,
-    "the shipped Mac icon is the inset rounded-rect Didone G artwork",
+    "the shipped Mac icon is the inset rounded-rect squared-G artwork",
   );
 });
 
