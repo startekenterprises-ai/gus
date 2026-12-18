@@ -59,7 +59,7 @@ test("watch face: iPhone gallery saves to Photos add-only, honest copy", () => {
     assert.ok(view.includes(`"WatchFace${face}"`), `gallery names WatchFace${face}`);
   }
   assert.match(view, /PHPhotoLibrary\.requestAuthorization\(for: \.addOnly\)/);
-  assert.match(view, /PHAssetChangeRequest\.creationRequestForAsset\(from: image\)/);
+  assert.match(view, /PHAssetCreationRequest\.forAsset\(\)/);
   assert.match(view, /Save to Photos/);
   // The honest shape, in the user's words on the surface.
   assert.match(view, /Apple doesn't allow true third-party watch faces/);

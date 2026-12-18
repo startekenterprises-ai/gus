@@ -23,11 +23,11 @@ const macStage = read("hosts/mac-app/Sources/GusApp/VRMStageView.swift");
 
 test("Face camera pulled back, head never cropped", () => {
   // Was z+.33 (eyes cropped); headshot z+.46 was fine.
-  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+\.52\),look:new R\(c\.x,c\.y\+\.02,c\.z\)\}/);
+  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+\.58\),look:new R\(c\.x,c\.y\+\.01,c\.z\)\}/);
   assert.doesNotMatch(stageJs, /c\.z\+\.33/);
-  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y-\.02,c\.z\+\.66\),look:new R\(c\.x,c\.y-\.08,c\.z\)\}/);
+  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y\+\.02,c\.z\+\.92\),look:new R\(c\.x,c\.y-\.10,c\.z\)\}/);
   // Full body keeps head/feet margin.
-  assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\/1\.12\*1\.06\)/);
+  assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\/1\.12\*1\.14\)/);
 });
 
 test("stage heights capped so composer + Vision dock stay visible", () => {
@@ -62,11 +62,11 @@ test("pupil defaults on the eye line, keys versioned, drag clamped", () => {
   assert.match(macChat, /-160\), 160\)/);
 });
 
-test("version 0.93.5 in every spot", () => {
+test("version 0.93.6 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.93\.5/, p);
+    assert.match(read(p), /0\.93\.6/, p);
     assert.doesNotMatch(read(p), /0\.92\.6/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.5;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.6;/g) ?? []).length, 8);
 });

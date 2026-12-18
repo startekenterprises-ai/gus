@@ -136,7 +136,7 @@ test("Settings: the Persona order section — drag, swipe-to-hide, bring back, r
   assert.match(settings, /personaShelf\.restoreDefaults\(\)/);
   // v0.93.0: EditButton gone, Save/Done instead.
   assert.doesNotMatch(settings, /EditButton\(\)/);
-  assert.doesNotMatch(settings, /Button\("Save"\)/); // v0.93.5: X closes, no Save
+  assert.doesNotMatch(settings, /Button\("Save"\)/); // v0.93.6: X closes, no Save
   // Plain words: what the section promises.
   assert.match(settings, /arrows to arrange the shelf/);
 });

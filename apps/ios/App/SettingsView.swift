@@ -110,7 +110,7 @@ struct SettingsView: View {
     }
 
 
-    /// v0.93.5 (Glenn): Settings is a popup of 100%
+    /// v0.93.6 (Glenn): Settings is a popup of 100%
     /// collapsed rooms — the main list is section rows
     /// only (icon + name + chevron, Muse's pattern),
     /// search pinned on the main list filters rooms,
@@ -127,7 +127,7 @@ struct SettingsView: View {
 
     private var rooms: [Room] {
         [
-            // v0.93.5 (Glenn): Muse's ordering leads —
+            // v0.93.6 (Glenn): Muse's ordering leads —
             // Connectors first, then the GUS rooms, then
             // Browser / Computer use / File system /
             // Wallet / Secure store / Data controls.
@@ -1063,7 +1063,7 @@ struct SettingsView: View {
     }
 
 
-    // MARK: v0.93.5 Muse-shaped rooms (Glenn)
+    // MARK: v0.93.6 Muse-shaped rooms (Glenn)
 
     @ViewBuilder
     private func connectorsSection(_ query: String) -> some View {
@@ -1381,7 +1381,7 @@ func shelfHeader(_ title: String, _ systemImage: String) -> some View {
         .padding(.top, 8)
 }
 
-/// One collapsed Settings room (v0.93.5): a Form of
+/// One collapsed Settings room (v0.93.6): a Form of
 /// that section's items with its own search pinned at
 /// the top filtering the room's groups by keyword.
 struct SettingsRoom<Content: View>: View {
@@ -1402,7 +1402,7 @@ struct SettingsRoom<Content: View>: View {
     }
 }
 
-/// Connectors room (v0.93.5, Glenn): Muse's arrangement —
+/// Connectors room (v0.93.6, Glenn): Muse's arrangement —
 /// search, Available/Connected filter, Featured /
 /// Productivity / Messaging / AI agents sections.
 /// Connected means a real connection stands on this
@@ -1516,7 +1516,7 @@ struct ConnectorsRoomView: View {
     }
 }
 
-/// AI Agents Orchestration room (v0.93.5, Glenn): other
+/// AI Agents Orchestration room (v0.93.6, Glenn): other
 /// AIs GUS can call on, each Shield-protected by default
 /// (persisted), plus saved workflow definitions. Honest
 /// v1: definitions save on this iPhone; the runner is

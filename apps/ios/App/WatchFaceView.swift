@@ -33,8 +33,8 @@ struct WatchFace: Identifiable {
         WatchFace(id: "shield", title: "Shield & spear",
                   blurb: "The Agent-Shield knight's shield and jousting spear.",
                   imageName: "WatchFaceShield"),
-        WatchFace(id: "g", title: "Didone G",
-                  blurb: "The gold G on navy — the quiet one.",
+        WatchFace(id: "g", title: "Champagne G",
+                  blurb: "The brushed champagne G on gunmetal — the quiet one.",
                   imageName: "WatchFaceG"),
         WatchFace(id: "dog", title: "Dog Companion",
                   blurb: "A gold paw for the crate-side company.",
@@ -68,6 +68,7 @@ struct WatchFaceSection: View {
     @State private var boardImageNote: String?
     @State private var boardImageRevision =
         UserDefaults.standard.integer(forKey: "gus.watch.boardImageRevision")
+    @State private var boardPreviewImage: UIImage?
     /// Board type (v0.92.20, Glenn): family, size,
     /// weight for the wrist sign, synced in the
     /// snapshot (within a minute).
@@ -116,8 +117,13 @@ struct WatchFaceSection: View {
             TextField("Display board — message", text: $boardMessage)
             // Display-board image (v0.92.12): a photo or
             // logo for the wrist sign's Img mode.
-            if let data = UserDefaults.standard.data(forKey: "gus.watch.boardImageJPEG"),
-               let image = UIImage(data: data) {
+            // Bounded preview (v0.93.6, Glenn: logo
+            // add crashed GUS): a board image stored by
+            // an older build can be a full-size photo;
+            // decoding it in body on every render is a
+            // jetsam crash. Thumbnail-decode once via
+            // BoardImageCodec, off the stored bytes.
+            if let image = boardPreviewImage {
                 HStack(spacing: 12) {
                     Image(uiImage: image)
                         .resizable()
@@ -239,6 +245,33 @@ struct WatchFaceSection: View {
                 saveNote = note
             }
         }
+        .onAppear { loadBoardPreview() }
+    }
+
+    /// Decode the stored board image at thumbnail
+    /// size only (v0.93.6). An oversized image stored
+    /// by an older build is re-encoded down to wrist
+    /// size once, so no later render can jetsam.
+    fileprivate func loadBoardPreview() {
+        guard let data = UserDefaults.standard.data(
+            forKey: "gus.watch.boardImageJPEG") else {
+            boardPreviewImage = nil
+            return
+        }
+        Task.detached(priority: .userInitiated) {
+            let jpeg = BoardImageCodec.boardJPEG(from: data)
+            await MainActor.run {
+                if let jpeg {
+                    boardPreviewImage = UIImage(data: jpeg)
+                    if jpeg.count < data.count {
+                        saveBoardImage(jpeg)
+                    }
+                } else {
+                    boardPreviewImage = nil
+                    boardImageNote = "The saved board image couldn't be read — pick it again. Nothing else changed."
+                }
+            }
+        }
     }
 }
 
@@ -276,6 +309,7 @@ extension WatchFaceSection {
         UserDefaults.standard.set(
             boardImageRevision, forKey: "gus.watch.boardImageRevision")
         WatchBridge.shared.syncBoardImage(revision: boardImageRevision, jpeg: jpeg)
+        boardPreviewImage = jpeg.flatMap { UIImage(data: $0) }
         boardImageNote = jpeg == nil
             ? "Board image removed — the wrist clears it on sync."
             : "Board image saved — it reaches the wrist within a minute, in the board's Img mode."
@@ -401,8 +435,14 @@ struct WatchFacePreview: View {
                     note = "Photos access was not granted, so nothing was saved. You can allow it in iOS Settings → GUS → Photos."
                     return
                 }
+                guard let jpeg = image.jpegData(compressionQuality: 0.92) else {
+                    saving = false
+                    note = "That face image couldn't be prepared — nothing was saved."
+                    return
+                }
                 PHPhotoLibrary.shared().performChanges {
-                    PHAssetChangeRequest.creationRequestForAsset(from: image)
+                    let request = PHAssetCreationRequest.forAsset()
+                    request.addResource(with: .photo, data: jpeg, options: nil)
                 } completionHandler: { success, error in
                     DispatchQueue.main.async {
                         saving = false

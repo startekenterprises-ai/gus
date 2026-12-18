@@ -1,6 +1,6 @@
 /**
  * v0.67.0: the app icon — the Didone G.
- * v0.93.5: squared ring G, curved corners, 90% of
+ * v0.93.6: squared ring G, curved corners, 90% of
  * the icon, brushed metallic gold champagne, gunmetal accents (Glenn 2026-12-18; gold leaf retired).
  * v0.68.0: per-platform geometry.
  *

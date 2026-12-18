@@ -49,7 +49,7 @@ struct RootView: View {
         .sheet(isPresented: $model.setupPresented) {
             SetupFlowView(model: model)
         }
-        // v0.93.5 (Glenn): Settings popup — modal sheet
+        // v0.93.6 (Glenn): Settings popup — modal sheet
         // over the app with an X to close, replacing the
         // embedded section. Selecting Settings anywhere
         // (rail, menu, deep link) presents it; the X (or
@@ -63,7 +63,7 @@ struct RootView: View {
                 onClose: { model.section = .chat }
             )
             .frame(width: 940, height: 660)
-            // v0.93.5 (Glenn): Muse-style popup — big
+            // v0.93.6 (Glenn): Muse-style popup — big
             // curved corners, not a square sheet.
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -124,7 +124,7 @@ struct RootView: View {
                             case .gateways:
                                 GatewaysView(model: model)
                             case .settings:
-                                // v0.93.5 (Glenn): Settings is a
+                                // v0.93.6 (Glenn): Settings is a
                                 // popup over the app (Muse's
                                 // pattern), not an embedded
                                 // section — chat stays behind it.
@@ -262,7 +262,7 @@ struct TopBarView: View {
             // home that shows the whole posture. The badge
             // waits for the first status readout; the button
             // is always there.
-            // v0.93.5 (Glenn): DEFCON + Protection are
+            // v0.93.6 (Glenn): DEFCON + Protection are
             // ONE button — shield, level, and label in a
             // single pill that opens Settings → Protection.
             Button {

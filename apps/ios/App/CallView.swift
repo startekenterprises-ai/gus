@@ -156,6 +156,15 @@ struct CallView: View {
     /// own minimize button; a slim row brings it back.
     /// Default shown.
     @AppStorage("gus.transcript.hidden") private var transcriptHidden = false
+    /// Avatar-only (v0.93.6, Glenn): double-tap the
+    /// stage (single tap still cycles framing) or the
+    /// Avatar only button hides ALL chrome — only the
+    /// avatar, like the watch name tag. Single tap
+    /// restores. Closed captions ride over it when
+    /// the persisted CC toggle is on.
+    @State private var avatarOnly = false
+    @AppStorage("gus.avatarOnly.captions") private var avatarOnlyCaptions = true
+    @AppStorage("gus.avatarOnly.hintSeen") private var avatarOnlyHintSeen = false
     /// Edge-to-edge camera (v0.84.0): no avatar + Watching
     /// + live call = the picture is the screen, Grok's
     /// shape — every control floats over it. Through
@@ -458,6 +467,9 @@ struct CallView: View {
                             .overlay { captureFlashRing(cornerRadius: 0) }
                             .accessibilityLabel("Your camera, full screen — avatar hidden")
                     }
+                    if avatarOnly {
+                        avatarOnlyStage
+                    } else {
                     callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
                         .padding(20)
                         // Over the camera picture every
@@ -471,6 +483,7 @@ struct CallView: View {
                         // own scheme stands.
                         .environment(\.colorScheme,
                                      fullBleedCamera ? .dark : colorScheme)
+                    }
                 }
                 // The container's negotiated top safe
                 // area must not ALSO apply: on a healthy
@@ -752,6 +765,57 @@ struct CallView: View {
         .accessibilityLabel("Transcript hidden — tap Show to bring it back")
     }
 
+
+    /// Avatar-only stage (v0.93.6, Glenn): the avatar
+    /// is the whole screen — no controls, no transcript
+    /// panel, no chrome. Captions (persisted toggle)
+    /// show the live words over the bottom; a faint
+    /// hint rides the first times; single tap anywhere
+    /// restores the full call screen, so controls are
+    /// never stranded.
+    private var avatarOnlyStage: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.ignoresSafeArea()
+            personaFaceButton(side: 520)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 8) {
+                if avatarOnlyCaptions {
+                    let caption = !call.liveReplyText.isEmpty
+                        ? call.liveReplyText
+                        : (call.turns.last?.replyText ?? "")
+                    if !caption.isEmpty {
+                        Text(caption)
+                            .font(.title3).fontWeight(.medium)
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(4)
+                            .padding(.horizontal, 20).padding(.vertical, 12)
+                            .background(Color.black.opacity(0.65))
+                            .cornerRadius(16)
+                            .padding(.horizontal, 16)
+                            .accessibilityLabel("Captions: \(caption)")
+                    }
+                }
+                if !avatarOnlyHintSeen {
+                    Text("Avatar only — tap anywhere to bring controls back")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.75))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Color.black.opacity(0.5))
+                        .cornerRadius(999)
+                }
+            }
+            .padding(.bottom, 36)
+            .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            avatarOnly = false
+            avatarOnlyHintSeen = true
+        }
+        .accessibilityLabel("Avatar only — tap to restore call controls")
+    }
+
     @ViewBuilder
     private var headerSection: some View {
         // No avatar (v0.83.0): the camera maximizes to
@@ -922,6 +986,20 @@ struct CallView: View {
         // the collapsible bar (standing friction).
         if !stageThumb && !controlBarExpanded {
             framingPicker
+            HStack(spacing: 16) {
+                Button {
+                    avatarOnly = true
+                } label: {
+                    Label("Avatar only", systemImage: "person.crop.rectangle")
+                        .font(.caption).fontWeight(.semibold)
+                }
+                .accessibilityLabel("Avatar only — hide everything except the avatar; tap to restore")
+                Toggle("Captions", isOn: $avatarOnlyCaptions)
+                    .font(.caption)
+                    .fixedSize()
+                    .accessibilityLabel("Closed captions over avatar-only")
+            }
+            .padding(.horizontal, 24)
             if eyeReflectionActive {
                 eyeAdjustRow
             }
@@ -2356,6 +2434,7 @@ struct CallView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
+                            .onTapGesture(count: 2) { avatarOnly = true }
                             .onLongPressGesture { showPersonaPicker = true }
                     }
             } else {
@@ -2374,6 +2453,7 @@ struct CallView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
+                            .onTapGesture(count: 2) { avatarOnly = true }
                             .onLongPressGesture { showPersonaPicker = true }
                     }
             }

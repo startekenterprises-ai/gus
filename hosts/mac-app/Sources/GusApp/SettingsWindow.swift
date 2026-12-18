@@ -1279,11 +1279,11 @@ struct HelpMark: View {
 struct SettingsRootView: View {
     @ObservedObject var model: SettingsModel
     @Binding var section: SettingsSection?
-    /// v0.93.5 (Glenn): the popup's X — closes Settings
+    /// v0.93.6 (Glenn): the popup's X — closes Settings
     /// back to the app. No Save button; changes apply
     /// as made (pane commits for secrets/policy aside).
     var onClose: (() -> Void)? = nil
-    /// v0.93.5: search inside each pane — filters the
+    /// v0.93.6: search inside each pane — filters the
     /// settings index from within the room; picking a
     /// result jumps to that section.
     @State private var paneQuery = ""

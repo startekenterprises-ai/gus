@@ -1,5 +1,5 @@
 /**
- * v0.93.5 (watch theme, Glenn 2026-12-17): the X is
+ * v0.93.6 (watch theme, Glenn 2026-12-17): the X is
  * gone from the watch call screen (it was in the way
  * and only dropped him on the board; the Digital
  * Crown is the exit), and the board-image pick can
@@ -83,11 +83,11 @@ test("do-not-regress: board, taps, crown, tones, mute, icon", () => {
   }
 });
 
-test("version 0.93.5 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.93\.5"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.93\.5/);
-  assert.equal((read("site-facts.json").match(/0\.93\.5/g) ?? []).length, 2);
+test("version 0.93.6 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.93\.6"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.93\.6/);
+  assert.equal((read("site-facts.json").match(/0\.93\.6/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.93\.5;/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.93\.6;/g) ?? []).length, 8);
 });

@@ -36,9 +36,9 @@ test("framing options persisted, segmented under stage, both platforms", () => {
 });
 
 test("VRM driver has face/upper/full camera presets", () => {
-  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+\.52\)/);
-  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y-\.02,c\.z\+\.66\)/);
-  assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\/1\.12\*1\.06\)/);
+  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+\.58\)/);
+  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y\+\.02,c\.z\+\.92\)/);
+  assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\/1\.12\*1\.14\)/);
   assert.match(stageJs, /i==="full"\?gusFullFrame:i==="face"\?gusFaceFrame:i==="upper"\?gusUpperFrame:ur/);
 });
 

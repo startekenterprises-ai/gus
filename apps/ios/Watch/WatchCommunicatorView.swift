@@ -36,6 +36,17 @@ struct WatchCommunicatorView: View {
     /// scroll down = volume down; clamped at both
     /// ends by the rotation range itself.
     @State private var crownRaw = 1.0
+    /// Avatar-only (v0.93.6, Glenn): tap the avatar
+    /// (when not speaking — speaking tap stays
+    /// barge-in) and buttons/text go away, avatar
+    /// only, like the name tag. Tap restores. Stay-on
+    /// and hide-main-text persist in Watch Settings.
+    @State private var avatarOnly = false
+    @AppStorage("gus.watch.avatarOnlyStay") private var avatarOnlyStay = false
+    @AppStorage("gus.watch.hideMainText") private var hideMainText = false
+    private var chromeHidden: Bool {
+        avatarOnly || (hideMainText && !model.callActive)
+    }
     @FocusState private var crownFocused: Bool
 
     private var shelf: [WatchPersona] { model.shelf(from: snapshot) }
@@ -49,6 +60,7 @@ struct WatchCommunicatorView: View {
             // Name + status ride a top scrim, off the face
             // (v0.92.10, Glenn's screenshot: text sat across
             // the avatar's mouth).
+            if !chromeHidden {
             VStack(spacing: 0) {
                 VStack(spacing: 1) {
                     Text(persona.name).font(.headline)
@@ -66,6 +78,8 @@ struct WatchCommunicatorView: View {
                 Spacer()
             }
             .allowsHitTesting(false)
+            }
+            if !avatarOnly {
             VStack(spacing: 2) {
                 if model.phase == .listening {
                     // No live transcript on the wrist —
@@ -93,7 +107,7 @@ struct WatchCommunicatorView: View {
                         .foregroundStyle(.secondary)
                         .shadow(color: .black.opacity(0.7), radius: 3)
                 }
-                if let last = model.turns.last, model.phase == .speaking || model.phase == .idle {
+                if !hideMainText, let last = model.turns.last, model.phase == .speaking || model.phase == .idle {
                     Text(last.replyText)
                         .font(.caption)
                         .lineLimit(3)
@@ -139,6 +153,7 @@ struct WatchCommunicatorView: View {
                 buttons
             }
             .frame(maxWidth: .infinity)
+            }
             .padding(.top, 12)
             .padding(.bottom, 2)
             .background(LinearGradient(
@@ -238,7 +253,21 @@ struct WatchCommunicatorView: View {
                 x: pulse ? 1.04 : 1.0,
                 y: (pulse ? 1.04 : 1.0) * (1 + model.jawLevel * 0.03),
                 anchor: .center)
-            .onTapGesture { model.bargeIn() }
+            .onTapGesture {
+                if avatarOnly {
+                    avatarOnly = false
+                } else if model.phase == .speaking {
+                    model.bargeIn()
+                } else {
+                    avatarOnly = true
+                    if !avatarOnlyStay {
+                        Task {
+                            try? await Task.sleep(nanoseconds: 8_000_000_000)
+                            if !avatarOnlyStay { avatarOnly = false }
+                        }
+                    }
+                }
+            }
             // Tap-to-talk options (v0.92.12): double-tap
             // and/or long-press the display to start a
             // call, each its own toggle in Watch
@@ -771,6 +800,8 @@ struct WatchDisplayBoardView: View {
 /// can claim it, said here rather than implied away.
 struct WatchSettingsView: View {
     @ObservedObject var model: WatchCommunicatorModel
+    @AppStorage("gus.watch.avatarOnlyStay") private var avatarOnlyStay = false
+    @AppStorage("gus.watch.hideMainText") private var hideMainText = false
 
     var body: some View {
         ScrollView {
@@ -782,7 +813,9 @@ struct WatchSettingsView: View {
                 Toggle("Call tones", isOn: $model.chirpOnCallStart)
                 Toggle("Board keep showing", isOn: $model.boardAlwaysOn)
                 Toggle("Start call on open", isOn: $model.launchIntoCall)
-                Text("Double-tap or long-press the avatar or the display board to start a call. Call tones: two tones (1500 then 2200 Hz) when a call opens, one low tone (700 Hz) when it closes — same on iPhone and Mac. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. To leave GUS, press the Digital Crown — watchOS doesn't let apps quit themselves, so there is no X to hunt for. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
+                Toggle("Avatar only stays on", isOn: $avatarOnlyStay)
+                Toggle("Hide text on main screen", isOn: $hideMainText)
+                Text("Tap the avatar to see only the avatar — buttons and text go away; tap again to bring them back. Avatar only stays on keeps it that way until you tap; off, it returns on its own after a few seconds. Hide text on main screen keeps the avatar clear of words when no call is running. Double-tap or long-press the avatar or the display board to start a call. Call tones: two tones (1500 then 2200 Hz) when a call opens, one low tone (700 Hz) when it closes — same on iPhone and Mac. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. To leave GUS, press the Digital Crown — watchOS doesn't let apps quit themselves, so there is no X to hunt for. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
