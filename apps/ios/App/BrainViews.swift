@@ -62,7 +62,7 @@ struct BrainRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(entry.plainName)
+                Text(GUSModelManifest.displayNameOnThisDevice(for: entry))
                     .font(.callout)
                 if entry.id.hasPrefix(CustomBrainStore.idPrefix) {
                     // A brain found through search (v0.38.0),
@@ -80,7 +80,9 @@ struct BrainRowView: View {
                         .foregroundColor(.accentColor)
                 }
             }
-            Text(entry.plainDescription)
+            Text(GUSModelManifest.displayDescription(
+                for: entry,
+                physicalMemory: BrainFit.thisDeviceMemory))
                 .font(.caption)
                 .foregroundColor(.secondary)
             if !entry.modelLabel.isEmpty {
@@ -195,8 +197,13 @@ struct BrainSetupSheet: View {
     /// the pair, the older text-only Standard brain is
     /// the start instead, and the sheet says which.
     private var standard: ModelDownloadEntry {
-        BrainFit.fitsOnThisDevice(fileBytes: GUSModelManifest.brainVision.totalBytes)
-            ? GUSModelManifest.brainVision
+        // v0.94.4: the tier's Everyday (4B on Pro
+        // Max-class memory) is the one download.
+        let everyday =
+            GUSModelManifest.everydayEntryOnThisDevice
+        return BrainFit.fitsOnThisDevice(
+            fileBytes: everyday.totalBytes)
+            ? everyday
             : GUSModelManifest.brain
     }
 
@@ -218,7 +225,7 @@ struct BrainSetupSheet: View {
             Text("GUS needs his brain")
                 .font(.title2)
                 .fontWeight(.semibold)
-            Text(standard.id == GUSModelManifest.brainVision.id
+            Text(standard.id != GUSModelManifest.brain.id
                  ? "One download — about \(standard.sizeText) — and GUS can think, talk, and see photos right here on your iPhone. Nothing you say leaves the phone. It only happens once, and Wi-Fi is best for a download this size."
                  : "One download — about \(standard.sizeText) — and GUS can think and talk right here on your iPhone. Nothing you say leaves the phone. It only happens once, and Wi-Fi is best for a download this size.")
                 .font(.body)
@@ -308,7 +315,7 @@ struct BrainPullDown: View {
     var body: some View {
         Menu {
             Section("Brain — switches on the next turn") {
-                ForEach(GUSModelManifest.basicsEntries, id: \.id) { entry in
+                ForEach(GUSModelManifest.basicsEntriesOnThisDevice, id: \.id) { entry in
                     brainItem(entry)
                 }
             }
@@ -341,7 +348,7 @@ struct BrainPullDown: View {
             }
         }
         .accessibilityLabel(
-            "Brain — now \(current?.plainName ?? "none downloaded"). Tap to switch brain; it loads on the next turn.")
+            "Brain — now \(current.map { GUSModelManifest.displayNameOnThisDevice(for: $0) } ?? "none downloaded"). Tap to switch brain; it loads on the next turn.")
     }
 
     @ViewBuilder
@@ -358,12 +365,12 @@ struct BrainPullDown: View {
             pickCount += 1
         } label: {
             if current?.id == entry.id {
-                Label("\(entry.plainName) — in use",
+                Label("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — in use",
                       systemImage: "checkmark")
             } else if downloaded {
-                Text("\(entry.plainName) — Downloaded")
+                Text("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — Downloaded")
             } else {
-                Label("\(entry.plainName) — download in Settings → Brain",
+                Label("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — download in Settings → Brain",
                       systemImage: "arrow.down.circle")
             }
         }

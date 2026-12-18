@@ -206,7 +206,7 @@ test("resolution order: assignment, then the shipped pairing, then Everyday", ()
   );
   assert.ok(
     starter.includes(
-      "PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brainVision.id",
+      "PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.everydayEntryOnThisDevice.id",
     ),
     "PersonaStarter.assignedBrainID resolves in exactly that order",
   );
@@ -384,15 +384,13 @@ test("the picker: a brain card beside the voice card, rows from the four-brain l
   assert.ok(picker.includes("private func brainCard(_ starter: PersonaStarter)"));
   assert.ok(picker.includes('Text("Brain for \\(starter.name)")'));
   assert.ok(
-    picker.includes("GUSModelManifest.brainVision") &&
-    picker.includes("brainSmarterVision") &&
-    picker.includes("brainUncensoredVision") && picker.includes("brainSmarter"),
-    "the rows are the four lineup brains (v0.93.0), downloaded or not",
+    picker.includes("basicsEntriesOnThisDevice"),
+    "the rows are the tier lineup brains (v0.94.4), downloaded or not",
   );
   assert.ok(picker.includes('Section("Downloaded, from Advanced")'),
     "downloaded Advanced brains are selectable too (v0.93.0)");
   assert.ok(
-    picker.includes("pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)"),
+    picker.includes("pickBrain(entryID: entry.id,") && picker.includes("displayNameOnThisDevice(for: entry)"),
     "a tap goes through the one pick path (v0.62.0: it holds the vision-losing pick for its warning)",
   );
   assert.ok(

@@ -89,7 +89,7 @@
 		string is the system's ask, in context, at first tap.
 	-->
 	<key>NSCameraUsageDescription</key>
-	<string>GUS uses the camera only during a call, and only when you tap the camera button or turn on Watch, to show GUS what you're looking at. The camera never turns on by itself, and frames are never saved.</string>
+	<string>GUS uses the camera only when you tap a camera button — during a call to show GUS what you're looking at, or in Create my avatar to take the front and side photos that make your avatar look like you. The camera never turns on by itself, and avatar photos stay on this iPhone.</string>
 	<!--
 		Watch face pack (v0.91.9): Save to Photos is add-only —
 		GUS puts a watch-face wallpaper in, it never reads the
@@ -98,7 +98,7 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>GUS reads the Apple Music track playing on this iPhone — title and artist as text only, no artwork — to show it on your Watch display board when you turn that on in Settings. iOS shares Apple Music only; other apps' music stays theirs.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>GUS only ever receives the one photo you pick in the system photo picker — for a chat, a call, or your Watch display board. It never browses or reads your photo library.</string>
+	<string>GUS only ever receives the one photo you pick in the system photo picker — for a chat, a call, your Watch display board, or making your avatar look like you. It never browses or reads your photo library, and avatar photos stay on this iPhone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>GUS saves a watch-face image to your Photos when you tap Save, so you can pick it in the Watch app's Face Gallery. GUS only adds the image you chose; it never reads your photo library.</string>
 	<!--

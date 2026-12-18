@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 /// Avatar Creator (v0.94.0): Settings → Voice →
 /// "Create my avatar…" — presets and sliders, a live
@@ -25,6 +27,16 @@ struct AvatarCreatorView: View {
     @State private var confirmed = false
     @State private var backup: Data?
     @State private var exportURL: URL?
+    @State private var describeText = ""
+    @State private var describeNote: String?
+    @State private var frontPhoto: UIImage?
+    @State private var leftPhoto: UIImage?
+    @State private var rightPhoto: UIImage?
+    @State private var photoSlot = "front"
+    @State private var libraryItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
+    @State private var showCamera = false
+    @State private var photoNote: String?
 
     var body: some View {
         NavigationStack {
@@ -34,6 +46,8 @@ struct AvatarCreatorView: View {
                     previewStage
                     framingPicker
                     presetPicker
+                    describeBox
+                    photoSlots
                     appearanceControls
                     outfitControls
                     buildControls
@@ -45,6 +59,29 @@ struct AvatarCreatorView: View {
                     }
                 }
                 .padding()
+            }
+            .photosPicker(isPresented: $showPhotoPicker,
+                          selection: $libraryItem,
+                          matching: .images)
+            .onChange(of: libraryItem) { _, item in
+                guard let item else { return }
+                libraryItem = nil
+                Task {
+                    if let data = try? await item
+                        .loadTransferable(type: Data.self),
+                       let image = UIImage(data: data) {
+                        acceptPhoto(image)
+                    } else {
+                        photoNote = "That photo couldn't be read — try another."
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                AvatarCameraPicker { image in
+                    showCamera = false
+                    if let image { acceptPhoto(image) }
+                }
+                .ignoresSafeArea()
             }
             .navigationTitle("Create my avatar")
             .navigationBarTitleDisplayMode(.inline)
@@ -105,7 +142,9 @@ struct AvatarCreatorView: View {
                 ForEach(AvatarCreatorPalette.presets,
                         id: \.presetName) { preset in
                     Button(preset.presetName) {
+                        let photo = options.facePhotoJPEG
                         options = preset
+                        options.facePhotoJPEG = photo
                         regenerate()
                     }
                     .buttonStyle(.bordered)
@@ -116,6 +155,188 @@ struct AvatarCreatorView: View {
             Text("Founder is the house look: bald, glasses, light stubble, navy suit, white sneakers. Every preset is a starting point — adjust anything below, then tap Preview.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+        }
+    }
+
+    /// Describe it (v0.94.1, Glenn: the Mac could
+    /// type, this screen could not) — words set the
+    /// same controls, read on this iPhone.
+    private var describeBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Describe what you want").font(.headline)
+            HStack(spacing: 8) {
+                TextField(
+                    "e.g. bald man, glasses, stubble, navy suit, white sneakers",
+                    text: $describeText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { applyDescription() }
+                Button("Make it") { applyDescription() }
+                    .buttonStyle(.bordered)
+                    .disabled(describeText
+                        .trimmingCharacters(
+                            in: .whitespacesAndNewlines)
+                        .isEmpty)
+            }
+            Text(describeNote
+                 ?? "Words are read on this iPhone — hair, glasses, beard, outfit, colors, build. Nothing is sent anywhere.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func applyDescription() {
+        let applied = AvatarDescribeParser.apply(
+            describeText, to: &options)
+        options.presetName = "Custom"
+        describeNote = applied.isEmpty
+            ? "No words I know in that yet — try bald, glasses, beard, navy suit, white sneakers, slim, tall."
+            : "Set from your words: "
+                + applied.joined(separator: ", ") + "."
+        regenerate()
+    }
+
+    /// Photo avatar (v0.94.3, Glenn: Avaturn's front
+    /// + 2 side photos): the front photo textures the
+    /// face for real likeness; side photos are kept
+    /// with the avatar and the front photo's tone
+    /// sets the skin pick. On-device only, honestly
+    /// a photo likeness — not cloud generation.
+    private var photoSlots: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Make it look like you (photos)")
+                .font(.headline)
+            HStack(spacing: 12) {
+                photoSlotView("Front", image: frontPhoto,
+                              slot: "front")
+                photoSlotView("Left side",
+                              image: leftPhoto, slot: "left")
+                photoSlotView("Right side",
+                              image: rightPhoto, slot: "right")
+            }
+            Text(photoNote
+                 ?? "Front photo does the likeness — face forward, good light, no sunglasses. Side photos are saved with the avatar for later shape work. Photos never leave this iPhone; the front one is baked into the avatar file you make, so exporting the avatar shares that likeness.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if frontPhoto != nil {
+                Button("Remove photos", role: .destructive) {
+                    frontPhoto = nil
+                    leftPhoto = nil
+                    rightPhoto = nil
+                    options.facePhotoJPEG = nil
+                    photoNote = nil
+                    regenerate()
+                }
+                .font(.caption)
+            }
+        }
+    }
+
+    private func photoSlotView(_ title: String,
+                               image: UIImage?,
+                               slot: String) -> some View {
+        VStack(spacing: 6) {
+            Group {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "person.crop.rectangle")
+                        .font(.title)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .frame(width: 84, height: 84)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.secondary.opacity(0.35)))
+            Text(title).font(.caption)
+            Menu("Add") {
+                Button("Take photo") {
+                    photoSlot = slot
+                    showCamera = true
+                }
+                Button("Choose from library") {
+                    photoSlot = slot
+                    showPhotoPicker = true
+                }
+            }
+            .font(.caption)
+        }
+    }
+
+    private func acceptPhoto(_ image: UIImage) {
+        switch photoSlot {
+        case "left": leftPhoto = image
+        case "right": rightPhoto = image
+        default:
+            frontPhoto = image
+            options.facePhotoJPEG =
+                Self.faceTextureJPEG(from: image)
+            if let skin = Self.nearestSkinIndex(
+                for: image) {
+                options.skinIndex = skin
+            }
+        }
+        photoNote = photoSlot == "front"
+            ? "Front photo set — preview shows your likeness on the face. Add the side photos too if you like."
+            : "Side photo saved with the avatar."
+        regenerate()
+    }
+
+    /// Center square crop at 512px, JPEG — the face
+    /// texture the writer embeds.
+    private static func faceTextureJPEG(
+        from image: UIImage) -> Data? {
+        let side = min(image.size.width, image.size.height)
+        guard side > 0 else { return nil }
+        let crop = CGRect(
+            x: (image.size.width - side) / 2,
+            y: (image.size.height - side) / 2,
+            width: side, height: side)
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: 512, height: 512))
+        let squared = renderer.image { _ in
+            image.draw(in: CGRect(
+                x: -crop.origin.x * 512 / side,
+                y: -crop.origin.y * 512 / side,
+                width: image.size.width * 512 / side,
+                height: image.size.height * 512 / side))
+        }
+        return squared.jpegData(compressionQuality: 0.85)
+    }
+
+    /// Average tone of the photo's center, matched to
+    /// the nearest skin swatch.
+    private static func nearestSkinIndex(
+        for image: UIImage) -> Int? {
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: 1, height: 1))
+        let pixel = renderer.image { _ in
+            image.draw(in: CGRect(
+                x: -image.size.width / 2,
+                y: -image.size.height / 2,
+                width: image.size.width,
+                height: image.size.height))
+        }
+        guard let cg = pixel.cgImage,
+              let data = cg.dataProvider?.data,
+              let bytes = CFDataGetBytePtr(data)
+        else { return nil }
+        let r = Double(bytes[0]) / 255
+        let g = Double(bytes[1]) / 255
+        let b = Double(bytes[2]) / 255
+        return AvatarCreatorPalette.skins.indices.min {
+            let a = AvatarCreatorPalette.skins[$0]
+            let c = AvatarCreatorPalette.skins[$1]
+            let da = (a.r - r) * (a.r - r)
+                + (a.g - g) * (a.g - g)
+                + (a.b - b) * (a.b - b)
+            let dc = (c.r - r) * (c.r - r)
+                + (c.g - g) * (c.g - g)
+                + (c.b - b) * (c.b - b)
+            return da < dc
         }
     }
 
@@ -281,6 +502,34 @@ struct AvatarCreatorView: View {
     private func useAvatar() {
         regenerate()
         if error == nil {
+            // v0.94.2: keep it in the library by name
+            // and make it the default — earlier avatars
+            // stay saved, like downloaded brains.
+            let data = AvatarCreator.makeVRM(options)
+            let added = AvatarLibraryStore.shared.add(
+                data: data,
+                name: options.presetName == "Custom"
+                    ? "My avatar" : options.presetName)
+            if let entry = added.entry {
+                AvatarLibraryStore.shared
+                    .setDefault(entry.id)
+                // Side photos ride beside the avatar
+                // file for later shape work.
+                for (suffix, photo) in
+                    [("left", leftPhoto),
+                     ("right", rightPhoto)] {
+                    if let photo,
+                       let jpeg = photo.jpegData(
+                           compressionQuality: 0.85) {
+                        let url = AvatarLibraryStore
+                            .libraryDir
+                            .appendingPathComponent(
+                                "\(entry.id)-\(suffix).jpg")
+                        try? jpeg.write(to: url,
+                                        options: .atomic)
+                    }
+                }
+            }
             confirmed = true
             dismiss()
         }
@@ -299,5 +548,52 @@ struct AvatarCreatorView: View {
             customAvatar.removeModel()
         }
         previewed = false
+    }
+}
+
+
+/// System camera for avatar photos (v0.94.3) — the
+/// same stock picker pattern the call screen uses.
+private struct AvatarCameraPicker:
+    UIViewControllerRepresentable {
+    let onCapture: (UIImage?) -> Void
+
+    func makeUIViewController(
+        context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(
+        _ uiViewController: UIImagePickerController,
+        context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCapture: onCapture)
+    }
+
+    final class Coordinator: NSObject,
+        UIImagePickerControllerDelegate,
+        UINavigationControllerDelegate {
+        let onCapture: (UIImage?) -> Void
+        init(onCapture: @escaping (UIImage?) -> Void) {
+            self.onCapture = onCapture
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info:
+                [UIImagePickerController.InfoKey: Any]
+        ) {
+            onCapture(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(
+            _ picker: UIImagePickerController) {
+            onCapture(nil)
+        }
     }
 }

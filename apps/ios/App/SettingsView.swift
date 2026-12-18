@@ -645,16 +645,49 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundColor(.orange)
                     }
-                    ForEach(KokoroVoice.simpleOptions(current: kokoroVoice)) { voice in
-                        VoiceChoiceRow(
-                            voice: voice,
-                            selected: kokoroVoice == voice,
-                            previewLine: voicePreviewLine(voice),
-                            badge: kokoroVoice == voice ? "default voice" : nil
-                        ) {
-                            kokoroVoice = voice
-                            KokoroVoice.selected = voice
+                    // v0.94.1 (Glenn's screenshot): the
+                    // curated voices collapse into a
+                    // pull-down — current voice + Hear
+                    // stay visible, the rest fold away.
+                    // All voices below keeps the full
+                    // rows with auditions.
+                    HStack(spacing: 10) {
+                        Menu {
+                            ForEach(KokoroVoice.simpleOptions(
+                                current: kokoroVoice)) { voice in
+                                Button {
+                                    kokoroVoice = voice
+                                    KokoroVoice.selected = voice
+                                } label: {
+                                    if kokoroVoice == voice {
+                                        Label(voice.displayName,
+                                              systemImage: "checkmark")
+                                    } else {
+                                        Text(voice.displayName)
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                VStack(alignment: .leading,
+                                       spacing: 2) {
+                                    Text(kokoroVoice.displayName)
+                                        .foregroundColor(.primary)
+                                    Text("\(kokoroVoice.sourceLabel) · default voice")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
                         }
+                        .accessibilityLabel(
+                            "Default voice — now \(kokoroVoice.displayName). Tap to choose another.")
+                        Spacer()
+                        VoicePreviewButton(
+                            voice: kokoroVoice,
+                            line: voicePreviewLine(kokoroVoice))
                     }
                     DisclosureGroup("All voices") {
                         ForEach(KokoroVoice.all) { voice in
@@ -782,6 +815,21 @@ struct SettingsView: View {
                                     customAvatar.importModel(from: url)
                                 if customAvatarError == nil {
                                     vrmAvatar = true
+                                    // v0.94.2: imports join
+                                    // the library too, and
+                                    // become the default.
+                                    if let data = try? Data(
+                                        contentsOf:
+                                            CustomAvatarStore.fileURL) {
+                                        let added =
+                                            AvatarLibraryStore.shared
+                                                .add(data: data,
+                                                     name: "Imported avatar")
+                                        if let entry = added.entry {
+                                            AvatarLibraryStore.shared
+                                                .setDefault(entry.id)
+                                        }
+                                    }
                                 }
                             }
                         case .failure:
@@ -789,6 +837,7 @@ struct SettingsView: View {
                                 "That file couldn't be picked — try again from Files."
                         }
                     }
+                    AvatarLibrarySection()
                     if customAvatar.isActive, let size = customAvatar.fileSize {
                         Text("Your own avatar is on stage for every persona (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))\(customAvatar.importedAt.map { ", imported \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")). It stays on this iPhone; the stock pair returns when you remove it.")
                             .font(.caption)
@@ -849,7 +898,7 @@ struct SettingsView: View {
                 } header: {
                     shelfHeader("Voice", "waveform")
                 } footer: {
-                    Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. Three voices sit up front; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
+                    Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. The default voice sits in a pull-down; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
                 }
                 .modifier(ShelfFilter(show: roomMatches(query, "voice kokoro avatar face tones speed call")))
     }
@@ -876,10 +925,19 @@ struct SettingsView: View {
                     // Advanced — download other models.
                     Text("Basics")
                         .font(.headline)
-                    BrainRowView(entry: GUSModelManifest.brainVision)
-                    BrainRowView(entry: GUSModelManifest.brainSmarterVision)
-                    BrainRowView(entry: GUSModelManifest.brainUncensoredVision)
-                    BrainRowView(entry: GUSModelManifest.brainSmarter)
+                    // v0.94.4: tier lineup — Pro Max-class
+                    // memory gets the 4B as Everyday.
+                    if GUSModelManifest
+                        .isHighMemoryTierOnThisDevice {
+                        Text("This iPhone has the memory for bigger brains, so Everyday here is the 4B. A 7B Smarter is still to come once a verified build is pinned; the bigger 8B brains stay under Advanced, not recommended for most people.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    ForEach(GUSModelManifest
+                        .basicsEntriesOnThisDevice,
+                        id: \.id) { entry in
+                        BrainRowView(entry: entry)
+                    }
                     NavigationLink("Advanced — download other models") {
                         BrainManagerView()
                     }
@@ -918,7 +976,7 @@ struct SettingsView: View {
                 } header: {
                     shelfHeader("Brain & Models", "brain")
                 } footer: {
-                    Text("Four Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you want all its memory on thinking instead of sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Medical knowledge (Doctor), under Advanced, is MedGemma 1.5: HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms — by downloading it you agree to those terms and their use restrictions (general information only; not for diagnosis, treatment, or any clinical use; no use that could make Google a medical-device manufacturer).")
+                    Text("The Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you want all its memory on thinking instead of sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Medical knowledge (Doctor), under Advanced, is MedGemma 1.5: HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms — by downloading it you agree to those terms and their use restrictions (general information only; not for diagnosis, treatment, or any clinical use; no use that could make Google a medical-device manufacturer).")
                 }
                 .modifier(ShelfFilter(show: roomMatches(query, "brain models download vision smarter uncensored everyday")))
     }

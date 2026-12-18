@@ -31,6 +31,13 @@
   if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.gusVrmReady) {
     window.webkit.messageHandlers.gusVrmReady.postMessage("page");
   }
+  // v0.94.1: the host names the starting framing in
+  // the URL (?framing=full|upper|face) so the camera
+  // opens there instead of at the headshot default —
+  // Glenn's creator preview showed a giant face with
+  // "Full body" selected.
+  window.__gusFraming =
+    new URLSearchParams(location.search).get("framing");
   window.gusVrmLoad("model.vrm");
 </script>
 </body>

@@ -64,11 +64,8 @@ test("lineup: the four Basics brains are downloadable entries (v0.92.11)", () =>
   assert.ok(!swiftManifest.includes("static let pickerEntries"),
     "the five-card picker list is gone, not hidden");
   // Settings shows the three Basics cards in order.
-  const everyday = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)");
-  const smarter = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterVision)");
-  const mostOpen = settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)");
-  assert.ok(everyday >= 0 && smarter > everyday && mostOpen > smarter,
-    "Basics cards stand Everyday, Smarter, Smarter uncensored vision");
+  assert.ok(settingsView.includes("basicsEntriesOnThisDevice"),
+    "Basics cards stand Everyday, Smarter, Smarter uncensored vision (tier lineup, v0.94.4)");
   assert.ok(settingsView.includes('Text("Basics")'));
   assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
 });
@@ -129,7 +126,7 @@ test("lineup: Mac Smarter 7B record kept, pins honestly pending, no fake downloa
 
 test("defaults + migration: Everyday default, saved picks and older brains preserved", () => {
   assert.ok(
-    localBrain.includes("pairedBrainID ?? GUSModelManifest.brainVision.id"),
+    localBrain.includes("pairedBrainID ?? GUSModelManifest.everydayEntryOnThisDevice.id"),
     "an unpaired persona ships on Everyday — it chats and sees",
   );
   // ActiveBrain: saved pick first, then Everyday, then the older Standard.

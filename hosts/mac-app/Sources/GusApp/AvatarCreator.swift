@@ -1,0 +1,1231 @@
+import Foundation
+
+/// Avatar Creator Tier 1 (v0.94.0, Glenn 2026-12-18:
+/// "let's try recreating me via our new avatar creator
+/// once working" — then "make it so, engage").
+///
+/// The friction this removes: people already pay
+/// $800/mo for avatar makers whose annoying steps are
+/// uploading your face to someone's cloud and license
+/// strings saying the avatar is THEIR content. This
+/// creator runs entirely on this iPhone: pick a preset,
+/// adjust, and a .vrm is generated here from fully
+/// original StarTek meshes — no cloud, no account, no
+/// license strings. Yours to use commercially.
+///
+/// How it works: a pure-Swift procedural VRM 1.0
+/// writer. Parts (head, ears, nose, eyes, brows,
+/// mouth, optional stubble/beard, glasses, hair,
+/// outfit, arms, hands, legs, shoes) are ellipsoids,
+/// cylinders, and boxes generated in code, vertex-
+/// colored, single-bone weighted onto a standard
+/// humanoid rig in T-pose (the stage lowers the arms,
+/// same as every model it hosts). Head morph targets
+/// carry the expressions the stage drives: aa/ih/ou/
+/// ee/oh for speech, blink, happy.
+///
+/// Honest limits: this is a clean stylized character,
+/// not a photoreal scan — Tier 1 is presets and
+/// sliders. Selfie-to-avatar is a later tier. The Mac
+/// creator is a follow-up; the .vrm made here exports
+/// and imports anywhere VRM does.
+
+struct AvatarSwatch: Equatable, Identifiable {
+    let name: String
+    let r: Double
+    let g: Double
+    let b: Double
+    var id: String { name }
+}
+
+enum AvatarHairStyle: String, CaseIterable, Identifiable {
+    case bald = "Bald"
+    case short = "Short"
+    case long = "Long"
+    var id: String { rawValue }
+}
+
+enum AvatarFacialHair: String, CaseIterable, Identifiable {
+    case none = "None"
+    case stubble = "Stubble"
+    case beard = "Beard"
+    var id: String { rawValue }
+}
+
+enum AvatarOutfit: String, CaseIterable, Identifiable {
+    case suit = "Suit"
+    case casual = "Casual"
+    var id: String { rawValue }
+}
+
+struct AvatarCreatorOptions: Equatable {
+    var presetName: String
+    var skinIndex: Int
+    var hairStyle: AvatarHairStyle
+    var hairColorIndex: Int
+    var glasses: Bool
+    var facialHair: AvatarFacialHair
+    var outfit: AvatarOutfit
+    var outfitColorIndex: Int
+    var shoeColorIndex: Int
+    /// 0.8 slim … 1.0 regular … 1.25 broad.
+    var build: Double
+    /// 0.92 … 1.08 of the ~1.78 m base figure.
+    var height: Double
+    /// Front photo as JPEG (v0.94.3), textured onto
+    /// the front of the head for real likeness. The
+    /// photo is embedded in the .vrm the operator
+    /// makes — it never leaves the phone unless they
+    /// export the avatar themselves.
+    var facePhotoJPEG: Data? = nil
+}
+
+enum AvatarCreatorPalette {
+    static let skins: [AvatarSwatch] = [
+        AvatarSwatch(name: "Fair", r: 0.96, g: 0.80, b: 0.68),
+        AvatarSwatch(name: "Light", r: 0.93, g: 0.72, b: 0.57),
+        AvatarSwatch(name: "Medium", r: 0.82, g: 0.58, b: 0.42),
+        AvatarSwatch(name: "Tan", r: 0.68, g: 0.45, b: 0.31),
+        AvatarSwatch(name: "Deep", r: 0.47, g: 0.30, b: 0.20),
+        AvatarSwatch(name: "Rich", r: 0.33, g: 0.20, b: 0.14),
+    ]
+    static let hairColors: [AvatarSwatch] = [
+        AvatarSwatch(name: "Black", r: 0.08, g: 0.07, b: 0.07),
+        AvatarSwatch(name: "Brown", r: 0.30, g: 0.19, b: 0.11),
+        AvatarSwatch(name: "Blond", r: 0.85, g: 0.68, b: 0.38),
+        AvatarSwatch(name: "Red", r: 0.62, g: 0.25, b: 0.12),
+        AvatarSwatch(name: "Gray", r: 0.62, g: 0.62, b: 0.64),
+        AvatarSwatch(name: "Silver", r: 0.85, g: 0.86, b: 0.88),
+    ]
+    static let outfitColors: [AvatarSwatch] = [
+        AvatarSwatch(name: "Navy", r: 0.07, g: 0.13, b: 0.34),
+        AvatarSwatch(name: "Charcoal", r: 0.16, g: 0.17, b: 0.19),
+        AvatarSwatch(name: "Black", r: 0.07, g: 0.07, b: 0.08),
+        AvatarSwatch(name: "Burgundy", r: 0.38, g: 0.10, b: 0.16),
+        AvatarSwatch(name: "Teal", r: 0.05, g: 0.42, b: 0.44),
+        AvatarSwatch(name: "Olive", r: 0.35, g: 0.40, b: 0.22),
+        AvatarSwatch(name: "Cream", r: 0.92, g: 0.87, b: 0.76),
+        AvatarSwatch(name: "Champagne", r: 0.78, g: 0.64, b: 0.40),
+    ]
+    static let shoeColors: [AvatarSwatch] = [
+        AvatarSwatch(name: "White", r: 0.96, g: 0.96, b: 0.96),
+        AvatarSwatch(name: "Black", r: 0.08, g: 0.08, b: 0.09),
+        AvatarSwatch(name: "Brown", r: 0.38, g: 0.24, b: 0.14),
+        AvatarSwatch(name: "Navy", r: 0.07, g: 0.13, b: 0.34),
+        AvatarSwatch(name: "Red", r: 0.70, g: 0.12, b: 0.14),
+    ]
+
+    /// The presets. Founder is Glenn's look from his
+    /// photo (2026-12-18): bald, glasses, light
+    /// stubble, navy suit with tie and pocket square,
+    /// white sneakers — the creator's first test case.
+    static let presets: [AvatarCreatorOptions] = [
+        AvatarCreatorOptions(
+            presetName: "Founder", skinIndex: 1,
+            hairStyle: .bald, hairColorIndex: 4,
+            glasses: true, facialHair: .stubble,
+            outfit: .suit, outfitColorIndex: 0,
+            shoeColorIndex: 0, build: 1.0, height: 1.0),
+        AvatarCreatorOptions(
+            presetName: "Casual", skinIndex: 2,
+            hairStyle: .short, hairColorIndex: 1,
+            glasses: false, facialHair: .none,
+            outfit: .casual, outfitColorIndex: 4,
+            shoeColorIndex: 0, build: 1.0, height: 1.0),
+        AvatarCreatorOptions(
+            presetName: "Executive", skinIndex: 0,
+            hairStyle: .long, hairColorIndex: 0,
+            glasses: false, facialHair: .none,
+            outfit: .suit, outfitColorIndex: 1,
+            shoeColorIndex: 1, build: 0.88, height: 0.97),
+    ]
+}
+
+// MARK: - Geometry primitives
+
+private struct Vec3 {
+    var x: Double
+    var y: Double
+    var z: Double
+    static func + (a: Vec3, b: Vec3) -> Vec3 {
+        Vec3(x: a.x + b.x, y: a.y + b.y, z: a.z + b.z)
+    }
+    static func - (a: Vec3, b: Vec3) -> Vec3 {
+        Vec3(x: a.x - b.x, y: a.y - b.y, z: a.z - b.z)
+    }
+    static func * (a: Vec3, s: Double) -> Vec3 {
+        Vec3(x: a.x * s, y: a.y * s, z: a.z * s)
+    }
+    var length: Double { (x * x + y * y + z * z).squareRoot() }
+    var normalized: Vec3 {
+        let l = length
+        return l > 0 ? self * (1.0 / l) : Vec3(x: 0, y: 1, z: 0)
+    }
+    func cross(_ o: Vec3) -> Vec3 {
+        Vec3(x: y * o.z - z * o.y,
+             y: z * o.x - x * o.z,
+             z: x * o.y - y * o.x)
+    }
+}
+
+private enum VertexTag {
+    case none, mouth, eye, brow
+}
+
+/// Accumulates one skinned, vertex-colored mesh.
+private struct MeshBuilder {
+    var positions: [Vec3] = []
+    var normals: [Vec3] = []
+    var colors: [Vec3] = []
+    var joints: [Int] = []
+    var indices: [UInt32] = []
+    var tags: [VertexTag] = []
+    var tagCenters: [Vec3] = []
+    var uvs: [(Double, Double)] = []
+
+    mutating func vertex(_ p: Vec3, _ n: Vec3, _ c: AvatarSwatch,
+                         bone: Int, tag: VertexTag = .none,
+                         center: Vec3 = Vec3(x: 0, y: 0, z: 0),
+                         uv: (Double, Double) = (0, 0)) -> UInt32 {
+        positions.append(p)
+        normals.append(n.normalized)
+        colors.append(Vec3(x: c.r, y: c.g, z: c.b))
+        joints.append(bone)
+        tags.append(tag)
+        tagCenters.append(center)
+        uvs.append(uv)
+        return UInt32(positions.count - 1)
+    }
+
+    /// Front-of-head patch carrying the operator's
+    /// front photo (v0.94.3): an ellipsoid segment
+    /// facing +Z, UV-mapped so the photo's face lands
+    /// on the model's face. Slightly proud of the
+    /// head shell so it never z-fights.
+    mutating func facePatch(center: Vec3, radii: Vec3,
+                            bone: Int) {
+        let white = AvatarSwatch(name: "White",
+                                 r: 1, g: 1, b: 1)
+        let lon = 24
+        let lat = 18
+        let theta0 = Double.pi / 2 - 0.88
+        let theta1 = Double.pi / 2 + 0.88
+        let phi0 = 0.52
+        let phi1 = 2.18
+        var grid: [[UInt32]] = []
+        for i in 0...lat {
+            let phi = phi0 + (phi1 - phi0)
+                * Double(i) / Double(lat)
+            var row: [UInt32] = []
+            for j in 0...lon {
+                let theta = theta0 + (theta1 - theta0)
+                    * Double(j) / Double(lon)
+                let d = Vec3(x: sin(phi) * cos(theta),
+                             y: cos(phi),
+                             z: sin(phi) * sin(theta))
+                let p = Vec3(x: center.x + d.x * radii.x,
+                             y: center.y + d.y * radii.y,
+                             z: center.z + d.z * radii.z)
+                let n = Vec3(x: d.x / max(radii.x, 0.001),
+                             y: d.y / max(radii.y, 0.001),
+                             z: d.z / max(radii.z, 0.001))
+                row.append(vertex(
+                    p, n, white, bone: bone,
+                    uv: (Double(j) / Double(lon),
+                         Double(i) / Double(lat))))
+            }
+            grid.append(row)
+        }
+        for i in 0..<lat {
+            for j in 0..<lon {
+                let a = grid[i][j]
+                let b = grid[i][j + 1]
+                let c = grid[i + 1][j]
+                let d = grid[i + 1][j + 1]
+                triangle(a, c, b)
+                triangle(b, c, d)
+            }
+        }
+    }
+
+    mutating func triangle(_ a: UInt32, _ b: UInt32, _ c: UInt32) {
+        indices.append(contentsOf: [a, b, c])
+    }
+
+    mutating func ellipsoid(center: Vec3, radii: Vec3,
+                            color: AvatarSwatch, bone: Int,
+                            tag: VertexTag = .none) {
+        let lon = 28
+        let lat = 20
+        var grid: [[UInt32]] = []
+        for i in 0...lat {
+            let phi = Double.pi * Double(i) / Double(lat)
+            var row: [UInt32] = []
+            for j in 0...lon {
+                let theta = 2 * Double.pi * Double(j) / Double(lon)
+                let d = Vec3(x: sin(phi) * cos(theta),
+                             y: cos(phi),
+                             z: sin(phi) * sin(theta))
+                let p = Vec3(x: center.x + d.x * radii.x,
+                             y: center.y + d.y * radii.y,
+                             z: center.z + d.z * radii.z)
+                let n = Vec3(x: d.x / max(radii.x, 0.001),
+                             y: d.y / max(radii.y, 0.001),
+                             z: d.z / max(radii.z, 0.001))
+                row.append(vertex(p, n, color, bone: bone,
+                                  tag: tag, center: center))
+            }
+            grid.append(row)
+        }
+        for i in 0..<lat {
+            for j in 0..<lon {
+                let a = grid[i][j]
+                let b = grid[i][j + 1]
+                let c = grid[i + 1][j]
+                let d = grid[i + 1][j + 1]
+                triangle(a, c, b)
+                triangle(b, c, d)
+            }
+        }
+    }
+
+    mutating func cylinder(from: Vec3, to: Vec3, radius: Double,
+                           color: AvatarSwatch, bone: Int) {
+        let axis = (to - from).normalized
+        let helper = abs(axis.y) < 0.9
+            ? Vec3(x: 0, y: 1, z: 0) : Vec3(x: 1, y: 0, z: 0)
+        let u = axis.cross(helper).normalized
+        let v = axis.cross(u).normalized
+        let seg = 20
+        var ringA: [UInt32] = []
+        var ringB: [UInt32] = []
+        for j in 0...seg {
+            let t = 2 * Double.pi * Double(j) / Double(seg)
+            let dir = u * cos(t) + v * sin(t)
+            ringA.append(vertex(from + dir * radius, dir,
+                                color, bone: bone))
+            ringB.append(vertex(to + dir * radius, dir,
+                                color, bone: bone))
+        }
+        for j in 0..<seg {
+            triangle(ringA[j], ringB[j], ringA[j + 1])
+            triangle(ringA[j + 1], ringB[j], ringB[j + 1])
+        }
+        // End caps as fans around the axis points.
+        let capA = vertex(from, axis * -1, color, bone: bone)
+        let capB = vertex(to, axis, color, bone: bone)
+        for j in 0..<seg {
+            triangle(capA, ringA[j + 1], ringA[j])
+            triangle(capB, ringB[j], ringB[j + 1])
+        }
+    }
+
+    mutating func box(center: Vec3, size: Vec3,
+                      color: AvatarSwatch, bone: Int,
+                      tag: VertexTag = .none) {
+        let h = size * 0.5
+        // Six faces: normal, then four corners each.
+        let faces: [(Vec3, [Vec3])] = [
+            (Vec3(x: 0, y: 0, z: 1), [
+                Vec3(x: -h.x, y: -h.y, z: h.z),
+                Vec3(x: h.x, y: -h.y, z: h.z),
+                Vec3(x: h.x, y: h.y, z: h.z),
+                Vec3(x: -h.x, y: h.y, z: h.z)]),
+            (Vec3(x: 0, y: 0, z: -1), [
+                Vec3(x: h.x, y: -h.y, z: -h.z),
+                Vec3(x: -h.x, y: -h.y, z: -h.z),
+                Vec3(x: -h.x, y: h.y, z: -h.z),
+                Vec3(x: h.x, y: h.y, z: -h.z)]),
+            (Vec3(x: 1, y: 0, z: 0), [
+                Vec3(x: h.x, y: -h.y, z: h.z),
+                Vec3(x: h.x, y: -h.y, z: -h.z),
+                Vec3(x: h.x, y: h.y, z: -h.z),
+                Vec3(x: h.x, y: h.y, z: h.z)]),
+            (Vec3(x: -1, y: 0, z: 0), [
+                Vec3(x: -h.x, y: -h.y, z: -h.z),
+                Vec3(x: -h.x, y: -h.y, z: h.z),
+                Vec3(x: -h.x, y: h.y, z: h.z),
+                Vec3(x: -h.x, y: h.y, z: -h.z)]),
+            (Vec3(x: 0, y: 1, z: 0), [
+                Vec3(x: -h.x, y: h.y, z: h.z),
+                Vec3(x: h.x, y: h.y, z: h.z),
+                Vec3(x: h.x, y: h.y, z: -h.z),
+                Vec3(x: -h.x, y: h.y, z: -h.z)]),
+            (Vec3(x: 0, y: -1, z: 0), [
+                Vec3(x: -h.x, y: -h.y, z: -h.z),
+                Vec3(x: h.x, y: -h.y, z: -h.z),
+                Vec3(x: h.x, y: -h.y, z: h.z),
+                Vec3(x: -h.x, y: -h.y, z: h.z)]),
+        ]
+        for (normal, corners) in faces {
+            var ids: [UInt32] = []
+            for corner in corners {
+                ids.append(vertex(center + corner, normal,
+                                  color, bone: bone, tag: tag,
+                                  center: center))
+            }
+            triangle(ids[0], ids[1], ids[2])
+            triangle(ids[0], ids[2], ids[3])
+        }
+    }
+}
+
+// MARK: - The writer
+
+enum AvatarCreator {
+    /// Humanoid rig, T-pose bind, character facing +Z
+    /// (VRM 1.0 convention; the stage camera sits at
+    /// +Z). World positions in meters; node order is
+    /// the joint order. The stage lowers the arms from
+    /// T-pose itself.
+    private struct Bone {
+        let name: String
+        let parent: Int?
+        let world: Vec3
+    }
+
+    private static let bones: [Bone] = [
+        Bone(name: "hips", parent: nil,
+             world: Vec3(x: 0, y: 0.98, z: 0)),              // 0
+        Bone(name: "spine", parent: 0,
+             world: Vec3(x: 0, y: 1.12, z: 0)),              // 1
+        Bone(name: "chest", parent: 1,
+             world: Vec3(x: 0, y: 1.28, z: 0)),              // 2
+        Bone(name: "neck", parent: 2,
+             world: Vec3(x: 0, y: 1.50, z: 0)),              // 3
+        Bone(name: "head", parent: 3,
+             world: Vec3(x: 0, y: 1.60, z: 0)),              // 4
+        Bone(name: "leftEye", parent: 4,
+             world: Vec3(x: 0.038, y: 1.685, z: 0.06)),      // 5
+        Bone(name: "rightEye", parent: 4,
+             world: Vec3(x: -0.038, y: 1.685, z: 0.06)),     // 6
+        Bone(name: "leftShoulder", parent: 2,
+             world: Vec3(x: 0.09, y: 1.46, z: 0)),           // 7
+        Bone(name: "leftUpperArm", parent: 7,
+             world: Vec3(x: 0.22, y: 1.46, z: 0)),           // 8
+        Bone(name: "leftLowerArm", parent: 8,
+             world: Vec3(x: 0.50, y: 1.46, z: 0)),           // 9
+        Bone(name: "leftHand", parent: 9,
+             world: Vec3(x: 0.76, y: 1.46, z: 0)),           // 10
+        Bone(name: "rightShoulder", parent: 2,
+             world: Vec3(x: -0.09, y: 1.46, z: 0)),          // 11
+        Bone(name: "rightUpperArm", parent: 11,
+             world: Vec3(x: -0.22, y: 1.46, z: 0)),          // 12
+        Bone(name: "rightLowerArm", parent: 12,
+             world: Vec3(x: -0.50, y: 1.46, z: 0)),          // 13
+        Bone(name: "rightHand", parent: 13,
+             world: Vec3(x: -0.76, y: 1.46, z: 0)),          // 14
+        Bone(name: "leftUpperLeg", parent: 0,
+             world: Vec3(x: 0.10, y: 0.94, z: 0)),           // 15
+        Bone(name: "leftLowerLeg", parent: 15,
+             world: Vec3(x: 0.10, y: 0.50, z: 0)),           // 16
+        Bone(name: "leftFoot", parent: 16,
+             world: Vec3(x: 0.10, y: 0.08, z: 0)),           // 17
+        Bone(name: "rightUpperLeg", parent: 0,
+             world: Vec3(x: -0.10, y: 0.94, z: 0)),          // 18
+        Bone(name: "rightLowerLeg", parent: 18,
+             world: Vec3(x: -0.10, y: 0.50, z: 0)),          // 19
+        Bone(name: "rightFoot", parent: 19,
+             world: Vec3(x: -0.10, y: 0.08, z: 0)),          // 20
+    ]
+
+    private static func boneIndex(_ name: String) -> Int {
+        bones.firstIndex { $0.name == name } ?? 0
+    }
+
+    /// Expression morph order — the stage drives these
+    /// names; binds below use the same order.
+    static let expressionNames = [
+        "aa", "ih", "ou", "ee", "oh", "blink", "happy",
+    ]
+
+    static func makeVRM(_ o: AvatarCreatorOptions) -> Data {
+        let skin = AvatarCreatorPalette.skins[
+            min(max(o.skinIndex, 0),
+                AvatarCreatorPalette.skins.count - 1)]
+        let hair = AvatarCreatorPalette.hairColors[
+            min(max(o.hairColorIndex, 0),
+                AvatarCreatorPalette.hairColors.count - 1)]
+        let outfit = AvatarCreatorPalette.outfitColors[
+            min(max(o.outfitColorIndex, 0),
+                AvatarCreatorPalette.outfitColors.count - 1)]
+        let shoes = AvatarCreatorPalette.shoeColors[
+            min(max(o.shoeColorIndex, 0),
+                AvatarCreatorPalette.shoeColors.count - 1)]
+        let white = AvatarSwatch(name: "White",
+                                 r: 0.97, g: 0.97, b: 0.96)
+        let dark = AvatarSwatch(name: "Gunmetal",
+                                r: 0.10, g: 0.10, b: 0.11)
+        let lip = AvatarSwatch(name: "Lip",
+                               r: 0.62, g: 0.34, b: 0.32)
+        let iris = AvatarSwatch(name: "Iris",
+                                r: 0.16, g: 0.10, b: 0.06)
+        // Trousers read a shade deeper than the top.
+        let pants = AvatarSwatch(
+            name: "Pants", r: outfit.r * 0.72,
+            g: outfit.g * 0.72, b: outfit.b * 0.78)
+        // Stubble is skin shadowed by hair color.
+        let stubble = AvatarSwatch(
+            name: "Stubble",
+            r: skin.r * 0.55 + hair.r * 0.45,
+            g: skin.g * 0.55 + hair.g * 0.45,
+            b: skin.b * 0.55 + hair.b * 0.45)
+
+        let w = min(max(o.build, 0.7), 1.4)
+        let head = boneIndex("head")
+        let neck = boneIndex("neck")
+        let chest = boneIndex("chest")
+        let hips = boneIndex("hips")
+
+        var m = MeshBuilder()
+        var lenses = MeshBuilder()
+        var face = MeshBuilder()
+        if o.facePhotoJPEG != nil {
+            face.facePatch(
+                center: Vec3(x: 0, y: 1.675, z: 0),
+                radii: Vec3(x: 0.0945, y: 0.1205, z: 0.1005),
+                bone: head)
+        }
+
+        // Head and face (v0.94.1 proportions: head
+        // ~1/7.5 of the 1.79 m figure, jaw tapered,
+        // features sized to the face — Glenn's field
+        // shot read as a giant face with oversized
+        // nose/mouth/eyes).
+        m.ellipsoid(center: Vec3(x: 0, y: 1.675, z: 0),
+                    radii: Vec3(x: 0.092, y: 0.118, z: 0.098),
+                    color: skin, bone: head)
+        m.ellipsoid(center: Vec3(x: 0, y: 1.585, z: 0.012),
+                    radii: Vec3(x: 0.064, y: 0.064, z: 0.072),
+                    color: skin, bone: head)
+        let hasPhoto = o.facePhotoJPEG != nil
+        for side in [1.0, -1.0] {
+            m.ellipsoid(center: Vec3(x: side * 0.092, y: 1.66, z: 0),
+                        radii: Vec3(x: 0.016, y: 0.030, z: 0.026),
+                        color: skin, bone: head)
+            // With a front photo the photo carries the
+            // eyes, brows, and nose; modeled ones would
+            // poke through it. The mouth stays modeled
+            // below the patch so lips still move.
+            if hasPhoto { continue }
+            m.ellipsoid(center: Vec3(x: side * 0.034, y: 1.69, z: 0.086),
+                        radii: Vec3(x: 0.016, y: 0.011, z: 0.009),
+                        color: white, bone: head, tag: .eye)
+            m.ellipsoid(center: Vec3(x: side * 0.034, y: 1.69, z: 0.094),
+                        radii: Vec3(x: 0.007, y: 0.0085, z: 0.005),
+                        color: iris, bone: head, tag: .eye)
+            m.box(center: Vec3(x: side * 0.036, y: 1.72, z: 0.088),
+                  size: Vec3(x: 0.044, y: 0.007, z: 0.010),
+                  color: hair, bone: head, tag: .brow)
+        }
+        if !hasPhoto {
+            m.ellipsoid(center: Vec3(x: 0, y: 1.642, z: 0.098),
+                        radii: Vec3(x: 0.016, y: 0.028, z: 0.024),
+                        color: skin, bone: head)
+        }
+        m.ellipsoid(center: Vec3(x: 0, y: 1.59, z: 0.082),
+                    radii: Vec3(x: 0.026, y: 0.008, z: 0.010),
+                    color: lip, bone: head, tag: .mouth)
+
+        // Facial hair shell over the jaw; the mouth
+        // protrudes past it so speech shapes still read.
+        if o.facialHair == .stubble {
+            m.ellipsoid(center: Vec3(x: 0, y: 1.588, z: 0.004),
+                        radii: Vec3(x: 0.072, y: 0.072, z: 0.074),
+                        color: stubble, bone: head)
+        } else if o.facialHair == .beard {
+            m.ellipsoid(center: Vec3(x: 0, y: 1.562, z: 0.008),
+                        radii: Vec3(x: 0.078, y: 0.10, z: 0.080),
+                        color: hair, bone: head)
+        }
+
+        // Hair. Bald is a choice, not a missing part.
+        if o.hairStyle == .short || o.hairStyle == .long {
+            m.ellipsoid(center: Vec3(x: 0, y: 1.71, z: -0.026),
+                        radii: Vec3(x: 0.098, y: 0.106, z: 0.100),
+                        color: hair, bone: head)
+        }
+        if o.hairStyle == .long {
+            m.ellipsoid(center: Vec3(x: 0, y: 1.44, z: -0.085),
+                        radii: Vec3(x: 0.102, y: 0.30, z: 0.045),
+                        color: hair, bone: chest)
+            for side in [1.0, -1.0] {
+                m.ellipsoid(
+                    center: Vec3(x: side * 0.092, y: 1.52, z: -0.01),
+                    radii: Vec3(x: 0.030, y: 0.20, z: 0.055),
+                    color: hair, bone: head)
+            }
+        }
+
+        // Glasses: rectangular frames (the Founder
+        // photo), bridge, temples to the ears; lenses
+        // ride a transparent second mesh.
+        if o.glasses {
+            for side in [1.0, -1.0] {
+                let cx = side * 0.037
+                let z = 0.108
+                m.box(center: Vec3(x: cx, y: 1.716, z: z),
+                      size: Vec3(x: 0.064, y: 0.006, z: 0.006),
+                      color: dark, bone: head)
+                m.box(center: Vec3(x: cx, y: 1.666, z: z),
+                      size: Vec3(x: 0.064, y: 0.006, z: 0.006),
+                      color: dark, bone: head)
+                m.box(center: Vec3(x: cx - 0.030, y: 1.691, z: z),
+                      size: Vec3(x: 0.006, y: 0.052, z: 0.006),
+                      color: dark, bone: head)
+                m.box(center: Vec3(x: cx + 0.030, y: 1.691, z: z),
+                      size: Vec3(x: 0.006, y: 0.052, z: 0.006),
+                      color: dark, bone: head)
+                m.cylinder(from: Vec3(x: side * 0.069, y: 1.71, z: z),
+                           to: Vec3(x: side * 0.092, y: 1.68, z: 0.0),
+                           radius: 0.0035, color: dark, bone: head)
+                lenses.box(center: Vec3(x: cx, y: 1.691, z: z),
+                           size: Vec3(x: 0.058, y: 0.046, z: 0.002),
+                           color: white, bone: head)
+            }
+            m.box(center: Vec3(x: 0, y: 1.706, z: 0.108),
+                  size: Vec3(x: 0.020, y: 0.006, z: 0.006),
+                  color: dark, bone: head)
+        }
+
+        // Neck and torso.
+        m.cylinder(from: Vec3(x: 0, y: 1.46, z: 0),
+                   to: Vec3(x: 0, y: 1.58, z: 0),
+                   radius: 0.040, color: skin, bone: neck)
+        // Torso taper (v0.94.1): shoulders, chest,
+        // waist, hips as stacked ellipsoids instead of
+        // one barrel.
+        m.ellipsoid(center: Vec3(x: 0, y: 1.425, z: 0),
+                    radii: Vec3(x: 0.205 * w, y: 0.095, z: 0.105),
+                    color: outfit, bone: chest)
+        m.ellipsoid(center: Vec3(x: 0, y: 1.28, z: 0),
+                    radii: Vec3(x: 0.185 * w, y: 0.165, z: 0.110),
+                    color: outfit, bone: chest)
+        m.ellipsoid(center: Vec3(x: 0, y: 1.09, z: 0),
+                    radii: Vec3(x: 0.158 * w, y: 0.145, z: 0.100),
+                    color: outfit, bone: hips)
+        m.ellipsoid(center: Vec3(x: 0, y: 0.965, z: 0),
+                    radii: Vec3(x: 0.162 * w, y: 0.125, z: 0.105),
+                    color: pants, bone: hips)
+
+        if o.outfit == .suit {
+            // Shirt front, tie, pocket square, buttons.
+            m.box(center: Vec3(x: 0, y: 1.34, z: 0.10),
+                  size: Vec3(x: 0.090, y: 0.30, z: 0.035),
+                  color: white, bone: chest)
+            m.box(center: Vec3(x: 0, y: 1.30, z: 0.122),
+                  size: Vec3(x: 0.038, y: 0.34, z: 0.015),
+                  color: pants, bone: chest)
+            m.box(center: Vec3(x: 0, y: 1.468, z: 0.118),
+                  size: Vec3(x: 0.05, y: 0.06, z: 0.02),
+                  color: pants, bone: chest)
+            m.box(center: Vec3(x: 0.100 * w, y: 1.365, z: 0.100),
+                  size: Vec3(x: 0.05, y: 0.035, z: 0.015),
+                  color: white, bone: chest)
+            for y in [1.14, 1.06] {
+                m.ellipsoid(center: Vec3(x: 0.045, y: y, z: 0.125),
+                            radii: Vec3(x: 0.012, y: 0.012, z: 0.008),
+                            color: dark, bone: chest)
+            }
+        } else {
+            // Casual: a lighter chest panel reads as a
+            // tee under an open top.
+            let tee = AvatarSwatch(
+                name: "Tee",
+                r: min(outfit.r + 0.35, 1),
+                g: min(outfit.g + 0.35, 1),
+                b: min(outfit.b + 0.35, 1))
+            m.box(center: Vec3(x: 0, y: 1.30, z: 0.10),
+                  size: Vec3(x: 0.16 * w, y: 0.36, z: 0.035),
+                  color: tee, bone: chest)
+        }
+
+        // Arms and legs, both sides.
+        for side in [1.0, -1.0] {
+            let upper = boneIndex(side > 0 ? "leftUpperArm"
+                                           : "rightUpperArm")
+            let lower = boneIndex(side > 0 ? "leftLowerArm"
+                                           : "rightLowerArm")
+            let hand = boneIndex(side > 0 ? "leftHand"
+                                          : "rightHand")
+            let thigh = boneIndex(side > 0 ? "leftUpperLeg"
+                                           : "rightUpperLeg")
+            let shin = boneIndex(side > 0 ? "leftLowerLeg"
+                                          : "rightLowerLeg")
+            let foot = boneIndex(side > 0 ? "leftFoot"
+                                          : "rightFoot")
+            m.ellipsoid(center: Vec3(x: side * 0.20 * w, y: 1.44, z: 0),
+                        radii: Vec3(x: 0.072 * w, y: 0.068, z: 0.075),
+                        color: outfit, bone: upper)
+            m.cylinder(from: Vec3(x: side * 0.22, y: 1.46, z: 0),
+                       to: Vec3(x: side * 0.50, y: 1.46, z: 0),
+                       radius: 0.055 * w, color: outfit,
+                       bone: upper)
+            m.cylinder(from: Vec3(x: side * 0.50, y: 1.46, z: 0),
+                       to: Vec3(x: side * 0.76, y: 1.46, z: 0),
+                       radius: 0.045 * w,
+                       color: o.outfit == .suit ? outfit : skin,
+                       bone: lower)
+            m.ellipsoid(center: Vec3(x: side * 0.815, y: 1.46, z: 0),
+                        radii: Vec3(x: 0.062, y: 0.030, z: 0.040),
+                        color: skin, bone: hand)
+            m.cylinder(from: Vec3(x: side * 0.10, y: 0.94, z: 0),
+                       to: Vec3(x: side * 0.10, y: 0.50, z: 0),
+                       radius: 0.076 * w, color: pants,
+                       bone: thigh)
+            m.cylinder(from: Vec3(x: side * 0.10, y: 0.50, z: 0),
+                       to: Vec3(x: side * 0.10, y: 0.10, z: 0),
+                       radius: 0.053 * w, color: pants,
+                       bone: shin)
+            m.box(center: Vec3(x: side * 0.10, y: 0.045, z: 0.05),
+                  size: Vec3(x: 0.10, y: 0.078, z: 0.25),
+                  color: shoes, bone: foot)
+            m.ellipsoid(center: Vec3(x: side * 0.10, y: 0.04, z: 0.17),
+                        radii: Vec3(x: 0.055, y: 0.04, z: 0.05),
+                        color: shoes, bone: foot)
+        }
+
+        return assemble(mesh: m, lenses: lenses,
+                        face: face, options: o)
+    }
+
+    /// Expression deltas from vertex tags: mouth
+    /// shapes for speech, eyelids for blink, corners
+    /// up for happy. Deltas in meters, pre-height-scale.
+    private static func morphDeltas(
+        _ m: MeshBuilder, name: String
+    ) -> [Vec3] {
+        m.positions.enumerated().map { i, p in
+            let center = m.tagCenters[i]
+            switch (name, m.tags[i]) {
+            case ("aa", .mouth):
+                let lower = p.y < center.y
+                return Vec3(x: (p.x - center.x) * 0.4,
+                            y: lower ? -0.030 : 0.006,
+                            z: 0.004)
+            case ("ih", .mouth):
+                return Vec3(x: (p.x - center.x) * 0.9,
+                            y: (p.y - center.y) * -0.4, z: 0)
+            case ("ou", .mouth):
+                return Vec3(x: (p.x - center.x) * -0.55,
+                            y: (p.y - center.y) * -0.2, z: 0.022)
+            case ("ee", .mouth):
+                return Vec3(x: (p.x - center.x) * 0.8,
+                            y: p.y < center.y ? -0.010 : 0.002,
+                            z: 0)
+            case ("oh", .mouth):
+                return Vec3(x: (p.x - center.x) * -0.25,
+                            y: p.y < center.y ? -0.020 : 0.008,
+                            z: 0.012)
+            case ("blink", .eye):
+                return Vec3(x: 0,
+                            y: (center.y - p.y) * 0.92
+                                - 0.004,
+                            z: -0.002)
+            case ("happy", .mouth):
+                let corner = abs(p.x - center.x) / 0.026
+                return Vec3(x: (p.x - center.x) * 0.35,
+                            y: 0.012 * corner, z: 0.002)
+            case ("happy", .brow):
+                return Vec3(x: 0, y: 0.006, z: 0)
+            default:
+                return Vec3(x: 0, y: 0, z: 0)
+            }
+        }
+    }
+
+    // MARK: GLB assembly
+
+    private static func assemble(mesh: MeshBuilder,
+                                 lenses: MeshBuilder,
+                                 face: MeshBuilder,
+                                 options o: AvatarCreatorOptions)
+        -> Data {
+        let h = min(max(o.height, 0.85), 1.15)
+        var bin = Data()
+        var bufferViews: [[String: Any]] = []
+        var accessors: [[String: Any]] = []
+
+        func addView(_ data: Data) -> Int {
+            while bin.count % 4 != 0 { bin.append(0) }
+            let offset = bin.count
+            bin.append(data)
+            bufferViews.append([
+                "buffer": 0, "byteOffset": offset,
+                "byteLength": data.count,
+            ])
+            return bufferViews.count - 1
+        }
+        func floatData(_ values: [Float]) -> Data {
+            values.withUnsafeBufferPointer { Data(buffer: $0) }
+        }
+        func vec3Accessor(_ values: [Vec3], scale: Double,
+                          withBounds: Bool) -> Int {
+            var flat: [Float] = []
+            flat.reserveCapacity(values.count * 3)
+            var lo = Vec3(x: 1e9, y: 1e9, z: 1e9)
+            var hi = Vec3(x: -1e9, y: -1e9, z: -1e9)
+            for v in values {
+                let s = v * scale
+                flat.append(contentsOf: [Float(s.x), Float(s.y),
+                                         Float(s.z)])
+                lo = Vec3(x: min(lo.x, s.x), y: min(lo.y, s.y),
+                          z: min(lo.z, s.z))
+                hi = Vec3(x: max(hi.x, s.x), y: max(hi.y, s.y),
+                          z: max(hi.z, s.z))
+            }
+            var accessor: [String: Any] = [
+                "bufferView": addView(floatData(flat)),
+                "componentType": 5126, "count": values.count,
+                "type": "VEC3",
+            ]
+            if withBounds {
+                accessor["min"] = [lo.x, lo.y, lo.z]
+                accessor["max"] = [hi.x, hi.y, hi.z]
+            }
+            accessors.append(accessor)
+            return accessors.count - 1
+        }
+        func vec2Accessor(_ values: [(Double, Double)])
+            -> Int {
+            var flat: [Float] = []
+            flat.reserveCapacity(values.count * 2)
+            for v in values {
+                flat.append(contentsOf: [Float(v.0),
+                                         Float(v.1)])
+            }
+            accessors.append([
+                "bufferView": addView(floatData(flat)),
+                "componentType": 5126,
+                "count": values.count, "type": "VEC2",
+            ])
+            return accessors.count - 1
+        }
+        func meshPrimitive(_ m: MeshBuilder, material: Int,
+                           withMorphs: Bool) -> [String: Any] {
+            var jointFlat: [UInt16] = []
+            var weightFlat: [Float] = []
+            for joint in m.joints {
+                jointFlat.append(contentsOf: [
+                    UInt16(joint), 0, 0, 0])
+                weightFlat.append(contentsOf: [1, 0, 0, 0])
+            }
+            let jointData = jointFlat.withUnsafeBufferPointer {
+                Data(buffer: $0)
+            }
+            let indexData = m.indices.withUnsafeBufferPointer {
+                Data(buffer: $0)
+            }
+            accessors.append([
+                "bufferView": addView(jointData),
+                "componentType": 5123, "count": m.joints.count,
+                "type": "VEC4",
+            ])
+            let jointsAccessor = accessors.count - 1
+            accessors.append([
+                "bufferView": addView(floatData(weightFlat)),
+                "componentType": 5126, "count": m.joints.count,
+                "type": "VEC4",
+            ])
+            let weightsAccessor = accessors.count - 1
+            accessors.append([
+                "bufferView": addView(indexData),
+                "componentType": 5125, "count": m.indices.count,
+                "type": "SCALAR",
+            ])
+            let indexAccessor = accessors.count - 1
+            var primitive: [String: Any] = [
+                "attributes": [
+                    "POSITION": vec3Accessor(m.positions, scale: h,
+                                             withBounds: true),
+                    "NORMAL": vec3Accessor(m.normals, scale: 1,
+                                           withBounds: false),
+                    "COLOR_0": vec3Accessor(m.colors, scale: 1,
+                                            withBounds: false),
+                    "TEXCOORD_0": vec2Accessor(m.uvs),
+                    "JOINTS_0": jointsAccessor,
+                    "WEIGHTS_0": weightsAccessor,
+                ],
+                "indices": indexAccessor,
+                "material": material,
+                "mode": 4,
+            ]
+            if withMorphs {
+                primitive["targets"] = expressionNames.map { name in
+                    ["POSITION": vec3Accessor(
+                        morphDeltas(m, name: name), scale: h,
+                        withBounds: true)]
+                }
+            }
+            return primitive
+        }
+
+        let bodyPrimitive = meshPrimitive(mesh, material: 0,
+                                          withMorphs: true)
+        // No glasses, no lens mesh at all — an empty
+        // primitive (zero-length buffer views) is a
+        // loader hazard for no benefit.
+        let hasFace = !face.positions.isEmpty
+            && o.facePhotoJPEG != nil
+        let facePrimitive: [String: Any]? = hasFace
+            ? meshPrimitive(face, material: 2,
+                            withMorphs: false)
+            : nil
+        var imageView: Int? = nil
+        if hasFace, let jpeg = o.facePhotoJPEG {
+            imageView = addView(jpeg)
+        }
+        let hasLenses = !lenses.positions.isEmpty
+        let lensPrimitive: [String: Any]? = hasLenses
+            ? meshPrimitive(lenses, material: 1,
+                            withMorphs: false)
+            : nil
+
+        // Inverse bind matrices: bones are translation-
+        // only, so each is a pure -world translation
+        // (column-major, as glTF stores matrices).
+        var ibm: [Float] = []
+        for bone in bones {
+            let wpos = bone.world * h
+            ibm.append(contentsOf: [
+                1, 0, 0, 0,
+                0, 1, 0, 0,
+                0, 0, 1, 0,
+                Float(-wpos.x), Float(-wpos.y), Float(-wpos.z), 1,
+            ])
+        }
+        accessors.append([
+            "bufferView": addView(floatData(ibm)),
+            "componentType": 5126, "count": bones.count,
+            "type": "MAT4",
+        ])
+        let ibmAccessor = accessors.count - 1
+
+        // Nodes: bones first (index = joint order),
+        // then the two mesh nodes.
+        let bodyNode = bones.count
+        let lensNode = bones.count + 1
+        var nodes: [[String: Any]] = bones.enumerated().map {
+            index, bone in
+            let parentWorld = bone.parent.map { bones[$0].world }
+                ?? Vec3(x: 0, y: 0, z: 0)
+            let rel = (bone.world - parentWorld) * h
+            var node: [String: Any] = [
+                "name": bone.name,
+                "translation": [rel.x, rel.y, rel.z],
+            ]
+            let children = bones.enumerated()
+                .filter { $0.element.parent == index }
+                .map { $0.offset }
+            if !children.isEmpty { node["children"] = children }
+            return node
+        }
+        nodes.append(["name": "Body", "mesh": 0, "skin": 0])
+        if hasLenses {
+            nodes.append(["name": "Lenses", "mesh": 1, "skin": 0])
+        }
+        let faceNode = nodes.count
+        if hasFace {
+            nodes.append(["name": "FacePhoto",
+                          "mesh": 1 + (hasLenses ? 1 : 0), "skin": 0])
+        }
+        var meshes: [[String: Any]] = [[
+            "name": "Body",
+            "primitives": [bodyPrimitive],
+            "extras": ["targetNames": expressionNames],
+        ]]
+        if let lensPrimitive {
+            meshes.append([
+                "name": "Lenses",
+                "primitives": [lensPrimitive],
+            ])
+        }
+        if let facePrimitive {
+            meshes.append([
+                "name": "FacePhoto",
+                "primitives": [facePrimitive],
+            ])
+        }
+
+        var humanBones: [String: Any] = [:]
+        for (index, bone) in bones.enumerated() {
+            humanBones[bone.name] = ["node": index]
+        }
+        var preset: [String: Any] = [:]
+        for (index, name) in expressionNames.enumerated() {
+            preset[name] = [
+                "morphTargetBinds": [[
+                    "node": bodyNode, "index": index,
+                    "weight": 1.0,
+                ]],
+                "isBinary": false,
+                "overrideBlink": "none",
+                "overrideLookAt": "none",
+                "overrideMouth": "none",
+            ]
+        }
+
+        var gltf: [String: Any] = [
+            "asset": [
+                "version": "2.0",
+                "generator": "GUS Avatar Creator (StarTek)",
+            ],
+            "extensionsUsed": ["VRMC_vrm"],
+            "extensions": [
+                "VRMC_vrm": [
+                    "specVersion": "1.0",
+                    "meta": [
+                        "name": "My GUS Avatar",
+                        "version": "1.0",
+                        "authors": ["StarTek"],
+                        "copyrightInformation":
+                            "Made with GUS Avatar Creator. "
+                            + "Fully original meshes; the "
+                            + "avatar is yours to use "
+                            + "commercially.",
+                        "licenseUrl":
+                            "https://vrm.dev/licenses/1.0/",
+                        "avatarPermission": "everyone",
+                        "allowExcessivelyViolentUsage": false,
+                        "allowExcessivelySexualUsage": false,
+                        "commercialUsage": "corporation",
+                        "allowPoliticalOrReligiousUsage": false,
+                        "allowAntisocialOrHateUsage": false,
+                        "creditNotation": "unnecessary",
+                        "allowRedistribution": true,
+                        "modification":
+                            "allowModificationRedistribution",
+                    ],
+                    "humanoid": ["humanBones": humanBones],
+                    "expressions": ["preset": preset],
+                ],
+            ],
+            "scene": 0,
+            "scenes": [[
+                "name": "Scene",
+                "nodes": [0, bodyNode]
+                    + (hasLenses ? [lensNode] : [])
+                    + (hasFace ? [faceNode] : []),
+            ]],
+            "nodes": nodes,
+            "meshes": meshes,
+            "materials": [
+                [
+                    "name": "Avatar",
+                    "doubleSided": true,
+                    "pbrMetallicRoughness": [
+                        "baseColorFactor": [1, 1, 1, 1],
+                        "roughnessFactor": 0.75,
+                        "metallicFactor": 0,
+                    ],
+                ],
+                [
+                    "name": "Lenses",
+                    "doubleSided": true,
+                    "alphaMode": "BLEND",
+                    "pbrMetallicRoughness": [
+                        "baseColorFactor": [0.85, 0.92, 1, 0.22],
+                        "roughnessFactor": 0.15,
+                        "metallicFactor": 0,
+                    ],
+                ],
+                [
+                    "name": "FacePhoto",
+                    "doubleSided": true,
+                    "pbrMetallicRoughness": [
+                        "baseColorFactor": [1, 1, 1, 1],
+                        "baseColorTexture": ["index": 0],
+                        "roughnessFactor": 0.65,
+                        "metallicFactor": 0,
+                    ],
+                ],
+            ],
+            "skins": [[
+                "name": "Humanoid",
+                "joints": Array(0..<bones.count),
+                "inverseBindMatrices": ibmAccessor,
+                "skeleton": 0,
+            ]],
+            "accessors": accessors,
+            "bufferViews": bufferViews,
+            "buffers": [["byteLength": bin.count]],
+        ]
+
+        if hasFace, let imageView {
+            gltf["images"] = [[
+                "mimeType": "image/jpeg",
+                "bufferView": imageView,
+            ]]
+            gltf["textures"] = [[
+                "source": 0, "sampler": 0,
+            ]]
+            gltf["samplers"] = [[
+                "magFilter": 9729, "minFilter": 9729,
+                "wrapS": 33071, "wrapT": 33071,
+            ]]
+        }
+
+        let json = (try? JSONSerialization.data(
+            withJSONObject: gltf, options: [.sortedKeys]))
+            ?? Data("{}".utf8)
+        // GLB: header, JSON chunk (space-padded), BIN
+        // chunk (zero-padded), each 4-byte aligned.
+        var out = Data()
+        func appendUInt32(_ value: UInt32) {
+            var v = value.littleEndian
+            out.append(Data(bytes: &v, count: 4))
+        }
+        let jsonPadded = json.count + (4 - json.count % 4) % 4
+        let binPadded = bin.count + (4 - bin.count % 4) % 4
+        out.append(Data("glTF".utf8))
+        appendUInt32(2)
+        appendUInt32(UInt32(12 + 8 + jsonPadded + 8 + binPadded))
+        appendUInt32(UInt32(jsonPadded))
+        out.append(Data("JSON".utf8))
+        out.append(json)
+        out.append(Data(repeating: 0x20,
+                        count: jsonPadded - json.count))
+        appendUInt32(UInt32(binPadded))
+        out.append(Data("BIN\0".utf8))
+        out.append(bin)
+        out.append(Data(repeating: 0, count: binPadded - bin.count))
+        return out
+    }
+}
+
+// MARK: - Describe it (v0.94.1)
+
+/// "Describe what you want" (Glenn 2026-12-18: the
+/// Mac could type, the iPhone creator could not).
+/// Plain keyword reading on this iPhone — no cloud,
+/// no model call: hair, glasses, facial hair, outfit,
+/// colors, skin-tone words, and build words set the
+/// same controls the sliders set, and the words that
+/// landed are named back so nothing changes silently.
+enum AvatarDescribeParser {
+    static func apply(_ text: String,
+                      to options: inout AvatarCreatorOptions)
+        -> [String] {
+        let words = " " + text.lowercased() + " "
+        var applied: [String] = []
+        func has(_ needles: [String]) -> Bool {
+            needles.contains { words.contains($0) }
+        }
+        if has([" bald", "no hair", "shaved head"]) {
+            options.hairStyle = .bald
+            applied.append("bald")
+        } else if has(["long hair", "long-haired"]) {
+            options.hairStyle = .long
+            applied.append("long hair")
+        } else if has(["short hair", "buzz", "crew cut",
+                       " hair"]) {
+            options.hairStyle = .short
+            applied.append("short hair")
+        }
+        if has(["glasses", "spectacles", "eyeglasses"]) {
+            options.glasses = true
+            applied.append("glasses")
+        } else if has(["no glasses"]) {
+            options.glasses = false
+            applied.append("no glasses")
+        }
+        if has(["stubble"]) {
+            options.facialHair = .stubble
+            applied.append("stubble")
+        } else if has(["beard", "bearded"]) {
+            options.facialHair = .beard
+            applied.append("beard")
+        } else if has(["clean shaven", "clean-shaven",
+                       "no beard"]) {
+            options.facialHair = .none
+            applied.append("clean shaven")
+        }
+        if has(["suit", "tie", "blazer", "executive",
+                "business"]) {
+            options.outfit = .suit
+            applied.append("suit")
+        } else if has(["casual", "t-shirt", "tee ",
+                       "hoodie", "jeans"]) {
+            options.outfit = .casual
+            applied.append("casual outfit")
+        }
+        // Colors: outfit first, shoes when the word
+        // sits near shoe/sneaker, hair when near hair.
+        let colorWords: [(String, Int, Int)] = [
+            // word, outfit index, shoe index (-1 none)
+            ("navy", 0, 3), ("charcoal", 1, -1),
+            ("black", 2, 1), ("burgundy", 3, -1),
+            ("teal", 4, -1), ("olive", 5, -1),
+            ("cream", 6, -1), ("champagne", 7, -1),
+            ("gold", 7, -1), ("white", -1, 0),
+            ("brown", -1, 2), ("red", -1, 4),
+        ]
+        for (word, outfitIndex, shoeIndex) in colorWords
+        where words.contains(word) {
+            if words.contains(word + " shoe")
+                || words.contains(word + " sneaker") {
+                if shoeIndex >= 0 {
+                    options.shoeColorIndex = shoeIndex
+                    applied.append("\(word) shoes")
+                }
+            } else if outfitIndex >= 0 {
+                options.outfitColorIndex = outfitIndex
+                applied.append("\(word) outfit")
+            }
+        }
+        if has(["sneaker", "trainers"]) {
+            if !applied.contains(where: {
+                $0.hasSuffix("shoes")
+            }) {
+                options.shoeColorIndex = 0
+                applied.append("white sneakers")
+            }
+        }
+        let hairWords: [(String, Int)] = [
+            ("blond", 2), ("blonde", 2), ("red hair", 3),
+            ("gray hair", 4), ("grey hair", 4),
+            ("silver hair", 5), ("brown hair", 1),
+            ("black hair", 0),
+        ]
+        for (word, index) in hairWords
+        where words.contains(word) {
+            options.hairColorIndex = index
+            applied.append(word)
+        }
+        let skinWords: [(String, Int)] = [
+            ("fair skin", 0), ("pale", 0),
+            ("light skin", 1), ("medium skin", 2),
+            ("tan skin", 3), ("tanned", 3),
+            ("deep skin", 4), ("dark skin", 5),
+            ("rich skin", 5),
+        ]
+        for (word, index) in skinWords
+        where words.contains(word) {
+            options.skinIndex = index
+            applied.append(word)
+        }
+        if has(["slim", "thin", "lean", "skinny"]) {
+            options.build = 0.85
+            applied.append("slim build")
+        } else if has(["broad", "muscular", "stocky",
+                       "big build", "athletic"]) {
+            options.build = 1.18
+            applied.append("broad build")
+        }
+        if has(["tall"]) {
+            options.height = 1.06
+            applied.append("taller")
+        } else if has(["short "]) {
+            options.height = 0.95
+            applied.append("shorter")
+        }
+        if has(["woman", "female", "lady", "girl"]) {
+            if options.hairStyle == .bald {
+                options.hairStyle = .long
+            }
+            options.build = min(options.build, 0.9)
+            applied.append("female preset shape")
+        }
+        return applied
+    }
+}

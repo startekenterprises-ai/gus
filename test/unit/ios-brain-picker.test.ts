@@ -80,7 +80,7 @@ test("one surface: Settings' Brains section is the Basics cards, once", () => {
   // v0.90.8: three Basics cards (Everyday, Smarter, Most
   // open) replace the five picker cards.
   assert.ok(settingsView.includes('Text("Basics")'), "the Basics lineup heads the section");
-  assert.ok(settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"), "Smarter vision stands as its own downloadable card (v0.92.11)");
+  assert.ok(settingsView.includes("basicsEntriesOnThisDevice"), "Smarter vision stands as its own downloadable card (v0.92.11)");
   assert.ok(
     !settingsView.includes("ForEach(GUSModelManifest.downloads"),
     "the duplicate full-library list no longer stands in Settings",
@@ -90,7 +90,7 @@ test("one surface: Settings' Brains section is the Basics cards, once", () => {
     "custom rows no longer stand in Settings — they live in the manager",
   );
   assert.ok(
-    settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
+    settingsView.includes("basicsEntriesOnThisDevice"),
     "Smartest (text only) is the fourth Basics card (v0.91.7)",
   );
   assert.ok(settingsView.includes('shelfHeader("Brain & Models"'), "the section is Brain & Models (v0.91.0 grouping)");
@@ -204,7 +204,7 @@ test("cards stay cards: every curated description is one short line", () => {
       `one line, not a paragraph (${line.length} chars): ${line.slice(0, 40)}…`,
     );
   }
-  const renders = cardRegion.split("entry.plainDescription").length - 1;
+  const renders = cardRegion.split("displayDescription").length - 1;
   assert.equal(renders, 1, "the card renders the one line exactly once — no wall of text");
 });
 

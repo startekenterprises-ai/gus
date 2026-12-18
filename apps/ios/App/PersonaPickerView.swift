@@ -737,13 +737,16 @@ struct PersonaPickerView: View {
         _ entry: ModelDownloadEntry, current: String, starter: PersonaStarter
     ) -> some View {
         Button {
-            pickBrain(entryID: entry.id, plainName: entry.plainName, starter: starter)
+            pickBrain(entryID: entry.id,
+                      plainName: GUSModelManifest
+                          .displayNameOnThisDevice(for: entry),
+                      starter: starter)
         } label: {
             if current == entry.id {
-                Label("\(entry.plainName) — \(ModelStore.isPresent(entry) ? "Downloaded" : "Requires download")",
+                Label("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — \(ModelStore.isPresent(entry) ? "Downloaded" : "Requires download")",
                       systemImage: "checkmark")
             } else {
-                Text("\(entry.plainName) — \(ModelStore.isPresent(entry) ? "Downloaded" : "Requires download")")
+                Text("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — \(ModelStore.isPresent(entry) ? "Downloaded" : "Requires download")")
             }
         }
     }
@@ -789,10 +792,13 @@ struct PersonaPickerView: View {
             // vanishes.
             Menu {
                 Section("The lineup") {
-                    brainMenuItem(GUSModelManifest.brainVision, current: current, starter: starter)
-                    brainMenuItem(GUSModelManifest.brainSmarterVision, current: current, starter: starter)
-                    brainMenuItem(GUSModelManifest.brainUncensoredVision, current: current, starter: starter)
-                    brainMenuItem(GUSModelManifest.brainSmarter, current: current, starter: starter)
+                    ForEach(GUSModelManifest
+                        .basicsEntriesOnThisDevice,
+                        id: \.id) { entry in
+                        brainMenuItem(entry,
+                                      current: current,
+                                      starter: starter)
+                    }
                 }
                 // v0.93.0: downloaded Advanced brains are
                 // selectable here too — before, an Advanced
@@ -838,7 +844,7 @@ struct PersonaPickerView: View {
                      : "Requires download · \(currentEntry.sizeText)")
                     .font(.caption)
                     .foregroundColor(.secondary)
-                if !GUSModelManifest.basicsEntries.contains(where: { $0.id == currentEntry.id }) {
+                if !GUSModelManifest.basicsEntriesOnThisDevice.contains(where: { $0.id == currentEntry.id }) {
                     Text("Your current brain, from Advanced — download other models. It stays usable; the pull-down's lineup is the simple choice.")
                         .font(.caption)
                         .foregroundColor(.secondary)

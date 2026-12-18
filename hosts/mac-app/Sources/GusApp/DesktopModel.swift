@@ -3132,6 +3132,29 @@ final class DesktopModel: ObservableObject {
         }
     }
 
+    /// Avatar Creator on the Mac (v0.94.1, Glenn:
+    /// the Mac could type a description but had fewer
+    /// choices than the iPhone): the same presets,
+    /// controls, describe-words parser, and procedural
+    /// VRM writer as the iPhone (AvatarCreator.swift is
+    /// kept byte-identical on both sides), generated
+    /// here and saved into the custom-model slot.
+    func createAvatar(options: AvatarCreatorOptions) {
+        let data = AvatarCreator.makeVRM(options)
+        do {
+            try FileManager.default.createDirectory(
+                atPath: (customModelFilePath as NSString)
+                    .deletingLastPathComponent,
+                withIntermediateDirectories: true)
+            try data.write(
+                to: URL(fileURLWithPath: customModelFilePath),
+                options: .atomic)
+            notice = "Your avatar is made — Gus wears it in calls while 3D avatars are on. Made on this Mac; the avatar is yours to use commercially."
+        } catch {
+            notice = "The avatar couldn't be saved: \(error.localizedDescription)"
+        }
+    }
+
     /// Back to the shared pair for Gus too.
     func removeCustomModel() {
         try? FileManager.default.removeItem(atPath: customModelFilePath)

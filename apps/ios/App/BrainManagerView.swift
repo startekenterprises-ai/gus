@@ -89,9 +89,17 @@ struct BrainManagerView: View {
     /// and state; listing it twice would be the
     /// duplication the single card exists to prevent.)
     private var notDownloadedBrains: [ModelDownloadEntry] {
-        (GUSModelManifest.basicsEntries + GUSModelManifest.advancedEntries).filter {
-            library.state(of: $0) != .ready
-        }
+        // v0.94.4: tier Basics + Advanced + the smaller
+        // Everyday (kept downloadable on big phones),
+        // deduped by id.
+        var seen = Set<String>()
+        return (GUSModelManifest.basicsEntriesOnThisDevice
+            + GUSModelManifest.advancedEntries
+            + [GUSModelManifest.brainVision])
+            .filter {
+                seen.insert($0.id).inserted
+                    && library.state(of: $0) != .ready
+            }
     }
 
     var body: some View {

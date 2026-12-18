@@ -823,6 +823,8 @@ struct MakeAvatarView: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { askGus() }
             Divider()
+            MacAvatarCreatorSection(model: model)
+            Divider()
             // v0.79.0: bring your own — a 3D model for
             // Gus himself, or a plain photo that becomes
             // a whole new persona, for anyone who has a
@@ -869,7 +871,7 @@ struct MakeAvatarView: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 520)
     }
 
     private func askGus() {
@@ -941,5 +943,143 @@ struct PhotoPersonaView: View {
         guard let photoURL else { return }
         model.createPhotoPersona(name: name, voiceID: voiceID, imageURL: photoURL)
         dismiss()
+    }
+}
+
+
+/// Avatar Creator choices on the Mac (v0.94.1): the
+/// same presets, controls, and describe-words parser
+/// as the iPhone creator — Glenn's Mac could type but
+/// had fewer choices. Generating writes the custom
+/// 3D model slot directly; no job, no cloud.
+struct MacAvatarCreatorSection: View {
+    @ObservedObject var model: DesktopModel
+    @State private var options =
+        AvatarCreatorPalette.presets[0]
+    @State private var describeText = ""
+    @State private var describeNote: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Create a 3D avatar here")
+                .font(.headline)
+            Text("Presets and choices, made on this Mac from fully original StarTek meshes — no cloud, no license strings, yours to use commercially. It becomes Gus's 3D model in calls.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                ForEach(AvatarCreatorPalette.presets,
+                        id: \.presetName) { preset in
+                    Button(preset.presetName) {
+                        options = preset
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(options.presetName
+                          == preset.presetName
+                          ? .accentColor : .secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                TextField(
+                    "Describe: bald man, glasses, navy suit, white sneakers",
+                    text: $describeText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { applyDescription() }
+                Button("Use words") { applyDescription() }
+                    .disabled(describeText
+                        .trimmingCharacters(
+                            in: .whitespacesAndNewlines)
+                        .isEmpty)
+            }
+            if let describeNote {
+                Text(describeNote)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            creatorPickers
+            HStack {
+                Text("Slim").font(.caption)
+                Slider(value: $options.build, in: 0.8...1.25)
+                Text("Broad").font(.caption)
+                Text("Shorter").font(.caption)
+                Slider(value: $options.height, in: 0.92...1.08)
+                Text("Taller").font(.caption)
+            }
+            Button("Create this avatar") {
+                model.createAvatar(options: options)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private var creatorPickers: some View {
+        Grid(alignment: .leading, horizontalSpacing: 12,
+             verticalSpacing: 8) {
+            GridRow {
+                Picker("Skin", selection: $options.skinIndex) {
+                    ForEach(Array(AvatarCreatorPalette.skins
+                        .enumerated()), id: \.offset) {
+                        index, swatch in
+                        Text(swatch.name).tag(index)
+                    }
+                }
+                Picker("Hair", selection: $options.hairStyle) {
+                    ForEach(AvatarHairStyle.allCases) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+            }
+            GridRow {
+                Picker("Facial hair",
+                       selection: $options.facialHair) {
+                    ForEach(AvatarFacialHair.allCases) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+                Toggle("Glasses", isOn: $options.glasses)
+            }
+            GridRow {
+                Picker("Outfit", selection: $options.outfit) {
+                    ForEach(AvatarOutfit.allCases) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+                Picker("Outfit color",
+                       selection: $options.outfitColorIndex) {
+                    ForEach(Array(AvatarCreatorPalette
+                        .outfitColors.enumerated()),
+                        id: \.offset) { index, swatch in
+                        Text(swatch.name).tag(index)
+                    }
+                }
+            }
+            GridRow {
+                Picker("Hair color",
+                       selection: $options.hairColorIndex) {
+                    ForEach(Array(AvatarCreatorPalette
+                        .hairColors.enumerated()),
+                        id: \.offset) { index, swatch in
+                        Text(swatch.name).tag(index)
+                    }
+                }
+                Picker("Shoes",
+                       selection: $options.shoeColorIndex) {
+                    ForEach(Array(AvatarCreatorPalette
+                        .shoeColors.enumerated()),
+                        id: \.offset) { index, swatch in
+                        Text(swatch.name).tag(index)
+                    }
+                }
+            }
+        }
+    }
+
+    private func applyDescription() {
+        let applied = AvatarDescribeParser.apply(
+            describeText, to: &options)
+        options.presetName = "Custom"
+        describeNote = applied.isEmpty
+            ? "No words I know in that yet — try bald, glasses, beard, navy suit, white sneakers."
+            : "Set from your words: "
+                + applied.joined(separator: ", ") + "."
     }
 }

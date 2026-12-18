@@ -884,7 +884,7 @@ test("download offer: the pair refusal opens the brain surface (v0.61.0)", () =>
     "the tap opens Settings");
   assert.equal(controls.split("Button(").length - 1, 1,
     "exactly ONE action on the download offer");
-  assert.ok(settingsView.includes("BrainRowView(entry: GUSModelManifest.brainVision)"),
+  assert.ok(settingsView.includes("basicsEntriesOnThisDevice"),
     "the Settings Brains section carries the picker cards");
   assert.ok(brainViews.includes('Button("Download") { library.download(entry) }'),
     "a card for a brain not on the phone offers Download — the Vision card is one");

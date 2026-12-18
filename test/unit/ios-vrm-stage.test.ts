@@ -284,7 +284,10 @@ test("v0.79.1: Seed-san's backpack robot arm is hidden, and full framing fits wi
   // edge: full framing fit height only, and his reach
   // is wide. It now fits width against the frame aspect.
   assert.ok(stageJs.includes('m==="bagpack"||m==="robo_arm"'), "the stage hides the backpack and robot-arm mesh");
-  assert.ok(stageJs.includes("sz.x/2/(tn*n.aspect)"), "full framing fits the model's width against the aspect");
+  // v0.94.1: width still fits against the aspect, but
+  // capped at body width — a T-pose arm span must not
+  // push the camera back (arms are lowered on stage).
+  assert.ok(stageJs.includes("Math.min(sz.x,sz.y*.58)/2/(tn*n.aspect)"), "full framing fits the model's width against the aspect");
   // The hide rule has something to bite: Seed-san's own
   // manifest carries the nodes it names.
   const seedPath = join(root, "apps/ios/VRMStageAssets/seed.vrm.b64");

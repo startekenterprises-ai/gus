@@ -2389,10 +2389,18 @@ struct CallView: View {
         // Seed-san at every size.
         let stock = LocalBrain.activeStarter?.avatarModelFile
             ?? (stockAvatarPick == "girl" ? "model.vrm" : "seed.vrm")
-        // v0.87.0: an imported model overrides the pair
-        // for every persona (global in v1), revision-
-        // stamped so no cache serves the previous model;
-        // missing or unreadable falls back to stock.
+        // v0.94.2: the persona's own library avatar
+        // wins, then the library default; the legacy
+        // imported model still stands when the library
+        // has no pick; stock pair last. Revision-
+        // stamped so no cache serves a stale model.
+        if let avatarID = AvatarLibraryStore.shared
+            .avatarID(forPersona:
+                        LocalBrain.activeStarter?.id) {
+            return AvatarLibraryStore.stageFileName(
+                for: avatarID,
+                revision: AvatarLibraryStore.shared.revision)
+        }
         return CustomAvatarStore.stageModelFile(
             customActive: customAvatar.isActive,
             revision: customAvatar.revision,

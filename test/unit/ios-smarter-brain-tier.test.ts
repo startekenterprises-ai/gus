@@ -190,7 +190,7 @@ test("smarter tier: the trade is stated plainly on the card", () => {
     "the bigger Smartest's cost is in the entry's own one-line description",
   );
   assert.ok(
-    cardRegion.includes("entry.plainDescription"),
+    cardRegion.includes("displayDescription"),
     "the card renders that line — the trade is stated where the pick is made",
   );
 });
@@ -209,7 +209,7 @@ test("smarter tier: the card rides the existing library machinery", () => {
 
 test("smarter tier: Settings hosts the Basics cards", () => {
   assert.ok(
-    settingsView.includes("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"),
+    settingsView.includes("basicsEntriesOnThisDevice"),
     "Settings' Brains section is the Basics cards, Smarter among them",
   );
   assert.ok(

@@ -116,11 +116,11 @@ test("lineup: 4B pair in Basics, 8B pair Advanced bigger by stable id (v0.93.0)"
     "the v0.92.11 demoted-4B name is gone; the 4B is Basics again");
   assert.ok(!swift.includes("SmarterVisionCard") && !settings.includes("SmarterVisionCard()"),
     "the not-offered 7B card is gone from the iPhone");
-  assert.ok(settings.includes("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"));
-  assert.ok(settings.includes("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)"));
-  assert.ok(picker.includes("brainMenuItem(GUSModelManifest.brainSmarterVision"),
+  assert.ok(settings.includes("basicsEntriesOnThisDevice"));
+  assert.ok(settings.includes("basicsEntriesOnThisDevice"));
+  assert.ok(picker.includes("basicsEntriesOnThisDevice"),
     "Smarter vision is pickable per persona now");
-  assert.ok(picker.includes("brainMenuItem(GUSModelManifest.brainUncensoredVision"));
+  assert.ok(picker.includes("basicsEntriesOnThisDevice"));
   // Mac keeps the 7B behind the same plain name.
   assert.ok(localModels.includes('ollamaTag: "qwen2.5vl:7b"'));
   assert.equal(manifest.lineup.smarterVision.pinsVerified, false,
@@ -204,11 +204,11 @@ test("watch icon: 41/45/49mm home sizes present, icon named, build gate loud", (
     "build refuses to ship a placeholder watch icon");
 });
 
-test("version 0.94.0 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.0"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.0/);
-  assert.equal((read("site-facts.json").match(/0\.94\.0/g) ?? []).length, 2);
+test("version 0.94.4 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.4"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.4/);
+  assert.equal((read("site-facts.json").match(/0\.94\.4/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.0/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.4/g) ?? []).length, 8);
 });

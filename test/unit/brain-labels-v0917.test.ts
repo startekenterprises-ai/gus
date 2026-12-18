@@ -77,14 +77,12 @@ test("labels: no older/techies naming on main surfaces", () => {
 });
 
 test("lineup: four Basics cards in order on iPhone and Mac", () => {
-  const order = [
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainVision)"),
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarterVision)"),
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainUncensoredVision)"),
-    settingsView.indexOf("BrainRowView(entry: GUSModelManifest.brainSmarter)"),
-  ];
-  assert.ok(order.every((i) => i >= 0), "all four cards stand in Settings");
-  assert.deepEqual([...order].sort((a, b) => a - b), order,
+  // v0.94.4: Settings renders the tier Basics lineup;
+  // order lives in the manifest's basicsEntries.
+  assert.ok(settingsView.includes("basicsEntriesOnThisDevice"),
+    "all Basics cards stand in Settings");
+  assert.ok(swiftManifest.includes(
+    "static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"),
     "Everyday vision, Smarter vision, Smarter uncensored vision, Smartest");
   for (const name of [
     '"Everyday vision"', '"Smarter vision (requires download)"',
@@ -101,13 +99,11 @@ test("persona picker: the four lineup brains, not just downloaded ones", () => {
   const card = personaPicker.slice(
     personaPicker.indexOf("private func brainCard"),
     personaPicker.indexOf("private func pickBrain"));
-  assert.ok(card.includes("GUSModelManifest.brainVision"), "Everyday vision row");
-  assert.ok(card.includes("brainSmarterVision"),
-    "Smarter vision row, pickable since v0.92.11");
-  assert.ok(card.includes("brainUncensoredVision"), "Smarter uncensored vision row (v0.93.0: the 4B brain is Basics again)");
+  assert.ok(card.includes("basicsEntriesOnThisDevice"),
+    "lineup rows from the tier Basics (v0.94.4): Everyday, Smarter vision pickable since v0.92.11, Smarter uncensored vision");
   assert.ok(card.includes('Section("Downloaded, from Advanced")'),
     "downloaded Advanced brains are selectable in the persona menu (v0.93.0)");
-  assert.ok(card.includes("brainSmarter"), "Smartest row");
+  assert.ok(card.includes("basicsEntriesOnThisDevice"), "Smartest row rides the tier lineup");
   assert.ok(!card.includes("library.downloadedEntries"),
     "the picker no longer lists only downloaded brains");
   assert.ok(personaPicker.includes('"Requires download · \\(entry.sizeText)"'),

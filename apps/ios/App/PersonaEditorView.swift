@@ -156,6 +156,18 @@ struct PersonaEditorView: View {
                     case .new, .custom:
                         voicePicker
                     }
+                    switch target {
+                    case .starter(let starter):
+                        PersonaAvatarPicker(
+                            personaID: starter.id,
+                            personaName: starter.name)
+                    case .custom(let record):
+                        PersonaAvatarPicker(
+                            personaID: record.id,
+                            personaName: record.name)
+                    case .new:
+                        EmptyView()
+                    }
                     if case .custom(let record) = target {
                         deleteSection(record)
                     }

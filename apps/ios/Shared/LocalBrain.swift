@@ -87,7 +87,7 @@ struct PersonaStarter: Identifiable {
     /// every persona, and an assignment store that only
     /// ever holds the operator's overrides of it.
     var assignedBrainID: String {
-        PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.brainVision.id
+        PersonaBrainAssignment.brainID(forPersona: id) ?? pairedBrainID ?? GUSModelManifest.everydayEntryOnThisDevice.id
     }
 
     /// How this persona's brain ANSWERS (v0.59.0): its

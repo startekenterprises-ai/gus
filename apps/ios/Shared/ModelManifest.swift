@@ -523,6 +523,108 @@ enum GUSModelManifest {
     /// disagree.
     static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]
 
+    // MARK: Device-tier lineup (v0.94.4)
+
+    /// Glenn 2026-12-18: "the models seem a bit weak
+    /// and perhaps we can move up a notch for iPhone
+    /// Pro Max's to use the 4b models as the standards
+    /// and 7 billion for smarter." His earlier guard
+    /// stands: 7B is the soft limit for bigger, nothing
+    /// over 8 GB shown, heavy brains stay Advanced and
+    /// not-recommended so nobody earns a bad review
+    /// from a hot, slow phone.
+    ///
+    /// Tier is read off physical memory, not model
+    /// name: the 12 GB class (Pro Max) reports well
+    /// above the 8 GB class, and 10.5 GB separates
+    /// them with room on both sides. On the high tier
+    /// the 4B vision pair IS Everyday; the 2B leaves
+    /// Basics (still downloaded/kept, still in Manage
+    /// brains). There is no verified 7B iPhone entry
+    /// in this manifest yet — no invented URLs, sizes,
+    /// or licenses — so Smarter on the high tier is
+    /// the 4B Q5 Smartest plus the Advanced 8B pair
+    /// under its not-recommended framing, and the
+    /// Basics copy says the 7B is still to come.
+    static func isHighMemoryTier(
+        physicalMemory: UInt64) -> Bool {
+        physicalMemory >= 10_500_000_000
+    }
+
+    static var isHighMemoryTierOnThisDevice: Bool {
+        isHighMemoryTier(
+            physicalMemory:
+                ProcessInfo.processInfo.physicalMemory)
+    }
+
+    /// The Everyday brain for this tier: 4B vision on
+    /// Pro Max-class memory, 2B vision elsewhere.
+    static func everydayEntry(
+        physicalMemory: UInt64) -> ModelDownloadEntry {
+        isHighMemoryTier(physicalMemory: physicalMemory)
+            ? brainSmarterVision : brainVision
+    }
+
+    static var everydayEntryOnThisDevice:
+        ModelDownloadEntry {
+        everydayEntry(
+            physicalMemory:
+                ProcessInfo.processInfo.physicalMemory)
+    }
+
+    static func basicsEntries(
+        physicalMemory: UInt64) -> [ModelDownloadEntry] {
+        isHighMemoryTier(physicalMemory: physicalMemory)
+            ? [brainSmarterVision, brainUncensoredVision,
+               brainSmarter]
+            : basicsEntries
+    }
+
+    static var basicsEntriesOnThisDevice:
+        [ModelDownloadEntry] {
+        basicsEntries(
+            physicalMemory:
+                ProcessInfo.processInfo.physicalMemory)
+    }
+
+    /// Tier-aware plain name: the 4B vision pair is
+    /// "Smarter vision" on smaller phones and
+    /// "Everyday vision" where it is the standard.
+    static func displayName(
+        for entry: ModelDownloadEntry,
+        physicalMemory: UInt64) -> String {
+        if entry.id == brainSmarterVision.id,
+           isHighMemoryTier(
+               physicalMemory: physicalMemory) {
+            return "Everyday vision"
+        }
+        if entry.id == brainVision.id,
+           isHighMemoryTier(
+               physicalMemory: physicalMemory) {
+            return "Everyday vision — smaller (2B)"
+        }
+        return entry.plainName
+    }
+
+    static func displayNameOnThisDevice(
+        for entry: ModelDownloadEntry) -> String {
+        displayName(
+            for: entry,
+            physicalMemory:
+                ProcessInfo.processInfo.physicalMemory)
+    }
+
+    static func displayDescription(
+        for entry: ModelDownloadEntry,
+        physicalMemory: UInt64) -> String {
+        if entry.id == brainSmarterVision.id,
+           isHighMemoryTier(
+               physicalMemory: physicalMemory) {
+            return "The everyday brain on this iPhone — the bigger 4B, chats and sees photos, right here on the phone. This phone has the memory for it."
+        }
+        return entry.plainDescription
+    }
+
     /// The Advanced list (v0.90.8): every older curated
     /// brain, still downloadable and usable — the smaller
     /// uncensored vision brain first (it still sees), then
@@ -669,6 +771,15 @@ enum ActiveBrain {
         // keeps resolving to it below — nobody is forced
         // into a download by the lineup change, and a
         // saved pick above still wins exactly as before.
+        // v0.94.4: on Pro Max-class memory the 4B
+        // Everyday wins when downloaded; a phone
+        // holding only the 2B keeps resolving to it —
+        // nobody is forced into a new download.
+        let tierEveryday =
+            GUSModelManifest.everydayEntryOnThisDevice
+        if ModelStore.isPresent(tierEveryday) {
+            return tierEveryday
+        }
         if ModelStore.isPresent(GUSModelManifest.brainVision) {
             return GUSModelManifest.brainVision
         }

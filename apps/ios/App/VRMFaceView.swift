@@ -198,10 +198,8 @@ final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url,
-              let mime = allowed[url.lastPathComponent],
-              let file = url.lastPathComponent == CustomAvatarStore.stageFileName
-                  ? CustomAvatarStore.fileURL
-                  : Self.bundledFile(url.lastPathComponent),
+              let mime = mimeType(for: url.lastPathComponent),
+              let file = Self.fileURL(for: url.lastPathComponent),
               var data = try? Data(contentsOf: file) else {
             urlSchemeTask.didFailWithError(
                 NSError(domain: "gus-stage", code: 404, userInfo: nil))
@@ -233,6 +231,34 @@ final class VRMStageSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
+    /// Library avatars (v0.94.2) ride avatar-<id>.vrm
+    /// names, served from the app container like the
+    /// imported custom model; everything else must be
+    /// on the allow list.
+    private func mimeType(for name: String) -> String? {
+        if name.hasPrefix("avatar-"), name.hasSuffix(".vrm") {
+            return "application/octet-stream"
+        }
+        return allowed[name]
+    }
+
+    private static func fileURL(for name: String) -> URL? {
+        if name == CustomAvatarStore.stageFileName {
+            return CustomAvatarStore.fileURL
+        }
+        if name.hasPrefix("avatar-"), name.hasSuffix(".vrm") {
+            let id = String(name.dropFirst("avatar-".count)
+                .dropLast(".vrm".count))
+            // Ids are UUIDs we minted; refuse anything
+            // path-shaped outright.
+            guard id.allSatisfy({
+                $0.isHexDigit || $0 == "-"
+            }) else { return nil }
+            return AvatarLibraryStore.fileURL(for: id)
+        }
+        return bundledFile(name)
+    }
 
     static func bundledFile(_ name: String) -> URL? {
         let ns = name as NSString
@@ -272,9 +298,11 @@ private struct VRMStageWebView: UIViewRepresentable {
     /// name (v0.86.0): a persona swap changes the URL,
     /// so no cache can serve the previous persona's
     /// page — and its model — again.
-    static func stageRequest(modelFile: String) -> URLRequest {
+    static func stageRequest(modelFile: String,
+                             framing: String = "upper")
+        -> URLRequest {
         var request = URLRequest(url: URL(
-            string: "gus-stage://stage/index.html?model=\(modelFile)")!)
+            string: "gus-stage://stage/index.html?model=\(modelFile)&framing=\(framing)")!)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         return request
     }
@@ -301,7 +329,9 @@ private struct VRMStageWebView: UIViewRepresentable {
         context.coordinator.webView = webView
         bridge.schemeHandler.modelFile = modelFile
         context.coordinator.loadedModelFile = modelFile
-        webView.load(Self.stageRequest(modelFile: modelFile))
+        context.coordinator.loadedFraming = framing
+        webView.load(Self.stageRequest(modelFile: modelFile,
+                                       framing: framing))
         context.coordinator.armReadyDeadline()
         return webView
     }
@@ -312,6 +342,7 @@ private struct VRMStageWebView: UIViewRepresentable {
         // reload the page — the fresh stage starts from
         // rest and says ready again, and a stage that had
         // fallen back gets its second chance.
+        context.coordinator.loadedFraming = framing
         if context.coordinator.loadedModelFile != modelFile {
             context.coordinator.loadedModelFile = modelFile
             bridge.schemeHandler.modelFile = modelFile
@@ -335,6 +366,9 @@ private struct VRMStageWebView: UIViewRepresentable {
         /// The model the loaded page is running (v0.78.0);
         /// a change reloads the stage.
         var loadedModelFile = "model.vrm"
+        /// Framing the page opened with (v0.94.1) — a
+        /// model-swap reload reopens at the current one.
+        var loadedFraming = "upper"
 
         init(bridge: VRMStageBridge) { self.bridge = bridge }
 
@@ -344,7 +378,8 @@ private struct VRMStageWebView: UIViewRepresentable {
         func reloadStage(_ webView: WKWebView) {
             ready = false
             webView.load(VRMStageWebView.stageRequest(
-                modelFile: loadedModelFile))
+                modelFile: loadedModelFile,
+                framing: loadedFraming))
             armReadyDeadline()
         }
 
@@ -394,7 +429,8 @@ private struct VRMStageWebView: UIViewRepresentable {
         /// Once per stage load, after the first frames
         /// settle.
         private func captureWatchPortraitIfCustom() {
-            guard loadedModelFile.hasPrefix("custom.vrm"),
+            guard loadedModelFile.hasPrefix("custom.vrm")
+                    || loadedModelFile.hasPrefix("avatar-"),
                   let webView else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 let config = WKSnapshotConfiguration()
