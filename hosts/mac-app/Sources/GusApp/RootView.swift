@@ -49,7 +49,7 @@ struct RootView: View {
         .sheet(isPresented: $model.setupPresented) {
             SetupFlowView(model: model)
         }
-        // v0.93.3 (Glenn): Settings popup — modal sheet
+        // v0.93.4 (Glenn): Settings popup — modal sheet
         // over the app with an X to close, replacing the
         // embedded section. Selecting Settings anywhere
         // (rail, menu, deep link) presents it; the X (or
@@ -62,7 +62,12 @@ struct RootView: View {
                 section: settingsSectionBinding,
                 onClose: { model.section = .chat }
             )
-            .frame(width: 920, height: 640)
+            .frame(width: 940, height: 660)
+            // v0.93.4 (Glenn): Muse-style popup — big
+            // curved corners, not a square sheet.
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .stroke(GusTheme.hairline, lineWidth: 1))
         }
     }
 
@@ -119,7 +124,7 @@ struct RootView: View {
                             case .gateways:
                                 GatewaysView(model: model)
                             case .settings:
-                                // v0.93.3 (Glenn): Settings is a
+                                // v0.93.4 (Glenn): Settings is a
                                 // popup over the app (Muse's
                                 // pattern), not an embedded
                                 // section — chat stays behind it.
@@ -257,24 +262,40 @@ struct TopBarView: View {
             // home that shows the whole posture. The badge
             // waits for the first status readout; the button
             // is always there.
-            if let status = model.status {
-                ProtectionStatusBadge(status: status)
-            }
+            // v0.93.4 (Glenn): DEFCON + Protection are
+            // ONE button — shield, level, and label in a
+            // single pill that opens Settings → Protection.
             Button {
                 model.settingsSection = .protection
                 model.section = .settings
             } label: {
-                Label("Protection", systemImage: "shield.fill")
-                    .font(.callout)
-                    .fontWeight(.medium)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(GusTheme.surfaceMuted))
-                    .foregroundColor(.primary)
+                HStack(spacing: 6) {
+                    Image(systemName: "shield.fill")
+                    if let status = model.status {
+                        let level = ProtectionStatus.current(status: status)
+                        Circle().fill(level.color)
+                            .frame(width: 7, height: 7)
+                        Text("DEFCON \(level.level) · \(level.label)")
+                    } else {
+                        Text("Protection")
+                    }
+                }
+                .font(.callout)
+                .fontWeight(.medium)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(
+                    model.status.map {
+                        ProtectionStatus.current(status: $0).color.opacity(0.16)
+                    } ?? GusTheme.surfaceMuted))
+                .foregroundColor(.primary)
             }
             .buttonStyle(.plain)
             .gusHandCursor()
-            .help("Protection — the whole posture on one screen: Governor enforcement, the Shield gate, budget, and the rest (Settings → Protection).")
+            .help(model.status.map {
+                "Protection — DEFCON \(ProtectionStatus.current(status: $0).level) \(ProtectionStatus.current(status: $0).label). \(ProtectionStatus.current(status: $0).summary(status: $0)) One click to the whole posture (Settings → Protection)."
+            } ?? "Protection — the whole posture on one screen: Governor enforcement, the Shield gate, budget, and the rest (Settings → Protection).")
+            .accessibilityLabel("Protection status, opens Protection settings")
             VoiceCallButton(model: model)
             Button {
                 model.invite()

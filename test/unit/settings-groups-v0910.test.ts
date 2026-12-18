@@ -26,9 +26,11 @@ const settingsWindow = read("hosts/mac-app/Sources/GusApp/SettingsWindow.swift")
 const iosSettings = read("apps/ios/App/SettingsView.swift");
 
 const EXPECTED_SECTIONS = [
-  "protection", "shield", "governor", "caps", "provider",
-  "phone", "telegram", "delegates", "voice", "devices", "watchFace",
-  "macBridge", "dataControls", "general", "advanced", "help",
+  "general", "browser", "computerUse", "fileSystem", "wallet",
+  "secureStore", "connectors", "orchestration", "protection",
+  "shield", "governor", "caps", "provider", "phone", "telegram",
+  "delegates", "voice", "devices", "watchFace", "macBridge",
+  "dataControls", "advanced", "help",
 ];
 
 function sectionCases(): string[] {
@@ -55,12 +57,12 @@ test("settings groups: every pre-existing section present exactly once, shelved 
 
 test("settings groups: Twilio, Telegram, Delegates share Communications; guardrails share Protection", () => {
   const shelves = groupShelves();
-  assert.deepEqual(shelves.get("communications"), ["phone", "telegram", "delegates"]);
+  assert.deepEqual(shelves.get("communications"), ["connectors", "orchestration", "phone", "telegram", "delegates"]);
   assert.deepEqual(shelves.get("protectionGroup"), ["protection", "shield", "governor", "caps"]);
   assert.deepEqual(shelves.get("brainAndModels"), ["provider"]);
   assert.deepEqual(shelves.get("voiceGroup"), ["voice"]);
   assert.deepEqual(shelves.get("devicesAndData"), ["devices", "watchFace", "macBridge", "dataControls"]);
-  assert.deepEqual(shelves.get("generalGroup"), ["general", "advanced", "help"]);
+  assert.deepEqual(shelves.get("generalGroup"), ["general", "browser", "computerUse", "fileSystem", "wallet", "secureStore", "advanced", "help"]);
   for (const title of ["Protection", "Brain & Models", "Communications", "Voice", "Devices & Data", "General"]) {
     assert.ok(settingsWindow.includes(`return "${title}"`), `shelf header "${title}"`);
   }

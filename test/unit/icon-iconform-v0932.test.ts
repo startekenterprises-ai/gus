@@ -1,5 +1,5 @@
 /**
- * v0.93.3 (squared-G icon + Iconform font, Glenn
+ * v0.93.4 (squared-G icon + Iconform font, Glenn
  * 2026-12-17 night): the Didone G is replaced by a
  * squared ring G with curved corners filling 90%
  * of the icon, gold-leaf texture kept. Same master
@@ -71,9 +71,9 @@ test("Iconform font files decode to real TTFs with license + generator", () => {
     /Iconform/);
 });
 
-test("version 0.93.3 in every spot", () => {
-  assert.match(readFileSync(join(root, "package.json"), "utf8"), /"version": "0\.93\.3"/);
-  assert.match(readFileSync(join(root, "packages/shared/src/version.ts"), "utf8"), /0\.93\.3/);
+test("version 0.93.4 in every spot", () => {
+  assert.match(readFileSync(join(root, "package.json"), "utf8"), /"version": "0\.93\.4"/);
+  assert.match(readFileSync(join(root, "packages/shared/src/version.ts"), "utf8"), /0\.93\.4/);
   const pbx = readFileSync(join(root, "apps/ios/GUS.xcodeproj/project.pbxproj"), "utf8");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.3/g) || []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.93\.4/g) || []).length, 8);
 });

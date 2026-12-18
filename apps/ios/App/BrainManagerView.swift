@@ -39,7 +39,7 @@ struct BrainManagerView: View {
 
     @State private var downloadedSort: DownloadedSort = .size
 
-    /// v0.93.3 (Glenn, Muse's Connectors pattern):
+    /// v0.93.4 (Glenn, Muse's Connectors pattern):
     /// Available / Downloaded toggle over the two
     /// lists, storage bar on top.
     enum BrainShelf: String, CaseIterable, Identifiable {

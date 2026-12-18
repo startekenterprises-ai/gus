@@ -31,7 +31,7 @@ import SwiftUI
 /// show their group. No section was dropped or renamed; only
 /// the shelf order and the headers changed.
 enum SettingsGroup: String, CaseIterable, Identifiable {
-    case protectionGroup, brainAndModels, communications, voiceGroup, devicesAndData, generalGroup
+    case generalGroup, communications, protectionGroup, brainAndModels, voiceGroup, devicesAndData
 
     var id: String { rawValue }
 
@@ -52,12 +52,12 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
     /// unshelved and an old one cannot quietly vanish.
     var sections: [SettingsSection] {
         switch self {
+        case .generalGroup: return [.general, .browser, .computerUse, .fileSystem, .wallet, .secureStore, .advanced, .help]
+        case .communications: return [.connectors, .orchestration, .phone, .telegram, .delegates]
         case .protectionGroup: return [.protection, .shield, .governor, .caps]
         case .brainAndModels: return [.provider]
-        case .communications: return [.phone, .telegram, .delegates]
         case .voiceGroup: return [.voice]
         case .devicesAndData: return [.devices, .watchFace, .macBridge, .dataControls]
-        case .generalGroup: return [.general, .advanced, .help]
         }
     }
 }
@@ -66,7 +66,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 // bottom (v0.91.0). Raw values are unchanged, so deep
 // links (.gusShowSettingsSection) keep landing.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, general, advanced, help
+    case general, browser, computerUse, fileSystem, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, help
 
     /// The shelf this section sits on (v0.91.0 grouping).
     var group: SettingsGroup {
@@ -90,6 +90,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .watchFace: return "Watch face"
         case .macBridge: return "Mac bridge"
         case .delegates: return "Delegates"
+        case .browser: return "Browser"
+        case .computerUse: return "Computer use"
+        case .fileSystem: return "File system access"
+        case .wallet: return "Wallet"
+        case .secureStore: return "Secure credentials store"
+        case .connectors: return "Connectors"
+        case .orchestration: return "AI Agents Orchestration"
         case .dataControls: return "Data controls"
         case .advanced: return "Advanced"
         case .help: return "Help & support"
@@ -111,6 +118,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .watchFace: return "applewatch"
         case .macBridge: return "desktopcomputer"
         case .delegates: return "person.2"
+        case .browser: return "globe"
+        case .computerUse: return "desktopcomputer"
+        case .fileSystem: return "folder.badge.gearshape"
+        case .wallet: return "wallet.pass"
+        case .secureStore: return "key"
+        case .connectors: return "powerplug"
+        case .orchestration: return "point.3.connected.trianglepath.dotted"
         case .dataControls: return "folder"
         case .advanced: return "wrench.and.screwdriver"
         case .help: return "questionmark.circle"
@@ -139,6 +153,13 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .watchFace: return "watch face apple watch wallpaper photos face gallery complication wrist chest communicator"
         case .macBridge: return "mac bridge work directories shell allowlist files screen keyboard grants jail"
         case .delegates: return "delegates front door mcp gateway tokens other agents communications connector connectors"
+        case .browser: return "browser web internet browse pages sites search shield scanning"
+        case .computerUse: return "computer use screen observation accessibility drive apps keyboard mouse mac bridge"
+        case .fileSystem: return "file system access files folders work directories jail shell allowlist"
+        case .wallet: return "wallet spend budget caps money payment governor limits dollars"
+        case .secureStore: return "secure credentials store vault keys secrets api key keychain password"
+        case .connectors: return "connectors connected available gmail calendar drive telegram twilio productivity messaging ai agents connect"
+        case .orchestration: return "ai agents orchestration workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
         case .help: return "help support docs documentation what does this do"
@@ -1258,11 +1279,11 @@ struct HelpMark: View {
 struct SettingsRootView: View {
     @ObservedObject var model: SettingsModel
     @Binding var section: SettingsSection?
-    /// v0.93.3 (Glenn): the popup's X — closes Settings
+    /// v0.93.4 (Glenn): the popup's X — closes Settings
     /// back to the app. No Save button; changes apply
     /// as made (pane commits for secrets/policy aside).
     var onClose: (() -> Void)? = nil
-    /// v0.93.3: search inside each pane — filters the
+    /// v0.93.4: search inside each pane — filters the
     /// settings index from within the room; picking a
     /// result jumps to that section.
     @State private var paneQuery = ""
@@ -1307,8 +1328,8 @@ struct SettingsRootView: View {
                         .help("Clear search")
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 Divider()
                 if visibleSections.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1346,7 +1367,7 @@ struct SettingsRootView: View {
                     .listStyle(.sidebar)
                 }
             }
-            .frame(width: 230)
+            .frame(width: 248)
 
             Divider()
 
@@ -1389,8 +1410,8 @@ struct SettingsRootView: View {
                         .accessibilityLabel("Close settings")
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 14)
                 Divider()
                 if !paneQuery.isEmpty {
                     // In-room search results: matching
@@ -1425,13 +1446,21 @@ struct SettingsRootView: View {
                             case .watchFace: SettingsWatchFaceView(model: model)
                             case .macBridge: SettingsMacBridgeView(model: model)
                             case .delegates: SettingsDelegatesView(model: model)
+                            case .browser: SettingsBrowserView(model: model)
+                            case .computerUse: SettingsComputerUseView(model: model)
+                            case .fileSystem: SettingsFileSystemView(model: model)
+                            case .wallet: SettingsWalletView(model: model)
+                            case .secureStore: SettingsSecureStoreView(model: model)
+                            case .connectors: SettingsConnectorsView(model: model)
+                            case .orchestration: SettingsOrchestrationView(model: model)
                             case .dataControls: SettingsDataView(model: model)
                             case .advanced: EmptyView()
                             case .help: SettingsHelpView(model: model)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 24)
                     }
                 }
                 if let notice = model.notice {
@@ -1440,8 +1469,8 @@ struct SettingsRootView: View {
                         .font(.callout)
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 10)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

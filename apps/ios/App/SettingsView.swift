@@ -110,7 +110,7 @@ struct SettingsView: View {
     }
 
 
-    /// v0.93.3 (Glenn): Settings is a popup of 100%
+    /// v0.93.4 (Glenn): Settings is a popup of 100%
     /// collapsed rooms — the main list is section rows
     /// only (icon + name + chevron, Muse's pattern),
     /// search pinned on the main list filters rooms,
@@ -127,6 +127,16 @@ struct SettingsView: View {
 
     private var rooms: [Room] {
         [
+            // v0.93.4 (Glenn): Muse's ordering leads —
+            // Connectors first, then the GUS rooms, then
+            // Browser / Computer use / File system /
+            // Wallet / Secure store / Data controls.
+            Room(id: "connectors", title: "Connectors",
+                 symbol: "powerplug",
+                 keywords: "connectors connected available gmail calendar telegram twilio productivity messaging ai agents"),
+            Room(id: "orchestration", title: "AI Agents Orchestration",
+                 symbol: "point.3.connected.trianglepath.dotted",
+                 keywords: "ai agents orchestration workflows n8n muse dots grokbot hermes openclaw cowork shield"),
             Room(id: "communications", title: "Communications",
                  symbol: "antenna.radiowaves.left.and.right",
                  keywords: "communications connection core mode call hang token tailscale input"),
@@ -145,6 +155,24 @@ struct SettingsView: View {
             Room(id: "watch", title: "Watch",
                  symbol: "applewatch",
                  keywords: "watch face board song image devices"),
+            Room(id: "browser", title: "Browser",
+                 symbol: "globe",
+                 keywords: "browser web internet browse pages shield"),
+            Room(id: "computerUse", title: "Computer use",
+                 symbol: "desktopcomputer",
+                 keywords: "computer use screen observation mac drive apps"),
+            Room(id: "fileSystem", title: "File system access",
+                 symbol: "folder.badge.gearshape",
+                 keywords: "file system access files folders work directories jail"),
+            Room(id: "wallet", title: "Wallet",
+                 symbol: "wallet.pass",
+                 keywords: "wallet spend budget caps money governor"),
+            Room(id: "secureStore", title: "Secure credentials store",
+                 symbol: "key",
+                 keywords: "secure credentials store vault keychain token keys secrets"),
+            Room(id: "dataControls", title: "Data controls",
+                 symbol: "folder",
+                 keywords: "data controls delete history export restore privacy"),
             Room(id: "general", title: "General",
                  symbol: "gearshape",
                  keywords: "general sign out account restore reset about version build"),
@@ -182,6 +210,7 @@ struct SettingsView: View {
                             roomDestination(room.id)
                         } label: {
                             Label(room.title, systemImage: room.symbol)
+                                .padding(.vertical, 6)
                         }
                     }
                     if visibleRooms.isEmpty {
@@ -191,6 +220,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            .listStyle(.insetGrouped)
             .searchable(text: $settingsQuery,
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search settings — brain, voice, watch…")
@@ -222,6 +252,38 @@ struct SettingsView: View {
     @ViewBuilder
     private func roomDestination(_ id: String) -> some View {
         switch id {
+        case "connectors":
+            SettingsRoom(title: "Connectors") { query in
+                connectorsSection(query)
+            }
+        case "orchestration":
+            SettingsRoom(title: "AI Agents Orchestration") { query in
+                orchestrationSection(query)
+            }
+        case "browser":
+            SettingsRoom(title: "Browser") { query in
+                browserSection(query)
+            }
+        case "computerUse":
+            SettingsRoom(title: "Computer use") { query in
+                computerUseSection(query)
+            }
+        case "fileSystem":
+            SettingsRoom(title: "File system access") { query in
+                fileSystemSection(query)
+            }
+        case "wallet":
+            SettingsRoom(title: "Wallet") { query in
+                walletSection(query)
+            }
+        case "secureStore":
+            SettingsRoom(title: "Secure credentials store") { query in
+                secureStoreSection(query)
+            }
+        case "dataControls":
+            SettingsRoom(title: "Data controls") { query in
+                dataControlsSection(query)
+            }
         case "communications":
             SettingsRoom(title: "Communications") { query in
                 communicationsSection(query)
@@ -1000,6 +1062,125 @@ struct SettingsView: View {
                     .modifier(ShelfFilter(show: roomMatches(query, "general about version build")))
     }
 
+
+    // MARK: v0.93.4 Muse-shaped rooms (Glenn)
+
+    @ViewBuilder
+    private func connectorsSection(_ query: String) -> some View {
+        ConnectorsRoomView(coreConfigured: !coreAddress.isEmpty,
+                           tokenStored: !coreToken.isEmpty)
+            .modifier(ShelfFilter(show: roomMatches(query, "connectors connected available gmail calendar telegram twilio productivity messaging ai agents")))
+    }
+
+    @ViewBuilder
+    private func orchestrationSection(_ query: String) -> some View {
+        OrchestrationRoomView()
+            .modifier(ShelfFilter(show: roomMatches(query, "ai agents orchestration workflows muse dots grokbot hermes openclaw cowork shield")))
+    }
+
+    @ViewBuilder
+    private func browserSection(_ query: String) -> some View {
+        Section {
+            Text("GUS browses through your Mac core's real browser (Computer use there), and what it reads and sends passes Agent-Shield. There is no separate built-in browser on this iPhone yet — when one lands, its settings will live here.")
+                .font(.callout).foregroundColor(.secondary)
+            NavigationLink("Open Computer use") {
+                SettingsRoom(title: "Computer use") { q in
+                    computerUseSection(q)
+                }
+            }
+        } header: {
+            shelfHeader("Browser", "globe")
+        }
+        .modifier(ShelfFilter(show: roomMatches(query, "browser web internet shield")))
+    }
+
+    @ViewBuilder
+    private func computerUseSection(_ query: String) -> some View {
+        Section {
+            Text("Computer use lives on your Mac core: screen observation and driving other apps, inside the grants you give it there (Settings → Computer use / Mac bridge on the Mac). This iPhone reaches it through the core connection in Communications.")
+                .font(.callout).foregroundColor(.secondary)
+            NavigationLink("Open Communications") {
+                SettingsRoom(title: "Communications") { q in
+                    communicationsSection(q)
+                }
+            }
+        } header: {
+            shelfHeader("Computer use", "desktopcomputer")
+        }
+        .modifier(ShelfFilter(show: roomMatches(query, "computer use screen mac drive")))
+    }
+
+    @ViewBuilder
+    private func fileSystemSection(_ query: String) -> some View {
+        Section {
+            Text("On this iPhone, GUS stays inside its own app sandbox — brains, chats, and personas. On your Mac core, file access is the work-directory jail: folders you name in policy.json, everything else parks for approval (Settings → File system access on the Mac).")
+                .font(.callout).foregroundColor(.secondary)
+        } header: {
+            shelfHeader("File system access", "folder.badge.gearshape")
+        }
+        .modifier(ShelfFilter(show: roomMatches(query, "file system access files folders jail")))
+    }
+
+    @ViewBuilder
+    private func walletSection(_ query: String) -> some View {
+        Section {
+            Text("GUS holds no card and no balance. On-device brains cost nothing per message; core calls spend under your own provider key, capped by the Governor on your Mac (Settings → Wallet / Spend caps there).")
+                .font(.callout).foregroundColor(.secondary)
+            NavigationLink("Open Brains") {
+                SettingsRoom(title: "Brains") { q in
+                    brainsSection(q)
+                }
+            }
+        } header: {
+            shelfHeader("Wallet", "wallet.pass")
+        }
+        .modifier(ShelfFilter(show: roomMatches(query, "wallet spend budget caps governor")))
+    }
+
+    @ViewBuilder
+    private func secureStoreSection(_ query: String) -> some View {
+        Section {
+            HStack {
+                Text("Panel token")
+                Spacer()
+                Text(coreToken.isEmpty ? "Not stored" : "In this iPhone's Keychain")
+                    .foregroundColor(.secondary)
+            }
+            Text("Secrets live in the Keychain on this iPhone and the vault on your Mac — never shown back, never in chat or logs. This room reports what's stored, not the secrets themselves.")
+                .font(.caption).foregroundColor(.secondary)
+            NavigationLink("Open Communications") {
+                SettingsRoom(title: "Communications") { q in
+                    communicationsSection(q)
+                }
+            }
+        } header: {
+            shelfHeader("Secure credentials store", "key")
+        }
+        .modifier(ShelfFilter(show: roomMatches(query, "secure credentials store vault keychain token")))
+    }
+
+    @ViewBuilder
+    private func dataControlsSection(_ query: String) -> some View {
+        Section {
+            Text("Delete chat history lives in Protection (with exactly what it does and does not delete); restore-all-settings and sign-out live in General. Shield receipts are your audit trail and are kept.")
+                .font(.callout).foregroundColor(.secondary)
+            NavigationLink("Open Protection") {
+                SettingsRoom(title: "Protection") { q in
+                    protectionSection(q)
+                }
+            }
+            NavigationLink("Open General") {
+                SettingsRoom(title: "General") { q in
+                    accountSection(q)
+                    aboutSection(q)
+                }
+            }
+        } header: {
+            shelfHeader("Data controls", "folder")
+        }
+        .modifier(ShelfFilter(show: roomMatches(query, "data controls delete history restore privacy")))
+    }
+
     /// The line a Settings voice preview speaks (v0.33.0):
     /// the voice introduces ITSELF — hearing "I'm Michael"
     /// in Michael's voice is the whole audition.
@@ -1200,7 +1381,7 @@ func shelfHeader(_ title: String, _ systemImage: String) -> some View {
         .padding(.top, 8)
 }
 
-/// One collapsed Settings room (v0.93.3): a Form of
+/// One collapsed Settings room (v0.93.4): a Form of
 /// that section's items with its own search pinned at
 /// the top filtering the room's groups by keyword.
 struct SettingsRoom<Content: View>: View {
@@ -1212,10 +1393,217 @@ struct SettingsRoom<Content: View>: View {
         Form {
             content(roomQuery)
         }
+        .listStyle(.insetGrouped)
         .searchable(text: $roomQuery,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search in \(title)…")
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Connectors room (v0.93.4, Glenn): Muse's arrangement —
+/// search, Available/Connected filter, Featured /
+/// Productivity / Messaging / AI agents sections.
+/// Connected means a real connection stands on this
+/// iPhone/core; the rest say how they get set up. No
+/// fake OAuth.
+struct ConnectorsRoomView: View {
+    let coreConfigured: Bool
+    let tokenStored: Bool
+    @State private var query = ""
+    @State private var filter = "Available"
+
+    private struct Entry: Identifiable {
+        let id: String
+        let name: String
+        let blurb: String
+        let section: String
+        let connected: Bool
+        let actionLabel: String
+    }
+
+    private var entries: [Entry] {
+        [
+            Entry(id: "core", name: "GUS core (your Mac)",
+                  blurb: "Tools, big models, Telegram and the phone line live there.",
+                  section: "Featured",
+                  connected: coreConfigured && tokenStored,
+                  actionLabel: "Set up in Communications"),
+            Entry(id: "telegram", name: "Telegram",
+                  blurb: "Message GUS and approve work from Telegram (set up on the Mac).",
+                  section: "Messaging", connected: false,
+                  actionLabel: "Set up on your Mac"),
+            Entry(id: "twilio", name: "Phone line (Twilio)",
+                  blurb: "GUS answers calls as your receptionist (set up on the Mac).",
+                  section: "Messaging", connected: false,
+                  actionLabel: "Set up on your Mac"),
+            Entry(id: "gmail", name: "Gmail",
+                  blurb: "Inbox cleanup and replies, archive never delete. One-time Gmail sign-in on your Mac.",
+                  section: "Productivity", connected: false,
+                  actionLabel: "Set up on your Mac"),
+            Entry(id: "calendar", name: "Google Calendar",
+                  blurb: "Scheduling and bookings. Not wired yet.",
+                  section: "Productivity", connected: false,
+                  actionLabel: "Coming"),
+            Entry(id: "drive", name: "Google Drive",
+                  blurb: "Files and documents. Not wired yet.",
+                  section: "Productivity", connected: false,
+                  actionLabel: "Coming"),
+            Entry(id: "orchestration", name: "AI Agents Orchestration",
+                  blurb: "Workflows calling on Muse, Dots, Grokbot, Hermes, OpenClaw, Cowork — Shield first.",
+                  section: "AI agents", connected: false,
+                  actionLabel: "Open the room above"),
+        ]
+    }
+
+    private var visible: [Entry] {
+        entries.filter { entry in
+            (filter == "Connected" ? entry.connected : true)
+                && (query.isEmpty
+                    || entry.name.lowercased().contains(query.lowercased())
+                    || entry.blurb.lowercased().contains(query.lowercased()))
+        }
+    }
+
+    var body: some View {
+        Section {
+            TextField("Search connectors", text: $query)
+                .autocorrectionDisabled()
+            Picker("", selection: $filter) {
+                Text("Available").tag("Available")
+                Text("Connected").tag("Connected")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text("Traffic through a connector passes Agent-Shield by default.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        if visible.isEmpty {
+            Section {
+                Text(filter == "Connected"
+                     ? "Nothing connected yet — switch to Available to set something up."
+                     : "No connectors match “\(query)”.")
+                    .font(.callout).foregroundColor(.secondary)
+            }
+        }
+        ForEach(["Featured", "Productivity", "Messaging", "AI agents"], id: \.self) { section in
+            let rows = visible.filter { $0.section == section }
+            if !rows.isEmpty {
+                Section {
+                    ForEach(rows) { entry in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(entry.name).fontWeight(.medium)
+                                Spacer()
+                                Text(entry.connected ? "Connected" : entry.actionLabel)
+                                    .font(.callout)
+                                    .foregroundColor(entry.connected ? .green : .secondary)
+                            }
+                            Text(entry.blurb)
+                                .font(.caption).foregroundColor(.secondary)
+                            Label("Agent-Shield protected by default",
+                                  systemImage: "shield.fill")
+                                .font(.caption2).foregroundColor(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    shelfHeader(section, "powerplug")
+                }
+            }
+        }
+    }
+}
+
+/// AI Agents Orchestration room (v0.93.4, Glenn): other
+/// AIs GUS can call on, each Shield-protected by default
+/// (persisted), plus saved workflow definitions. Honest
+/// v1: definitions save on this iPhone; the runner is
+/// coming — nothing pretends to execute.
+struct OrchestrationRoomView: View {
+    @State private var shieldOn: [String: Bool] = [:]
+    @State private var workflows: [String] = []
+    @State private var newWorkflow = ""
+
+    private let agents: [(id: String, name: String, blurb: String)] = [
+        ("muse", "Muse", "Meta's personal agent — collaborate and hand off work."),
+        ("dots", "Dots", "Call on Dots agents inside a workflow."),
+        ("grokbot", "Grokbot", "Grok-powered helper for research and drafts."),
+        ("hermes", "Hermes", "Hermes agent over the MCP front door."),
+        ("openclaw", "OpenClaw", "OpenClaw agents, gated like any delegate."),
+        ("cowork", "Cowork", "Claude Cowork for document and desk work."),
+        ("delegates", "GUS delegates (MCP)", "Agents already named as delegates — the live front door on your Mac."),
+    ]
+
+    private func shieldBinding(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { shieldOn[id] ?? true },
+            set: { value in
+                shieldOn[id] = value
+                UserDefaults.standard.set(
+                    value, forKey: "gus.orchestration.shield.\(id)")
+            })
+    }
+
+    var body: some View {
+        Section {
+            Text("Workflows that call on, control, use, and collaborate with other AIs. Every agent is protected by Agent-Shield by default — what GUS sends out and what comes back is scanned and receipted, unless you turn that agent's switch off.")
+                .font(.callout).foregroundColor(.secondary)
+        }
+        Section {
+            ForEach(agents, id: \.id) { agent in
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(agent.name, isOn: shieldBinding(agent.id))
+                    Text("\(agent.blurb) Shield switch on = scanned both ways.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            shelfHeader("Agents — Shield by default", "shield.fill")
+        }
+        Section {
+            if workflows.isEmpty {
+                Text("No workflows saved yet. Name one below — e.g. “Inbox triage: GUS → Muse → Shield receipt”.")
+                    .font(.callout).foregroundColor(.secondary)
+            } else {
+                ForEach(workflows, id: \.self) { name in
+                    HStack {
+                        Label(name, systemImage: "point.3.connected.trianglepath.dotted")
+                        Spacer()
+                        Button("Delete") {
+                            workflows.removeAll { $0 == name }
+                            UserDefaults.standard.set(
+                                workflows, forKey: "gus.orchestration.workflows")
+                        }
+                    }
+                }
+            }
+            TextField("Workflow name and steps", text: $newWorkflow)
+                .autocorrectionDisabled()
+            Button("Save workflow") {
+                let name = newWorkflow.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return }
+                workflows.append(name)
+                UserDefaults.standard.set(
+                    workflows, forKey: "gus.orchestration.workflows")
+                newWorkflow = ""
+            }
+            Text("Saved definitions live on this iPhone. The runner that executes them step by step is coming — saving today does not run anything.")
+                .font(.caption).foregroundColor(.secondary)
+        } header: {
+            shelfHeader("Workflows", "point.3.connected.trianglepath.dotted")
+        }
+        .onAppear {
+            for agent in agents {
+                let key = "gus.orchestration.shield.\(agent.id)"
+                shieldOn[agent.id] = UserDefaults.standard.object(
+                    forKey: key) as? Bool ?? true
+            }
+            workflows = UserDefaults.standard.stringArray(
+                forKey: "gus.orchestration.workflows") ?? []
+        }
     }
 }
