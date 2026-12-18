@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// v0.93.4 (Glenn): Settings in Muse's shape — Browser,
+/// v0.93.5 (Glenn): Settings in Muse's shape — Browser,
 /// Connectors, Computer use, File system access, Wallet,
 /// Secure credentials store, and AI Agents Orchestration
 /// join the sidebar. Every pane is honest: it wires to a
@@ -66,7 +66,7 @@ struct ConnectorRow: View {
     }
 }
 
-/// Connectors (v0.93.4): search + Available/Connected
+/// Connectors (v0.93.5): search + Available/Connected
 /// filter + sections (Featured, Productivity, Messaging,
 /// AI agents), Muse's arrangement. Connected means a
 /// real GUS connection stands today — read from the same
@@ -181,7 +181,7 @@ struct SettingsConnectorsView: View {
     }
 }
 
-/// AI Agents Orchestration (v0.93.4, Glenn): the roster
+/// AI Agents Orchestration (v0.93.5, Glenn): the roster
 /// of other AIs GUS can call on, each Shield-protected by
 /// default (persisted switch), plus saved workflow
 /// definitions. Honest v1: definitions save on this Mac;
@@ -309,7 +309,7 @@ struct SettingsOrchestrationView: View {
     }
 }
 
-/// Browser (v0.93.4): the honest surface — GUS browses
+/// Browser (v0.93.5): the honest surface — GUS browses
 /// through the Mac bridge's screen, Shield-scanned;
 /// there is no separate browser engine to configure yet.
 struct SettingsBrowserView: View {
@@ -326,7 +326,7 @@ struct SettingsBrowserView: View {
     }
 }
 
-/// Computer use (v0.93.4): screen observation and
+/// Computer use (v0.93.5): screen observation and
 /// driving — the Mac bridge grants, named plainly.
 struct SettingsComputerUseView: View {
     @ObservedObject var model: SettingsModel
@@ -342,7 +342,7 @@ struct SettingsComputerUseView: View {
     }
 }
 
-/// File system access (v0.93.4): the work-directory
+/// File system access (v0.93.5): the work-directory
 /// jail, read from the same detail Mac bridge reads.
 struct SettingsFileSystemView: View {
     @ObservedObject var model: SettingsModel
@@ -376,7 +376,7 @@ struct SettingsFileSystemView: View {
     }
 }
 
-/// Wallet (v0.93.4): GUS holds no card — the wallet is
+/// Wallet (v0.93.5): GUS holds no card — the wallet is
 /// the Governor's spend caps and today's spend, named
 /// honestly instead of a fake payment surface.
 struct SettingsWalletView: View {
@@ -403,7 +403,7 @@ struct SettingsWalletView: View {
     }
 }
 
-/// Secure credentials store (v0.93.4): vault status —
+/// Secure credentials store (v0.93.5): vault status —
 /// keys live in the vault/Keychain, never shown here.
 struct SettingsSecureStoreView: View {
     @ObservedObject var model: SettingsModel

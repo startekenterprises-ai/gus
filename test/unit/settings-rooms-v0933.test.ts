@@ -1,5 +1,5 @@
 /**
- * v0.93.4 (Settings redesign, Glenn 2026-12-17):
+ * v0.93.5 (Settings redesign, Glenn 2026-12-17):
  * Settings is a popup on both platforms with an X to
  * close (no Save button), 100% collapsed rooms,
  * search on the main list and inside each room.

@@ -1,7 +1,7 @@
 /**
  * v0.67.0: the app icon — the Didone G.
- * v0.93.4: squared ring G, curved corners, 90% of
- * the icon, gold-leaf texture kept (Glenn).
+ * v0.93.5: squared ring G, curved corners, 90% of
+ * the icon, brushed metallic gold champagne, gunmetal accents (Glenn 2026-12-18; gold leaf retired).
  * v0.68.0: per-platform geometry.
  *
  * The "Pure Spark" brush G is retired on both surfaces.
@@ -47,9 +47,9 @@ const MAC_ICON = "hosts/mac-app/Resources/AppIcon-1024.png.b64";
 
 /** The Didone G masters, as rebuilt in v0.68.0. */
 const IOS_ICON_SHA256 =
-  "6423573fe123568e7546e0f1148e616eb4c072b7a71be707fe81b23abac73a3f";
+  "6876e6122fef28f4089520fecdceb56c9313f1de333be9371921de9b62278a0f";
 const MAC_ICON_SHA256 =
-  "68d3bd61514ed750c72db7349773857831fbd4fd57cb9107fb5208914e70c4e3";
+  "0663d28cb960a652c519a2521a0214da8ce6d24c8caad1bb71801ccffe78baef";
 
 function decode(p: string): Buffer {
   return Buffer.from(read(p).trim(), "base64");
@@ -80,7 +80,7 @@ test("app icon: each surface carries its own squared-G master, built for its pla
   assert.equal(
     createHash("sha256").update(ios).digest("hex"),
     IOS_ICON_SHA256,
-    "the shipped iOS icon is the full-bleed squared-G gold-leaf artwork",
+    "the shipped iOS icon is the full-bleed squared-G champagne/gunmetal artwork",
   );
   // Mac: color type 6 (RGBA) — the alpha channel is what carries the
   // transparent margin and corners of the standard Dock geometry.
