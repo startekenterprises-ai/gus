@@ -819,21 +819,10 @@ struct WatchDisplayBoardView: View {
     private var boardFont: Font {
         let base = snapshot?.boardFontSize ?? 36
         let size = mode == .captions ? base * 0.6 : base
-        let weight: Font.Weight
-        switch snapshot?.boardFontWeight {
-        case "regular": weight = .regular
-        case "semibold": weight = .semibold
-        case "heavy": weight = .heavy
-        default: weight = .bold
-        }
-        let design: Font.Design
-        switch snapshot?.boardFontFamily {
-        case "rounded": design = .rounded
-        case "serif": design = .serif
-        case "monospaced": design = .monospaced
-        default: design = .default
-        }
-        return .system(size: size, weight: weight, design: design)
+        return IconformFont.board(
+            family: snapshot?.boardFontFamily ?? "default",
+            size: size,
+            weight: snapshot?.boardFontWeight ?? "bold")
     }
 
     private func saveDraft() {

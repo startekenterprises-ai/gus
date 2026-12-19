@@ -63,7 +63,7 @@ test("every speech path strips stage directions before the synthesizer", () => {
     "spoken form strips after the approval exemption",
   );
   assert.ok(
-    callSession.includes("let text = SpokenForm.stripStageDirections(rawText)"),
+    callSession.includes("let text = SpokenForm.collapseRepeats(SpokenForm.stripStageDirections(rawText))"),
     "speakText — both transports' last door — strips",
   );
   assert.ok(

@@ -1,5 +1,5 @@
 /**
- * v0.94.15: Watch display-logo crash (Glenn
+ * v0.94.18: Watch display-logo crash (Glenn
  * 2026-12-18: "Display logo button on iPhone for
  * watch still crashes when trying to launch").
  * Suspects hardened end to end: the picker no
@@ -22,12 +22,11 @@ const face = read("apps/ios/App/WatchFaceView.swift");
 const model = read("apps/ios/Watch/WatchCommunicatorModel.swift");
 const bridge = read("apps/ios/App/WatchBridge.swift");
 
-test("picker rides its own sheet, not the section", () => {
-  assert.ok(!face.includes(
+test("picker is the modifier, one sheet only (round 3)", () => {
+  assert.ok(face.includes(
     ".photosPicker(isPresented: $boardImagePicker"));
-  assert.match(face, /\.sheet\(isPresented: \$boardImagePicker\)/);
-  assert.match(face, /PhotosPicker\(selection: \$boardImageItem,/);
-  assert.match(face, /boardImagePicker = false/);
+  assert.doesNotMatch(face, /\.sheet\(isPresented: \$boardImagePicker\)/);
+  assert.equal((face.match(/\.sheet\(/g) ?? []).length, 1);
 });
 
 test("codec bounds: 512 px, 1.5 MB out, 25 MB in", () => {
@@ -51,11 +50,11 @@ test("no force unwraps in the logo path", () => {
   }
 });
 
-test("version 0.94.15 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.15"'));
+test("version 0.94.18 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.18"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.15"'));
+    .includes('GUS_VERSION = "0.94.18"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.15;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.15"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.18;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.18"').length - 1, 2);
 });

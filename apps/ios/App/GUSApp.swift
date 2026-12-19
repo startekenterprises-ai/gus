@@ -22,6 +22,7 @@ final class GUSAppDelegate: NSObject, UIApplicationDelegate {
         // swept; then an install with no pick standing
         // (fresh, or one whose pick was the retired
         // General) settles on Gus, the default assistant.
+        IconformFont.register()
         WildcardSession.sweepOrphanedPick()
         LocalBrain.settleDefaultPersona()
         _ = ModelLibrary.shared

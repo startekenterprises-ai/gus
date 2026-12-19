@@ -69,6 +69,14 @@ struct WatchFaceSection: View {
     @State private var boardImageRevision =
         UserDefaults.standard.integer(forKey: "gus.watch.boardImageRevision")
     @State private var boardPreviewImage: UIImage?
+    /// Re-entrancy guard + breadcrumb (v0.94.18):
+    /// the board-image door crashed on launch three
+    /// rounds running, each time a little further.
+    /// Every step names itself in UserDefaults before
+    /// it runs; if the app dies mid-step, the next
+    /// visit says exactly where it stopped instead
+    /// of another silent crash report.
+    @State private var boardImageBusy = false
     /// Board type (v0.92.20, Glenn): family, size,
     /// weight for the wrist sign, synced in the
     /// snapshot (within a minute).
@@ -140,8 +148,11 @@ struct WatchFaceSection: View {
                 }
             }
             Button("Display board image — pick photo or logo") {
+                guard !boardImageBusy else { return }
+                Self.boardImageBreadcrumb("picker-open")
                 boardImagePicker = true
             }
+            .disabled(boardImageBusy)
             if UserDefaults.standard.data(forKey: "gus.watch.boardImageJPEG") != nil {
                 Button("Remove display board image", role: .destructive) {
                     saveBoardImage(nil)
@@ -152,6 +163,7 @@ struct WatchFaceSection: View {
                 Text("Rounded").tag("rounded")
                 Text("Serif").tag("serif")
                 Text("Monospaced").tag("monospaced")
+                Text("Iconform (GUS)").tag("iconform")
             }
             Picker("Display board size", selection: $boardFontSize) {
                 Text("Small").tag(28.0)
@@ -164,6 +176,11 @@ struct WatchFaceSection: View {
                 Text("Semibold").tag("semibold")
                 Text("Bold").tag("bold")
                 Text("Heavy").tag("heavy")
+            }
+            if boardFontFamily == "iconform" {
+                Text("Iconform is our squared GUS font — A-Z and 0-9; lowercase shows as uppercase.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             Text(boardName.isEmpty ? "Glenn" : boardName)
                 .font(boardPreviewFont)
@@ -214,56 +231,52 @@ struct WatchFaceSection: View {
         // crash suspect. It rides its own sheet with
         // the PhotosPicker view, the same shape as
         // every other picker door in the app.
-        .sheet(isPresented: $boardImagePicker) {
-            NavigationStack {
-                PhotosPicker(selection: $boardImageItem,
-                             matching: .images) {
-                    Label("Choose photo or logo",
-                          systemImage: "photo.on.rectangle")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity,
-                               maxHeight: .infinity)
-                }
-                .navigationTitle("Display board image")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
-                            boardImagePicker = false
-                        }
-                    }
-                }
-            }
-        }
+        // v0.94.18 (crash round 3): the picker is the
+        // .photosPicker MODIFIER now — the same shape
+        // as Chat, Call, and the avatar creator, which
+        // do not crash. The v0.94.11 sheet wrapping a
+        // PhotosPicker view was the only door of its
+        // kind, and it sat as a SECOND .sheet on this
+        // Section beside the face-preview sheet —
+        // two sheets on one view is a known SwiftUI
+        // presentation conflict. One sheet remains
+        // (preview); the picker needs none.
+        .photosPicker(isPresented: $boardImagePicker,
+                      selection: $boardImageItem,
+                      matching: .images)
         .onChange(of: boardImageItem) { _, item in
-            guard let item else { return }
-            boardImagePicker = false
+            guard let item, !boardImageBusy else { return }
+            boardImageBusy = true
+            Self.boardImageBreadcrumb("picked-loading")
             Task {
+                // Let the picker finish dismissing before
+                // any work starts — nothing heavy rides
+                // the presentation animation.
+                try? await Task.sleep(nanoseconds: 350_000_000)
                 let raw = try? await item.loadTransferable(type: Data.self)
-                // Raw cap (v0.93.1): a huge original is
-                // refused in plain words before any
-                // decode, never a jetsam crash.
                 if let raw, raw.count > BoardImageCodec.maxRawBytes {
                     await MainActor.run {
                         boardImageNote = "That image is too large to put on the Watch (over 25 MB) — pick a smaller copy. Nothing was changed."
                         boardImageItem = nil
+                        boardImageBusy = false
+                        Self.boardImageBreadcrumb("done")
                     }
                     return
                 }
-                // Thumbnail decode off the main actor
-                // (v0.93.1): ImageIO subsamples to wrist
-                // size, so a 48 MP pick never becomes a
-                // full-size bitmap in memory.
+                Self.boardImageBreadcrumb("picked-decoding")
                 let jpeg: Data? = await Task.detached(priority: .userInitiated) {
                     raw.flatMap { BoardImageCodec.boardJPEG(from: $0) }
                 }.value
                 await MainActor.run {
+                    Self.boardImageBreadcrumb("picked-saving")
                     if let jpeg {
                         saveBoardImage(jpeg)
                     } else {
                         boardImageNote = "That image couldn't be read — nothing was changed."
                     }
                     boardImageItem = nil
+                    boardImageBusy = false
+                    Self.boardImageBreadcrumb("done")
                 }
             }
         }
@@ -272,7 +285,18 @@ struct WatchFaceSection: View {
                 saveNote = note
             }
         }
-        .onAppear { loadBoardPreview() }
+        .onAppear {
+            // If the last attempt never reached "done",
+            // say where it stopped (v0.94.18) — a crash
+            // or a cancelled picker, named either way.
+            if let step = UserDefaults.standard.string(
+                forKey: "gus.watch.boardImageStep"),
+               step != "done" {
+                boardImageNote = "The last board-image attempt stopped at: \(step). If you cancelled the picker, ignore this — otherwise that step is where it crashed, and this note is the evidence."
+                Self.boardImageBreadcrumb("done")
+            }
+            loadBoardPreview()
+        }
     }
 
     /// Decode the stored board image at thumbnail
@@ -303,24 +327,16 @@ struct WatchFaceSection: View {
 }
 
 extension WatchFaceSection {
+    fileprivate static func boardImageBreadcrumb(_ step: String) {
+        UserDefaults.standard.set(step, forKey: "gus.watch.boardImageStep")
+    }
+
     /// Live preview of the board type picks, at
     /// wrist size, so the choice is made by eye.
     fileprivate var boardPreviewFont: Font {
-        let weight: Font.Weight
-        switch boardFontWeight {
-        case "regular": weight = .regular
-        case "semibold": weight = .semibold
-        case "heavy": weight = .heavy
-        default: weight = .bold
-        }
-        let design: Font.Design
-        switch boardFontFamily {
-        case "rounded": design = .rounded
-        case "serif": design = .serif
-        case "monospaced": design = .monospaced
-        default: design = .default
-        }
-        return .system(size: boardFontSize, weight: weight, design: design)
+        IconformFont.board(family: boardFontFamily,
+                           size: boardFontSize,
+                           weight: boardFontWeight)
     }
 
     /// Keep or clear the board image and sync it to
@@ -361,7 +377,8 @@ enum BoardImageCodec {
     /// nil and changes nothing.
     static func boardJPEG(from raw: Data) -> Data? {
         guard raw.count <= maxRawBytes,
-              let source = CGImageSourceCreateWithData(raw as CFData, nil)
+              let source = CGImageSourceCreateWithData(raw as CFData, nil),
+              CGImageSourceGetCount(source) > 0
         else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -372,14 +389,19 @@ enum BoardImageCodec {
         guard let thumb = CGImageSourceCreateThumbnailAtIndex(
             source, 0, options as CFDictionary)
         else { return nil }
-        let jpeg = UIImage(cgImage: thumb)
-            .jpegData(compressionQuality: 0.75)
         // Output cap (v0.94.11): what rides to the
         // wrist and into UserDefaults is bounded,
-        // whatever the pick was.
-        guard let jpeg, jpeg.count <= 1_500_000
-        else { return nil }
-        return jpeg
+        // whatever the pick was. v0.94.18: step the
+        // quality down before giving up — a noisy
+        // pano logo still lands instead of failing.
+        for quality in [0.75, 0.55, 0.35] {
+            if let jpeg = UIImage(cgImage: thumb)
+                .jpegData(compressionQuality: quality),
+               jpeg.count <= 1_500_000 {
+                return jpeg
+            }
+        }
+        return nil
     }
 }
 

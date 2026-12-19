@@ -189,7 +189,7 @@ test("look: shirt V, contrasting tie, seated square", () => {
   assert.match(creator, /mutating func frontStrip\(/);
   assert.match(creator, /Shirt V, tie, pocket square/);
   // Tie wider than the old 0.038 slab; navy since
-  // v0.94.15 (burgundy read as a red block).
+  // v0.94.18 (burgundy read as a red block).
   assert.match(creator, /halfWidth: 0\.021/);
   assert.match(creator, /let tie = AvatarSwatch\(name: "Tie", r: 0\.07,/);
   assert.match(creator, /Tie knot at the collar/);
@@ -224,14 +224,14 @@ test("look: bigger face patch, thinner glasses", () => {
   assert.match(creator, /eye line y 1\.692/);
 });
 
-test("version 0.94.15 in every spot", () => {
+test("version 0.94.18 in every spot", () => {
   assert.ok(read("package.json")
-    .includes('"version": "0.94.15"'));
+    .includes('"version": "0.94.18"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.15"'));
+    .includes('GUS_VERSION = "0.94.18"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal(
-    pbx.split("MARKETING_VERSION = 0.94.15;").length - 1, 8);
+    pbx.split("MARKETING_VERSION = 0.94.18;").length - 1, 8);
   assert.equal(
-    read("site-facts.json").split('"0.94.15"').length - 1, 2);
+    read("site-facts.json").split('"0.94.18"').length - 1, 2);
 });

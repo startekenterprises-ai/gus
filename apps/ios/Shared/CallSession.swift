@@ -4231,7 +4231,7 @@ final class CallSession: NSObject, ObservableObject {
         // ("(avatar winks)") is neither spoken nor shown,
         // whichever transport produced the segment. A
         // segment that was ONLY an aside says nothing.
-        let text = SpokenForm.stripStageDirections(rawText)
+        let text = SpokenForm.collapseRepeats(SpokenForm.stripStageDirections(rawText))
         guard !text.isEmpty else { return }
         speakingText = text
         // The live transcript's GUS row (v0.23.0): this

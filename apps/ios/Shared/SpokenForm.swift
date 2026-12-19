@@ -113,6 +113,35 @@ enum SpokenForm {
     /// Text with no action aside passes through
     /// byte-identical. Pure; mirrors stripStageDirections
     /// in the TS original.
+    /// Repetition guard (v0.94.16, Glenn's field shot:
+    /// "Red. Man Man Man Man Man Face Man…" — a vision
+    /// brain echoing its own labels). Three or more of
+    /// the same word in a row collapse to one, in speech
+    /// and transcript alike; two ("very very") is style
+    /// and stays.
+    static func collapseRepeats(_ text: String) -> String {
+        let words = text.split(separator: " ", omittingEmptySubsequences: true)
+        guard words.count > 2 else { return text }
+        func key(_ w: Substring) -> String {
+            w.lowercased().trimmingCharacters(
+                in: CharacterSet.alphanumerics.inverted)
+        }
+        var result: [Substring] = []
+        var i = 0
+        while i < words.count {
+            let k = key(words[i])
+            var j = i + 1
+            while j < words.count && !k.isEmpty && key(words[j]) == k { j += 1 }
+            if j - i >= 3 {
+                result.append(words[i])
+            } else {
+                result.append(contentsOf: words[i..<j])
+            }
+            i = j
+        }
+        return result.joined(separator: " ")
+    }
+
     static func stripStageDirections(_ text: String) -> String {
         let ns = text as NSString
         let matches = stageSegment.matches(

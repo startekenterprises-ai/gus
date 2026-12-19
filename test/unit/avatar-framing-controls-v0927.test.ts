@@ -62,11 +62,11 @@ test("pupil defaults on the eye line, keys versioned, drag clamped", () => {
   assert.match(macChat, /-160\), 160\)/);
 });
 
-test("version 0.94.15 in every spot", () => {
+test("version 0.94.18 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.94\.15/, p);
+    assert.match(read(p), /0\.94\.18/, p);
     assert.doesNotMatch(read(p), /0\.92\.6/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.15;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.18;/g) ?? []).length, 8);
 });

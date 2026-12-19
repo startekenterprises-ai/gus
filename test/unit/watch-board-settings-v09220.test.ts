@@ -39,7 +39,8 @@ test("board font options sync phone -> snapshot -> wrist", () => {
     assert.match(watchView, new RegExp(`snapshot\\?\\.${k}`));
   }
   assert.match(watchFace, /Display board font/);
-  assert.match(watchView, /\.system\(size: size, weight: weight, design: design\)/);
+  assert.match(watchView, /IconformFont\.board\(/);
+  assert.match(read("apps/ios/Watch/IconformFont.swift"), /\.system\(size: size, weight: w, design: design\)/);
 });
 
 test("no X; honest crown truth in Watch Settings (v0.93.8)", () => {
@@ -71,10 +72,10 @@ test("Settings: search top, version pinned, X not Save, rooms (v0.93.8)", () => 
   assert.equal((settings.match(/GUS v\\\(bundleVersion\)/g) ?? []).length, 1);
 });
 
-test("version 0.94.15 in every spot", () => {
+test("version 0.94.18 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.94\.15/, p);
+    assert.match(read(p), /0\.94\.18/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.15;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.18;/g) ?? []).length, 8);
 });

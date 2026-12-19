@@ -815,6 +815,28 @@ struct CallView: View {
             personaFaceButton(side: proxy.size.height * 0.96, fullBleed: true)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
+            // v0.94.16 (Glenn): full screen keeps the
+            // camera pop-up AND the glasses reflection,
+            // same as the normal call — avatar-only was
+            // dropping both layers. Room is plentiful
+            // here, so the PiP rides even with glasses on.
+            if eyeReflectionActive {
+                eyeReflectionPair(scale: 2.2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .offset(y: -proxy.size.height * 0.22)
+            }
+            if call.watchOn {
+                VStack {
+                    HStack {
+                        Spacer()
+                        cameraPiP
+                    }
+                    Spacer()
+                }
+                .padding(.top, 56)
+                .padding(.trailing, 14)
+                .offset(pipOffset)
+            }
             VStack(spacing: 8) {
                 if avatarOnlyControls {
                     avatarOnlyControlsOverlay
@@ -872,27 +894,33 @@ struct CallView: View {
                 topControlsRow(topClearance: 0)
             }
             framingPicker
-            HStack(spacing: 16) {
+            // v0.94.16: two rows — one row hyphenated
+            // "Cap-tions" and wrapped "Show full screen"
+            // over three lines on Glenn's phone.
+            HStack(spacing: 20) {
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
                     .font(.caption)
                     .foregroundColor(.white)
+                    .lineLimit(1)
+                    .fixedSize()
                 if showMovesButton {
                     Button { showMovesSheet = true } label: {
                         Label("Moves", systemImage: "figure.dance")
                             .font(.caption).fontWeight(.semibold)
+                            .lineLimit(1)
                     }
                     .accessibilityLabel("Moves — buttons for everything the avatar can do")
                 }
-                Button {
-                    avatarOnly = false
-                    avatarOnlyControls = false
-                } label: {
-                    Label("Show full screen",
-                          systemImage: "rectangle.expand.vertical")
-                        .font(.caption).fontWeight(.semibold)
-                }
             }
-            .padding(.horizontal, 24)
+            Button {
+                avatarOnly = false
+                avatarOnlyControls = false
+            } label: {
+                Label("Show full screen",
+                      systemImage: "rectangle.expand.vertical")
+                    .font(.caption).fontWeight(.semibold)
+                    .lineLimit(1)
+            }
             if inCall {
                 callDockRow
                     .padding(.horizontal, 10)
@@ -1037,7 +1065,7 @@ struct CallView: View {
             personaFaceButton(side: stageSide)
                 .frame(maxWidth: .infinity)
             if eyeReflectionActive {
-                eyeReflectionPair
+                eyeReflectionPair()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             // Camera controls pinned INSIDE the stage's
@@ -1325,8 +1353,8 @@ struct CallView: View {
     /// refreshed a few times a second — a reflection
     /// shimmers, it does not need to be live video, and
     /// the one preview surface stays the PiP's.
-    private var eyeReflectionPair: some View {
-        let diameter = CGFloat(eyeDiameter)
+    private func eyeReflectionPair(scale: CGFloat = 1) -> some View {
+        let diameter = CGFloat(eyeDiameter) * scale
         let glasses = eyeStyle == "glasses"
         return ZStack {
             if glasses {
@@ -1334,10 +1362,10 @@ struct CallView: View {
                 // through both lenses, mirrored-glasses read.
                 Capsule()
                     .fill(Color.black.opacity(0.85))
-                    .frame(width: CGFloat(eyeSpacing) + diameter * 2.6,
+                    .frame(width: CGFloat(eyeSpacing) * scale + diameter * 2.6,
                            height: max(3, diameter * 0.10))
             }
-            HStack(spacing: CGFloat(eyeSpacing)) {
+            HStack(spacing: CGFloat(eyeSpacing) * scale) {
                 // Dual lenses (v0.92.16): Both mode puts
                 // front in the left lens, rear in the
                 // right; otherwise both lenses mirror
@@ -1351,10 +1379,10 @@ struct CallView: View {
         // Generous hit area (v0.92.0): the pair is the
         // drag target, padded well past the circles so
         // the stage tap underneath can't steal it.
-        .frame(width: CGFloat(eyeSpacing) + diameter * 2 + 44,
+        .frame(width: CGFloat(eyeSpacing) * scale + diameter * 2 + 44,
                height: diameter + 44)
         .contentShape(Rectangle())
-        .offset(x: CGFloat(eyeDX), y: CGFloat(eyeDY))
+        .offset(x: CGFloat(eyeDX) * scale, y: CGFloat(eyeDY) * scale)
         .highPriorityGesture(
             DragGesture(minimumDistance: 2)
                 .onChanged { value in

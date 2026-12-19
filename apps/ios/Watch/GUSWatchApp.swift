@@ -20,6 +20,8 @@ struct GUSWatchApp: App {
     @State private var page = 0
     @State private var launchHandled = false
 
+    init() { IconformFont.register() }
+
     var body: some Scene {
         WindowGroup {
             Group {
