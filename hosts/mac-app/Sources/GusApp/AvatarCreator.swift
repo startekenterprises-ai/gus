@@ -69,6 +69,9 @@ enum AvatarAction: String, CaseIterable, Identifiable, Sendable {
     case bow
     case nod
     case spin
+    case turnAround
+    case jump
+    case dance
     var id: String { rawValue }
 }
 

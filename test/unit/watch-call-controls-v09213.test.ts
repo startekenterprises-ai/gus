@@ -108,11 +108,11 @@ test("help copy matches: crown volume, launch-into-call, Song mode limits", () =
   assert.match(entry!.body, /iOS does not share other apps' music/);
 });
 
-test("version 0.94.14 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.14"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.14/);
-  assert.equal((read("site-facts.json").match(/0\.94\.14/g) ?? []).length, 2);
+test("version 0.94.15 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.15"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.15/);
+  assert.equal((read("site-facts.json").match(/0\.94\.15/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.14/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.15/g) ?? []).length, 8);
 });

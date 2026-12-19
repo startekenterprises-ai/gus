@@ -228,6 +228,18 @@ struct CallView: View {
     /// gestures; like the PiP's, the offset is session
     /// state, not persisted. The toggle itself persists.
     @AppStorage("gus.camera.eyeReflection") private var eyeReflection = false
+    /// v0.94.15 (Glenn): glasses/pupil overlay options are back
+    /// for created/imported/library avatars too, but default
+    /// OFF there (auto-align seated it on cheeks, dumbbell
+    /// shot) — the operator opts in and adjusts manually.
+    @AppStorage("gus.camera.eyeReflectionCustom") private var eyeReflectionCustom = false
+    private var customOrLibraryAvatar: Bool {
+        customAvatar.isActive
+            || AvatarLibraryStore.shared.avatarID(forPersona: LocalBrain.activeStarter?.id) != nil
+    }
+    private var eyeReflectionOn: Bool {
+        customOrLibraryAvatar ? eyeReflectionCustom : eyeReflection
+    }
     /// Pupil alignment per framing (v0.92.0; keys
     /// versioned to gus.eye2 in v0.92.7 so alignments
     /// saved against the old cropped Face framing reset
@@ -352,15 +364,15 @@ struct CallView: View {
     /// framing — pupils only read on a big face — and
     /// disabling restores the framing from before.
     private func toggleEyeReflection() {
-        if eyeReflection {
-            eyeReflection = false
+        if eyeReflectionOn {
+            if customOrLibraryAvatar { eyeReflectionCustom = false } else { eyeReflection = false }
             if let prior = framingBeforeEye { avatarFraming = prior }
             framingBeforeEye = nil
         } else {
             framingBeforeEye = avatarFraming
             avatarFraming = "face"
             stageThumb = false
-            eyeReflection = true
+            if customOrLibraryAvatar { eyeReflectionCustom = true } else { eyeReflection = true }
         }
     }
     /// Reflection only makes sense with eyes on stage:
@@ -368,9 +380,8 @@ struct CallView: View {
     /// back to the full-stage camera untouched — the
     /// operator is never left without a self-view.
     private var eyeReflectionActive: Bool {
-        // v0.94.12: no glasses/pupil overlay on created/imported avatars — auto-align seated it on cheeks (dumbbell field shot).
-        eyeReflection && call.watchOn && !stageHidden && !customAvatar.isActive
-            && AvatarLibraryStore.shared.avatarID(forPersona: LocalBrain.activeStarter?.id) == nil
+        // v0.94.15: options restored for every avatar; custom/library default off via eyeReflectionCustom opt-in.
+        eyeReflectionOn && call.watchOn && !stageHidden
     }
     /// The collapsible control bar (v0.81.0): the mode
     /// line, the Watching pill and its controls, the
@@ -397,6 +408,12 @@ struct CallView: View {
     @State private var captureFlashOn = false
     @State private var didAutoStart = false
     @State private var showPersonaPicker = false
+    /// Moves cheat sheet (v0.94.15, Glenn): manual
+    /// buttons for every avatar skill, with the voice
+    /// phrase under each. Button visibility is a
+    /// persisted checkbox, toggled in the sheet itself.
+    @AppStorage("gus.avatar.showMovesButton") private var showMovesButton = true
+    @State private var showMovesSheet = false
     /// v0.36.0: the system camera sheet for the in-call
     /// camera button — presented only after the permission
     /// gate in openCamera() says the way is clear.
@@ -600,6 +617,11 @@ struct CallView: View {
             }
             .sheet(isPresented: $showPersonaPicker) {
                 PersonaPickerSheet()
+            }
+            .sheet(isPresented: $showMovesSheet) {
+                MovesCheatSheet(showMovesButton: $showMovesButton) { action in
+                    call.playAvatarAction(action)
+                }
             }
             .sheet(isPresented: $showPinSheet) {
                 pinSheet
@@ -854,6 +876,13 @@ struct CallView: View {
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
                     .font(.caption)
                     .foregroundColor(.white)
+                if showMovesButton {
+                    Button { showMovesSheet = true } label: {
+                        Label("Moves", systemImage: "figure.dance")
+                            .font(.caption).fontWeight(.semibold)
+                    }
+                    .accessibilityLabel("Moves — buttons for everything the avatar can do")
+                }
                 Button {
                     avatarOnly = false
                     avatarOnlyControls = false
@@ -1063,6 +1092,13 @@ struct CallView: View {
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
                     .font(.caption)
                     .accessibilityLabel("Closed captions over avatar-only")
+                if showMovesButton {
+                    Button { showMovesSheet = true } label: {
+                        Label("Moves", systemImage: "figure.dance")
+                            .font(.caption).fontWeight(.semibold)
+                    }
+                    .accessibilityLabel("Moves — buttons for everything the avatar can do")
+                }
             }
             .padding(.horizontal, 24)
             if eyeReflectionActive {
@@ -2610,7 +2646,7 @@ struct CallView: View {
                 watchMiniButton(
                     title: "Eye reflection",
                     systemImage: "eye",
-                    filled: eyeReflection
+                    filled: eyeReflectionOn
                 ) {
                     toggleEyeReflection()
                 }
@@ -3816,4 +3852,64 @@ private struct BroadcastPickerHost: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: RPSystemBroadcastPickerView, context: Context) {}
+}
+
+/// Moves cheat sheet (v0.94.15, Glenn): every skill
+/// the avatar can do as a big kid-friendly button,
+/// with the words that trigger it by voice underneath.
+/// Tap = do it now; the checkbox hides/shows the
+/// Moves button on the call screen.
+struct MovesCheatSheet: View {
+    @Binding var showMovesButton: Bool
+    let play: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    private let moves: [(String, String, String, String)] = [
+        ("Wave", "wave", "hand.wave", "say: wave"),
+        ("Nod", "nod", "checkmark.circle", "say: nod"),
+        ("Bow", "bow", "arrow.down.circle", "say: take a bow"),
+        ("Bend", "bend", "figure.stand", "say: bend over"),
+        ("Spin", "spin", "arrow.triangle.2.circlepath", "say: spin around"),
+        ("Turn around", "turnAround", "arrow.uturn.left", "say: turn around"),
+        ("Face me", "faceMe", "face.smiling", "say: face me"),
+        ("Jump", "jump", "arrow.up.circle", "say: jump"),
+        ("Dance", "dance", "figure.dance", "say: dance"),
+    ]
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    Text("Tap a move, or just say it on the call.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(moves, id: \.1) { move in
+                            Button {
+                                play(move.1)
+                            } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: move.2).font(.title2)
+                                    Text(move.0).font(.headline)
+                                    Text(move.3).font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 92)
+                                .background(Color.secondary.opacity(0.12))
+                                .cornerRadius(16)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(move.0) — \(move.3)")
+                        }
+                    }
+                    Toggle("Show the Moves button on calls", isOn: $showMovesButton)
+                        .font(.subheadline)
+                }
+                .padding(20)
+            }
+            .navigationTitle("Moves")
+            .toolbar {
+                Button("Done") { dismiss() }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
 }

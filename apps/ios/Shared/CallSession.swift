@@ -476,8 +476,22 @@ final class CallSession: NSObject, ObservableObject {
     func noteAvatarAction(in text: String) {
         let padded = " " + text.lowercased() + " "
         let action: String?
-        if padded.contains(" spin ") || padded.contains("turn around") {
+        // v0.94.15 (Glenn): face-me before turn so
+        // "turn around and face me" lands facing him;
+        // spin is a full 360 ending facing forward.
+        if padded.contains("face me") || padded.contains("face forward")
+            || padded.contains("face the camera") || padded.contains("turn back") {
+            action = "faceMe"
+        } else if padded.contains(" spin ") || padded.contains("spin around") {
             action = "spin"
+        } else if padded.contains("turn around") {
+            action = "turnAround"
+        } else if padded.contains(" dance") || padded.contains("dancing") {
+            action = "dance"
+        } else if padded.contains(" jump") || padded.contains("hop ") {
+            action = "jump"
+        } else if padded.contains("bend over") || padded.contains("bend down") {
+            action = "bend"
         } else if padded.contains("wave")
             && (padded.contains("both arms")
                 || padded.contains("both hands")
@@ -495,9 +509,14 @@ final class CallSession: NSObject, ObservableObject {
             action = nil
         }
         if let action {
-            avatarActionName = action
-            avatarActionSeq += 1
+            playAvatarAction(action)
         }
+    }
+    /// Manual Moves buttons (v0.94.15): same channel
+    /// the voice scan uses, tapped instead of spoken.
+    func playAvatarAction(_ action: String) {
+        avatarActionName = action
+        avatarActionSeq += 1
     }
     /// Kokoro's playback amplitude, 0...1 — the call
     /// screen's avatar moves its mouth with this (v0.15.5).

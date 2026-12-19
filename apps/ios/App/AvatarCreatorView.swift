@@ -48,6 +48,9 @@ extension AvatarAction {
         case .bow: return "Bow"
         case .nod: return "Nod"
         case .spin: return "Spin"
+        case .turnAround: return "Turn"
+        case .jump: return "Jump"
+        case .dance: return "Dance"
         }
     }
 
@@ -57,7 +60,10 @@ extension AvatarAction {
         case .wave: return "Raises a hand and waves hello."
         case .bow: return "Bows from the waist."
         case .nod: return "Nods, friendly and brief."
-        case .spin: return "Turns all the way around once."
+        case .spin: return "Turns all the way around once, ending facing you."
+        case .turnAround: return "Turns 180 degrees; say face me to come back."
+        case .jump: return "A happy little jump."
+        case .dance: return "A short happy dance."
         }
     }
 }
@@ -469,7 +475,7 @@ struct AvatarCreatorView: View {
                     Text(action.stepLabel).tag(action)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .onChange(of: options.action) { _, _ in
                 regenerate()
             }
@@ -486,7 +492,7 @@ struct AvatarCreatorView: View {
             .disabled(generating || !previewed
                       || options.action == .idle)
             if options.action == .idle {
-                Text("Idle needs no trying — pick Wave, Bow, Nod, or Spin and tap Try it to see it on the stage.")
+                Text("Idle needs no trying — pick Wave, Bow, Spin, Jump, or Dance and tap Try it to see it on the stage.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

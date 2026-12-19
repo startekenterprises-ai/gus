@@ -1,5 +1,5 @@
 /**
- * v0.94.14: call-screen declutter (Glenn 2026-12-18
+ * v0.94.15: call-screen declutter (Glenn 2026-12-18
  * field shots). Too much was squeezed in: the Vision
  * camera button sat off-screen at the bottom, the
  * composer was cut, top-bar labels truncated
@@ -73,11 +73,11 @@ test("brain menu rows say less", () => {
   assert.ok(!brain.includes("— in use"));
 });
 
-test("version 0.94.14 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.14"'));
+test("version 0.94.15 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.15"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.14"'));
+    .includes('GUS_VERSION = "0.94.15"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.14"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.15;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.15"').length - 1, 2);
 });

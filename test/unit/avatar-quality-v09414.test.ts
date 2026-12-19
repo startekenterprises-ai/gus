@@ -7,4 +7,4 @@ test("quality: linear colors, smoother, tapered, GLB export",()=>{
  assert.ok(a.includes("format conversion creates no quality"));
  assert.ok(r("apps/ios/App/AvatarCreatorView.swift").includes("Export .glb"));
 });
-test("version 0.94.14",()=>{assert.ok(r("package.json").includes('"version": "0.94.14"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.94.14;").length-1,8);});
+test("version 0.94.15",()=>{assert.ok(r("package.json").includes('"version": "0.94.15"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.94.15;").length-1,8);});
