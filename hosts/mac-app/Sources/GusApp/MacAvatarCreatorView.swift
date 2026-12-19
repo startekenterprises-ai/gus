@@ -112,6 +112,7 @@ struct MacAvatarCreatorView: View {
     @State private var options =
         AvatarCreatorPalette.presets[0]
     @State private var tab: MacAvatarCreatorTab = .photos
+    @State private var showAdvanced = false // v0.94.13 kid-friendly, default off
     @State private var source: PhotoSource = .take
     @State private var captureSlot: MacAvatarPhotoSlot =
         .front
@@ -140,6 +141,7 @@ struct MacAvatarCreatorView: View {
                 options: options,
                 frontPhoto: thumbnails[.front])
             tabBar
+            Toggle("Advanced", isOn: $showAdvanced)
             tabContent
                 .frame(maxWidth: .infinity,
                        alignment: .leading)
@@ -190,15 +192,15 @@ struct MacAvatarCreatorView: View {
         case .photos:
             photosTab
         case .body:
-            MacAvatarBodyTab(options: $options)
+            MacAvatarBodyTab(options: $options, showAdvanced: showAdvanced)
         case .head:
-            MacAvatarHeadTab(options: $options)
+            MacAvatarHeadTab(options: $options, showAdvanced: showAdvanced)
         case .outfit:
-            MacAvatarOutfitTab(options: $options)
+            MacAvatarOutfitTab(options: $options, showAdvanced: showAdvanced)
         case .glasses:
             MacAvatarGlassesTab(options: $options)
         case .shoes:
-            MacAvatarShoesTab(options: $options)
+            MacAvatarShoesTab(options: $options, showAdvanced: showAdvanced)
         case .action:
             MacAvatarActionTab(options: $options)
         }
@@ -568,6 +570,7 @@ struct MacAvatarPreviewCard: View {
 
 struct MacAvatarBodyTab: View {
     @Binding var options: AvatarCreatorOptions
+    var showAdvanced: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -591,6 +594,12 @@ struct MacAvatarBodyTab: View {
                 }
             }
             HStack(spacing: 8) {
+                ForEach([("Slim", 0.85), ("Regular", 1.0), ("Broad", 1.2)], id: \.0) { name, value in
+                    Button(name) { options.build = value }.buttonStyle(.bordered)
+                }
+            }
+            if showAdvanced {
+            HStack(spacing: 8) {
                 Text("Slim").font(.caption)
                 Slider(value: $options.build,
                        in: 0.8...1.25)
@@ -610,6 +619,7 @@ struct MacAvatarBodyTab: View {
                 }
             }
             .frame(maxWidth: 320, alignment: .leading)
+            }
         }
     }
 
@@ -625,6 +635,7 @@ struct MacAvatarBodyTab: View {
 
 struct MacAvatarHeadTab: View {
     @Binding var options: AvatarCreatorOptions
+    var showAdvanced: Bool = false
     @State private var describeText = ""
     @State private var describeNote: String?
 
@@ -638,7 +649,8 @@ struct MacAvatarHeadTab: View {
                 }
             }
             .frame(maxWidth: 320, alignment: .leading)
-            Picker("Hair color",
+            Toggle("Glasses", isOn: $options.glasses)
+            if showAdvanced { Picker("Hair color",
                    selection: $options.hairColorIndex) {
                 ForEach(Array(AvatarCreatorPalette
                     .hairColors.enumerated()),
@@ -679,6 +691,7 @@ struct MacAvatarHeadTab: View {
                     .fixedSize(horizontal: false,
                                vertical: true)
             }
+            }
         }
     }
 
@@ -697,6 +710,7 @@ struct MacAvatarHeadTab: View {
 
 struct MacAvatarOutfitTab: View {
     @Binding var options: AvatarCreatorOptions
+    var showAdvanced: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -710,8 +724,7 @@ struct MacAvatarOutfitTab: View {
             .frame(maxWidth: 320, alignment: .leading)
             Picker("Outfit color",
                    selection: $options.outfitColorIndex) {
-                ForEach(Array(AvatarCreatorPalette
-                    .outfitColors.enumerated()),
+                ForEach(Array((showAdvanced ? AvatarCreatorPalette.outfitColors : Array(AvatarCreatorPalette.outfitColors.prefix(4))).enumerated()),
                     id: \.offset) { index, swatch in
                     Text(swatch.name).tag(index)
                 }
@@ -740,6 +753,7 @@ struct MacAvatarGlassesTab: View {
 
 struct MacAvatarShoesTab: View {
     @Binding var options: AvatarCreatorOptions
+    var showAdvanced: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -747,8 +761,7 @@ struct MacAvatarShoesTab: View {
                 .font(.headline)
             Picker("Shoe color",
                    selection: $options.shoeColorIndex) {
-                ForEach(Array(AvatarCreatorPalette
-                    .shoeColors.enumerated()),
+                ForEach(Array((showAdvanced ? AvatarCreatorPalette.shoeColors : Array(AvatarCreatorPalette.shoeColors.prefix(4))).enumerated()),
                     id: \.offset) { index, swatch in
                     Text(swatch.name).tag(index)
                 }

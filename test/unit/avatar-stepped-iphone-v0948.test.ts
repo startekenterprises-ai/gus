@@ -1,5 +1,5 @@
 /**
- * v0.94.11: the iPhone avatar creator gets the same
+ * v0.94.14: the iPhone avatar creator gets the same
  * Avaturn-style stepped tabs the Mac sheet got in
  * v0.94.7 — Photos → Body → Head → Outfit → Glasses
  * → Shoes → Action, starting on Photos — instead of
@@ -228,14 +228,14 @@ test("library save, cancel restore, export retained", () => {
   assert.match(view, /fully original StarTek meshes/);
 });
 
-test("version 0.94.11 in every spot", () => {
+test("version 0.94.14 in every spot", () => {
   assert.ok(read("package.json")
-    .includes('"version": "0.94.11"'));
+    .includes('"version": "0.94.14"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.11"'));
+    .includes('GUS_VERSION = "0.94.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal(
-    pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
+    pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
   assert.equal(
-    read("site-facts.json").split('"0.94.11"').length - 1, 2);
+    read("site-facts.json").split('"0.94.14"').length - 1, 2);
 });

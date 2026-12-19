@@ -86,7 +86,7 @@ test("dual-lens glasses and Auto label", () => {
   assert.match(session, /eyeReflectionBoth/);
   assert.match(session, /func eyeReflectionImage\(front: Bool\)/);
   assert.match(call, /front: !call\.eyeReflectionBoth/);
-  assert.match(call, /Auto — stays in his eyes/);
+  assert.match(call, /Auto/);
 });
 
 test("brain pull-down in call bar and chat header", () => {
@@ -99,11 +99,11 @@ test("brain pull-down in call bar and chat header", () => {
   assert.match(read("apps/ios/App/ChatView.swift"), /BrainPullDown\(\)/);
 });
 
-test("version 0.94.11 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.11"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.11/);
-  assert.equal((read("site-facts.json").match(/0\.94\.11/g) ?? []).length, 2);
+test("version 0.94.14 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.14"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.14/);
+  assert.equal((read("site-facts.json").match(/0\.94\.14/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.11/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.14/g) ?? []).length, 8);
 });

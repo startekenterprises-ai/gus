@@ -118,11 +118,11 @@ test("board: single tap switches mode, double tap calls/ends", () => {
   assert.match(watchView, /Double-tap ends \(v0\.92\.19\)/);
 });
 
-test("version 0.94.11 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.11"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.11/);
+test("version 0.94.14 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.14"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.14/);
   const facts = read("site-facts.json");
-  assert.equal((facts.match(/0\.94\.11/g) ?? []).length, 2);
+  assert.equal((facts.match(/0\.94\.14/g) ?? []).length, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.11;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.14;/g) ?? []).length, 8);
 });

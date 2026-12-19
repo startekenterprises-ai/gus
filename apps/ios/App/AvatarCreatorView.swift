@@ -103,6 +103,7 @@ struct AvatarCreatorView: View {
     @State private var confirmed = false
     @State private var backup: Data?
     @State private var exportURL: URL?
+    @State private var exportGLBURL: URL?
     @State private var describeText = ""
     @State private var describeNote: String?
     @State private var frontPhoto: UIImage?
@@ -128,6 +129,8 @@ struct AvatarCreatorView: View {
     /// Current step (v0.94.8); the creator opens on
     /// Photos, like the Mac sheet.
     @State private var tab: AvatarCreatorTab = .photos
+    /// v0.94.13 kid-friendly: detail behind Advanced, default off.
+    @State private var showAdvanced = false
     /// Rising sequence for the Action step's "Try
     /// it": each tap bumps it and the preview stage
     /// plays options.action once. Idle plays nothing.
@@ -141,6 +144,7 @@ struct AvatarCreatorView: View {
                     previewStage
                     framingPicker
                     tabBar
+                    Toggle("Advanced", isOn: $showAdvanced).font(.subheadline)
                     tabContent
                     actionButtons
                     if let error {
@@ -261,7 +265,7 @@ struct AvatarCreatorView: View {
                 // IO while the sheet is presenting.
                 RoundedRectangle(cornerRadius: 28)
                     .fill(Color.secondary.opacity(0.12))
-                    .frame(width: 220, height: 320)
+                    .frame(width: 240, height: 340)
                     .overlay {
                         VStack(spacing: 10) {
                             Image(systemName:
@@ -307,7 +311,7 @@ struct AvatarCreatorView: View {
                     customActive: previewed,
                     revision: previewRevision,
                     stockModelFile: "seed.vrm"),
-                side: 320)
+                side: framing == "full" ? 205 : 300)
             Spacer()
         }
     }
@@ -389,10 +393,21 @@ struct AvatarCreatorView: View {
     private var bodyTab: some View {
         VStack(alignment: .leading, spacing: 16) {
             presetPicker
-            buildControls
-            swatchRow(title: "Skin tone",
-                      swatches: AvatarCreatorPalette.skins,
-                      selection: $options.skinIndex)
+            HStack(spacing: 10) {
+                ForEach([("Slim", 0.85), ("Regular", 1.0), ("Broad", 1.2)], id: \.0) { name, value in
+                    Button { options.build = value; regenerate() } label: {
+                        VStack { Image(systemName: "figure.stand").font(.title2); Text(name) }
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    }.buttonStyle(.bordered)
+                    .tint(abs(options.build - value) < 0.05 ? .accentColor : .secondary)
+                }
+            }
+            if showAdvanced {
+                buildControls
+                swatchRow(title: "Skin tone",
+                          swatches: AvatarCreatorPalette.skins,
+                          selection: $options.skinIndex)
+            }
         }
     }
 
@@ -402,7 +417,8 @@ struct AvatarCreatorView: View {
     private var headTab: some View {
         VStack(alignment: .leading, spacing: 16) {
             headControls
-            describeBox
+            Toggle("Glasses", isOn: $options.glasses)
+            if showAdvanced { describeBox }
         }
     }
 
@@ -428,7 +444,7 @@ struct AvatarCreatorView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Shoes").font(.headline)
             swatchRow(title: "Shoe color",
-                      swatches: AvatarCreatorPalette.shoeColors,
+                      swatches: showAdvanced ? AvatarCreatorPalette.shoeColors : Array(AvatarCreatorPalette.shoeColors.prefix(4)),
                       selection: $options.shoeColorIndex)
             Text("Tap Preview to see the change on the stage.")
                 .font(.caption)
@@ -870,19 +886,20 @@ struct AvatarCreatorView: View {
                 }
             }
             .pickerStyle(.segmented)
-            if options.hairStyle != .bald
-                || options.facialHair != .none {
+            if showAdvanced && (options.hairStyle != .bald
+                || options.facialHair != .none) {
                 swatchRow(title: "Hair color",
                           swatches: AvatarCreatorPalette.hairColors,
                           selection: $options.hairColorIndex)
             }
-            Picker("Facial hair",
+            if showAdvanced { Picker("Facial hair",
                    selection: $options.facialHair) {
                 ForEach(AvatarFacialHair.allCases) { style in
                     Text(style.rawValue).tag(style)
                 }
             }
             .pickerStyle(.segmented)
+            }
         }
     }
 
@@ -896,7 +913,7 @@ struct AvatarCreatorView: View {
             }
             .pickerStyle(.segmented)
             swatchRow(title: "Outfit color",
-                      swatches: AvatarCreatorPalette.outfitColors,
+                      swatches: showAdvanced ? AvatarCreatorPalette.outfitColors : Array(AvatarCreatorPalette.outfitColors.prefix(4)),
                       selection: $options.outfitColorIndex)
             if options.outfit == .suit {
                 Text("Suit comes with shirt, tie, and pocket square.")
@@ -952,6 +969,11 @@ struct AvatarCreatorView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+            }
+            if let exportGLBURL, FileManager.default.fileExists(atPath: exportGLBURL.path) {
+                ShareLink(item: exportGLBURL) {
+                    Label("Export .glb", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                }.buttonStyle(.bordered)
             }
             Text("Export shares the .vrm file — it works in other VRM apps and on the Mac. A clean stylized character, not a photo scan; selfie-made avatars are a later tier.")
                 .font(.caption)
@@ -1043,8 +1065,12 @@ struct AvatarCreatorView: View {
                     try data.write(to: url,
                                    options: .atomic)
                     exportURL = url
+                    let glbURL = FileManager.default.temporaryDirectory.appendingPathComponent("my-gus-avatar.glb")
+                    try AvatarCreator.makeGLB(snapshot).write(to: glbURL, options: .atomic)
+                    exportGLBURL = glbURL
                 } catch {
                     exportURL = nil
+                    exportGLBURL = nil
                 }
             }
         }

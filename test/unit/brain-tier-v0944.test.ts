@@ -46,11 +46,11 @@ test("nobody forced into a download by the tier change", () => {
     /if ModelStore\.isPresent\(GUSModelManifest\.brainVision\)/);
 });
 
-test("version 0.94.11 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.11"'));
+test("version 0.94.14 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.14"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.11"'));
+    .includes('GUS_VERSION = "0.94.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.11"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.14"').length - 1, 2);
 });

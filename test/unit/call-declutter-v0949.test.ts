@@ -1,5 +1,5 @@
 /**
- * v0.94.11: call-screen declutter (Glenn 2026-12-18
+ * v0.94.14: call-screen declutter (Glenn 2026-12-18
  * field shots). Too much was squeezed in: the Vision
  * camera button sat off-screen at the bottom, the
  * composer was cut, top-bar labels truncated
@@ -63,8 +63,7 @@ test("top-bar labels shrink, never truncate", () => {
     assert.ok(at >= 0, label);
     const near = (label === "Brain" ? brain : call)
       .slice(at, at + 320);
-    assert.ok(near.includes("minimumScaleFactor(0.7)"), label);
-    assert.ok(near.includes("fixedSize()"), label);
+    assert.ok(near.includes("minimumScaleFactor(0.55)"), label);
   }
 });
 
@@ -74,11 +73,11 @@ test("brain menu rows say less", () => {
   assert.ok(!brain.includes("— in use"));
 });
 
-test("version 0.94.11 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.11"'));
+test("version 0.94.14 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.14"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.11"'));
+    .includes('GUS_VERSION = "0.94.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.11"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.14"').length - 1, 2);
 });

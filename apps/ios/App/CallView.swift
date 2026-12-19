@@ -368,7 +368,9 @@ struct CallView: View {
     /// back to the full-stage camera untouched — the
     /// operator is never left without a self-view.
     private var eyeReflectionActive: Bool {
-        eyeReflection && call.watchOn && !stageHidden
+        // v0.94.12: no glasses/pupil overlay on created/imported avatars — auto-align seated it on cheeks (dumbbell field shot).
+        eyeReflection && call.watchOn && !stageHidden && !customAvatar.isActive
+            && AvatarLibraryStore.shared.avatarID(forPersona: LocalBrain.activeStarter?.id) == nil
     }
     /// The collapsible control bar (v0.81.0): the mode
     /// line, the Watching pill and its controls, the
@@ -784,10 +786,13 @@ struct CallView: View {
     /// restores the full call screen, so controls are
     /// never stranded.
     private var avatarOnlyStage: some View {
+        GeometryReader { proxy in
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
-            personaFaceButton(side: 520)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // v0.94.12: ~6 inches tall on Pro Max — avatar fills whole screen, centered.
+            personaFaceButton(side: proxy.size.height * 0.96, fullBleed: true)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
             VStack(spacing: 8) {
                 if avatarOnlyControls {
                     avatarOnlyControlsOverlay
@@ -826,6 +831,7 @@ struct CallView: View {
             avatarOnlyHintSeen = true
         }
         .accessibilityLabel("Avatar only — tap once to show controls, tap again to hide them")
+        }
     }
 
     /// The avatar-only controls overlay (v0.94.9):
@@ -847,7 +853,6 @@ struct CallView: View {
             HStack(spacing: 16) {
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
                     .font(.caption)
-                    .fixedSize()
                     .foregroundColor(.white)
                 Button {
                     avatarOnly = false
@@ -1057,7 +1062,6 @@ struct CallView: View {
                 .accessibilityLabel("Avatar only — hide everything except the avatar; tap to restore")
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
                     .font(.caption)
-                    .fixedSize()
                     .accessibilityLabel("Closed captions over avatar-only")
             }
             .padding(.horizontal, 24)
@@ -1115,8 +1119,8 @@ struct CallView: View {
                     Text("Glasses").tag("glasses")
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 170)
-                Button(eyeAutoActive ? "Auto ✓" : "Auto — stays in his eyes") {
+                .frame(maxWidth: 170)
+                Button(eyeAutoActive ? "Auto ✓" : "Auto") {
                     eyeAutoAlign = true
                     eyeManualOverride = false
                 }
@@ -2017,10 +2021,10 @@ struct CallView: View {
                     }
                     Text("Persona")
                         .font(.caption2)
+                        .frame(maxWidth: .infinity)
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .fixedSize()
+                        .minimumScaleFactor(0.55)
                 }
             }
             .accessibilityLabel("Persona — switch persona mid-call; voice and brain follow, the call keeps going")
@@ -2139,8 +2143,7 @@ struct CallView: View {
                     .font(.caption2)
                     .foregroundColor(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .fixedSize()
+                    .minimumScaleFactor(0.55)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -2476,7 +2479,7 @@ struct CallView: View {
             stockModelFile: stock)
     }
 
-    private func personaFaceButton(side: CGFloat) -> some View {
+    private func personaFaceButton(side: CGFloat, fullBleed: Bool = false) -> some View {
         Group {
             if vrmStageActive {
                 // The VRM stage (v0.76.0; framing v0.77.0):
@@ -2495,7 +2498,7 @@ struct CallView: View {
                             actionName: call.avatarActionName,
                             actionSeq: call.avatarActionSeq,
                             modelFile: vrmModelFile,
-                            side: side,
+                            side: side, fullBleed: fullBleed,
                             onEyePositions: { lx, ly, rx, ry in
                                 noteEyePositions(lx, ly, rx, ry)
                             })
@@ -3206,8 +3209,7 @@ private struct CallControlButton: View {
                     .font(.caption2)
                     .foregroundColor(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .fixedSize()
+                    .minimumScaleFactor(0.55)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())

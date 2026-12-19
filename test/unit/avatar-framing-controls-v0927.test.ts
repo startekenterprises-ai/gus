@@ -34,7 +34,7 @@ test("stage heights capped so composer + Vision dock stay visible", () => {
   assert.match(callView, /case "face": return inCall \? 248 : 300/);
   assert.match(callView, /case "full": return inCall \? 272 : 340/);
   assert.match(callView, /case "face": return inCall \? 240 : 288/);
-  assert.match(vrmFace, /framing == "full" \? min\(side \* 1\.86, 360\) : side/);
+  assert.match(vrmFace, /framing == "full" \? min\(side \* 1\.86, fullBleed \? 980 : 360\) : side/);
   assert.doesNotMatch(callView, /484/);
   assert.match(macStage, /case "full": return 400/);
   assert.match(macStage, /case "face": return 300/);
@@ -62,11 +62,11 @@ test("pupil defaults on the eye line, keys versioned, drag clamped", () => {
   assert.match(macChat, /-160\), 160\)/);
 });
 
-test("version 0.94.11 in every spot", () => {
+test("version 0.94.14 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.94\.11/, p);
+    assert.match(read(p), /0\.94\.14/, p);
     assert.doesNotMatch(read(p), /0\.92\.6/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.11;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.94\.14;/g) ?? []).length, 8);
 });

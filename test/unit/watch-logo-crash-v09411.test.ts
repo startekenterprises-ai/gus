@@ -1,5 +1,5 @@
 /**
- * v0.94.11: Watch display-logo crash (Glenn
+ * v0.94.14: Watch display-logo crash (Glenn
  * 2026-12-18: "Display logo button on iPhone for
  * watch still crashes when trying to launch").
  * Suspects hardened end to end: the picker no
@@ -51,11 +51,11 @@ test("no force unwraps in the logo path", () => {
   }
 });
 
-test("version 0.94.11 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.11"'));
+test("version 0.94.14 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.14"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.11"'));
+    .includes('GUS_VERSION = "0.94.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.11"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.14"').length - 1, 2);
 });

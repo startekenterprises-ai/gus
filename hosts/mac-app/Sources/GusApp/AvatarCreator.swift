@@ -211,7 +211,8 @@ private struct MeshBuilder {
                          uv: (Double, Double) = (0, 0)) -> UInt32 {
         positions.append(p)
         normals.append(n.normalized)
-        colors.append(Vec3(x: c.r, y: c.g, z: c.b))
+        // v0.94.14: palette is sRGB, glTF vertex colors are linear — writing raw made navy render light blue and white shoes grey.
+        colors.append(Vec3(x: pow(c.r, 2.2), y: pow(c.g, 2.2), z: pow(c.b, 2.2)))
         joints.append(bone)
         tags.append(tag)
         tagCenters.append(center)
@@ -233,8 +234,8 @@ private struct MeshBuilder {
                             tagMouth: Bool = false) {
         let white = AvatarSwatch(name: "White",
                                  r: 1, g: 1, b: 1)
-        let lon = 24
-        let lat = 18
+        let lon = 32
+        let lat = 24
         let theta0 = thetaCenter - thetaSpan / 2
         let theta1 = thetaCenter + thetaSpan / 2
         var grid: [[UInt32]] = []
@@ -292,8 +293,8 @@ private struct MeshBuilder {
     mutating func ellipsoid(center: Vec3, radii: Vec3,
                             color: AvatarSwatch, bone: Int,
                             tag: VertexTag = .none) {
-        let lon = 28
-        let lat = 20
+        let lon = 36
+        let lat = 26
         var grid: [[UInt32]] = []
         for i in 0...lat {
             let phi = Double.pi * Double(i) / Double(lat)
@@ -327,13 +328,14 @@ private struct MeshBuilder {
     }
 
     mutating func cylinder(from: Vec3, to: Vec3, radius: Double,
-                           color: AvatarSwatch, bone: Int) {
+                           color: AvatarSwatch, bone: Int,
+                           radiusEnd: Double? = nil) {
         let axis = (to - from).normalized
         let helper = abs(axis.y) < 0.9
             ? Vec3(x: 0, y: 1, z: 0) : Vec3(x: 1, y: 0, z: 0)
         let u = axis.cross(helper).normalized
         let v = axis.cross(u).normalized
-        let seg = 20
+        let seg = 28
         var ringA: [UInt32] = []
         var ringB: [UInt32] = []
         for j in 0...seg {
@@ -341,7 +343,7 @@ private struct MeshBuilder {
             let dir = u * cos(t) + v * sin(t)
             ringA.append(vertex(from + dir * radius, dir,
                                 color, bone: bone))
-            ringB.append(vertex(to + dir * radius, dir,
+            ringB.append(vertex(to + dir * (radiusEnd ?? radius), dir,
                                 color, bone: bone))
         }
         for j in 0..<seg {
@@ -418,7 +420,7 @@ private struct MeshBuilder {
         profile: [(y: Double, rx: Double, rz: Double)],
         color: AvatarSwatch, bone: Int
     ) {
-        let seg = 28
+        let seg = 36
         var rings: [[UInt32]] = []
         for row in profile {
             var ring: [UInt32] = []
@@ -431,7 +433,8 @@ private struct MeshBuilder {
                 let n = Vec3(x: cos(t) / max(row.rx, 0.001),
                              y: 0,
                              z: sin(t) / max(row.rz, 0.001))
-                ring.append(vertex(p, n, color, bone: bone))
+                let shade = 0.90 + 0.10 * max(0, sin(t))
+                ring.append(vertex(p, n, AvatarSwatch(name: color.name, r: min(color.r*shade,1), g: min(color.g*shade,1), b: min(color.b*shade,1)), bone: bone))
             }
             rings.append(ring)
         }
@@ -571,7 +574,10 @@ enum AvatarCreator {
         "aa", "ih", "ou", "ee", "oh", "blink", "happy",
     ]
 
-    static func makeVRM(_ o: AvatarCreatorOptions) -> Data {
+    /// GLB is the same glTF minus VRMC_vrm (v0.94.14): format conversion creates no quality — mesh/materials do — but GLB tools can open it.
+    static func makeGLB(_ o: AvatarCreatorOptions) -> Data { make(o, vrm: false) }
+    static func makeVRM(_ o: AvatarCreatorOptions) -> Data { make(o, vrm: true) }
+    private static func make(_ o: AvatarCreatorOptions, vrm: Bool) -> Data {
         let skin = AvatarCreatorPalette.skins[
             min(max(o.skinIndex, 0),
                 AvatarCreatorPalette.skins.count - 1)]
@@ -652,7 +658,7 @@ enum AvatarCreator {
         // — Glenn's full-body field shot read the
         // v0.94.1 head small against the torso, so
         // the head grew and the torso narrowed).
-        let headRadii = Vec3(x: 0.104, y: 0.132, z: 0.110)
+        let headRadii = Vec3(x: 0.110, y: 0.140, z: 0.114)
         let hasPhoto = o.facePhotoJPEG != nil
         // With a photo, the shell under its feathered
         // edge sits a shade deeper than skin, so the
@@ -905,17 +911,17 @@ enum AvatarCreator {
                         color: outfit, bone: upper)
             m.cylinder(from: Vec3(x: side * 0.22, y: 1.46, z: 0),
                        to: Vec3(x: side * 0.50, y: 1.46, z: 0),
-                       radius: 0.047 * w, color: outfit,
-                       bone: upper)
+                       radius: 0.054 * w, color: outfit,
+                       bone: upper, radiusEnd: 0.044 * w)
             m.ellipsoid(center: Vec3(x: side * 0.50, y: 1.46, z: 0),
                         radii: Vec3(x: 0.042, y: 0.042, z: 0.042),
                         color: o.outfit == .suit ? outfit : skin,
                         bone: lower)
             m.cylinder(from: Vec3(x: side * 0.50, y: 1.46, z: 0),
                        to: Vec3(x: side * 0.74, y: 1.46, z: 0.085),
-                       radius: 0.038 * w,
+                       radius: 0.044 * w,
                        color: o.outfit == .suit ? outfit : skin,
-                       bone: lower)
+                       bone: lower, radiusEnd: 0.034 * w)
             if o.outfit == .suit {
                 // Shirt cuff at the wrist.
                 m.cylinder(from: Vec3(x: side * 0.695, y: 1.46, z: 0.069),
@@ -937,12 +943,12 @@ enum AvatarCreator {
                         color: skin, bone: hand)
             m.cylinder(from: Vec3(x: side * 0.10, y: 0.94, z: 0),
                        to: Vec3(x: side * 0.10, y: 0.50, z: 0),
-                       radius: 0.068 * w, color: pants,
-                       bone: thigh)
+                       radius: 0.078 * w, color: pants,
+                       bone: thigh, radiusEnd: 0.058 * w)
             m.cylinder(from: Vec3(x: side * 0.10, y: 0.50, z: 0),
                        to: Vec3(x: side * 0.10, y: 0.10, z: 0),
-                       radius: 0.047 * w, color: pants,
-                       bone: shin)
+                       radius: 0.056 * w, color: pants,
+                       bone: shin, radiusEnd: 0.040 * w)
             // Sneaker (v0.94.7): white sole strip,
             // upper, rounded toe box, heel, laces —
             // not a grey blob. The sole is always
@@ -970,7 +976,7 @@ enum AvatarCreator {
 
         return assemble(mesh: m, lenses: lenses,
                         face: face, leftFace: leftFace,
-                        rightFace: rightFace, options: o)
+                        rightFace: rightFace, options: o, vrm: vrm)
     }
 
     /// Expression deltas from vertex tags: mouth
@@ -1039,7 +1045,8 @@ enum AvatarCreator {
                                  face: MeshBuilder,
                                  leftFace: MeshBuilder,
                                  rightFace: MeshBuilder,
-                                 options o: AvatarCreatorOptions)
+                                 options o: AvatarCreatorOptions,
+                                 vrm: Bool)
         -> Data {
         let h = min(max(o.height, 0.85), 1.15)
         var bin = Data()
@@ -1290,8 +1297,8 @@ enum AvatarCreator {
                 // travels inside the file.
                 "extras": ["gusAction": o.action.rawValue],
             ],
-            "extensionsUsed": ["VRMC_vrm"],
-            "extensions": [
+            "extensionsUsed": vrm ? ["VRMC_vrm"] : [],
+            "extensions": vrm ? [
                 "VRMC_vrm": [
                     "specVersion": "1.0",
                     "meta": [
@@ -1319,7 +1326,7 @@ enum AvatarCreator {
                     "humanoid": ["humanBones": humanBones],
                     "expressions": ["preset": preset],
                 ],
-            ],
+            ] : [:],
             "scene": 0,
             "scenes": [[
                 "name": "Scene",
@@ -1335,7 +1342,7 @@ enum AvatarCreator {
                     "doubleSided": true,
                     "pbrMetallicRoughness": [
                         "baseColorFactor": [1, 1, 1, 1],
-                        "roughnessFactor": 0.75,
+                        "roughnessFactor": 0.62,
                         "metallicFactor": 0,
                     ],
                 ],

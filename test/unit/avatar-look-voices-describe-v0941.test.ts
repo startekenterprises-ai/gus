@@ -33,10 +33,10 @@ test("framing: stage opens at the host's framing, full width capped", () => {
 
 test("proportions: human head, tapered torso, smoother mesh", () => {
   // v0.94.7: bigger head (~1/7), lathed torso.
-  assert.match(creator, /let headRadii = Vec3\(x: 0\.104, y: 0\.132, z: 0\.110\)/);
+  assert.match(creator, /let headRadii = Vec3\(x: 0\.110, y: 0\.140, z: 0\.114\)/);
   assert.match(creator, /Continuous tapered torso \(v0\.94\.7\)/);
-  assert.match(creator, /let lon = 28/);
-  assert.match(creator, /let seg = 20/);
+  assert.match(creator, /let lon = 36/);
+  assert.match(creator, /let seg = 28/);
 });
 
 test("describe box: words set controls on-device, named back", () => {
@@ -69,11 +69,11 @@ test("Mac parity: same creator file, choices, describe, create", () => {
   assert.match(macModel, /func createAvatar\(options: AvatarCreatorOptions\)/);
 });
 
-test("version 0.94.11 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.11"'));
+test("version 0.94.14 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.14"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.11"'));
+    .includes('GUS_VERSION = "0.94.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.11"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.14"').length - 1, 2);
 });

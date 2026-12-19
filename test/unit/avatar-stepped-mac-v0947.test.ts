@@ -174,7 +174,7 @@ test("camera permission copy covers avatar photos", () => {
 test("look: head ~1/7, lathed torso, narrower hips", () => {
   // Head height 0.264 m on a ~1.81 m figure.
   assert.match(creator,
-    /let headRadii = Vec3\(x: 0\.104, y: 0\.132, z: 0\.110\)/);
+    /let headRadii = Vec3\(x: 0\.110, y: 0\.140, z: 0\.114\)/);
   assert.match(creator, /~1\/7 of the ~1\.81 m figure/);
   // One continuous lathe, not stacked ellipsoids:
   // shoulders rx 0.172, waist 0.138, hips 0.146.
@@ -189,7 +189,7 @@ test("look: shirt V, contrasting tie, seated square", () => {
   assert.match(creator, /mutating func frontStrip\(/);
   assert.match(creator, /Shirt V, tie, pocket square/);
   // Tie wider than the old 0.038 slab; navy since
-  // v0.94.11 (burgundy read as a red block).
+  // v0.94.14 (burgundy read as a red block).
   assert.match(creator, /halfWidth: 0\.021/);
   assert.match(creator, /let tie = AvatarSwatch\(name: "Tie", r: 0\.07,/);
   assert.match(creator, /Tie knot at the collar/);
@@ -203,8 +203,8 @@ test("look: elbow bend, tapered hand, sneaker", () => {
   // stage's z-rotation lowering keeps the bend.
   assert.match(creator,
     /to: Vec3\(x: side \* 0\.74, y: 1\.46, z: 0\.085\)/);
-  assert.match(creator, /radius: 0\.047 \* w, color: outfit/);
-  assert.match(creator, /radius: 0\.038 \* w/);
+  assert.match(creator, /radius: 0\.054 \* w, color: outfit/);
+  assert.match(creator, /radius: 0\.044 \* w/);
   assert.match(creator, /thumb hint/);
   assert.match(creator, /Shirt cuff at the wrist/);
   // Sneaker: light sole strip, toe box, laces.
@@ -224,14 +224,14 @@ test("look: bigger face patch, thinner glasses", () => {
   assert.match(creator, /eye line y 1\.692/);
 });
 
-test("version 0.94.11 in every spot", () => {
+test("version 0.94.14 in every spot", () => {
   assert.ok(read("package.json")
-    .includes('"version": "0.94.11"'));
+    .includes('"version": "0.94.14"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.11"'));
+    .includes('GUS_VERSION = "0.94.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal(
-    pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
+    pbx.split("MARKETING_VERSION = 0.94.14;").length - 1, 8);
   assert.equal(
-    read("site-facts.json").split('"0.94.11"').length - 1, 2);
+    read("site-facts.json").split('"0.94.14"').length - 1, 2);
 });

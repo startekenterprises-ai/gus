@@ -146,7 +146,7 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   assert.ok(face.includes("let framing: String"), "the face view takes a framing");
   assert.ok(face.includes("gusVrm.setFraming"), "the coordinator forwards framing");
   assert.ok(face.includes("gusVrm.playAction"), "the coordinator forwards actions");
-  assert.ok(face.includes("RoundedRectangle(cornerRadius: 28)"), "full framing trades the circle for a rounded frame");
+  assert.ok(face.includes("RoundedRectangle(cornerRadius: fullBleed ? 0 : 28)"), "full framing trades the circle for a rounded frame");
   // The ask path: the operator's OWN turns are scanned
   // (spoken finals and typed sends — the two doors),
   // and the face's tap/long-press split lives in

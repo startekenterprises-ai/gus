@@ -73,6 +73,8 @@ struct VRMFaceView: View {
     /// reloads the stage with the other model.
     let modelFile: String
     var side: CGFloat = 232
+    /// v0.94.12: avatar-only full-bleed — stage fills screen height (~6in on Pro Max), no 360 cap, no rounded crop.
+    var fullBleed: Bool = false
     /// Auto-align eye positions (v0.92.8): the stage
     /// projects its eye bones to stage fractions
     /// (left x/y, right x/y, 0...1) ~5x/s; CallView
@@ -86,10 +88,10 @@ struct VRMFaceView: View {
         // composer and Vision dock stay on screen
         // (484 pushed them off the bottom);
         // Face/Upper are the square head framings.
-        framing == "full" ? min(side * 1.86, 360) : side
+        framing == "full" ? min(side * 1.86, fullBleed ? 980 : 360) : side
     }
     private var stageWidth: CGFloat {
-        framing == "full" ? stageHeight * 0.54 : side
+        framing == "full" ? stageHeight * 0.54 : (fullBleed ? side * 1.15 : side)
     }
 
     var body: some View {
@@ -122,7 +124,7 @@ struct VRMFaceView: View {
                 // the Upper circle mask cropped the head's
                 // top corners and hid the eyes (Glenn's
                 // Secret Agent shot).
-                .clipShape(RoundedRectangle(cornerRadius: 28))
+                .clipShape(RoundedRectangle(cornerRadius: fullBleed ? 0 : 28))
                 .animation(.easeInOut(duration: 0.45), value: framing)
             }
         }

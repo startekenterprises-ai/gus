@@ -341,7 +341,7 @@ struct BrainPullDown: View {
                         .font(.body)
                         .foregroundColor(.secondary)
                 }
-                Text("Brain")
+                Text("Brain").font(.caption2).lineLimit(1).minimumScaleFactor(0.55)
                     .font(.caption2)
                     .foregroundColor(.primary)
                     .lineLimit(1)
