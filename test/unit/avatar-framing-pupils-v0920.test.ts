@@ -29,8 +29,8 @@ test("framing options persisted, segmented under stage, both platforms", () => {
     assert.match(src, /Text\("Full body"\)\.tag\("full"\)/);
   }
   // Full body nearly fills stage height; Face is big.
-  assert.match(callView, /case "full": return inCall \? 360 : 340/);
-  assert.match(callView, /case "face": return inCall \? 320 : 300/);
+  assert.match(callView, /case "full": return inCall \? 272 : 340/);
+  assert.match(callView, /case "face": return inCall \? 248 : 300/);
   assert.match(vrmFace, /framing == "full" \? min\(side \* 1\.86, 360\) : side/);
   assert.match(macStage, /case "full": return 400/);
 });

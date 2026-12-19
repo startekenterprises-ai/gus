@@ -207,10 +207,37 @@ struct WatchFaceSection: View {
         // picker — no authorization, only the photo
         // picked — is the right door. Same fix in
         // Chat and Call.
-        .photosPicker(isPresented: $boardImagePicker, selection: $boardImageItem,
-                      matching: .images)
+        // v0.94.11 (Glenn: Display logo button still
+        // crashes on launch): the picker no longer
+        // presents from this List section through the
+        // ShelfFilter — that presentation path is the
+        // crash suspect. It rides its own sheet with
+        // the PhotosPicker view, the same shape as
+        // every other picker door in the app.
+        .sheet(isPresented: $boardImagePicker) {
+            NavigationStack {
+                PhotosPicker(selection: $boardImageItem,
+                             matching: .images) {
+                    Label("Choose photo or logo",
+                          systemImage: "photo.on.rectangle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity,
+                               maxHeight: .infinity)
+                }
+                .navigationTitle("Display board image")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            boardImagePicker = false
+                        }
+                    }
+                }
+            }
+        }
         .onChange(of: boardImageItem) { _, item in
             guard let item else { return }
+            boardImagePicker = false
             Task {
                 let raw = try? await item.loadTransferable(type: Data.self)
                 // Raw cap (v0.93.1): a huge original is
@@ -329,7 +356,7 @@ enum BoardImageCodec {
     static let maxRawBytes = 25_000_000
 
     /// Downscale a picked photo/logo to wrist size:
-    /// long edge capped at 800 px, JPEG, orientation
+    /// long edge capped at 512 px, JPEG, orientation
     /// baked in. A pick that won't decode returns
     /// nil and changes nothing.
     static func boardJPEG(from raw: Data) -> Data? {
@@ -339,13 +366,20 @@ enum BoardImageCodec {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 800,
+            kCGImageSourceThumbnailMaxPixelSize: 512,
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let thumb = CGImageSourceCreateThumbnailAtIndex(
             source, 0, options as CFDictionary)
         else { return nil }
-        return UIImage(cgImage: thumb).jpegData(compressionQuality: 0.8)
+        let jpeg = UIImage(cgImage: thumb)
+            .jpegData(compressionQuality: 0.75)
+        // Output cap (v0.94.11): what rides to the
+        // wrist and into UserDefaults is bounded,
+        // whatever the pick was.
+        guard let jpeg, jpeg.count <= 1_500_000
+        else { return nil }
+        return jpeg
     }
 }
 

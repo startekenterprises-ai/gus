@@ -314,7 +314,7 @@ struct BrainPullDown: View {
 
     var body: some View {
         Menu {
-            Section("Brain — switches on the next turn") {
+            Section("Brain — next turn") {
                 ForEach(GUSModelManifest.basicsEntriesOnThisDevice, id: \.id) { entry in
                     brainItem(entry)
                 }
@@ -325,7 +325,7 @@ struct BrainPullDown: View {
                 ModelStore.isPresent($0) || $0.id == current?.id
             }
             if !downloadedAdvanced.isEmpty {
-                Section("Downloaded, from Advanced") {
+                Section("Advanced, downloaded") {
                     ForEach(downloadedAdvanced, id: \.id) { entry in
                         brainItem(entry)
                     }
@@ -336,15 +336,17 @@ struct BrainPullDown: View {
                 ZStack {
                     Circle()
                         .fill(Color.secondary.opacity(0.12))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 40)
                     Image(systemName: "brain.head.profile")
                         .font(.body)
                         .foregroundColor(.secondary)
                 }
                 Text("Brain")
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundColor(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize()
             }
         }
         .accessibilityLabel(
@@ -365,12 +367,12 @@ struct BrainPullDown: View {
             pickCount += 1
         } label: {
             if current?.id == entry.id {
-                Label("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — in use",
+                Label(GUSModelManifest.displayNameOnThisDevice(for: entry),
                       systemImage: "checkmark")
             } else if downloaded {
-                Text("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — Downloaded")
+                Text(GUSModelManifest.displayNameOnThisDevice(for: entry))
             } else {
-                Label("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — download in Settings → Brain",
+                Label("\(GUSModelManifest.displayNameOnThisDevice(for: entry)) — in Settings",
                       systemImage: "arrow.down.circle")
             }
         }

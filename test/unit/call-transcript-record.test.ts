@@ -98,7 +98,7 @@ test("expanded bar keeps Quick/Balanced/Detailed and their description in view",
   // from the controls.
   assert.match(callView, /if stageThumb \|\| controlBarExpanded \{ return 116 \}/);
   assert.match(callView, /if stageThumb \|\| controlBarExpanded \{ return 104 \}/);
-  assert.match(callView, /controlBarExpanded \? 56 : 120/);
+  assert.match(callView, /inCall \? 64 : 120/);
   // The quality row and its one-line description ride
   // the expanded bar, directly under the vision modes.
   assert.match(callView, /watchQualityRow/);

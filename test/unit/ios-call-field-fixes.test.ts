@@ -98,7 +98,7 @@ test("the in-call stack fits: transcript floor down, share explainer shorter", (
   // the fold) and to 0 over the full-bleed camera; 120
   // remains the resting guarantee.
   assert.ok(
-    callView.includes("minHeight: fullBleedCamera ? 0 : (controlBarExpanded ? 56 : 120)"),
+    callView.includes("minHeight: fullBleedCamera ? 0 : (inCall ? 64 : 120)"),
     "the transcript floor is 120 at rest, stepping down for the expanded bar and the camera",
   );
   assert.ok(!callView.includes("minHeight: 170"), "the old 170 floor is gone — it pushed Share screen off the edge");

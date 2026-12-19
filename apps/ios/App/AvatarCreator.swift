@@ -191,7 +191,7 @@ private struct Vec3 {
 }
 
 private enum VertexTag {
-    case none, mouth, eye, brow
+    case none, mouth, eye, brow, photoMouth
 }
 
 /// Accumulates one skinned, vertex-colored mesh.
@@ -227,15 +227,16 @@ private struct MeshBuilder {
     mutating func facePatch(center: Vec3, radii: Vec3,
                             bone: Int,
                             thetaCenter: Double = Double.pi / 2,
-                            thetaSpan: Double = 1.76) {
+                            thetaSpan: Double = 1.76,
+                            phi0: Double = 0.45,
+                            phi1: Double = 2.30,
+                            tagMouth: Bool = false) {
         let white = AvatarSwatch(name: "White",
                                  r: 1, g: 1, b: 1)
         let lon = 24
         let lat = 18
         let theta0 = thetaCenter - thetaSpan / 2
         let theta1 = thetaCenter + thetaSpan / 2
-        let phi0 = 0.45
-        let phi1 = 2.30
         var grid: [[UInt32]] = []
         for i in 0...lat {
             let phi = phi0 + (phi1 - phi0)
@@ -253,10 +254,22 @@ private struct MeshBuilder {
                 let n = Vec3(x: d.x / max(radii.x, 0.001),
                              y: d.y / max(radii.y, 0.001),
                              z: d.z / max(radii.z, 0.001))
+                let u = Double(j) / Double(lon)
+                let v = Double(i) / Double(lat)
+                // Photo-mouth region (v0.94.10): the
+                // vertices over the photo's mouth carry
+                // a subtle speech morph, so lip-sync
+                // moves the photo itself instead of a
+                // modeled mouth disc floating below it
+                // (Glenn's 19:19 field shot).
+                let isMouth = tagMouth
+                    && abs(u - 0.5) < 0.17
+                    && v > 0.68 && v < 0.88
                 row.append(vertex(
                     p, n, white, bone: bone,
-                    uv: (Double(j) / Double(lon),
-                         Double(i) / Double(lat))))
+                    tag: isMouth ? .photoMouth : .none,
+                    center: Vec3(x: 0, y: 1.602, z: 0.10),
+                    uv: (u, v)))
             }
             grid.append(row)
         }
@@ -602,10 +615,16 @@ enum AvatarCreator {
         var leftFace = MeshBuilder()
         var rightFace = MeshBuilder()
         if o.facePhotoJPEG != nil {
+            // v0.94.10: the patch covers the front of
+            // the head — wider and taller than the
+            // v0.94.6 patch, which left a pale shell
+            // halo around the photo (Glenn's shot).
             face.facePatch(
                 center: Vec3(x: 0, y: 1.675, z: 0),
-                radii: Vec3(x: 0.107, y: 0.135, z: 0.113),
-                bone: head, thetaSpan: 2.05)
+                radii: Vec3(x: 0.109, y: 0.138, z: 0.116),
+                bone: head, thetaSpan: 2.35,
+                phi0: 0.30, phi1: 2.45,
+                tagMouth: true)
         }
         // Side photo patches (v0.94.6): angled around
         // the head so turning shows profile likeness,
@@ -634,17 +653,29 @@ enum AvatarCreator {
         // v0.94.1 head small against the torso, so
         // the head grew and the torso narrowed).
         let headRadii = Vec3(x: 0.104, y: 0.132, z: 0.110)
+        let hasPhoto = o.facePhotoJPEG != nil
+        // With a photo, the shell under its feathered
+        // edge sits a shade deeper than skin, so the
+        // blend reads as shadow, not a pale halo.
+        let shell = hasPhoto
+            ? AvatarSwatch(name: "Shell",
+                           r: skin.r * 0.88,
+                           g: skin.g * 0.86,
+                           b: skin.b * 0.84)
+            : skin
         m.ellipsoid(center: Vec3(x: 0, y: 1.675, z: 0),
                     radii: headRadii,
-                    color: skin, bone: head)
-        m.ellipsoid(center: Vec3(x: 0, y: 1.580, z: 0.012),
-                    radii: Vec3(x: 0.072, y: 0.070, z: 0.080),
-                    color: skin, bone: head)
-        let hasPhoto = o.facePhotoJPEG != nil
+                    color: shell, bone: head)
+        // Jaw/neck continuous with the head (v0.94.10):
+        // smaller, higher, same tone — the old jaw
+        // block read as a brown collar under the photo.
+        m.ellipsoid(center: Vec3(x: 0, y: 1.595, z: 0.010),
+                    radii: Vec3(x: 0.068, y: 0.062, z: 0.074),
+                    color: shell, bone: head)
         for side in [1.0, -1.0] {
-            m.ellipsoid(center: Vec3(x: side * 0.104, y: 1.66, z: 0),
-                        radii: Vec3(x: 0.016, y: 0.030, z: 0.026),
-                        color: skin, bone: head)
+            m.ellipsoid(center: Vec3(x: side * 0.102, y: 1.66, z: 0),
+                        radii: Vec3(x: 0.012, y: 0.024, z: 0.020),
+                        color: shell, bone: head)
             // With a front photo the photo carries the
             // eyes, brows, and nose; modeled ones would
             // poke through it. The mouth stays modeled
@@ -665,13 +696,19 @@ enum AvatarCreator {
                         radii: Vec3(x: 0.017, y: 0.030, z: 0.026),
                         color: skin, bone: head)
         }
-        m.ellipsoid(center: Vec3(x: 0, y: 1.588, z: 0.090),
-                    radii: Vec3(x: 0.028, y: 0.008, z: 0.010),
-                    color: lip, bone: head, tag: .mouth)
+        if !hasPhoto {
+            m.ellipsoid(center: Vec3(x: 0, y: 1.588, z: 0.090),
+                        radii: Vec3(x: 0.028, y: 0.008, z: 0.010),
+                        color: lip, bone: head, tag: .mouth)
+        }
 
         // Facial hair shell over the jaw; the mouth
         // protrudes past it so speech shapes still read.
-        if o.facialHair == .stubble {
+        if hasPhoto {
+            // The photo carries its own stubble/beard;
+            // a modeled shell under it read as a brown
+            // block (v0.94.10).
+        } else if o.facialHair == .stubble {
             m.ellipsoid(center: Vec3(x: 0, y: 1.583, z: 0.004),
                         radii: Vec3(x: 0.080, y: 0.078, z: 0.082),
                         color: stubble, bone: head)
@@ -706,7 +743,11 @@ enum AvatarCreator {
         // read boxy over the photo) centered on the
         // eye line y 1.692 so they sit on the photo's
         // eyes, not above them.
-        if o.glasses {
+        // v0.94.10: never model glasses over a front
+        // photo — Glenn's shot showed DOUBLE glasses,
+        // the photo's own plus boxy modeled frames.
+        // The toggle still rules preset-only avatars.
+        if o.glasses && !hasPhoto {
             for side in [1.0, -1.0] {
                 let cx = side * 0.038
                 let z = 0.108
@@ -737,7 +778,7 @@ enum AvatarCreator {
         // Neck and torso.
         m.cylinder(from: Vec3(x: 0, y: 1.46, z: 0),
                    to: Vec3(x: 0, y: 1.58, z: 0),
-                   radius: 0.042, color: skin, bone: neck)
+                   radius: 0.038, color: shell, bone: neck)
         // Continuous tapered torso (v0.94.7): ONE
         // lathed surface, shoulders 0.344 m wide at
         // build 1.0 narrowing to a 0.276 m waist —
@@ -770,19 +811,19 @@ enum AvatarCreator {
             // between them. The tie is wider and a
             // contrasting color (burgundy, or navy on
             // a burgundy suit), with a real knot.
-            let tie = o.outfitColorIndex == 3
-                ? AvatarSwatch(name: "Tie", r: 0.07,
-                               g: 0.13, b: 0.34)
-                : AvatarSwatch(name: "Tie", r: 0.42,
-                               g: 0.08, b: 0.14)
+            // Navy tie (v0.94.10): the Founder photo
+            // wears navy on navy; the burgundy block
+            // read as a red rectangle in Glenn's shot.
+            let tie = AvatarSwatch(name: "Tie", r: 0.07,
+                                   g: 0.13, b: 0.34)
             m.frontStrip(rows: [
-                (y: 1.505, halfWidth: 0.058,
+                (y: 1.505, halfWidth: 0.046,
                  edgeZ: 0.076, centerZ: 0.084),
-                (y: 1.42, halfWidth: 0.050,
+                (y: 1.42, halfWidth: 0.032,
                  edgeZ: 0.104, centerZ: 0.108),
                 (y: 1.32, halfWidth: 0.040,
                  edgeZ: 0.104, centerZ: 0.106),
-                (y: 1.22, halfWidth: 0.024,
+                (y: 1.22, halfWidth: 0.018,
                  edgeZ: 0.100, centerZ: 0.101),
                 (y: 1.16, halfWidth: 0,
                  edgeZ: 0.098, centerZ: 0.098),
@@ -969,6 +1010,20 @@ enum AvatarCreator {
                 let corner = abs(p.x - center.x) / 0.026
                 return Vec3(x: (p.x - center.x) * 0.35,
                             y: 0.012 * corner, z: 0.002)
+            case ("aa", .photoMouth):
+                return Vec3(x: 0,
+                            y: p.y < center.y ? -0.010 : 0.002,
+                            z: 0.002)
+            case ("ih", .photoMouth), ("ee", .photoMouth):
+                return Vec3(x: (p.x - center.x) * 0.25,
+                            y: 0, z: 0)
+            case ("ou", .photoMouth), ("oh", .photoMouth):
+                return Vec3(x: (p.x - center.x) * -0.20,
+                            y: p.y < center.y ? -0.006 : 0,
+                            z: 0.006)
+            case ("happy", .photoMouth):
+                return Vec3(x: (p.x - center.x) * 0.15,
+                            y: 0.004, z: 0)
             case ("happy", .brow):
                 return Vec3(x: 0, y: 0.006, z: 0)
             default:
@@ -1124,7 +1179,7 @@ enum AvatarCreator {
                   let data else { continue }
             photoPrimitives.append(meshPrimitive(
                 part, material: 2 + photoPrimitives.count,
-                withMorphs: false))
+                withMorphs: true))
             photoImageViews.append((addView(data), data))
         }
         let hasFace = !photoPrimitives.isEmpty
@@ -1202,6 +1257,7 @@ enum AvatarCreator {
             meshes.append([
                 "name": "FacePhoto\(i)",
                 "primitives": [primitive],
+                "extras": ["targetNames": expressionNames],
             ])
         }
 
@@ -1215,7 +1271,10 @@ enum AvatarCreator {
                 "morphTargetBinds": [[
                     "node": bodyNode, "index": index,
                     "weight": 1.0,
-                ]],
+                ]] + photoNodes.map { node in
+                    ["node": node, "index": index,
+                     "weight": 1.0] as [String: Any]
+                },
                 "isBinary": false,
                 "overrideBlink": "none",
                 "overrideLookAt": "none",

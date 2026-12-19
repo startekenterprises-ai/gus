@@ -74,7 +74,7 @@ test("streamline: 8B brains are Advanced bigger options with warning", () => {
 
 test("streamline: both brain menus offer downloaded Advanced brains", () => {
   for (const src of [picker, brainViews]) {
-    assert.ok(src.includes('Section("Downloaded, from Advanced")'));
+    assert.ok(src.includes('Section("Downloaded, from Advanced")') || src.includes('Section("Advanced, downloaded")'));
     assert.ok(src.includes("advancedEntries.filter"));
     assert.ok(src.includes("ModelStore.isPresent($0)"));
   }
@@ -110,12 +110,12 @@ test("streamline: persona pairings point at the new lineup", () => {
     'pairedBrainID: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'));
 });
 
-test("version 0.94.8 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.8"'));
+test("version 0.94.11 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.11"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.8"'));
+    .includes('GUS_VERSION = "0.94.11"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.8;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
   const facts = read("site-facts.json");
-  assert.equal(facts.split('"0.94.8"').length - 1, 2);
+  assert.equal(facts.split('"0.94.11"').length - 1, 2);
 });

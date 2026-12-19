@@ -719,6 +719,12 @@ struct AvatarCreatorView: View {
            slot == "front" {
             options.skinIndex = skin
         }
+        if slot == "front" {
+            // v0.94.10: a front photo carries its own
+            // glasses if it has them — modeled frames
+            // over it doubled them in Glenn's shot.
+            options.glasses = false
+        }
         // Face-centered, feathered texture off the
         // main actor (v0.94.6); same path whether the
         // photo came from guided selfies or upload.
@@ -776,7 +782,7 @@ struct AvatarCreatorView: View {
                     y: (1 - box.midY) * size.height)
                 cropSide = min(
                     max(box.width * size.width,
-                        box.height * size.height) * 1.9,
+                        box.height * size.height) * 1.45,
                     min(size.width, size.height))
             }
         }
@@ -809,7 +815,7 @@ struct AvatarCreatorView: View {
             if let gradient = CGGradient(
                 colorsSpace: CGColorSpaceCreateDeviceRGB(),
                 colors: colors,
-                locations: [0, 0.72, 1]) {
+                locations: [0, 0.84, 1]) {
                 cg.drawRadialGradient(
                     gradient,
                     startCenter: CGPoint(x: 256, y: 256),

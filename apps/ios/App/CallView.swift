@@ -163,6 +163,15 @@ struct CallView: View {
     /// restores. Closed captions ride over it when
     /// the persisted CC toggle is on.
     @State private var avatarOnly = false
+    /// Avatar-only controls overlay (v0.94.9, Glenn):
+    /// the watch pattern on iPhone — in avatar-only,
+    /// one tap shows the controls (top bar, framing,
+    /// Analyze Photo / Vision dock), another tap
+    /// hides them again. Double-tap still enters
+    /// avatar-only from the call screen; leaving is
+    /// the overlay's "Show full screen" button, so a
+    /// single tap never strands or ejects anyone.
+    @State private var avatarOnlyControls = false
     @AppStorage("gus.avatarOnly.captions") private var avatarOnlyCaptions = true
     @AppStorage("gus.avatarOnly.hintSeen") private var avatarOnlyHintSeen = false
     /// Edge-to-edge camera (v0.84.0): no avatar + Watching
@@ -471,7 +480,8 @@ struct CallView: View {
                         avatarOnlyStage
                     } else {
                     callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
-                        .padding(20)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                         // Over the camera picture every
                         // floating surface reads dark
                         // (v0.84.0): primary/secondary text,
@@ -685,7 +695,7 @@ struct CallView: View {
         // from spacing, the stage stepping down, the status
         // block compacting, and the transcript's floor —
         // never from the controls themselves.
-        VStack(spacing: controlBarExpanded || fullBleedCamera ? 10 : 16) {
+        VStack(spacing: inCall ? 8 : 16) {
             // The call-state controls (v0.50.0; floating
             // capsule since v0.50.1): while a call is live
             // they sit at the very top of the screen, above
@@ -779,7 +789,10 @@ struct CallView: View {
             personaFaceButton(side: 520)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             VStack(spacing: 8) {
-                if avatarOnlyCaptions {
+                if avatarOnlyControls {
+                    avatarOnlyControlsOverlay
+                }
+                if avatarOnlyCaptions && !avatarOnlyControls {
                     let caption = !call.liveReplyText.isEmpty
                         ? call.liveReplyText
                         : (call.turns.last?.replyText ?? "")
@@ -796,8 +809,8 @@ struct CallView: View {
                             .accessibilityLabel("Captions: \(caption)")
                     }
                 }
-                if !avatarOnlyHintSeen {
-                    Text("Avatar only — tap anywhere to bring controls back")
+                if !avatarOnlyHintSeen && !avatarOnlyControls {
+                    Text("Avatar only — tap once for controls, tap again to hide them")
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.75))
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -806,14 +819,61 @@ struct CallView: View {
                 }
             }
             .padding(.bottom, 36)
-            .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            avatarOnly = false
+            avatarOnlyControls.toggle()
             avatarOnlyHintSeen = true
         }
-        .accessibilityLabel("Avatar only — tap to restore call controls")
+        .accessibilityLabel("Avatar only — tap once to show controls, tap again to hide them")
+    }
+
+    /// The avatar-only controls overlay (v0.94.9):
+    /// everything the full screen carries that a call
+    /// might need — Speaker/Mute/Voice/Persona/Brain/
+    /// End up top (the same row, so muscle memory
+    /// holds), framing, captions, Analyze Photo and
+    /// Vision, and the way back to the full screen.
+    /// One tap on the avatar shows it, another hides
+    /// it (the watch pattern Glenn asked for); taps
+    /// ON the controls themselves never toggle it
+    /// away, because buttons consume their own taps.
+    private var avatarOnlyControlsOverlay: some View {
+        VStack(spacing: 10) {
+            if inCall {
+                topControlsRow(topClearance: 0)
+            }
+            framingPicker
+            HStack(spacing: 16) {
+                Toggle("Captions", isOn: $avatarOnlyCaptions)
+                    .font(.caption)
+                    .fixedSize()
+                    .foregroundColor(.white)
+                Button {
+                    avatarOnly = false
+                    avatarOnlyControls = false
+                } label: {
+                    Label("Show full screen",
+                          systemImage: "rectangle.expand.vertical")
+                        .font(.caption).fontWeight(.semibold)
+                }
+            }
+            .padding(.horizontal, 24)
+            if inCall {
+                callDockRow
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background { FloatingCapsuleBackground() }
+            }
+            Text("Tap the avatar again to hide controls")
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.7))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.black.opacity(0.55))
+        .cornerRadius(20)
+        .padding(.horizontal, 12)
     }
 
     @ViewBuilder
@@ -980,7 +1040,7 @@ struct CallView: View {
             }
         }
         .frame(height: stageHeight)
-        .padding(.top, 12)
+        .padding(.top, inCall ? 4 : 12)
         // Framing + pupil alignment (v0.92.0): always
         // reachable under the stage, never buried in
         // the collapsible bar (standing friction).
@@ -989,6 +1049,7 @@ struct CallView: View {
             HStack(spacing: 16) {
                 Button {
                     avatarOnly = true
+                    avatarOnlyControls = false
                 } label: {
                     Label("Avatar only", systemImage: "person.crop.rectangle")
                         .font(.caption).fontWeight(.semibold)
@@ -1015,10 +1076,13 @@ struct CallView: View {
         // composer and the Vision dock off the bottom
         // (Glenn could not start video from Full body).
         // The stage yields; mid-call controls never do.
+        // v0.94.9 (Glenn): the stage yields so the
+        // whole call fits one screen — Vision dock
+        // included — with no scrolling.
         switch avatarFraming {
-        case "face": return inCall ? 320 : 300
-        case "full": return inCall ? 360 : 340
-        default: return inCall ? 260 : 240
+        case "face": return inCall ? 248 : 300
+        case "full": return inCall ? 272 : 340
+        default: return inCall ? 216 : 240
         }
     }
 
@@ -1114,9 +1178,9 @@ struct CallView: View {
         if stageThumb || controlBarExpanded { return 104 }
         if transcriptExpanded && inCall { return 176 }
         switch avatarFraming {
-        case "face": return inCall ? 308 : 288
-        case "full": return inCall ? 194 : 183
-        default: return inCall ? 248 : 228
+        case "face": return inCall ? 240 : 288
+        case "full": return inCall ? 150 : 183
+        default: return inCall ? 208 : 228
         }
     }
 
@@ -1422,7 +1486,7 @@ struct CallView: View {
         // must read against all of it).
         VStack(spacing: controlBarExpanded || fullBleedCamera ? 2 : 6) {
             Text(LocalBrain.activeDisplayName)
-                .font(controlBarExpanded || fullBleedCamera ? .headline : .title3)
+                .font(inCall ? .headline : .title3)
                 .fontWeight(.semibold)
                 .foregroundColor(fullBleedCamera ? .white : .primary)
                 .multilineTextAlignment(.center)
@@ -1435,10 +1499,10 @@ struct CallView: View {
             // shrinks inside the screen's margins, never
             // hard-clips at the edges.
             Text(statusText)
-                .font(controlBarExpanded || fullBleedCamera ? .subheadline : .headline)
+                .font(inCall ? .subheadline : .headline)
                 .foregroundColor(fullBleedCamera ? .white : .primary)
                 .multilineTextAlignment(.center)
-                .lineLimit(controlBarExpanded || fullBleedCamera ? 2 : 3)
+                .lineLimit(inCall ? 1 : 3)
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1900,7 +1964,7 @@ struct CallView: View {
     /// too: Mute and End stay reachable in Live Vision
     /// exactly where they are here.
     private func topControlsRow(topClearance: CGFloat) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             speakerControl
 
             CallControlButton(
@@ -1946,14 +2010,17 @@ struct CallView: View {
                     ZStack {
                         Circle()
                             .fill(Color.secondary.opacity(0.12))
-                            .frame(width: 44, height: 44)
+                            .frame(width: 40, height: 40)
                         Image(systemName: "person.2.fill")
                             .font(.body)
                             .foregroundColor(.secondary)
                     }
                     Text("Persona")
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundColor(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .fixedSize()
                 }
             }
             .accessibilityLabel("Persona — switch persona mid-call; voice and brain follow, the call keeps going")
@@ -2063,15 +2130,17 @@ struct CallView: View {
                 ZStack {
                     Circle()
                         .fill(call.outputRouteIsSpeaker ? Color.accentColor : Color.secondary.opacity(0.12))
-                        .frame(width: 50, height: 50)
+                        .frame(width: 40, height: 40)
                     Image(systemName: call.outputRouteIsSpeaker ? "speaker.wave.2.fill" : "speaker.slash.fill")
                         .font(.title3)
                         .foregroundColor(call.outputRouteIsSpeaker ? .white : .secondary)
                 }
                 Text("Speaker")
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundColor(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize()
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -2442,7 +2511,7 @@ struct CallView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
-                            .onTapGesture(count: 2) { avatarOnly = true }
+                            .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
                             .onLongPressGesture { showPersonaPicker = true }
                     }
             } else {
@@ -2461,7 +2530,7 @@ struct CallView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
-                            .onTapGesture(count: 2) { avatarOnly = true }
+                            .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
                             .onLongPressGesture { showPersonaPicker = true }
                     }
             }
@@ -2890,8 +2959,8 @@ struct CallView: View {
         // is the screen; the transcript floats over its
         // lower third, never wallpapering it).
         .frame(maxWidth: .infinity,
-               minHeight: fullBleedCamera ? 0 : (controlBarExpanded ? 56 : 120),
-               maxHeight: fullBleedCamera ? 190 : .infinity,
+               minHeight: fullBleedCamera ? 0 : (inCall ? 64 : 120),
+               maxHeight: fullBleedCamera ? 190 : (transcriptExpanded ? .infinity : (inCall ? 96 : .infinity)),
                alignment: .topLeading)
         .padding(12)
         .background(fullBleedCamera
@@ -2951,7 +3020,7 @@ struct CallView: View {
                 .fontWeight(.semibold)
                 .foregroundColor(.secondary)
             Text(text)
-                .font(.callout)
+                .font(.subheadline)
                 .italic(italic)
                 .foregroundColor(tint)
                 .fixedSize(horizontal: false, vertical: true)
@@ -3128,15 +3197,17 @@ private struct CallControlButton: View {
                 ZStack {
                     Circle()
                         .fill(filled ? fillColor : Color.secondary.opacity(0.12))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 40, height: 40)
                     Image(systemName: systemImage)
                         .font(.body)
                         .foregroundColor(filled ? .white : .secondary)
                 }
                 Text(title)
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundColor(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize()
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -3647,9 +3718,9 @@ private struct CallRouteButton: View {
             ZStack {
                 Circle()
                     .fill(Color.secondary.opacity(0.12))
-                    .frame(width: 50, height: 50)
+                    .frame(width: 40, height: 40)
                 RoutePickerView()
-                    .frame(width: 50, height: 50)
+                    .frame(width: 40, height: 40)
             }
             Text("Devices")
                 .font(.caption)

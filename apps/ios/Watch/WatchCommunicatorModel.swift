@@ -1,4 +1,6 @@
 import AVFoundation
+import ImageIO
+import UIKit
 import Foundation
 import WatchConnectivity
 import WatchKit
@@ -175,8 +177,14 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         customAvatarData = groupDefaults?.data(
             forKey: WatchLink.customAvatarDefaultsKey)
             ?? Self.avatarPortraitFileData()
-        boardImageData = groupDefaults?.data(
-            forKey: WatchLink.boardImageDefaultsKey)
+        // Sanitized on load (v0.94.11): a board image
+        // stored by an older build can be full-size;
+        // decoding it in the board view's body was a
+        // wrist jetsam on launch. Bounded thumbnail
+        // or nothing.
+        boardImageData = Self.sanitizedBoardImage(
+            groupDefaults?.data(
+                forKey: WatchLink.boardImageDefaultsKey))
         recorder.onLevel = { [weak self] level in
             Task { @MainActor in self?.listeningLevel = level }
         }
@@ -589,12 +597,18 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             return
         }
         if kind == WatchLink.boardImageFileKind {
-            let data = (try? Data(contentsOf: url)) ?? Data()
-            boardImageData = data.isEmpty ? nil : data
-            if data.isEmpty {
-                groupDefaults?.removeObject(forKey: WatchLink.boardImageDefaultsKey)
-            } else {
+            let raw = (try? Data(contentsOf: url)) ?? Data()
+            // Bounded before it is kept or shown
+            // (v0.94.11): oversized or unreadable
+            // transfers clear the board image instead
+            // of crashing the wrist on decode.
+            let data = raw.isEmpty
+                ? nil : Self.sanitizedBoardImage(raw)
+            boardImageData = data
+            if let data {
                 groupDefaults?.set(data, forKey: WatchLink.boardImageDefaultsKey)
+            } else {
+                groupDefaults?.removeObject(forKey: WatchLink.boardImageDefaultsKey)
             }
             if let revision = info[WatchLink.revisionKey] as? Int {
                 groupDefaults?.set(
@@ -974,5 +988,35 @@ final class WatchUtteranceRecorder {
         running = false
         heardSpeech = false
         quietSince = nil
+    }
+}
+
+
+extension WatchCommunicatorModel {
+    /// Board-image bound (v0.94.11): ImageIO
+    /// thumbnail decode to 512 px, re-encoded JPEG
+    /// under 1.5 MB. Anything oversized, unreadable,
+    /// or not an image returns nil — the board shows
+    /// its pick-on-iPhone words instead of crashing.
+    static func sanitizedBoardImage(_ data: Data?) -> Data? {
+        guard let data, !data.isEmpty,
+              data.count <= 25_000_000,
+              let source = CGImageSourceCreateWithData(
+                data as CFData, nil),
+              CGImageSourceGetCount(source) > 0
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 512,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(
+            source, 0, options as CFDictionary),
+            let jpeg = UIImage(cgImage: thumb)
+                .jpegData(compressionQuality: 0.75),
+            jpeg.count <= 1_500_000
+        else { return nil }
+        return jpeg
     }
 }

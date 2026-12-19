@@ -70,7 +70,7 @@ test("transcript floor: the panel's frame declares a minHeight", () => {
   // full-bleed camera — under the same flexible height.
   assert.ok(
     panel.includes(
-      "minHeight: fullBleedCamera ? 0 : (controlBarExpanded ? 56 : 120)",
+      "minHeight: fullBleedCamera ? 0 : (inCall ? 64 : 120)",
     ),
     "transcriptPanel keeps its resting 120pt floor, stepping down for bar and camera",
   );
@@ -92,8 +92,8 @@ test("the stage is dominant, the thumbnail is the operator's choice (v0.81.0)", 
   // Upper keeps the 260/232 the stage opened with.
   // v0.92.7: capped so composer + Vision dock stay
   // on screen in every framing.
-  assert.ok(header.includes('case "face": return inCall ? 308 : 288'));
-  assert.ok(header.includes("default: return inCall ? 248 : 228"));
+  assert.ok(header.includes('case "face": return inCall ? 240 : 288'));
+  assert.ok(header.includes("default: return inCall ? 208 : 228"));
 });
 
 test("notices are capped while a call is live", () => {
@@ -111,7 +111,7 @@ test("notices are capped while a call is live", () => {
   // its own 3 lines.
   // v0.84.0: the status line compacts to 2 under the
   // expanded bar / full-bleed camera, 3 at rest.
-  assert.ok(status.includes(".lineLimit(controlBarExpanded || fullBleedCamera ? 2 : 3)"));
+  assert.ok(status.includes(".lineLimit(inCall ? 1 : 3)"));
 });
 
 test("auto-scroll: the transcript stack is not lazy, the anchor is", () => {

@@ -188,9 +188,10 @@ test("look: head ~1/7, lathed torso, narrower hips", () => {
 test("look: shirt V, contrasting tie, seated square", () => {
   assert.match(creator, /mutating func frontStrip\(/);
   assert.match(creator, /Shirt V, tie, pocket square/);
-  // Tie wider than the old 0.038 slab, burgundy.
+  // Tie wider than the old 0.038 slab; navy since
+  // v0.94.11 (burgundy read as a red block).
   assert.match(creator, /halfWidth: 0\.021/);
-  assert.match(creator, /r: 0\.42,\s+g: 0\.08, b: 0\.14/);
+  assert.match(creator, /let tie = AvatarSwatch\(name: "Tie", r: 0\.07,/);
   assert.match(creator, /Tie knot at the collar/);
   // Pocket square on the chest surface, z 0.088.
   assert.match(creator,
@@ -215,22 +216,22 @@ test("look: elbow bend, tapered hand, sneaker", () => {
 
 test("look: bigger face patch, thinner glasses", () => {
   assert.match(creator,
-    /radii: Vec3\(x: 0\.107, y: 0\.135, z: 0\.113\),\s+bone: head, thetaSpan: 2\.05/);
-  assert.match(creator, /let phi0 = 0\.45/);
-  assert.match(creator, /let phi1 = 2\.30/);
+    /radii: Vec3\(x: 0\.109, y: 0\.138, z: 0\.116\),\s+bone: head, thetaSpan: 2\.35/);
+  assert.match(creator, /phi0: Double = 0\.45/);
+  assert.match(creator, /phi1: Double = 2\.30/);
   // Frame bars 0.0035 thick on the eye line.
   assert.match(creator, /y: 0\.0035, z: 0\.004/);
   assert.match(creator, /eye line y 1\.692/);
 });
 
-test("version 0.94.8 in every spot", () => {
+test("version 0.94.11 in every spot", () => {
   assert.ok(read("package.json")
-    .includes('"version": "0.94.8"'));
+    .includes('"version": "0.94.11"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.8"'));
+    .includes('GUS_VERSION = "0.94.11"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal(
-    pbx.split("MARKETING_VERSION = 0.94.8;").length - 1, 8);
+    pbx.split("MARKETING_VERSION = 0.94.11;").length - 1, 8);
   assert.equal(
-    read("site-facts.json").split('"0.94.8"').length - 1, 2);
+    read("site-facts.json").split('"0.94.11"').length - 1, 2);
 });

@@ -230,7 +230,7 @@ test("the manager: on-device list, storage total, the rest of the library, the s
     modelDownloader.includes("var downloadedBytes: Int64"),
     "the storage total derives from the same inventory",
   );
-  assert.ok(brainViews.includes('Section("Downloaded, from Advanced")'),
+  assert.ok(brainViews.includes('Section("Advanced, downloaded")'),
     "the brain pull-down offers downloaded Advanced brains (v0.93.0)");
   assert.ok(
     managerView.includes("GUSModelManifest.advancedEntries"),

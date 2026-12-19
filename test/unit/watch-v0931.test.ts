@@ -44,7 +44,7 @@ test("no X on the watch call screen; crown is the exit", () => {
 test("board image: ImageIO thumbnail decode, capped, off main", () => {
   assert.match(watchFace, /import ImageIO/);
   assert.match(watchFace, /CGImageSourceCreateThumbnailAtIndex/);
-  assert.match(watchFace, /kCGImageSourceThumbnailMaxPixelSize: 800/);
+  assert.match(watchFace, /kCGImageSourceThumbnailMaxPixelSize: 512/);
   assert.match(watchFace, /kCGImageSourceCreateThumbnailWithTransform/);
   assert.match(watchFace, /maxRawBytes = 25_000_000/);
   assert.match(watchFace, /too large to put on the Watch \(over 25 MB\)/);
@@ -83,11 +83,11 @@ test("do-not-regress: board, taps, crown, tones, mute, icon", () => {
   }
 });
 
-test("version 0.94.8 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.8"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.8/);
-  assert.equal((read("site-facts.json").match(/0\.94\.8/g) ?? []).length, 2);
+test("version 0.94.11 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.11"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.11/);
+  assert.equal((read("site-facts.json").match(/0\.94\.11/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.8;/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.11;/g) ?? []).length, 8);
 });

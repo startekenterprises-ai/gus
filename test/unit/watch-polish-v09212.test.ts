@@ -110,22 +110,22 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.94.8 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.8"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.8/);
-  assert.equal((read("site-facts.json").match(/0\.94\.8/g) ?? []).length, 2);
+test("version 0.94.11 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.11"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.11/);
+  assert.equal((read("site-facts.json").match(/0\.94\.11/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.8/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.11/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
   const face = read("apps/ios/App/WatchFaceView.swift");
   assert.match(face, /import PhotosUI/);
-  assert.match(face, /\.photosPicker\(isPresented: \$boardImagePicker/);
+  assert.match(face, /\.sheet\(isPresented: \$boardImagePicker\)/);
   assert.match(face, /Display board image — pick photo or logo/);
   assert.match(face, /Remove display board image/);
-  assert.match(face, /kCGImageSourceThumbnailMaxPixelSize: 800/, "downscaled to wrist size (v0.93.8 ImageIO)");
+  assert.match(face, /kCGImageSourceThumbnailMaxPixelSize: 512/, "downscaled to wrist size (v0.93.8 ImageIO)");
   assert.match(face, /WatchBridge\.shared\.syncBoardImage/);
   const bridge = read("apps/ios/App/WatchBridge.swift");
   assert.match(bridge, /func syncBoardImage\(revision: Int, jpeg: Data\?, force: Bool = false\)/);
@@ -135,7 +135,7 @@ test("board Image mode: picked on iPhone, synced by revision, full-screen on wri
   assert.match(view, /model\.boardImageData/);
   assert.match(view, /Pick a board image on iPhone: Settings → Watch face/);
   assert.match(model, /kind == WatchLink\.boardImageFileKind/);
-  assert.match(model, /boardImageData = data\.isEmpty \? nil : data/,
+  assert.match(model, /sanitizedBoardImage\(raw\)/,
     "empty data at a newer revision removes it");
 });
 
