@@ -83,7 +83,7 @@ test("legacy Everyday: Qwen Research License, not required, deletable, resolves 
   assert.ok(!downloader.includes("brainVisionLegacy.id else { return }"));
   assert.ok(manifest.includes("static let brainVisionLegacy"));
   assert.ok(manifest.includes(
-    "advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy,"),
+    "advancedEntries: [ModelDownloadEntry] = [brainSmarter, brainVisionLegacy,"),
     "legacy Everyday sits in Advanced, not Basics");
   // Migration: a phone holding only the older Everyday
   // keeps resolving to it until the new one lands.

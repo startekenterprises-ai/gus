@@ -55,8 +55,8 @@ test("labels: Smartest carries the vision trade-off disclaimer", () => {
   // larger Llama brain and says so (Mac lineup unchanged).
   assert.ok(swiftManifest.includes(
     "All its memory goes to thinking — text only, cannot see photos. Requires download."));
-  assert.ok(macSettings.includes(
-    "The larger brain on this Mac — thinks harder, slower. Text only, cannot see photos. Requires download."));
+  assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'),
+    "v0.94.20: Smartest left the Mac recommended cards for Advanced");
   assert.ok(help.includes("all its memory goes to thinking"));
 });
 
@@ -76,18 +76,17 @@ test("labels: no older/techies naming on main surfaces", () => {
   assert.ok(macSettings.includes('Text("Advanced — download other models")'));
 });
 
-test("lineup: four Basics cards in order on iPhone and Mac", () => {
+test("lineup: three recommended cards in order on iPhone and Mac", () => {
   // v0.94.4: Settings renders the tier Basics lineup;
   // order lives in the manifest's basicsEntries.
   assert.ok(settingsView.includes("basicsEntriesOnThisDevice"),
     "all Basics cards stand in Settings");
   assert.ok(swiftManifest.includes(
-    "static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"),
+    "static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision]"),
     "Everyday vision, Smarter vision, Smarter uncensored vision, Smartest");
   for (const name of [
     '"Everyday vision"', '"Smarter vision (requires download)"',
     '"Smarter uncensored vision"',
-    '"Smartest (text only)"',
   ]) {
     assert.ok(macSettings.includes(name), `Mac card ${name}`);
   }

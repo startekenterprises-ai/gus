@@ -100,9 +100,9 @@ for (const [label, pin] of [["Smarter vision — bigger (8B)", SMARTER], ["Smart
 
 test("lineup: 4B pair in Basics, 8B pair Advanced bigger by stable id (v0.93.0)", () => {
   assert.ok(swift.includes(
-    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"));
+    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision]"));
   assert.ok(swift.includes(
-    "advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
+    "advancedEntries: [ModelDownloadEntry] = [brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
   assert.ok(swift.includes('id: "brain-qwen3-vl-4b-instruct-q4km"'),
     "Smarter vision Basics is the 4B pair");
   assert.ok(swift.includes('id: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'),
@@ -204,11 +204,11 @@ test("watch icon: 41/45/49mm home sizes present, icon named, build gate loud", (
     "build refuses to ship a placeholder watch icon");
 });
 
-test("version 0.94.19 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.19"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.19/);
-  assert.equal((read("site-facts.json").match(/0\.94\.19/g) ?? []).length, 2);
+test("version 0.94.20 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.20"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.20/);
+  assert.equal((read("site-facts.json").match(/0\.94\.20/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.19/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.20/g) ?? []).length, 8);
 });

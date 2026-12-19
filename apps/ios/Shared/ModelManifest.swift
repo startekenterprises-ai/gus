@@ -521,7 +521,7 @@ enum GUSModelManifest {
     /// manifest entries, not a layer over them, so card,
     /// download records, and ActiveBrain can never
     /// disagree.
-    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]
+    static let basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision]
 
     // MARK: Device-tier lineup (v0.94.4)
 
@@ -575,8 +575,8 @@ enum GUSModelManifest {
     static func basicsEntries(
         physicalMemory: UInt64) -> [ModelDownloadEntry] {
         isHighMemoryTier(physicalMemory: physicalMemory)
-            ? [brainSmarterVision, brainUncensoredVision,
-               brainSmarter]
+            ? [brainSmarterVision, brainSmarterVisionBigger,
+               brainUncensoredVision]
             : basicsEntries
     }
 
@@ -603,6 +603,14 @@ enum GUSModelManifest {
                physicalMemory: physicalMemory) {
             return "Everyday vision — smaller (2B)"
         }
+        // v0.94.20: on the high tier the bigger 8B
+        // seeing brain IS the Smarter slot (three
+        // recommended, all vision — Glenn).
+        if entry.id == brainSmarterVisionBigger.id,
+           isHighMemoryTier(
+               physicalMemory: physicalMemory) {
+            return "Smarter vision"
+        }
         return entry.plainName
     }
 
@@ -622,6 +630,11 @@ enum GUSModelManifest {
                physicalMemory: physicalMemory) {
             return "The everyday brain on this iPhone — the bigger 4B, chats and sees photos, right here on the phone. This phone has the memory for it."
         }
+        if entry.id == brainSmarterVisionBigger.id,
+           isHighMemoryTier(
+               physicalMemory: physicalMemory) {
+            return "The smarter seeing brain on this iPhone — bigger 8B, thinks harder, slower and warmer. Requires download."
+        }
         return entry.plainDescription
     }
 
@@ -632,7 +645,7 @@ enum GUSModelManifest {
     /// one, and for techies. Manage brains shows these
     /// under "Advanced — download other models", above
     /// the Hugging Face search that can pull any GGUF.
-    static let advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]
+    static let advancedEntries: [ModelDownloadEntry] = [brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]
 
     // The Mac's Smarter vision is a different model —
     // Qwen2.5-VL-7B through Ollama (qwen2.5vl:7b, ~5.5 GB

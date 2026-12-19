@@ -25,16 +25,16 @@ test("high tier: 4B is Everyday, basics follow, names follow", () => {
   assert.match(manifest,
     /isHighMemoryTier\(physicalMemory: physicalMemory\)\s*\n?\s*\? brainSmarterVision : brainVision/);
   assert.match(manifest,
-    /\[brainSmarterVision, brainUncensoredVision,\s*\n?\s*brainSmarter\]/);
+    /\[brainSmarterVision, brainSmarterVisionBigger,\s*\n?\s*brainUncensoredVision\]/);
   assert.match(manifest, /"Everyday vision — smaller \(2B\)"/);
   assert.match(settings, /basicsEntriesOnThisDevice/);
   assert.match(brainViews, /basicsEntriesOnThisDevice/);
   assert.match(localBrain, /everydayEntryOnThisDevice\.id/);
 });
 
-test("7B gap honest, 8B stays Advanced not-recommended", () => {
+test("7B gap honest; high-tier Smarter is the 8B seeing brain (v0.94.20)", () => {
   assert.match(manifest, /no verified 7B iPhone entry/);
-  assert.match(settings, /A 7B Smarter is still to come/);
+  assert.match(settings, /Smarter is the bigger 8B seeing brain/);
   assert.match(manifest, /Not recommended for most people/);
   // No invented 7B download entry.
   assert.doesNotMatch(manifest, /brain-qwen[^\"]*7b[^\"]*-q4/i);
@@ -46,11 +46,11 @@ test("nobody forced into a download by the tier change", () => {
     /if ModelStore\.isPresent\(GUSModelManifest\.brainVision\)/);
 });
 
-test("version 0.94.19 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.19"'));
+test("version 0.94.20 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.20"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.19"'));
+    .includes('GUS_VERSION = "0.94.20"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.19;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.19"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.20;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.94.20"').length - 1, 2);
 });

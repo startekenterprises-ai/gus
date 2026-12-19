@@ -1230,6 +1230,7 @@ final class CallSession: NSObject, ObservableObject {
             corePhase = state.phase ?? "listening"
             phase = .live
             Self.isAnyCallLive = true
+            maybeAutoStartVision()
             // Screen viewing (v0.45.0): a live Core call is
             // a call the operator CAN share their screen
             // into — arm the extension's door (session info
@@ -1360,6 +1361,7 @@ final class CallSession: NSObject, ObservableObject {
         corePhase = "listening"
         phase = .live
         Self.isAnyCallLive = true
+        maybeAutoStartVision()
         startHearing()
         startWatchdog()
         startAutoHangUpClock()
@@ -1976,6 +1978,19 @@ final class CallSession: NSObject, ObservableObject {
         } else {
             stopWatch(announce: true)
         }
+    }
+
+    /// Auto-start Vision (v0.94.20, Glenn): when the
+    /// toggle is on, Watching starts itself as the
+    /// call goes live — same doors, same refusals in
+    /// plain words as tapping Vision by hand (camera
+    /// permission, vision-brain offer). Dog Companion
+    /// is exempt: a crate session's camera is the
+    /// operator's explicit act, never a default.
+    private func maybeAutoStartVision() {
+        guard VisionSettings.autoStartOnCall,
+              !watchOn, !dogSessionActive else { return }
+        startWatch()
     }
 
     private func startWatch() {

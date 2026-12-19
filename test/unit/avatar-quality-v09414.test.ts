@@ -5,6 +5,6 @@ test("quality: linear colors, smoother, tapered, GLB export",()=>{
  assert.equal(a,m);assert.ok(a.includes("pow(c.r, 2.2)"));assert.ok(a.includes("let lon = 36"));
  assert.ok(a.includes("radiusEnd"));assert.ok(a.includes("static func makeGLB"));
  assert.ok(a.includes("format conversion creates no quality"));
- assert.ok(!r("apps/ios/App/AvatarCreatorView.swift").includes("Export .glb")); // v0.94.19 Glenn: GLB button removed, makeGLB code stays
+ assert.ok(!r("apps/ios/App/AvatarCreatorView.swift").includes("Export .glb")); // v0.94.20 Glenn: GLB button removed, makeGLB code stays
 });
-test("version 0.94.19",()=>{assert.ok(r("package.json").includes('"version": "0.94.19"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.94.19;").length-1,8);});
+test("version 0.94.20",()=>{assert.ok(r("package.json").includes('"version": "0.94.20"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.94.20;").length-1,8);});

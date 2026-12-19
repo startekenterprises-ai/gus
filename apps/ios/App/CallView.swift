@@ -172,6 +172,14 @@ struct CallView: View {
     /// the overlay's "Show full screen" button, so a
     /// single tap never strands or ejects anyone.
     @State private var avatarOnlyControls = false
+    /// Full-screen controls, expanded (v0.94.20,
+    /// Glenn): the popup menu opens to ALL the
+    /// options — glasses/pupil adjust, camera
+    /// controls, Vision quality, auto-start Vision —
+    /// in a scrollable panel, so nothing needs a
+    /// trip back to the normal call screen.
+    @State private var avatarOnlyControlsExpanded = false
+    @AppStorage("gus.vision.autoStartOnCall") private var autoVisionOnCall = false
     @AppStorage("gus.avatarOnly.captions") private var avatarOnlyCaptions = true
     @AppStorage("gus.avatarOnly.hintSeen") private var avatarOnlyHintSeen = false
     /// Edge-to-edge camera (v0.84.0): no avatar + Watching
@@ -815,17 +823,18 @@ struct CallView: View {
             personaFaceButton(side: proxy.size.height * 0.96, fullBleed: true)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
-            // v0.94.16 (Glenn): full screen keeps the
-            // camera pop-up AND the glasses reflection,
-            // same as the normal call — avatar-only was
-            // dropping both layers. Room is plentiful
-            // here, so the PiP rides even with glasses on.
+            // v0.94.20 (Glenn): with the glasses/eyeball
+            // reflection on, the lenses already carry
+            // the camera — the pop-up window on top of
+            // that is a second copy of the same picture,
+            // so it steps aside (the normal call's rule).
+            // Glasses off, the PiP is the self-view.
             if eyeReflectionActive {
                 eyeReflectionPair(scale: 2.2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .offset(y: -proxy.size.height * 0.22)
             }
-            if call.watchOn {
+            if call.watchOn && !eyeReflectionActive {
                 VStack {
                     HStack {
                         Spacer()
@@ -913,6 +922,22 @@ struct CallView: View {
                     }
                     .accessibilityLabel("Moves — buttons for everything the avatar can do")
                 }
+                Button {
+                    avatarOnlyControlsExpanded.toggle()
+                } label: {
+                    Label(avatarOnlyControlsExpanded
+                            ? "Fewer controls" : "All controls",
+                          systemImage: avatarOnlyControlsExpanded
+                            ? "chevron.down" : "chevron.up")
+                        .font(.caption).fontWeight(.semibold)
+                        .lineLimit(1)
+                }
+                .accessibilityLabel(avatarOnlyControlsExpanded
+                    ? "Show fewer controls"
+                    : "Show all controls — glasses, camera, and Vision options")
+            }
+            if avatarOnlyControlsExpanded {
+                avatarOnlyExpandedControls
             }
             Button {
                 avatarOnly = false
@@ -938,6 +963,51 @@ struct CallView: View {
         .background(Color.black.opacity(0.55))
         .cornerRadius(20)
         .padding(.horizontal, 12)
+    }
+
+    /// The expanded full-screen controls (v0.94.20,
+    /// Glenn): everything the normal call screen
+    /// carries for the avatar and the camera —
+    /// glasses/eyeball reflection on/off and its
+    /// adjust row, flip/both/torch, Vision quality,
+    /// and the auto-start Vision toggle — scrollable
+    /// so it fits over the avatar at any framing.
+    private var avatarOnlyExpandedControls: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    Toggle("Glasses / eyeballs",
+                           isOn: Binding(
+                            get: { eyeReflectionOn },
+                            set: { _ in toggleEyeReflection() }))
+                        .font(.caption)
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    if call.watchOn {
+                        watchControlsRow
+                    }
+                }
+                if eyeReflectionActive {
+                    eyeAdjustRow
+                        .environment(\.colorScheme, .dark)
+                }
+                if call.watchOn {
+                    watchQualityRow
+                        .environment(\.colorScheme, .dark)
+                }
+                Toggle("Start Vision automatically on calls",
+                       isOn: $autoVisionOnCall)
+                    .font(.caption)
+                    .foregroundColor(.white)
+                    .accessibilityLabel("Start Vision automatically when a voice call starts, so GUS can see right away")
+                Text("On: Watching starts itself when a voice call goes live. The same toggle lives in Settings.")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.7))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 4)
+        }
+        .frame(maxHeight: 300)
     }
 
     @ViewBuilder

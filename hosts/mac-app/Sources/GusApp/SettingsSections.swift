@@ -125,10 +125,7 @@ struct SettingsProviderView: View {
                        line: "The uncensored one — tuned to almost never refuse a topic. On the iPhone this slot sees photos; on this Mac it runs Dolphin, text only, until a verified Mac twin is pinned.",
                        label: "Dolphin 3 (8B) · Ollama dolphin3 · about 5 GB",
                        ollamaModel: "dolphin3")
-            basicsCard(name: "Smartest (text only)",
-                       line: "The larger brain on this Mac — thinks harder, slower. Text only, cannot see photos. Requires download.",
-                       label: "Llama 3.1 8B · Ollama llama3.1:8b · about 5 GB",
-                       ollamaModel: "llama3.1:8b")
+            // v0.94.20 (Glenn): three recommended brains, all vision where the platform has them; Smartest (text only) moved to Advanced — type llama3.1:8b in below if you want it.
             // MLX: Apple's own framework on this Mac.
             VStack(alignment: .leading, spacing: 4) {
                 Text("MLX on this Mac")

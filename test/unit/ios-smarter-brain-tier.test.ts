@@ -145,11 +145,11 @@ test("smarter tier: the fit math — Q4_K_S fits a 12 GB phone, Q4_K_M does not"
 test("smarter tier: the older Smarter is an Advanced entry over the same library — no tier layer", () => {
   assert.ok(pickerListRegion.length > 0, "the Basics list exists");
   assert.ok(
-    pickerListRegion.includes("[brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"),
+    pickerListRegion.includes("[brainVision, brainSmarterVision, brainUncensoredVision]"),
     "the downloadable Basics cards are the manifest entries themselves (v0.93.0)",
   );
   assert.ok(
-    pickerListRegion.includes("[brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"),
+    pickerListRegion.includes("[brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"),
     "the 8B brains and MedGemma stand in Advanced (v0.93.0)",
   );
   assert.ok(

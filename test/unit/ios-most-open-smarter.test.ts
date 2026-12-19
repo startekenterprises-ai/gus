@@ -138,7 +138,7 @@ test("most open smarter: the Advanced order; the Devil moved to uncensored visio
   assert.ok(listMatch, "advancedEntries is a literal list");
   assert.deepEqual(
     listMatch[1].split(",").map((s) => s.trim()),
-    ["brainVisionLegacy", "brainSmarterVisionBigger", "brainSmarterUncensoredVisionBigger", "brainSmarterBigger", "brainMostOpenSmarter", "brainMedGemma", "brain", "brainAggressive", "brainAbliterated"],
+    ["brainSmarter", "brainVisionLegacy", "brainSmarterVisionBigger", "brainSmarterUncensoredVisionBigger", "brainSmarterBigger", "brainMostOpenSmarter", "brainMedGemma", "brain", "brainAggressive", "brainAbliterated"],
     "Most open, larger rides under Advanced (v0.93.0 order), still downloadable",
   );
   const downloadsMatch = swiftManifest.match(

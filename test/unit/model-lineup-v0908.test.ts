@@ -42,14 +42,14 @@ const managerView = read("apps/ios/App/BrainManagerView.swift");
 const macSettings = read("hosts/mac-app/Sources/GusApp/SettingsSections.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("lineup: the four Basics brains are downloadable entries (v0.92.11)", () => {
+test("lineup: the three recommended brains are downloadable entries", () => {
   const basics = swiftManifest.match(
     /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
   assert.ok(basics, "basicsEntries is a literal list");
   assert.deepEqual(
     basics[1].split(",").map((s) => s.trim()),
-    ["brainVision", "brainSmarterVision", "brainUncensoredVision", "brainSmarter"],
+    ["brainVision", "brainSmarterVision", "brainUncensoredVision"],
     "Everyday, Smarter vision, Smarter uncensored vision, Smartest (v0.93.0 phone-sized Basics)",
   );
   const advanced = swiftManifest.match(
@@ -58,7 +58,7 @@ test("lineup: the four Basics brains are downloadable entries (v0.92.11)", () =>
   assert.ok(advanced, "advancedEntries is a literal list");
   assert.deepEqual(
     advanced[1].split(",").map((s) => s.trim()),
-    ["brainVisionLegacy", "brainSmarterVisionBigger", "brainSmarterUncensoredVisionBigger", "brainSmarterBigger", "brainMostOpenSmarter", "brainMedGemma", "brain", "brainAggressive", "brainAbliterated"],
+    ["brainSmarter", "brainVisionLegacy", "brainSmarterVisionBigger", "brainSmarterUncensoredVisionBigger", "brainSmarterBigger", "brainMostOpenSmarter", "brainMedGemma", "brain", "brainAggressive", "brainAbliterated"],
     "the other nine curated brains live under Advanced, still in the library (v0.93.0: 13 curated entries)",
   );
   assert.ok(!swiftManifest.includes("static let pickerEntries"),
@@ -66,7 +66,7 @@ test("lineup: the four Basics brains are downloadable entries (v0.92.11)", () =>
   // Settings shows the three Basics cards in order.
   assert.ok(settingsView.includes("basicsEntriesOnThisDevice"),
     "Basics cards stand Everyday, Smarter, Smarter uncensored vision (tier lineup, v0.94.4)");
-  assert.ok(settingsView.includes('Text("Basics")'));
+  assert.ok(settingsView.includes('Text("Recommended — all three can see")'));
   assert.ok(settingsView.includes('NavigationLink("Advanced — download other models")'));
 });
 
@@ -168,16 +168,14 @@ test("advanced: older brains, on-device inventory, and any-model search preserve
 });
 
 test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
-  for (const name of ['"Everyday vision"', '"Smarter vision (requires download)"', '"Smarter uncensored vision"', '"Smartest (text only)"']) {
+  for (const name of ['"Everyday vision"', '"Smarter vision (requires download)"', '"Smarter uncensored vision"']) {
     assert.ok(macSettings.includes(name), `Mac Basics card ${name}`);
   }
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:3b"'), "Everyday on Mac");
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:7b"'), "Smarter runs on Mac today");
   assert.ok(macSettings.includes('ollamaModel: "dolphin3"'), "Mac uncensored slot unchanged (v0.93.0)");
-  assert.ok(macSettings.includes('ollamaModel: "llama3.1:8b"'), "Mac Smartest unchanged (v0.93.0)");
-  assert.ok(macSettings.includes(
-    "The larger brain on this Mac — thinks harder, slower. Text only, cannot see photos. Requires download."),
-    "the Mac Smartest line says larger-on-this-Mac, not the iPhone line");
+  assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'), "Mac Smartest left recommended cards (v0.94.20)");
+
   assert.ok(macSettings.includes("Advanced — download other models"),
     "the provider fields are the Advanced door, still whole");
   assert.ok(macSettings.includes("ollama pull"), "the honest download story is on the card");
@@ -186,7 +184,7 @@ test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
 });
 
 test("help: the brains entry teaches Basics + Advanced", () => {
-  assert.ok(help.includes("Four Basics brains"));
+  assert.ok(help.includes("Three recommended brains"));
   assert.ok(help.includes("Everyday vision on the iPhone is Qwen3-VL 2B"));
   assert.ok(help.includes("Smarter uncensored vision is the abliterated Qwen3-VL 4B"));
   assert.ok(help.includes("on this Mac it runs Qwen2.5-VL 7B"));

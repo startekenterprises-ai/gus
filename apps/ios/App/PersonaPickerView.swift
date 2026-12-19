@@ -805,8 +805,10 @@ struct PersonaPickerView: View {
                 // brain only appeared if it was already the
                 // current one, so downloading one changed
                 // nothing a persona could pick.
+                let basicsIDs = Set(GUSModelManifest.basicsEntriesOnThisDevice.map(\.id))
                 let downloadedAdvanced = GUSModelManifest.advancedEntries.filter {
-                    ModelStore.isPresent($0) || $0.id == current
+                    (ModelStore.isPresent($0) || $0.id == current)
+                        && !basicsIDs.contains($0.id)
                 }
                 if !downloadedAdvanced.isEmpty {
                     Section("Downloaded, from Advanced") {

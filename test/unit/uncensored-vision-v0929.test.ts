@@ -67,9 +67,9 @@ test("manifest: exact HF pins, pair, BrainFit", () => {
 
 test("lineup: 4B in Basics, 8B bigger + old brain under Advanced by stable id (v0.93.0)", () => {
   assert.ok(swift.includes(
-    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"));
+    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision]"));
   assert.ok(swift.includes(
-    "advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
+    "advancedEntries: [ModelDownloadEntry] = [brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
   assert.ok(swift.includes('id: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'),
     "the Basics entry keeps its stable id");
   assert.ok(swift.includes('id: "brain-qwen3-vl-8b-instruct-abliterated-iq3m"'),
@@ -97,11 +97,11 @@ test("arch evidence recorded honestly, no load claim", () => {
   assert.ok(swift.includes("field-test gate"));
 });
 
-test("version 0.94.19 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.19"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.19/);
-  assert.equal((read("site-facts.json").match(/0\.94\.19/g) ?? []).length, 2);
+test("version 0.94.20 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.20"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.20/);
+  assert.equal((read("site-facts.json").match(/0\.94\.20/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.19/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.20/g) ?? []).length, 8);
 });

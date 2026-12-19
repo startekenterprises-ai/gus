@@ -164,7 +164,7 @@ test("renames: Swift and manifest.json agree — same ids, same names, same line
   }
 });
 
-test("renames: the Basics order reads Everyday, Smarter vision, Smarter uncensored vision, Smartest", () => {
+test("renames: the recommended order reads Everyday, Smarter vision, Smarter uncensored vision", () => {
   const listMatch = swiftManifest.match(
     /static let basicsEntries: \[ModelDownloadEntry\] = \[([^\]]+)\]/,
   );
@@ -173,7 +173,7 @@ test("renames: the Basics order reads Everyday, Smarter vision, Smarter uncensor
     .split(",")
     .map((s) => s.trim())
     .map((varName) => byVar.get(varName)!.plainName);
-  assert.deepEqual(names, ["Everyday vision", "Smarter vision", "Smarter uncensored vision", "Smartest (text only)"]);
+  assert.deepEqual(names, ["Everyday vision", "Smarter vision", "Smarter uncensored vision"]);
 });
 
 test("the assignment store mirrors the voice store: per-persona key, ids only", () => {

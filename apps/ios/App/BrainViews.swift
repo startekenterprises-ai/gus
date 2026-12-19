@@ -321,8 +321,10 @@ struct BrainPullDown: View {
             }
             // v0.93.0: downloaded Advanced brains switch
             // here too, not only when already current.
+            let basicsIDs = Set(GUSModelManifest.basicsEntriesOnThisDevice.map(\.id))
             let downloadedAdvanced = GUSModelManifest.advancedEntries.filter {
-                ModelStore.isPresent($0) || $0.id == current?.id
+                (ModelStore.isPresent($0) || $0.id == current?.id)
+                    && !basicsIDs.contains($0.id)
             }
             if !downloadedAdvanced.isEmpty {
                 Section("Advanced, downloaded") {

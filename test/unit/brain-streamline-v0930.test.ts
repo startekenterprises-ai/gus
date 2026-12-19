@@ -38,7 +38,7 @@ test("streamline: Basics are the four phone-sized brains, each <= 3.0 GB", () =>
     assert.ok(total <= 3_000_000_000, `${d.plainName} ${total} <= 3.0 GB`);
   }
   assert.ok(swift.includes(
-    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision, brainSmarter]"));
+    "basicsEntries: [ModelDownloadEntry] = [brainVision, brainSmarterVision, brainUncensoredVision]"));
 });
 
 test("streamline: Everyday is Apache-2.0; older Everyday license corrected", () => {
@@ -69,7 +69,7 @@ test("streamline: 8B brains are Advanced bigger options with warning", () => {
   }
   assert.equal(manifest.downloads.length, 13, "4 Basics + 9 Advanced");
   assert.ok(swift.includes(
-    "advancedEntries: [ModelDownloadEntry] = [brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
+    "advancedEntries: [ModelDownloadEntry] = [brainSmarter, brainVisionLegacy, brainSmarterVisionBigger, brainSmarterUncensoredVisionBigger, brainSmarterBigger, brainMostOpenSmarter, brainMedGemma, brain, brainAggressive, brainAbliterated]"));
 });
 
 test("streamline: both brain menus offer downloaded Advanced brains", () => {
@@ -110,12 +110,12 @@ test("streamline: persona pairings point at the new lineup", () => {
     'pairedBrainID: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'));
 });
 
-test("version 0.94.19 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.19"'));
+test("version 0.94.20 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.94.20"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.94.19"'));
+    .includes('GUS_VERSION = "0.94.20"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.19;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.94.20;").length - 1, 8);
   const facts = read("site-facts.json");
-  assert.equal(facts.split('"0.94.19"').length - 1, 2);
+  assert.equal(facts.split('"0.94.20"').length - 1, 2);
 });

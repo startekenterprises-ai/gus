@@ -47,6 +47,7 @@ struct SettingsView: View {
     /// written on change; Chat's routing reads the setting
     /// itself at every photo turn.
     @State private var onDeviceVision: Bool = VisionSettings.enabled
+    @State private var autoVisionOnCall: Bool = VisionSettings.autoStartOnCall
     /// v0.66.0: the Live Vision quality pick
     /// (WatchQuality) — read once when Settings opens,
     /// written on change; the call screen's own control
@@ -923,13 +924,13 @@ struct SettingsView: View {
                     // the Hugging Face search for any model
                     // at all — lives one level down under
                     // Advanced — download other models.
-                    Text("Basics")
+                    Text("Recommended — all three can see")
                         .font(.headline)
                     // v0.94.4: tier lineup — Pro Max-class
                     // memory gets the 4B as Everyday.
                     if GUSModelManifest
                         .isHighMemoryTierOnThisDevice {
-                        Text("This iPhone has the memory for bigger brains, so Everyday here is the 4B. A 7B Smarter is still to come once a verified build is pinned; the bigger 8B brains stay under Advanced, not recommended for most people.")
+                        Text("This iPhone has the memory for bigger brains, so Everyday here is the 4B and Smarter is the bigger 8B seeing brain — slower and warmer, your call. Everything else stays under Advanced.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -955,6 +956,16 @@ struct SettingsView: View {
                     Text("On: a persona whose brain can see — Everyday vision, Smarter vision, or Smarter uncensored vision — looks at photos you attach in a chat, right here on this iPhone; the photo never leaves it. Off: attached photos get a note saying the brain can't see pictures.")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                    // v0.94.20 (Glenn): auto-start Vision
+                    // on voice calls — one toggle, also in
+                    // the full-screen avatar controls.
+                    Toggle("Start Vision automatically on calls", isOn: $autoVisionOnCall)
+                        .onChange(of: autoVisionOnCall) { newValue in
+                            VisionSettings.autoStartOnCall = newValue
+                        }
+                    Text("On: Watching starts itself the moment a voice call goes live, so GUS can see right away. Off: Vision starts only when you tap it. Either way the camera runs only during the call, and frames aren't saved.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     // v0.66.0: the Vision quality pick,
                     // mirrored with the call screen's own
                     // control — one preference, two doors.
@@ -976,7 +987,7 @@ struct SettingsView: View {
                 } header: {
                     shelfHeader("Brain & Models", "brain")
                 } footer: {
-                    Text("The Basics brains are all most people need: Everyday vision for almost everything, Smarter vision when it fits, Smarter uncensored vision when you want the least filtered answers and sight, and Smartest (text only) when you want all its memory on thinking instead of sight. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Medical knowledge (Doctor), under Advanced, is MedGemma 1.5: HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms — by downloading it you agree to those terms and their use restrictions (general information only; not for diagnosis, treatment, or any clinical use; no use that could make Google a medical-device manufacturer).")
+                    Text("Three recommended brains, and all three can see: Everyday vision is the default for almost everything, Smarter vision thinks harder, and Smarter uncensored vision is the least filtered. Every other brain — including the text-only Smartest — lives under Advanced. Brains download once, are checked before use, and stay on this iPhone — switching between downloaded brains is instant and never downloads again, and a switch lands with your next message or call. Advanced — download other models holds Downloaded brains (every brain on this iPhone, the space each one uses, and Delete), the brains not downloaded yet, and the search for any model at all. Everyday vision always stays; every other brain can be deleted to free its space and downloaded again later. Nothing about a call leaves the phone in on-device mode. Deleting every brain turns on-device calls off (Core mode still works) and brings the setup prompt back at the next launch. Medical knowledge (Doctor), under Advanced, is MedGemma 1.5: HAI-DEF is provided under and subject to the Health AI Developer Foundations Terms of Use found at https://developers.google.com/health-ai-developer-foundations/terms — by downloading it you agree to those terms and their use restrictions (general information only; not for diagnosis, treatment, or any clinical use; no use that could make Google a medical-device manufacturer).")
                 }
                 .modifier(ShelfFilter(show: roomMatches(query, "brain models download vision smarter uncensored everyday")))
     }
