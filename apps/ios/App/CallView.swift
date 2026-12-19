@@ -856,6 +856,7 @@ struct CallView: View {
                             .cornerRadius(16)
                             .padding(.horizontal, 16)
                             .accessibilityLabel("Captions: \(caption)")
+                            .allowsHitTesting(false)
                     }
                 }
                 if !avatarOnlyHintSeen && !avatarOnlyControls {
@@ -865,6 +866,7 @@ struct CallView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Color.black.opacity(0.5))
                         .cornerRadius(999)
+                        .allowsHitTesting(false)
                 }
             }
             .padding(.bottom, 36)
@@ -1262,6 +1264,10 @@ struct CallView: View {
     /// the avatar steps off entirely, leaving the
     /// camera the whole stage.
     private func cycleStage() {
+        // v0.94.19: in avatar-only the avatar tap
+        // toggles controls (the stage's own tap) — it
+        // must not also cycle framing underneath.
+        guard !avatarOnly else { return }
         if stageThumb {
             stageThumb = false
             avatarFraming = "upper"
@@ -1329,13 +1335,28 @@ struct CallView: View {
             // bottom-left (stageSection, v0.92.7), not
             // the PiP — one row, every framing.
             .contentShape(Rectangle())
-            .onTapGesture { pipLarge.toggle() }
-            .gesture(
-                DragGesture()
+            // v0.94.19 (Glenn): ONE high-priority gesture
+            // owns the PiP — a tap resizes the PiP only
+            // and never falls through to the avatar-only
+            // stage tap that toggles controls (two plain
+            // onTapGestures, parent + child, both fired);
+            // a drag still moves it. Tap = release with
+            // barely any travel.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        guard abs(value.translation.width) > 6
+                            || abs(value.translation.height) > 6
+                        else { return }
                         pipOffset = CGSize(
                             width: min(max(value.translation.width, -220), 24),
                             height: min(max(value.translation.height, -8), 260))
+                    }
+                    .onEnded { value in
+                        if abs(value.translation.width) <= 6
+                            && abs(value.translation.height) <= 6 {
+                            pipLarge.toggle()
+                        }
                     }
             )
             .accessibilityLabel("Your camera — drag to move, tap to resize")

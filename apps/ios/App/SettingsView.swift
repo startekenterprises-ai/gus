@@ -138,7 +138,7 @@ struct SettingsView: View {
                  keywords: "connectors connected available gmail calendar telegram twilio productivity messaging ai agents"),
             Room(id: "orchestration", title: "AI Agents Orchestration",
                  symbol: "point.3.connected.trianglepath.dotted",
-                 keywords: "ai agents orchestration workflows n8n muse dots grokbot hermes openclaw cowork shield"),
+                 keywords: "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork shield"),
             Room(id: "communications", title: "Communications",
                  symbol: "antenna.radiowaves.left.and.right",
                  keywords: "communications connection core mode call hang token tailscale input"),
@@ -1151,7 +1151,7 @@ struct SettingsView: View {
     @ViewBuilder
     private func orchestrationSection(_ query: String) -> some View {
         OrchestrationRoomView()
-            .modifier(ShelfFilter(show: roomMatches(query, "ai agents orchestration workflows muse dots grokbot hermes openclaw cowork shield")))
+            .modifier(ShelfFilter(show: roomMatches(query, "ai agents orchestration governance owner permissions receipts workflows muse dots grokbot hermes openclaw cowork shield")))
     }
 
     @ViewBuilder
@@ -1598,40 +1598,74 @@ struct ConnectorsRoomView: View {
     }
 }
 
-/// AI Agents Orchestration room (v0.93.6, Glenn): other
-/// AIs GUS can call on, each Shield-protected by default
-/// (persisted), plus saved workflow definitions. Honest
-/// v1: definitions save on this iPhone; the runner is
-/// coming — nothing pretends to execute.
+/// AI Agents Orchestration room — the governance view
+/// (v0.94.19, Glenn): Shield as the SMB control tower.
+/// "Every AI in your company, one screen, receipts for
+/// everything." Each agent row names its owner (editable,
+/// persisted on this iPhone), its permissions in plain
+/// words, its real Shield switch, and its receipts /
+/// last activity ONLY where real local data exists —
+/// GUS's own on-device Shield receipts are real
+/// (ShieldReceiptLog); the other AIs have run nothing
+/// through Shield on this iPhone yet, and their rows say
+/// "No receipts yet" rather than inventing activity.
+/// Workflow definitions still only save — the runner is
+/// coming, and nothing pretends to execute.
 struct OrchestrationRoomView: View {
     @State private var shieldOn: [String: Bool] = [:]
+    @State private var owners: [String: String] = [:]
     @State private var workflows: [String] = []
     @State private var newWorkflow = ""
+    @State private var receipts: [ShieldReceipt] = []
 
-    private let agents: [(id: String, name: String, blurb: String)] = [
-        ("muse", "Muse", "Meta's personal agent — collaborate and hand off work."),
-        ("dots", "Dots", "Call on Dots agents inside a workflow."),
-        ("grokbot", "Grokbot", "Grok-powered helper for research and drafts."),
-        ("hermes", "Hermes", "Hermes agent over the MCP front door."),
-        ("openclaw", "OpenClaw", "OpenClaw agents, gated like any delegate."),
-        ("cowork", "Cowork", "Claude Cowork for document and desk work."),
-        ("delegates", "GUS delegates (MCP)", "Agents already named as delegates — the live front door on your Mac."),
-    ]
-
-    // v0.93.8: row split out for the type checker.
-    private func agentRow(
-        _ agent: (id: String, name: String, blurb: String)
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Toggle(agent.name, isOn: shieldBinding(agent.id))
-            Text("\(agent.blurb) Shield switch on = scanned both ways.")
-                .font(.caption).foregroundColor(.secondary)
-        }
-        .padding(.vertical, 2)
+    private struct Agent: Identifiable {
+        let id: String
+        let name: String
+        let blurb: String
+        /// Plain-words permissions/access summary — what
+        /// this agent can actually reach today, honestly.
+        let access: String
     }
 
+    private let agents: [Agent] = [
+        Agent(id: "gus", name: "GUS (this iPhone)",
+              blurb: "Your agent on this device — calls, chat, personas.",
+              access: "On-device brains and this iPhone's app sandbox. Spend caps (the Governor) live on your Mac core."),
+        Agent(id: "muse", name: "Muse",
+              blurb: "Meta's personal agent — collaborate and hand off work.",
+              access: "No tools or files granted yet — not connected."),
+        Agent(id: "dots", name: "Dots",
+              blurb: "Call on Dots agents inside a workflow.",
+              access: "No tools or files granted yet — not connected."),
+        Agent(id: "grokbot", name: "Grokbot",
+              blurb: "Grok-powered helper for research and drafts.",
+              access: "No tools or files granted yet — not connected."),
+        Agent(id: "hermes", name: "Hermes",
+              blurb: "Hermes agent over the MCP front door.",
+              access: "Reaches GUS only through the gated MCP front door on your Mac, once named a delegate there."),
+        Agent(id: "openclaw", name: "OpenClaw",
+              blurb: "OpenClaw agents, gated like any delegate.",
+              access: "Reaches GUS only through the gated MCP front door on your Mac, once named a delegate there."),
+        Agent(id: "cowork", name: "Cowork",
+              blurb: "Claude Cowork for document and desk work.",
+              access: "No tools or files granted yet — not connected."),
+        Agent(id: "delegates", name: "GUS delegates (MCP)",
+              blurb: "Agents already named as delegates — the live front door on your Mac.",
+              access: "The live MCP front door on your Mac: gated conversations, Governor caps and approvals set there."),
+    ]
+
     private func shieldBinding(_ id: String) -> Binding<Bool> {
-        Binding(
+        // GUS's own switch is the real Shield setting —
+        // the same one Protection flips, never a copy.
+        if id == "gus" {
+            return Binding(
+                get: { ShieldSettings.enabled },
+                set: { value in
+                    ShieldSettings.enabled = value
+                    shieldOn[id] = value
+                })
+        }
+        return Binding(
             get: { shieldOn[id] ?? true },
             set: { value in
                 shieldOn[id] = value
@@ -1640,17 +1674,69 @@ struct OrchestrationRoomView: View {
             })
     }
 
+    private func ownerBinding(_ id: String) -> Binding<String> {
+        Binding(
+            get: { owners[id] ?? "Owner" },
+            set: { value in
+                owners[id] = value
+                UserDefaults.standard.set(
+                    value, forKey: "gus.orchestration.owner.\(id)")
+            })
+    }
+
+    /// Receipts / last activity, real data only: GUS's
+    /// on-device Shield log is real; no other agent has
+    /// run through Shield on this iPhone, so no count
+    /// is invented for them.
+    private func activityLine(_ agent: Agent) -> String {
+        guard agent.id == "gus" else {
+            return "No receipts yet — nothing has run through Shield for this agent on this iPhone."
+        }
+        guard let last = receipts.first else {
+            return "No receipts yet — receipts appear here when Shield scans a call or chat turn."
+        }
+        let when = last.date.formatted(date: .abbreviated,
+                                        time: .shortened)
+        return "\(receipts.count) Shield receipt\(receipts.count == 1 ? "" : "s") on this iPhone · last activity \(when)"
+    }
+
     var body: some View {
         Section {
-            Text("Workflows that call on, control, use, and collaborate with other AIs. Every agent is protected by Agent-Shield by default — what GUS sends out and what comes back is scanned and receipted, unless you turn that agent's switch off.")
+            Text("Every AI in your company, one screen, receipts for everything.")
+                .font(.headline)
+            Text("The governance view: who owns each agent, what it can reach, whether Agent-Shield scans it both ways, and the receipts to prove it. Switches and owners save on this iPhone; an agent with no receipts says so plainly.")
                 .font(.callout).foregroundColor(.secondary)
+        } header: {
+            shelfHeader("Governance", "shield.fill")
         }
         Section {
-            ForEach(agents, id: \.id) { agent in
-                agentRow(agent)
+            ForEach(agents) { agent in
+                GovernanceAgentRow(
+                    name: agent.name,
+                    blurb: agent.blurb,
+                    access: agent.access,
+                    activity: activityLine(agent),
+                    shieldOn: shieldBinding(agent.id),
+                    owner: ownerBinding(agent.id))
             }
         } header: {
-            shelfHeader("Agents — Shield by default", "shield.fill")
+            shelfHeader("Agents — owner, permissions, Shield", "shield.fill")
+        }
+        Section {
+            if receipts.isEmpty {
+                Text("No receipts yet. When Shield scans — your words before the brain hears them, replies before the voice speaks them — each scan writes a signed receipt, and the newest land here. The full log lives in the Shield tab.")
+                    .font(.callout).foregroundColor(.secondary)
+            } else {
+                ForEach(Array(receipts.prefix(20))) { receipt in
+                    GovernanceReceiptRow(receipt: receipt)
+                }
+                if receipts.count > 20 {
+                    Text("Showing the newest 20 of \(receipts.count) receipts — the full log lives in the Shield tab.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+            }
+        } header: {
+            shelfHeader("Receipts — newest first", "shield.fill")
         }
         Section {
             if workflows.isEmpty {
@@ -1688,11 +1774,109 @@ struct OrchestrationRoomView: View {
         .onAppear {
             for agent in agents {
                 let key = "gus.orchestration.shield.\(agent.id)"
-                shieldOn[agent.id] = UserDefaults.standard.object(
-                    forKey: key) as? Bool ?? true
+                shieldOn[agent.id] = agent.id == "gus"
+                    ? ShieldSettings.enabled
+                    : UserDefaults.standard.object(
+                        forKey: key) as? Bool ?? true
+                owners[agent.id] = UserDefaults.standard.string(
+                    forKey: "gus.orchestration.owner.\(agent.id)")
+                    ?? "Owner"
             }
             workflows = UserDefaults.standard.stringArray(
                 forKey: "gus.orchestration.workflows") ?? []
+            // Real local receipts, newest first — the same
+            // log the Shield tab reads.
+            receipts = Array(
+                ShieldReceiptLog.shared.allReceipts().reversed())
         }
+    }
+}
+
+/// One governance row (v0.94.19): name + Shield switch,
+/// owner (editable), permissions, receipts/activity.
+/// Split out so the room's body stays small for the
+/// type checker (the v0.93.8 lesson).
+struct GovernanceAgentRow: View {
+    let name: String
+    let blurb: String
+    let access: String
+    let activity: String
+    @Binding var shieldOn: Bool
+    @Binding var owner: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(name, isOn: $shieldOn)
+            Text("\(blurb) Shield switch on = scanned both ways.")
+                .font(.caption).foregroundColor(.secondary)
+            HStack(spacing: 6) {
+                Text("Owner")
+                    .font(.caption).foregroundColor(.secondary)
+                TextField("Owner", text: $owner)
+                    .font(.caption)
+                    .autocorrectionDisabled()
+            }
+            Text("Permissions: \(access)")
+                .font(.caption).foregroundColor(.secondary)
+            Text(activity)
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// One receipt in the governance feed (v0.94.19) — the
+/// Shield log's own words, newest first.
+struct GovernanceReceiptRow: View {
+    let receipt: ShieldReceipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(receipt.direction == .user
+                     ? "You said" : "GUS replied")
+                    .font(.callout)
+                Spacer()
+                Text(receipt.date, style: .time)
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Text(verdictLabel)
+                .font(.callout)
+                .foregroundColor(verdictColor)
+            Text(detailLabel)
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var verdictLabel: String {
+        switch receipt.verdict {
+        case .block:
+            return "Blocked — \(receipt.ruleID)"
+        case .quarantine:
+            return "Quarantined — \(receipt.ruleID)"
+        case .allow:
+            if receipt.rulesVerdict == .unevaluable {
+                return "Allowed with warning — Shield couldn't evaluate it"
+            }
+            if receipt.isCaught {
+                return "Allowed with warning — would have been \(receipt.rulesVerdict.rawValue)"
+            }
+            return "Allowed"
+        }
+    }
+
+    private var verdictColor: Color {
+        switch receipt.verdict {
+        case .block: return .red
+        case .quarantine: return .orange
+        case .allow: return receipt.isCaught ? .orange : .secondary
+        }
+    }
+
+    private var detailLabel: String {
+        let day = receipt.date.formatted(date: .abbreviated,
+                                          time: .omitted)
+        return "\(day) · \(receipt.posture.displayName) posture · rules \(receipt.rulesVersion)"
     }
 }

@@ -159,7 +159,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .wallet: return "wallet spend budget caps money payment governor limits dollars"
         case .secureStore: return "secure credentials store vault keys secrets api key keychain password"
         case .connectors: return "connectors connected available gmail calendar drive telegram twilio productivity messaging ai agents connect"
-        case .orchestration: return "ai agents orchestration workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
+        case .orchestration: return "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
         case .help: return "help support docs documentation what does this do"

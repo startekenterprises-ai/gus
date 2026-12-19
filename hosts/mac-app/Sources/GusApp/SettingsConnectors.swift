@@ -181,48 +181,125 @@ struct SettingsConnectorsView: View {
     }
 }
 
-/// AI Agents Orchestration (v0.93.6, Glenn): the roster
-/// of other AIs GUS can call on, each Shield-protected by
-/// default (persisted switch), plus saved workflow
-/// definitions. Honest v1: definitions save on this Mac;
-/// the runner that executes them hop-by-hop is coming —
-/// nothing here pretends to run.
+/// AI Agents Orchestration — the governance view
+/// (v0.94.19, Glenn): Shield as the SMB control tower.
+/// "Every AI in your company, one screen, receipts for
+/// everything." Each agent row names its owner (editable,
+/// persisted on this Mac), its permissions in plain words
+/// (the Governor caps are the core's real caps, read from
+/// status — company-wide, never dressed up as per-agent),
+/// its Shield switch, and receipts / last activity ONLY
+/// where real local data exists: GUS's core scan receipts
+/// come from the real timeline; the other AIs have run
+/// nothing through Shield here yet and say "No receipts
+/// yet" rather than inventing activity. Workflow
+/// definitions still only save — the runner is coming,
+/// and nothing pretends to execute.
 struct OrchestrationAgent: Identifiable {
     let id: String
     let name: String
     let blurb: String
     let status: String
+    /// Plain-words permissions/access summary — what
+    /// this agent can actually reach today, honestly.
+    let access: String
 }
 
 struct SettingsOrchestrationView: View {
     @ObservedObject var model: SettingsModel
     @State private var shieldOn: [String: Bool] = [:]
+    @State private var owners: [String: String] = [:]
     @State private var workflows: [String] = []
     @State private var newWorkflow = ""
+    @State private var receipts: [PanelTimelineEntry] = []
+    @State private var receiptsLoaded = false
+    @State private var receiptsFailed = false
 
     private let agents: [OrchestrationAgent] = [
+        .init(id: "gus", name: "GUS (this Mac)",
+              blurb: "Your agent on this Mac — jobs, chat, tools, delegates.",
+              status: "Live",
+              access: "Tools and files inside the grants you set here — work folders, Mac bridge, approvals."),
         .init(id: "muse", name: "Muse",
               blurb: "Meta's personal agent — collaborate and hand off work.",
-              status: "Set up"),
+              status: "Set up",
+              access: "No tools or files granted yet — not connected."),
         .init(id: "dots", name: "Dots",
               blurb: "Call on Dots agents inside a workflow.",
-              status: "Set up"),
+              status: "Set up",
+              access: "No tools or files granted yet — not connected."),
         .init(id: "grokbot", name: "Grokbot",
               blurb: "Grok-powered helper for research and drafts.",
-              status: "Set up"),
+              status: "Set up",
+              access: "No tools or files granted yet — not connected."),
         .init(id: "hermes", name: "Hermes",
               blurb: "Hermes agent over the MCP front door.",
-              status: "Set up"),
+              status: "Set up",
+              access: "Reaches GUS only through the gated MCP front door, once named a delegate."),
         .init(id: "openclaw", name: "OpenClaw",
               blurb: "OpenClaw agents, gated like any delegate.",
-              status: "Set up"),
+              status: "Set up",
+              access: "Reaches GUS only through the gated MCP front door, once named a delegate."),
         .init(id: "cowork", name: "Cowork",
               blurb: "Claude Cowork for document and desk work.",
-              status: "Set up"),
+              status: "Set up",
+              access: "No tools or files granted yet — not connected."),
         .init(id: "delegates", name: "GUS delegates (MCP)",
               blurb: "Agents already named as delegates — the live front door.",
-              status: "Live route"),
+              status: "Live route",
+              access: "The live MCP front door: gated conversations under the Governor caps and approval policy."),
     ]
+
+    /// The Governor caps, real from core status —
+    /// company-wide for GUS work, labeled as such.
+    private var governorLine: String {
+        guard let caps = model.status?.settings.caps else {
+            return "Governor caps: the core hasn't answered yet — caps live in Spend caps."
+        }
+        return "Governor cap (company-wide, set in Spend caps): "
+            + "\(GusFormat.usdCap(caps.maxUsdPerTask)) / task · "
+            + "\(GusFormat.usdCap(caps.maxUsdPerDay)) / day · "
+            + "\(GusFormat.usdCap(caps.maxUsdPerMonth)) / month"
+    }
+
+    /// Delegates row extras, real counts from core detail.
+    private var delegatesLine: String {
+        let named = model.detail?.delegates
+            .reduce(0) { $0 + $1.delegates.count }
+        let folders = model.status?.settings.macWorkDirs
+        var parts: [String] = []
+        if let named {
+            parts.append("\(named) delegate\(named == 1 ? "" : "s") named")
+        }
+        if let folders {
+            parts.append("\(folders) work folder\(folders == 1 ? "" : "s") granted")
+        }
+        return parts.isEmpty
+            ? "Delegate and work-folder counts load from the core."
+            : parts.joined(separator: " · ")
+    }
+
+    /// Receipts / last activity, real data only: GUS's
+    /// core scan receipts are real (the timeline); no
+    /// other agent's work is attributed in that log yet,
+    /// so no count is invented for them.
+    private func activityLine(_ agent: OrchestrationAgent) -> String {
+        guard agent.id == "gus" else {
+            return "No receipts yet — nothing has run through Shield for this agent on this Mac."
+        }
+        if receiptsFailed {
+            return "Receipts live in the core log — the core didn't answer just now."
+        }
+        guard receiptsLoaded else {
+            return "Loading receipts from the core…"
+        }
+        guard let last = receipts.first else {
+            return "No receipts yet — receipts appear here when Shield scans work on this Mac."
+        }
+        let when = Date(timeIntervalSince1970: last.ts / 1000)
+            .formatted(date: .abbreviated, time: .shortened)
+        return "\(receipts.count) Shield receipt\(receipts.count == 1 ? "" : "s") in the core log · last activity \(when)"
+    }
 
     private func shieldBinding(_ id: String) -> Binding<Bool> {
         Binding(
@@ -234,32 +311,40 @@ struct SettingsOrchestrationView: View {
             })
     }
 
+    private func ownerBinding(_ id: String) -> Binding<String> {
+        Binding(
+            get: { owners[id] ?? "Owner" },
+            set: { value in
+                owners[id] = value
+                UserDefaults.standard.set(
+                    value, forKey: "gus.orchestration.owner.\(id)")
+            })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsPaneTitle(text: "AI Agents Orchestration")
-            Text("Set GUS up like a workflow board: steps that call on, control, use, and collaborate with other AIs. Every agent is protected by Agent-Shield by default — what GUS sends out and what comes back is scanned and receipted, unless you turn that agent's switch off.")
+            Text("Every AI in your company, one screen, receipts for everything.")
+                .font(.headline)
+            Text("The governance view: who owns each agent, what it can reach, whether Agent-Shield scans it both ways, and the receipts to prove it. Switches and owners save on this Mac; an agent with no receipts says so plainly.")
+                .font(.callout).foregroundColor(.secondary)
+            Text(governorLine)
                 .font(.callout).foregroundColor(.secondary)
             ForEach(agents) { agent in
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            Text(agent.name).fontWeight(.medium)
-                            Text(agent.status)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        Text(agent.blurb)
-                            .font(.callout).foregroundColor(.secondary)
-                    }
-                    Spacer()
-                    Toggle("Shield", isOn: shieldBinding(agent.id))
-                        .toggleStyle(.switch)
-                        .help("Agent-Shield scans everything to and from \(agent.name). On by default.")
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(GusTheme.surface))
+                GovernanceAgentCard(
+                    agent: agent,
+                    access: agent.id == "delegates"
+                        ? agent.access + " " + delegatesLine + "."
+                        : agent.access,
+                    activity: activityLine(agent),
+                    shieldOn: shieldBinding(agent.id),
+                    owner: ownerBinding(agent.id),
+                    shieldNote: agent.id == "gus" ? gusShieldNote : nil,
+                    showShieldToggle: agent.id != "gus")
             }
+            Divider()
+            Text("Receipts — newest first").font(.headline)
+            receiptsFeed
             Divider()
             Text("Workflows").font(.headline)
             Text("Saved workflow definitions live on this Mac. The runner that executes them step by step is coming — saving a definition today does not run anything, and GUS won't pretend otherwise.")
@@ -302,10 +387,155 @@ struct SettingsOrchestrationView: View {
                 let key = "gus.orchestration.shield.\(agent.id)"
                 shieldOn[agent.id] = UserDefaults.standard.object(
                     forKey: key) as? Bool ?? true
+                owners[agent.id] = UserDefaults.standard.string(
+                    forKey: "gus.orchestration.owner.\(agent.id)")
+                    ?? "Owner"
             }
             workflows = UserDefaults.standard.stringArray(
                 forKey: "gus.orchestration.workflows") ?? []
+            loadReceipts()
         }
+    }
+
+    /// GUS's own Shield state is the core's, read-only
+    /// here — Protection owns that switch; this row
+    /// reports it, never copies it.
+    private var gusShieldNote: String {
+        guard let shield = model.status?.shield else {
+            return "Core Shield state loads from the core — Protection owns that switch."
+        }
+        if !shield.provisioned {
+            return "Shield is not provisioned on the core yet — set it up in Protection."
+        }
+        return shield.required
+            ? "Shield is required by the core (Protection owns that switch)."
+            : "Shield is provisioned but not required by the core (Protection owns that switch)."
+    }
+
+    @ViewBuilder
+    private var receiptsFeed: some View {
+        if receiptsFailed {
+            Text("The core didn't answer, so no receipts can be shown — they live in the core log, and this view won't invent them. Open the Shield log once the core is back.")
+                .font(.callout).foregroundColor(.secondary)
+        } else if !receiptsLoaded {
+            Text("Loading receipts from the core…")
+                .font(.callout).foregroundColor(.secondary)
+        } else if receipts.isEmpty {
+            Text("No receipts yet. When Shield scans work on this Mac — messages in, replies and tool calls out — each scan writes a receipt, and the newest land here.")
+                .font(.callout).foregroundColor(.secondary)
+        } else {
+            ForEach(Array(receipts.prefix(20))) { entry in
+                GovernanceReceiptLine(entry: entry)
+            }
+            if receipts.count > 20 {
+                Text("Showing the newest 20 of \(receipts.count) receipts — the full log lives in the Shield log.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    /// Real core receipts: the Watch timeline's scan
+    /// entries (the same feed the secure log renders),
+    /// newest first as the panel sends them.
+    private func loadReceipts() {
+        model.client.get("/api/watch/timeline",
+                         as: [PanelTimelineEntry].self) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let entries):
+                    receipts = entries.filter {
+                        $0.categoryKey == "scan" || $0.receiptId != nil
+                    }
+                    receiptsLoaded = true
+                    receiptsFailed = false
+                case .failure:
+                    receiptsFailed = true
+                    receiptsLoaded = true
+                }
+            }
+        }
+    }
+}
+
+/// One governance card (v0.94.19): name + status +
+/// Shield switch, owner (editable), permissions,
+/// receipts/activity. Split out so the pane's body
+/// stays small for the type checker.
+struct GovernanceAgentCard: View {
+    let agent: OrchestrationAgent
+    let access: String
+    let activity: String
+    @Binding var shieldOn: Bool
+    @Binding var owner: String
+    let shieldNote: String?
+    /// GUS itself shows no switch here: the core owns
+    /// that state and Protection flips it — a copied
+    /// toggle would pretend. Other agents keep theirs.
+    let showShieldToggle: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(agent.name).fontWeight(.medium)
+                    Text(agent.status)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Text(agent.blurb)
+                    .font(.callout).foregroundColor(.secondary)
+                HStack(spacing: 6) {
+                    Text("Owner")
+                        .font(.caption).foregroundColor(.secondary)
+                    TextField("Owner", text: $owner)
+                        .font(.caption)
+                        .textFieldStyle(.plain)
+                        .frame(maxWidth: 180)
+                }
+                Text("Permissions: \(access)")
+                    .font(.caption).foregroundColor(.secondary)
+                if let shieldNote {
+                    Text(shieldNote)
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Text(activity)
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            if showShieldToggle {
+                Toggle("Shield", isOn: $shieldOn)
+                    .toggleStyle(.switch)
+                    .help("Agent-Shield scans everything to and from \(agent.name). On by default.")
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(GusTheme.surface))
+    }
+}
+
+/// One receipt in the governance feed (v0.94.19) — the
+/// timeline's own plain-language line, newest first.
+struct GovernanceReceiptLine: View {
+    let entry: PanelTimelineEntry
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.line)
+                    .font(.callout)
+                    .foregroundColor(entry.isFlagged ? .orange : .primary)
+                Text(Date(timeIntervalSince1970: entry.ts / 1000),
+                     style: .time)
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            Label("Shield", systemImage: "shield.fill")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(GusTheme.surface))
     }
 }
 

@@ -53,7 +53,7 @@ test("Watch layout: the stage dominates, the camera is the PiP, with the on-air 
   // camera rides as the draggable picture-in-picture.
   assert.match(callView, /personaFaceButton\(side: stageSide\)/);
   assert.match(callView, /private var cameraPiP: some View/);
-  assert.match(callView, /DragGesture\(\)/);
+  assert.match(callView, /DragGesture\(minimumDistance: 0\)/);
   assert.match(callView, /WatchPreviewHost\(view: call\.watchPreviewView\)/);
   assert.match(callView, /Text\("Watching"\)/);
   assert.match(callView, /frames aren't saved/);

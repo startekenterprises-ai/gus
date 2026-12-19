@@ -34,7 +34,7 @@ test("PiP hides in reflection mode; no-avatar falls back untouched", () => {
 test("two reflection circles, dragged as a pair, tap to resize", () => {
   const pair = callView.slice(callView.indexOf("eyeReflectionPair"));
   assert.equal((pair.match(/eyeReflectionCircle\(/g) ?? []).length >= 2, true);
-  assert.match(pair, /DragGesture\(\)/);
+  assert.match(pair, /DragGesture\(minimumDistance: 0\)/);
   assert.match(pair, /setEyeAlignment\(/);
   assert.match(pair, /MagnificationGesture\(\)/);
   assert.match(callView, /clipShape\(Circle\(\)\)/);

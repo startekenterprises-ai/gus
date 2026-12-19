@@ -109,7 +109,6 @@ struct AvatarCreatorView: View {
     @State private var confirmed = false
     @State private var backup: Data?
     @State private var exportURL: URL?
-    @State private var exportGLBURL: URL?
     @State private var describeText = ""
     @State private var describeNote: String?
     @State private var frontPhoto: UIImage?
@@ -976,11 +975,10 @@ struct AvatarCreatorView: View {
                 }
                 .buttonStyle(.bordered)
             }
-            if let exportGLBURL, FileManager.default.fileExists(atPath: exportGLBURL.path) {
-                ShareLink(item: exportGLBURL) {
-                    Label("Export .glb", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                }.buttonStyle(.bordered)
-            }
+            // v0.94.19 (Glenn): no GLB export button —
+            // format conversion buys no quality; the
+            // .vrm is the export. makeGLB stays in
+            // AvatarCreator for later, unbuttoned.
             Text("Export shares the .vrm file — it works in other VRM apps and on the Mac. A clean stylized character, not a photo scan; selfie-made avatars are a later tier.")
                 .font(.caption)
                 .foregroundColor(.secondary)
@@ -1071,12 +1069,8 @@ struct AvatarCreatorView: View {
                     try data.write(to: url,
                                    options: .atomic)
                     exportURL = url
-                    let glbURL = FileManager.default.temporaryDirectory.appendingPathComponent("my-gus-avatar.glb")
-                    try AvatarCreator.makeGLB(snapshot).write(to: glbURL, options: .atomic)
-                    exportGLBURL = glbURL
                 } catch {
                     exportURL = nil
-                    exportGLBURL = nil
                 }
             }
         }

@@ -89,7 +89,7 @@ test("no-avatar + Watching goes edge to edge, controls floating", () => {
   assert.match(callView, /fullBleedCamera \? \.dark : colorScheme/);
   // PiP mode unchanged: the draggable tile still exists.
   assert.match(callView, /private var cameraPiP: some View/);
-  assert.match(callView, /DragGesture\(\)/);
+  assert.match(callView, /DragGesture\(minimumDistance: 0\)/);
 });
 
 test("expanded bar keeps Quick/Balanced/Detailed and their description in view", () => {

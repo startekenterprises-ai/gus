@@ -7,4 +7,4 @@ test("kid friendly advanced default off both platforms",()=>{
  const ios=r("apps/ios/App/AvatarCreatorView.swift");
  assert.ok(ios.includes('framing == "full" ? 205 : 300'));assert.ok(ios.includes("Skip photos"));
 });
-test("version 0.94.18",()=>{assert.ok(r("package.json").includes('"version": "0.94.18"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.94.18;").length-1,8);});
+test("version 0.94.19",()=>{assert.ok(r("package.json").includes('"version": "0.94.19"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.94.19;").length-1,8);});
