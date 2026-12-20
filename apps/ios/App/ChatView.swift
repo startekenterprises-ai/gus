@@ -2318,7 +2318,7 @@ final class ChatModel: ObservableObject {
         let back = VisionSwitchBack(
             pickID: ActiveBrain.selectedID,
             brainName: ActiveBrain.resolved()?.plainName ?? GUSModelManifest.brain.plainName)
-        ActiveBrain.select(GUSModelManifest.brainVision)
+        ActiveBrain.select(ActiveBrain.bestVisionEntry() ?? GUSModelManifest.brainVision)
         VisionTrail.note("switched")
         VisionTrail.note("routed")
         dispatchVision(exchangeID: message.exchangeID, text: message.text,
@@ -2500,7 +2500,7 @@ final class ChatModel: ObservableObject {
         // ModelManifest.swift; v0.57.0 — resolved for the
         // picked persona: its assignment-or-default when
         // that's on the phone, else the app-wide pick).
-        guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else {
+        guard ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) != nil else {
             appendNotice(exchangeID: exchangeID,
                 text: "The on-device brain isn't downloaded yet — get it in Settings → On-device models, or switch the brain to Core in Settings.")
             return nil
@@ -2514,15 +2514,21 @@ final class ChatModel: ObservableObject {
             // happen instead of a frozen screen.
             await Task.yield()
         }
-        let loaded = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
+        // v0.94.21: fallback loader — missing/unloadable
+        // stands aside for the best downloaded brain.
+        let result = LocalBrain.loadWithFallback(
+            personaID: LocalBrain.activeStarter?.id)
         if swapping { isBrainSwitching = false }
-        guard let loaded else {
+        guard let result else {
             appendNotice(exchangeID: exchangeID,
-                text: "The on-device brain wouldn't load — try deleting and re-downloading it in Settings → On-device models.")
+                text: "No on-device brain would load just now — close some apps and try again.")
             return nil
         }
-        brain = loaded
-        return loaded
+        if let receipt = result.receipt {
+            appendNotice(exchangeID: exchangeID, text: receipt)
+        }
+        brain = result.brain
+        return result.brain
     }
 
     // MARK: Incognito (v0.34.0)
@@ -2757,10 +2763,8 @@ final class ChatModel: ObservableObject {
     /// through the same reply-side Shield seam as any
     /// answer.
     private func runDebatePass(exchangeID: UUID, starter: PersonaStarter) async {
-        let entry = ActiveBrain.resolved(forPersonaID: starter.id)
-        guard let entry,
-              let passBrain = LocalBrain(
-                modelURL: ModelStore.fileURL(for: entry),
+        guard let loaded = LocalBrain.loadWithFallback(
+                personaID: starter.id,
                 systemPrompt: LocalBrain.composedPrompt(starter.effectivePrompt, personaID: starter.id),
                 // v0.59.0: the pass answers with THIS
                 // persona's generation knobs, not the
@@ -2775,7 +2779,7 @@ final class ChatModel: ObservableObject {
         messages.append(ChatMessage(
             id: messageID, exchangeID: exchangeID, role: .assistant,
             text: "", personaID: starter.id))
-        _ = await passBrain.respond(to: debateInput(for: starter)) { sentence in
+        _ = await loaded.brain.respond(to: debateInput(for: starter)) { sentence in
             Task { @MainActor in
                 if self.debateSentenceAllowed(sentence, exchangeID: exchangeID, messageID: messageID) {
                     self.appendDebateSentence(sentence, messageID: messageID)

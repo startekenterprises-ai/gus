@@ -110,13 +110,13 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.94.20 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.94\.20"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.94\.20/);
-  assert.equal((read("site-facts.json").match(/0\.94\.20/g) ?? []).length, 2);
+test("version 0.94.21 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.94\.21"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.94\.21/);
+  assert.equal((read("site-facts.json").match(/0\.94\.21/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.94\.20/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.94\.21/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {

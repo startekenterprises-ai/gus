@@ -1347,14 +1347,20 @@ final class CallSession: NSObject, ObservableObject {
             // downloaded brain — presence-aware throughout,
             // so a deleted pick falls back instead of
             // dead-ending the call).
-            guard let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) else {
-                fail("The on-device brain isn't downloaded yet — get it in Settings → On-device models, or switch calls to Core mode in Settings.")
+            // v0.94.21: load with fallback — a missing or
+            // unloadable persona/picked brain stands aside
+            // for the best downloaded brain that loads,
+            // with a plain-words receipt, never a dead end.
+            guard let loaded = LocalBrain.loadWithFallback(
+                personaID: LocalBrain.activeStarter?.id) else {
+                fail(ActiveBrain.anyPresent
+                    ? "No on-device brain would load just now — close some apps and try again, or switch calls to Core mode in Settings."
+                    : "The on-device brain isn't downloaded yet — get it in Settings → On-device models, or switch calls to Core mode in Settings.")
                 return
             }
-            localBrain = LocalBrain(modelURL: ModelStore.fileURL(for: entry))
-            guard localBrain != nil else {
-                fail("The on-device brain wouldn't load — try deleting and re-downloading it in Settings → On-device models.")
-                return
+            localBrain = loaded.brain
+            if let receipt = loaded.receipt {
+                appendPhotoEntry(imageData: nil, note: receipt)
             }
         }
         sttMode = "local"
@@ -1805,7 +1811,7 @@ final class CallSession: NSObject, ObservableObject {
                 describePhotoLocally(data)
             } else {
                 visionBrainOffer = VisionBrainOffer(
-                    needsDownload: !ModelStore.isPresent(GUSModelManifest.brainVision),
+                    needsDownload: ActiveBrain.bestVisionEntry() == nil,
                     photoData: data)
             }
             return
@@ -2067,7 +2073,7 @@ final class CallSession: NSObject, ObservableObject {
         if !(activeBrain?.canSeePhotos == true
              && activeBrain.map(ModelStore.isPresent) == true) {
             visionBrainOffer = VisionBrainOffer(
-                needsDownload: !ModelStore.isPresent(GUSModelManifest.brainVision),
+                needsDownload: ActiveBrain.bestVisionEntry() == nil,
                 photoData: nil)
             return
         }
@@ -2648,7 +2654,7 @@ final class CallSession: NSObject, ObservableObject {
             return
         }
         guard VisionSettings.enabled,
-              ModelStore.isPresent(GUSModelManifest.brainVision)
+              ActiveBrain.bestVisionEntry() != nil
         else {
             noteFirstLaunchVisionOff()
             return
@@ -2723,7 +2729,7 @@ final class CallSession: NSObject, ObservableObject {
     /// silence: the hello already stood, and the note
     /// names the way back in.
     private func performFirstLaunchLook(frame: CGImage) {
-        let entry = GUSModelManifest.brainVision
+        let entry = ActiveBrain.bestVisionEntry() ?? GUSModelManifest.brainVision
         guard let projectorURL = ModelStore.projectorURL(for: entry),
               let encoded = WatchFrameEncoder.encode(frame)
         else {
@@ -2801,11 +2807,12 @@ final class CallSession: NSObject, ObservableObject {
             for attempt in 0..<4 {
                 guard let self, self.phase == .live else { return }
                 if self.localBrain != nil { then(); return }
-                if let entry = ActiveBrain.resolved(
-                       forPersonaID: LocalBrain.activeStarter?.id),
-                   let loaded = LocalBrain(
-                       modelURL: ModelStore.fileURL(for: entry)) {
-                    self.localBrain = loaded
+                if let loaded = LocalBrain.loadWithFallback(
+                       personaID: LocalBrain.activeStarter?.id) {
+                    self.localBrain = loaded.brain
+                    if let receipt = loaded.receipt {
+                        self.appendPhotoEntry(imageData: nil, note: receipt)
+                    }
                     then()
                     return
                 }
@@ -2864,7 +2871,8 @@ final class CallSession: NSObject, ObservableObject {
         visionBrainOffer = nil
         if keep, let personaID = LocalBrain.activeStarter?.id {
             PersonaBrainAssignment.setBrainID(
-                GUSModelManifest.brainVision.id, forPersona: personaID)
+                (ActiveBrain.bestVisionEntry() ?? GUSModelManifest.brainVision).id,
+                forPersona: personaID)
         } else {
             ActiveBrain.temporaryVisionOverride = true
         }

@@ -1399,6 +1399,43 @@ final class LocalBrain {
             && systemPrompt == LocalBrain.activePrompt
     }
 
+    /// Load the best brain that actually loads
+    /// (v0.94.21, demo reliability): walk
+    /// ActiveBrain.fallbackCandidates — persona's own,
+    /// saved pick, tier Everyday, recommended lineup,
+    /// any downloaded brain — until one loads. A brain
+    /// that fails is remembered for this launch only
+    /// (ActiveBrain.sessionFailedIDs) so resolution
+    /// stops offering it and a kept fallback stays
+    /// current; saved assignments and picks are never
+    /// rewritten. The receipt, when a fallback stands
+    /// in, says so in plain words and names the brain
+    /// that is actually answering.
+    static func loadWithFallback(
+        personaID: String?,
+        systemPrompt: String = LocalBrain.activePrompt,
+        generationPersonaID: String? = LocalBrain.activeStarter?.id
+    ) -> (brain: LocalBrain, entry: ModelDownloadEntry, receipt: String?)? {
+        let intended = ActiveBrain.intendedEntry(forPersonaID: personaID)
+        for entry in ActiveBrain.fallbackCandidates(forPersonaID: personaID) {
+            if let brain = LocalBrain(
+                modelURL: ModelStore.fileURL(for: entry),
+                systemPrompt: systemPrompt,
+                generationPersonaID: generationPersonaID) {
+                var receipt: String? = nil
+                if let intended, intended.id != entry.id {
+                    let why = ModelStore.isPresent(intended)
+                        ? "wouldn't load just now"
+                        : "isn't downloaded"
+                    receipt = "The \(intended.plainName) brain \(why), so GUS is using \(entry.plainName) instead. Your saved brain choice is unchanged."
+                }
+                return (brain, entry, receipt)
+            }
+            ActiveBrain.noteLoadFailure(entry)
+        }
+        return nil
+    }
+
     /// Cut generation short — barge-in's other half (the call
     /// also cuts the speech itself).
     func stop() {

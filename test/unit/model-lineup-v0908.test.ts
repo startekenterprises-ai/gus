@@ -132,8 +132,8 @@ test("defaults + migration: Everyday default, saved picks and older brains prese
   // ActiveBrain: saved pick first, then Everyday, then the older Standard.
   const resolved = swiftManifest.slice(swiftManifest.indexOf("static func resolved()"));
   const pick = resolved.indexOf("let picked = GUSModelManifest.entry(id: id)");
-  const everyday = resolved.indexOf("ModelStore.isPresent(GUSModelManifest.brainVision)");
-  const legacy = resolved.indexOf("ModelStore.isPresent(GUSModelManifest.brain)");
+  const everyday = resolved.indexOf("usable(GUSModelManifest.brainVision)");
+  const legacy = resolved.indexOf("usable(GUSModelManifest.brain)");
   assert.ok(pick >= 0 && everyday > pick && legacy > everyday,
     "migration order: saved pick, Everyday, older brain, then the library");
   // Shipped pairings that cannot move yet stay put.
@@ -174,7 +174,7 @@ test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:3b"'), "Everyday on Mac");
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:7b"'), "Smarter runs on Mac today");
   assert.ok(macSettings.includes('ollamaModel: "dolphin3"'), "Mac uncensored slot unchanged (v0.93.0)");
-  assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'), "Mac Smartest left recommended cards (v0.94.20)");
+  assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'), "Mac Smartest left recommended cards (v0.94.21)");
 
   assert.ok(macSettings.includes("Advanced — download other models"),
     "the provider fields are the Advanced door, still whole");

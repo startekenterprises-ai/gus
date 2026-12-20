@@ -763,6 +763,89 @@ enum ActiveBrain {
     /// Memory only; never persisted.
     static var temporaryVisionOverride = false
 
+    /// Brains that failed to LOAD this launch (v0.94.21,
+    /// Glenn's demo field report: intermittent crashes,
+    /// restarting sometimes worked). Presence on disk is
+    /// not loadability — an 8B pair beside avatar, watch
+    /// and voice can fail under memory pressure while a
+    /// smaller downloaded brain loads fine. A failed id
+    /// is skipped by resolution for the rest of the
+    /// launch only; nothing persisted, no assignment or
+    /// pick is ever rewritten, and the next launch tries
+    /// the saved brain again first.
+    static var sessionFailedIDs: Set<String> = []
+
+    static func noteLoadFailure(_ entry: ModelDownloadEntry) {
+        sessionFailedIDs.insert(entry.id)
+    }
+
+    private static func usable(_ entry: ModelDownloadEntry) -> Bool {
+        ModelStore.isPresent(entry) && !sessionFailedIDs.contains(entry.id)
+    }
+
+    /// The best seeing brain actually on this phone
+    /// (v0.94.21): tier Everyday first, then the 2B,
+    /// then the recommended lineup, then any downloaded
+    /// pair. The Vision borrow used to know only the 2B
+    /// brainVision — on a Pro Max holding the 4B Everyday
+    /// and no 2B, the borrow silently resolved nowhere.
+    static func bestVisionEntry() -> ModelDownloadEntry? {
+        let ordered = [GUSModelManifest.everydayEntryOnThisDevice,
+                       GUSModelManifest.brainVision]
+            + GUSModelManifest.basicsEntriesOnThisDevice
+            + GUSModelManifest.downloads
+        var seen = Set<String>()
+        for entry in ordered where entry.canSeePhotos && usable(entry) {
+            if seen.insert(entry.id).inserted { return entry }
+        }
+        return nil
+    }
+
+    /// Every downloaded brain worth trying, best first
+    /// (v0.94.21): the persona's own, the saved pick,
+    /// tier Everyday, the 2B, the recommended lineup,
+    /// then manifest order, then custom brains. The
+    /// loader walks this list until one loads; a brain
+    /// that is missing or unloadable never dead-ends a
+    /// call, chat, or watch reply while another brain
+    /// is on the phone.
+    static func fallbackCandidates(
+        forPersonaID personaID: String?) -> [ModelDownloadEntry] {
+        var ordered: [ModelDownloadEntry] = []
+        if temporaryVisionOverride, let vision = bestVisionEntry() {
+            ordered.append(vision)
+        }
+        if let personaID,
+           let starter = LocalBrain.starter(id: personaID),
+           let entry = GUSModelManifest.entry(id: starter.assignedBrainID) {
+            ordered.append(entry)
+        }
+        if let id = selectedID, let picked = GUSModelManifest.entry(id: id) {
+            ordered.append(picked)
+        }
+        ordered.append(GUSModelManifest.everydayEntryOnThisDevice)
+        ordered.append(GUSModelManifest.brainVision)
+        ordered += GUSModelManifest.basicsEntriesOnThisDevice
+        ordered += GUSModelManifest.downloads
+        ordered += CustomBrainStore.shared.entries
+        var seen = Set<String>()
+        return ordered.filter { usable($0) && seen.insert($0.id).inserted }
+    }
+
+    /// The brain the operator MEANT (persona assignment
+    /// or saved pick), downloaded or not — the receipt
+    /// names it when a fallback stands in.
+    static func intendedEntry(
+        forPersonaID personaID: String?) -> ModelDownloadEntry? {
+        if let personaID,
+           let starter = LocalBrain.starter(id: personaID),
+           let entry = GUSModelManifest.entry(id: starter.assignedBrainID) {
+            return entry
+        }
+        if let id = selectedID { return GUSModelManifest.entry(id: id) }
+        return GUSModelManifest.everydayEntryOnThisDevice
+    }
+
     static var selectedID: String? {
         get { UserDefaults.standard.string(forKey: defaultsKey) }
         set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
@@ -775,7 +858,7 @@ enum ActiveBrain {
     static func resolved() -> ModelDownloadEntry? {
         if let id = selectedID,
            let picked = GUSModelManifest.entry(id: id),
-           ModelStore.isPresent(picked) {
+           usable(picked) {
             return picked
         }
         // v0.90.8 migration: with no pick saved, the
@@ -790,29 +873,29 @@ enum ActiveBrain {
         // nobody is forced into a new download.
         let tierEveryday =
             GUSModelManifest.everydayEntryOnThisDevice
-        if ModelStore.isPresent(tierEveryday) {
+        if usable(tierEveryday) {
             return tierEveryday
         }
-        if ModelStore.isPresent(GUSModelManifest.brainVision) {
+        if usable(GUSModelManifest.brainVision) {
             return GUSModelManifest.brainVision
         }
         // v0.93.0 migration: a phone holding only the
         // older Everyday keeps resolving to it until the
         // new Everyday is downloaded.
-        if ModelStore.isPresent(GUSModelManifest.brainVisionLegacy) {
+        if usable(GUSModelManifest.brainVisionLegacy) {
             return GUSModelManifest.brainVisionLegacy
         }
-        if ModelStore.isPresent(GUSModelManifest.brain) {
+        if usable(GUSModelManifest.brain) {
             return GUSModelManifest.brain
         }
-        if let curated = GUSModelManifest.downloads.first(where: { ModelStore.isPresent($0) }) {
+        if let curated = GUSModelManifest.downloads.first(where: { usable($0) }) {
             return curated
         }
         // Last resort (v0.38.0): a custom brain the person
         // found through search, when no curated brain is on
         // the phone at all — its presence is a real brain,
         // and the setup prompt must not claim otherwise.
-        return CustomBrainStore.shared.entries.first(where: { ModelStore.isPresent($0) })
+        return CustomBrainStore.shared.entries.first(where: { usable($0) })
     }
 
     /// The brain a PERSONA runs on (v0.57.0): the persona's
@@ -829,14 +912,13 @@ enum ActiveBrain {
     /// resolved() always has, as does an id the shelf
     /// doesn't carry.
     static func resolved(forPersonaID personaID: String?) -> ModelDownloadEntry? {
-        if temporaryVisionOverride,
-           ModelStore.isPresent(GUSModelManifest.brainVision) {
-            return GUSModelManifest.brainVision
+        if temporaryVisionOverride, let vision = bestVisionEntry() {
+            return vision
         }
         if let personaID,
            let starter = LocalBrain.starter(id: personaID),
            let entry = GUSModelManifest.entry(id: starter.assignedBrainID),
-           ModelStore.isPresent(entry) {
+           usable(entry) {
             return entry
         }
         return resolved()
@@ -844,7 +926,13 @@ enum ActiveBrain {
 
     /// Any brain at all on this phone — the first-launch
     /// prompt shows exactly when this is false.
-    static var anyPresent: Bool { resolved() != nil }
+    static var anyPresent: Bool {
+        // Presence, not loadability: a phone whose brains
+        // all failed this launch still HAS brains — the
+        // setup prompt must not claim otherwise.
+        GUSModelManifest.downloads.contains(where: ModelStore.isPresent)
+            || CustomBrainStore.shared.entries.contains(where: ModelStore.isPresent)
+    }
 }
 
 /// Where downloaded models live: Application Support/GUSModels.

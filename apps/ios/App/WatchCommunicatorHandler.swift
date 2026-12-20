@@ -260,17 +260,20 @@ final class WatchCommunicatorHandler {
             LocalBrain.composedPrompt($0.effectivePrompt, personaID: $0.id)
         } ?? LocalBrain.activePrompt
         let key = "\(persona?.id ?? "active")|\(entry.id)|\(prompt.hashValue)"
+        var receipt: String? = nil
         if brain == nil || brainKey != key {
-            guard let loaded = LocalBrain(
-                modelURL: ModelStore.fileURL(for: entry),
+            // v0.94.21: fallback loader, same as call/chat.
+            guard let loaded = LocalBrain.loadWithFallback(
+                personaID: persona?.id,
                 systemPrompt: prompt,
                 generationPersonaID: persona?.id)
             else {
                 throw ExchangeFailure(words:
-                    "The on-device brain wouldn't load — try deleting and re-downloading it in Settings → On-device models.")
+                    "No on-device brain would load just now — try again in a moment.")
             }
-            brain = loaded
-            brainKey = key
+            brain = loaded.brain
+            brainKey = "\(persona?.id ?? "active")|\(loaded.entry.id)|\(prompt.hashValue)"
+            receipt = loaded.receipt
         }
         guard let brain else {
             throw ExchangeFailure(words: "GUS didn't reply to that.")
@@ -278,7 +281,8 @@ final class WatchCommunicatorHandler {
         PersonaSessionStyle.noteUserTurn(text)
         let reply = await brain.respond(to: text) { _ in }
         PersonaSessionStyle.noteReply(reply)
-        return reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        return receipt.map { "\($0) \(trimmed)" } ?? trimmed
     }
 
     // MARK: - Core

@@ -187,7 +187,7 @@ test("the local door: gates in a person's order, each refusal in plain words, ca
   // pair's download, then the camera's own permission.
   assert.ok(
     door.indexOf("VisionSettings.enabled") <
-      door.indexOf("ModelStore.isPresent(GUSModelManifest.brainVision)"),
+      door.indexOf("ActiveBrain.bestVisionEntry() == nil"),
     "the kill switch is checked before the pair"
   );
   assert.match(door, /Watching needs on-device vision — it's turned off in Settings\./);

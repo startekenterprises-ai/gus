@@ -103,7 +103,7 @@ test("shellScript inner quotes are escaped", () => {
   }
 });
 
-test("version is 0.94.20 in pbxproj", () => {
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.94\.20;/g) ?? []).length, 8);
+test("version is 0.94.21 in pbxproj", () => {
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.94\.21;/g) ?? []).length, 8);
   assert.ok(!pbxproj.includes("0.92.4"));
 });

@@ -89,6 +89,6 @@ test("legacy Everyday: Qwen Research License, not required, deletable, resolves 
   // keeps resolving to it until the new one lands.
   assert.ok(manifest.includes("v0.93.0 migration"));
   assert.ok(manifest.includes(
-    "if ModelStore.isPresent(GUSModelManifest.brainVisionLegacy)"));
+    "if usable(GUSModelManifest.brainVisionLegacy)"));
   assert.ok(manifest.includes("return GUSModelManifest.brainVisionLegacy"));
 });

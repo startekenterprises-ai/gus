@@ -251,7 +251,7 @@ test("integration: one entry door, presence-aware fallback includes custom brain
   );
   assert.ok(
     modelManifest.includes(
-      "CustomBrainStore.shared.entries.first(where: { ModelStore.isPresent($0) })",
+      "CustomBrainStore.shared.entries.first(where: { usable($0) })",
     ),
     "ActiveBrain's last-resort fallback can resolve a custom brain",
   );

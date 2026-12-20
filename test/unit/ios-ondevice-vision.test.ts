@@ -821,11 +821,11 @@ test("switch accept: borrows the app-wide pick and hands it back (v0.61.0)", () 
   // feature is the restore, so the order is the pin.
   assert.ok(accept.includes("pickID: ActiveBrain.selectedID"),
     "the standing pick is remembered");
-  assert.ok(accept.includes("ActiveBrain.select(GUSModelManifest.brainVision)"),
+  assert.ok(accept.includes("ActiveBrain.select(ActiveBrain.bestVisionEntry() ?? GUSModelManifest.brainVision)"),
     "the switch goes through the app-wide door — ActiveBrain, the Settings pick");
   assert.ok(
     accept.indexOf("pickID: ActiveBrain.selectedID") <
-      accept.indexOf("ActiveBrain.select(GUSModelManifest.brainVision)"),
+      accept.indexOf("ActiveBrain.select(ActiveBrain.bestVisionEntry()"),
     "remembered before it moves");
   assert.ok(accept.includes("brainName: ActiveBrain.resolved()?.plainName"),
     "the brain it returns to is named from the standing resolution");

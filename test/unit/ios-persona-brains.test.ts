@@ -226,8 +226,8 @@ test("resolution order: assignment, then the shipped pairing, then Everyday", ()
     "the persona's own entry is consulted first",
   );
   assert.ok(
-    resolver.includes("ModelStore.isPresent(entry)"),
-    "presence gates the persona's own brain",
+    resolver.includes("usable(entry)"),
+    "presence + loadability gate the persona's own brain (v0.94.21)",
   );
   assert.ok(
     resolver.trimEnd().endsWith("return resolved()"),
@@ -314,12 +314,12 @@ test("the readers resolve for the persona: chat, call, vision, debate", () => {
   // and the debate pass.
   assert.ok(chatLoads >= 3, "chat: loadBrain, the debate note, the debate pass");
   assert.ok(
-    chatView.includes("ActiveBrain.resolved(forPersonaID: starter.id)"),
-    "a debate pass resolves for ITS persona, not the picked one",
+    chatView.includes("LocalBrain.loadWithFallback("),
+    "a debate pass loads with fallback for ITS persona (v0.94.21)",
   );
-  const callLoads = callSession.split("ActiveBrain.resolved(forPersonaID:").length - 1;
+  const callLoads = callSession.split("LocalBrain.loadWithFallback(").length - 1;
   assert.ok(
-    callLoads >= 1,
+    callLoads >= 2,
     "call: the connect load, the mid-call reload, v0.63.0's held-turn dispatch, " +
       "and v0.81.0's answerLocally reload — the turn after a Watch observation " +
       "reloads the brain the look dropped instead of vanishing",
@@ -375,7 +375,7 @@ test("one resident model per holder: the slot is dropped before the next load", 
     "the chat holds exactly one brain slot",
   );
   assert.ok(chatView.includes("if let brain, brain.isCurrent() { return brain }"));
-  assert.ok(chatView.includes("brain = loaded"), "the fresh brain takes the one slot");
+  assert.ok(chatView.includes("brain = result.brain"), "the fresh brain takes the one slot");
 });
 
 test("the picker: a brain card beside the voice card, rows from the four-brain lineup", () => {
