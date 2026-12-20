@@ -168,7 +168,7 @@ test("native names: at most one dot — multi-dot tails collapse, the rest pass 
     [
       "mac.observe", "mac.open_app", "mac.focus_window", "mac.click", "mac.type", "mac.key",
       "mac.scroll", "mac.fs.read", "mac.fs.write", "mac.shell.run", "mac.picker.select",
-      "workspace_read", "workspace_write", "fetch", "github_publish_release", "imessage_send", "imessage_recent", "memory_propose",
+      "workspace_read", "workspace_write", "fetch", "github_publish_release", "imessage_send", "imessage_recent", "keep_awake", "type_text", "memory_propose",
     ],
     "the native table is the TOOL_PROTOCOL tool set, in order",
   );
@@ -201,7 +201,7 @@ test("native: a structured tool_call comes back as the canonical ProviderReply",
   const names = (body.tools ?? []).map((t) => t.function.name);
   assert.ok(names.includes("mac.shell_run"), "definitions carry the mapped name");
   assert.ok(!names.includes("mac.shell.run"), "and never the two-dot name the API rejects");
-  assert.equal(names.length, 18, "the whole fixed tool set is defined");
+  assert.equal(names.length, 20, "the whole fixed tool set is defined");
   const first = body.messages[0] as { role: string; content: string };
   assert.equal(first.role, "user");
   assert.ok(first.content.includes("tool-calling interface"), "the native preamble opens the conversation");
@@ -302,7 +302,7 @@ test("native (anthropic): a tool_use block maps to the canonical reply; results 
     tool_choice: unknown;
     messages: Record<string, unknown>[];
   };
-  assert.equal(body.tools.length, 18);
+  assert.equal(body.tools.length, 20);
   assert.ok(body.tools.every((t) => t.input_schema), "definitions carry input_schema");
   assert.deepEqual(body.tool_choice, { type: "auto" });
   const toolResultMsg = body.messages[2] as { role: string; content: { type: string; tool_use_id: string }[] };

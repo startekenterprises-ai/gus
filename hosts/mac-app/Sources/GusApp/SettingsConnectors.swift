@@ -759,3 +759,91 @@ struct SettingsSecureStoreView: View {
         }
     }
 }
+
+/// Utilities (v0.96.3) — Easter eggs with receipts: keep-awake /
+/// mouse jiggler and type-into-console (paste where paste fails).
+struct SettingsUtilitiesView: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SettingsPaneTitle(text: "Utilities")
+            Text("Small Mac-core helpers, AutoHotkey-style — named, timed, and receipted, never hidden.")
+                .font(.callout).foregroundColor(.secondary)
+            keepAwakeSection
+            Divider()
+            typeTextSection
+            Divider()
+            receiptsSection
+        }
+    }
+
+    @ViewBuilder
+    private var keepAwakeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Keep awake / mouse jiggler").font(.headline)
+            Text("While on, this Mac will not display-sleep or lock. It auto-stops at the duration you pick.")
+                .font(.callout).foregroundColor(.secondary)
+            if let u = model.detail?.utilities {
+                Label(u.detail, systemImage: u.active ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            HStack {
+                TextField("Minutes", text: $model.keepAwakeMinutes)
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 80)
+                Text("minutes").foregroundColor(.secondary)
+                Toggle("1px mouse jiggle", isOn: $model.keepAwakeJiggle)
+                Button("Start") { model.utilitiesKeepAwake("start") }
+                Button("Stop") { model.utilitiesKeepAwake("stop") }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var typeTextSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Type into console").font(.headline)
+            Text("Paste where paste fails (VMware/KVM consoles): GUS counts down 3 seconds so you can click into the console, then types as real keystrokes. Needs Accessibility permission for GUS. Vault secrets are refused; credential-looking text needs the extra confirm below.")
+                .font(.callout).foregroundColor(.secondary)
+            TextEditor(text: $model.typeTextDraft)
+                .frame(minHeight: 70)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
+            Toggle("This may be credential-like — type it anyway (extra confirm)",
+                   isOn: $model.typeCredentialConfirmed)
+                .font(.caption)
+            HStack {
+                Button("Type this text…") { model.typeTextConfirming = true }
+                    .disabled(model.typeTextDraft.isEmpty)
+                Button("Type my clipboard…") { model.utilitiesTypeText(source: "clipboard") }
+            }
+            Text("\(model.typeTextDraft.count) chars — the receipt stores a hash and length, never the text.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .confirmationDialog("Type \(model.typeTextDraft.count) chars into the focused app?",
+                            isPresented: $model.typeTextConfirming) {
+            Button("Type after 3s countdown") { model.utilitiesTypeText(source: "") }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Click into your console during the countdown. Secret-guarded and receipted by hash.")
+        }
+    }
+
+    @ViewBuilder
+    private var receiptsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Utility receipts").font(.headline)
+            if let receipts = model.detail?.utilities?.receipts, !receipts.isEmpty {
+                ForEach(receipts) { r in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(r.action) · \(r.outcome)\(r.targetApp.map { " → \($0)" } ?? "")")
+                            .font(.caption).fontWeight(.medium)
+                        Text(r.detail).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            } else {
+                Text("No utility receipts yet — start keep-awake or type something and the first one lands here.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+}

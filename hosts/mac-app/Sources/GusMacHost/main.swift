@@ -297,6 +297,11 @@ func dispatch(method: String, params: [String: Any]) throws -> Any {
     case "openApp": return try handleOpenApp(params: params)
     case "focusWindow": return try handleFocusWindow(params: params)
     case "pickerSelect": return try handlePickerSelect(params: params)
+    case "keepAwakeStart":
+        let minutes = max(1, min(24 * 60, (params["minutes"] as? NSNumber)?.intValue ?? 60))
+        return try keepAwakeStart(minutes: minutes, jiggle: (params["jiggle"] as? Bool) ?? true)
+    case "keepAwakeStop": return keepAwakeStop()
+    case "keepAwakeStatus": return keepAwakeStatus()
     default: throw HostError.message("unknown method \"\(method)\"")
     }
 }

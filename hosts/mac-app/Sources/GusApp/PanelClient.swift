@@ -592,6 +592,24 @@ struct PanelSettingsDetail: Decodable {
             var detail: String
         }
     }
+    var utilities: UtilitiesStatus?
+    struct UtilitiesStatus: Decodable {
+        var active: Bool
+        var jiggle: Bool
+        var endsAt: Double?
+        var detail: String
+        var receipts: [Receipt]
+        struct Receipt: Decodable, Identifiable {
+            var id: String
+            var ts: Double
+            var action: String
+            var outcome: String
+            var detail: String
+            var textHash: String?
+            var textLength: Int?
+            var targetApp: String?
+        }
+    }
     var delegates: [DelegateConversation]
     var bridge: Bridge?
 

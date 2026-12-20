@@ -34,16 +34,16 @@ test("icon guard checks dimensions + pixel variety, not byte size alone", () => 
 
 test("icon art is the v0.93.5 brushed champagne master", () => {
   const appIcon = read("test/unit/app-icon.test.ts");
-  assert.match(appIcon, /6876e6122fef28f4089520fecdceb56c9313f1de333be9371921de9b62278a0f/);
-  assert.match(appIcon, /0663d28cb960a652c519a2521a0214da8ce6d24c8caad1bb71801ccffe78baef/);
+  assert.match(appIcon, /7a503b602fbb46e2b5bade7b67fdad99d0b42d0c297bde1f7268be3e834b1560/);
+  assert.match(appIcon, /05676d16ad294b4dcd0957f8d02be81680e62bd5153197995c82bb3b6bbf0de2/);
   assert.match(appIcon, /v0\.93\.5 art restored/);
 });
 
-test("version 0.96.2 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.96\.2"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.96\.2/);
-  assert.equal((read("site-facts.json").match(/0\.96\.2/g) ?? []).length, 2);
+test("version 0.96.3 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.96\.3"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.96\.3/);
+  assert.equal((read("site-facts.json").match(/0\.96\.3/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.96\.2/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.96\.3/g) ?? []).length, 8);
 });

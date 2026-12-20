@@ -312,6 +312,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Off blocks GUS from touching that app outright — the policy gate denies those actions. Read only lets GUS look but never send or change anything. Read and interact allows sends and edits, still parked for your approval. Share new messages (off by default, needs Messages allowed) shares each new message with GUS instead of only when you ask. Messages is connected on the Mac core: GUS can read recent messages with a person (Full Disk Access may be asked) and, at Read and interact, send via Messages.app — every send parks for your approval of the exact recipient and text, is Shield-scanned, and leaves a receipt in this pane. Most AI agents can't show you this receipt. GUS can. Apple Mail and Notes readers land separately, and the pane says so plainly. Gmail is a separate connector with its own permissions. On iPhone there is nothing to allow: iOS does not let GUS read Mail, Messages, or Notes.",
   },
   {
+    id: "utilities",
+    title: "Utilities — keep-awake & type into console",
+    tip: "Mac Settings → Utilities: keep this Mac awake (no sleep/lock, optional mouse jiggle) and type text where paste fails. Both receipted.",
+    body:
+      "Keep-awake holds a real macOS power assertion so this Mac does not display-sleep or lock while it runs, with an optional 1px mouse jiggle every 30 seconds for apps that watch input. Pick a duration — it auto-stops, the status line says how long is left, and start/stop leave receipts. It is the honest version of a mouse jiggler: named, timed, and logged, never hidden.\n\n" +
+      "Type into console is paste where paste fails (VMware/KVM consoles): give GUS text or your clipboard, tap Type, and you get a 3-second countdown to click into the console before GUS types it as real keystrokes. It needs Accessibility permission for GUS. The text is secret-guarded — vault secrets are refused outright, credential-looking text needs an extra confirm, and the receipt stores only a hash, the length, and the front app, never the body. In chat the same tools are keep_awake and type_text, parked for your approval. On iPhone there is nothing to run: these live on the Mac core.",
+  },
+  {
     id: "self-test-demos",
     title: "Self-Test & Demos",
     tip: "One tap checks the basics on the device — brains, personas, Vision, voice, Shield, avatar, watch, storage — demo scenarios stage short scenes for screen recording, and Presenter mode delivers scripted sales presentations step by step.",

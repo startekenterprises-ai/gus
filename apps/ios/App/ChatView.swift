@@ -1432,7 +1432,7 @@ struct ChatView: View {
                     // the screen back.
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
-                            // v0.96.2 (Glenn field feedback):
+                            // v0.96.3 (Glenn field feedback):
                             // Send rides the keyboard bar
                             // itself, so it is always
                             // tappable with the keyboard up

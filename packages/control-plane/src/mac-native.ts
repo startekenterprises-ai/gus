@@ -271,6 +271,17 @@ export class NativeMacHostAdapter implements MacHostAdapter {
     return this.call<string>("pickerSelect", { path: absPath });
   }
 
+  async keepAwakeStart(minutes: number, jiggle: boolean) {
+    return this.call<{ active: boolean; jiggle: boolean; endsAt?: number; detail: string }>(
+      "keepAwakeStart", { minutes, jiggle });
+  }
+  async keepAwakeStop() {
+    return this.call<{ active: boolean; jiggle: boolean; endsAt?: number; detail: string }>("keepAwakeStop", {});
+  }
+  async keepAwakeStatus() {
+    return this.call<{ active: boolean; jiggle: boolean; endsAt?: number; detail: string }>("keepAwakeStatus", {});
+  }
+
   // ------------------------------------------------------- local (host)
 
   async readFile(absPath: string): Promise<string> {
@@ -398,6 +409,21 @@ export class LazyMacHostAdapter implements MacHostAdapter {
   }
   async pickerSelect(absPath: string): Promise<string> {
     return this.inner().pickerSelect(absPath);
+  }
+  async keepAwakeStart(minutes: number, jiggle: boolean) {
+    const inner = this.inner();
+    if (!inner.keepAwakeStart) throw new Error("keep-awake needs the GUS Mac helper — is GUS.app running on this Mac?");
+    return inner.keepAwakeStart(minutes, jiggle);
+  }
+  async keepAwakeStop() {
+    const inner = this.inner();
+    if (!inner.keepAwakeStop) throw new Error("keep-awake needs the GUS Mac helper — is GUS.app running on this Mac?");
+    return inner.keepAwakeStop();
+  }
+  async keepAwakeStatus() {
+    const inner = this.inner();
+    if (!inner.keepAwakeStatus) throw new Error("keep-awake needs the GUS Mac helper — is GUS.app running on this Mac?");
+    return inner.keepAwakeStatus();
   }
 }
 

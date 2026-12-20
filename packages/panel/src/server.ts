@@ -987,6 +987,20 @@ export class PanelServer {
       const result = await this.backend.imessageTestSend(String(body.handle ?? ""));
       return json(result.ok ? 200 : 400, result);
     }
+    if (method === "POST" && path === "/api/utilities/keep-awake") {
+      const body = await this.readJson(req);
+      if (!this.backend.utilitiesKeepAwake) return json(501, { ok: false, detail: "Utilities aren't wired in this deployment." });
+      const result = await this.backend.utilitiesKeepAwake(
+        String(body.action ?? "start"), Number(body.minutes ?? 60), body.jiggle !== false);
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/utilities/type-text") {
+      const body = await this.readJson(req);
+      if (!this.backend.utilitiesTypeText) return json(501, { ok: false, detail: "Utilities aren't wired in this deployment." });
+      const result = await this.backend.utilitiesTypeText(
+        String(body.text ?? ""), String(body.source ?? ""), body.credentialConfirmed === true);
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/vault") {
       const body = await this.readJson(req);
       const result = this.backend.storeSecret(String(body.name ?? ""), String(body.value ?? ""));

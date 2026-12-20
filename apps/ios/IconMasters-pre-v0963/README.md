@@ -1,0 +1,1 @@
+Pre-v0.96.3 icon masters (restorable): AppIcon-1024.png.b64 = iOS/watch/companion master before the +9% gold-G zoom; MacAppIcon-1024.png.b64 = Mac plate before zoom. To restore, copy back over the live .b64 paths and regenerate WatchIconMasters sizes.

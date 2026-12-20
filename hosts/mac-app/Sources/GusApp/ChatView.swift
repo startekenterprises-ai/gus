@@ -105,7 +105,7 @@ struct ChatView: View {
     }
 
     @FocusState private var composerFocused: Bool
-    /// v0.96.2: expanded composer (Glenn field feedback —
+    /// v0.96.3: expanded composer (Glenn field feedback —
     /// the typing area was a bit small for long messages).
     /// Persisted; auto-grow handles the everyday case.
     @AppStorage("gus.composer.expanded") private var composerExpanded = false
@@ -867,7 +867,7 @@ struct ChatView: View {
         }
     }
 
-    /// v0.96.2: expand/collapse the composer editor.
+    /// v0.96.3: expand/collapse the composer editor.
     /// Persisted, so a long-message writer keeps the
     /// tall box across launches.
     private var composerExpandToggle: some View {
@@ -893,7 +893,7 @@ struct ChatView: View {
     private var composerCard: some View {
         HStack(alignment: .bottom, spacing: 8) {
             composerPlusMenu
-            // v0.96.2: auto-growing multiline composer —
+            // v0.96.3: auto-growing multiline composer —
             // one line for a quick note, up to eight as
             // the message grows, then it scrolls inside.
             // Expanded (the toggle, persisted) opens a

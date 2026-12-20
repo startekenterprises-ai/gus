@@ -415,6 +415,10 @@ export interface MacHostAdapter {
   writeFile(absPath: string, content: string): Promise<void>;
   shellRun(command: string, cwd: string): Promise<MacShellResult>;
   pickerSelect(absPath: string): Promise<string>;
+  /** v0.96.3 utilities (optional: older helpers/fakes omit them). */
+  keepAwakeStart?(minutes: number, jiggle: boolean): Promise<{ active: boolean; jiggle: boolean; endsAt?: number; detail: string }>;
+  keepAwakeStop?(): Promise<{ active: boolean; jiggle: boolean; endsAt?: number; detail: string }>;
+  keepAwakeStatus?(): Promise<{ active: boolean; jiggle: boolean; endsAt?: number; detail: string }>;
 }
 
 /** The canonical receipt an adapter returns for an input action —

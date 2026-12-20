@@ -27,6 +27,7 @@ import { isGmailTool } from "./gmail.js";
 import { isGitHubTool } from "./github.js";
 import { isMacTool } from "./mac.js";
 import { isIMessageTool } from "./imessage.js";
+import { isUtilityTool } from "./utilities.js";
 import type { GovernorMode } from "./governor-mode.js";
 import {
   originDelegateOf,
@@ -297,6 +298,8 @@ export class CommServer {
     private memoryGate?: MemoryGate,
     /** v0.96.1: Messages pack executor; absent = plain refusal. */
     private imessageGate?: IMessageGate,
+    /** v0.96.3: utilities executor (keep_awake/type_text); absent = plain refusal. */
+    private utilitiesGate?: IMessageGate,
   ) {}
 
   /** v0.13.0: memory_propose attempts per job (the rate limit
@@ -575,6 +578,22 @@ export class CommServer {
         return;
       }
       const r = await this.imessageGate.execute(approval.jobId, approval.tool, approval.args, approval.id);
+      if (r.refused) {
+        try { this.jobs.transition(approval.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
+        this.hooks.onDenied(approval.jobId, approval.tool, r.summary);
+        return;
+      }
+      this.send({ t: "approved_execution", jobId: approval.jobId, tool: approval.tool, args: approval.args, result: r });
+      return;
+    }
+    if (isUtilityTool(approval.tool)) {
+      if (!this.utilitiesGate) {
+        const note = "the utilities pack is not configured in this control plane";
+        try { this.jobs.transition(approval.jobId, "failed-loudly", note); } catch { /* settled */ }
+        this.hooks.onDenied(approval.jobId, approval.tool, note);
+        return;
+      }
+      const r = await this.utilitiesGate.execute(approval.jobId, approval.tool, approval.args, approval.id);
       if (r.refused) {
         try { this.jobs.transition(approval.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
         this.hooks.onDenied(approval.jobId, approval.tool, r.summary);
@@ -1382,6 +1401,22 @@ export class CommServer {
             break;
           }
           const r = await this.imessageGate.execute(req.jobId, req.tool, req.args);
+          if (r.refused) {
+            try { this.jobs.transition(req.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
+            this.hooks.onDenied(req.jobId, req.tool, r.summary);
+            this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note: r.summary });
+            break;
+          }
+          this.send({ t: "tool_result", reqId: req.reqId, status: "authorized", result: r });
+          break;
+        }
+        // --- v0.96.3: keep_awake/type_text execute HERE (Mac core).
+        if (isUtilityTool(req.tool)) {
+          if (!this.utilitiesGate) {
+            this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note: "the utilities pack is not configured in this control plane" });
+            break;
+          }
+          const r = await this.utilitiesGate.execute(req.jobId, req.tool, req.args);
           if (r.refused) {
             try { this.jobs.transition(req.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
             this.hooks.onDenied(req.jobId, req.tool, r.summary);

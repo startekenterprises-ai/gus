@@ -45,11 +45,11 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const IOS_ICON = "apps/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png.b64";
 const MAC_ICON = "hosts/mac-app/Resources/AppIcon-1024.png.b64";
 
-/** The Didone G masters, as rebuilt in v0.68.0. */
+/** The squared-G masters, zoomed +9% in v0.96.3 (prior art in apps/ios/IconMasters-pre-v0963). */
 const IOS_ICON_SHA256 =
-  "6876e6122fef28f4089520fecdceb56c9313f1de333be9371921de9b62278a0f";
+  "7a503b602fbb46e2b5bade7b67fdad99d0b42d0c297bde1f7268be3e834b1560";
 const MAC_ICON_SHA256 =
-  "0663d28cb960a652c519a2521a0214da8ce6d24c8caad1bb71801ccffe78baef";
+  "05676d16ad294b4dcd0957f8d02be81680e62bd5153197995c82bb3b6bbf0de2";
 
 function decode(p: string): Buffer {
   return Buffer.from(read(p).trim(), "base64");

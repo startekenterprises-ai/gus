@@ -190,6 +190,10 @@ export interface PanelIMessageReceiptData {
 }
 export interface PanelSettingsDetailData {
   imessage?: { sendReady: boolean; readReady: boolean; detail: string; receipts: PanelIMessageReceiptData[] };
+  /** v0.96.3 utilities status + receipts. */
+  utilities?: { active: boolean; jiggle: boolean; endsAt?: number; detail: string;
+    receipts: { id: string; ts: number; action: string; outcome: string; detail: string;
+      textHash?: string; textLength?: number; targetApp?: string }[] };
   macWorkDirs: string[];
   macShellAllowlist: string[];
   /** v0.96.0 app permissions (Mail/Messages/Notes). */
@@ -944,6 +948,9 @@ export interface PanelBackend {
   setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
   imessageTestSend?(handle: string): Promise<PanelActionResult>;
+  /** v0.96.3: operator utilities (confirmation-shaped in UI). */
+  utilitiesKeepAwake?(action: string, minutes: number, jiggle: boolean): Promise<PanelActionResult>;
+  utilitiesTypeText?(text: string, source: string, credentialConfirmed: boolean): Promise<PanelActionResult>;
   /** v0.8: the settings detail (Mac jail contents + delegates) —
    *  read-only; see PanelSettingsDetailData. */
   settingsDetail(): PanelSettingsDetailData;

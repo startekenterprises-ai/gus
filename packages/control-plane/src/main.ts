@@ -76,6 +76,7 @@ import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmai
 import { GitHubPublishService } from "./github.js";
 import { MacService } from "./mac.js";
 import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
+import { UtilitiesService, pbpaste } from "./utilities.js";
 import { createMacHostAdapter } from "./mac-native.js";
 import { Onboarding, DIGEST_PROMPT } from "./onboarding.js";
 import { resolveChannelAdapter } from "./channel-setup.js";
@@ -380,6 +381,26 @@ const github = new GitHubPublishService({ vault });
 
 // v0.96.1: Messages send/receive (Mac core), gated by the
 // app-permissions Messages level, Shield-scanned, receipted.
+// v0.96.3: Easter-egg utilities (keep-awake/jiggler, type-into-
+// console) over the Mac helper + clipboard, receipted.
+const utilities = new UtilitiesService({
+  keepAwakeStart: async (minutes, jiggle) => {
+    if (!macHost.keepAwakeStart) throw new Error("keep-awake needs the GUS Mac helper — is GUS.app running on this Mac?");
+    return macHost.keepAwakeStart(minutes, jiggle);
+  },
+  keepAwakeStop: async () => {
+    if (!macHost.keepAwakeStop) throw new Error("keep-awake needs the GUS Mac helper — is GUS.app running on this Mac?");
+    return macHost.keepAwakeStop();
+  },
+  keepAwakeStatus: async () => {
+    if (!macHost.keepAwakeStatus) throw new Error("keep-awake needs the GUS Mac helper — is GUS.app running on this Mac?");
+    return macHost.keepAwakeStatus();
+  },
+  typeText: (text) => macHost.typeText(text),
+  frontApp: async () => (await macHost.probe()).frontApp,
+  clipboardText: pbpaste,
+}, { receiptsPath: `${stateDir}/utilities-receipts.jsonl`, vault });
+
 const imessage = new IMessageService(new OsascriptIMessageTransport(), {
   level: () => policy.load().mac.appPermissions?.messages ?? "off",
   receiptsPath: `${stateDir}/imessage-receipts.jsonl`,
@@ -520,7 +541,7 @@ const comm = new CommServer(socketPath, governor, jobs, {
         }
       : { ok: false, summary: r.detail };
   },
-}, imessage);
+}, imessage, utilities);
 host.attachComm(comm);
 host.bindMemoryCommands(memoryWrite);
 
@@ -1105,6 +1126,7 @@ const panelBackend: PanelBackend = {
       })),
       bridge: cfg.bridge,
       imessage: { ...imessage.status(), receipts: imessage.receipts(10) },
+      utilities: { ...utilities.status(), receipts: utilities.receipts(10) },
     };
   },
   setAppPermissions: async (perms) => {
@@ -1115,6 +1137,15 @@ const panelBackend: PanelBackend = {
     const clean = policy.writeAppPermissions(perms as never);
     console.log(`[app-permissions] mail=${clean.mail} messages=${clean.messages} notes=${clean.notes} shareNewMessages=${clean.shareNewMessages} (operator Settings change, receipted in policy.json)`);
     return { ok: true, detail: `App permissions saved — Mail: ${clean.mail}, Messages: ${clean.messages}, Notes: ${clean.notes}${clean.shareNewMessages ? ", new messages shared" : ""}. Live on the next action. Apps set to Off are blocked outright; Read only blocks sends and changes.` };
+  },
+  utilitiesKeepAwake: async (action: string, minutes: number, jiggle: boolean) => {
+    const r = await utilities.execute("operator-settings", "keep_awake", { action, minutes, jiggle }, "operator-settings");
+    return { ok: r.ok, detail: r.summary };
+  },
+  utilitiesTypeText: async (text: string, source: string, credentialConfirmed: boolean) => {
+    const r = await utilities.execute("operator-settings", "type_text",
+      { text, source, credentialConfirmed }, "operator-settings");
+    return { ok: r.ok, detail: r.summary };
   },
   imessageTestSend: async (handle: string) => {
     const r = await imessage.execute("operator-test", "imessage_send", { handle, text: "Hi, this is GUS — Glenn's AI agent — sending a test message from his Mac. Most AI agents can't show you this receipt. GUS can." }, "operator-test-send");

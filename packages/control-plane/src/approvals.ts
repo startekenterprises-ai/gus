@@ -146,6 +146,17 @@ export function describeAction(tool: string, args: Record<string, unknown>): str
       const text = String(args.text ?? "");
       return `Send an iMessage from this Mac to ${String(args.handle ?? args.to ?? "(no handle named)")} (${text.length} chars): ${JSON.stringify(text.length > 120 ? text.slice(0, 120) + "…" : text)} — Shield-scanned before sending, receipted after`;
     }
+    case "keep_awake": {
+      const action = String(args.action ?? "start").toLowerCase();
+      if (action === "stop" || action === "off") return "Stop keep-awake on this Mac — display sleep/lock return to normal";
+      return `Keep this Mac awake for ${String(args.minutes ?? 60)} minute(s)${args.jiggle === false ? "" : " with a 1px mouse jiggle"} — it will not display-sleep or lock until it auto-stops`;
+    }
+    case "type_text": {
+      const text = String(args.text ?? "");
+      const source = !text && (args.source === "clipboard" || args.clipboard === true) ? "the clipboard" : `${text.length} chars`;
+      const preview = text ? `: ${JSON.stringify(text.length > 120 ? text.slice(0, 120) + "…" : text)}` : "";
+      return `Type ${source} into the focused Mac app after a 3s countdown (paste where paste fails, e.g. a VMware/KVM console)${preview} — secret-guarded, receipted by hash`;
+    }
     case "gmail_send": {
       const to = gmailRecipients(args);
       return `Send email to ${to.join(", ") || "(no recipients named)"} — subject "${String(args.subject ?? "")}" (${String(args.body ?? "").length} chars)`;

@@ -52,7 +52,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
     /// unshelved and an old one cannot quietly vanish.
     var sections: [SettingsSection] {
         switch self {
-        case .generalGroup: return [.general, .browser, .computerUse, .fileSystem, .wallet, .secureStore, .advanced, .selfTest, .help]
+        case .generalGroup: return [.general, .browser, .computerUse, .fileSystem, .utilities, .wallet, .secureStore, .advanced, .selfTest, .help]
         case .communications: return [.connectors, .orchestration, .phone, .telegram, .delegates]
         case .protectionGroup: return [.protection, .shield, .governor, .caps]
         case .brainAndModels: return [.provider]
@@ -66,7 +66,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 // bottom (v0.91.0). Raw values are unchanged, so deep
 // links (.gusShowSettingsSection) keep landing.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, browser, computerUse, fileSystem, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, selfTest, help
+    case general, browser, computerUse, fileSystem, utilities, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, selfTest, help
 
     /// The shelf this section sits on (v0.91.0 grouping).
     var group: SettingsGroup {
@@ -93,6 +93,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .browser: return "Browser"
         case .computerUse: return "Computer use"
         case .fileSystem: return "File system access"
+        case .utilities: return "Utilities"
         case .wallet: return "Wallet"
         case .secureStore: return "Secure credentials store"
         case .connectors: return "Connectors"
@@ -122,6 +123,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .browser: return "globe"
         case .computerUse: return "desktopcomputer"
         case .fileSystem: return "folder.badge.gearshape"
+        case .utilities: return "wand.and.stars"
         case .wallet: return "wallet.pass"
         case .secureStore: return "key"
         case .connectors: return "powerplug"
@@ -158,6 +160,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .browser: return "browser web internet browse pages sites search shield scanning"
         case .computerUse: return "computer use screen observation accessibility drive apps keyboard mouse mac bridge"
         case .fileSystem: return "file system access files folders work directories jail shell allowlist"
+        case .utilities: return "utilities easter eggs keep awake mouse jiggler jiggle prevent sleep lock screen type into console paste vmware kvm autohotkey"
         case .wallet: return "wallet spend budget caps money payment governor limits dollars"
         case .secureStore: return "secure credentials store vault keys secrets api key keychain password"
         case .connectors: return "connectors connected available gmail calendar drive telegram twilio productivity messaging ai agents connect"
@@ -223,6 +226,12 @@ final class SettingsModel: ObservableObject {
     // v0.96.1 Messages test-send drafts.
     @Published var imessageTestHandle = ""
     @Published var imessageConfirming = false
+    // v0.96.3 utilities drafts.
+    @Published var keepAwakeMinutes = "60"
+    @Published var keepAwakeJiggle = true
+    @Published var typeTextDraft = ""
+    @Published var typeTextConfirming = false
+    @Published var typeCredentialConfirmed = false
     @Published var shieldFailMode = "closed"
     @Published var capTask = ""
     @Published var capDay = ""
@@ -627,6 +636,18 @@ final class SettingsModel: ObservableObject {
         act("/api/imessage/test-send", body: ["handle": imessageTestHandle.trimmingCharacters(in: .whitespacesAndNewlines)])
     }
 
+    func utilitiesKeepAwake(_ action: String) {
+        act("/api/utilities/keep-awake", body: [
+            "action": action, "minutes": Int(keepAwakeMinutes) ?? 60, "jiggle": keepAwakeJiggle,
+        ])
+    }
+    func utilitiesTypeText(source: String) {
+        typeTextConfirming = false
+        act("/api/utilities/type-text", body: [
+            "text": typeTextDraft, "source": source,
+            "credentialConfirmed": typeCredentialConfirmed,
+        ])
+    }
     func saveShieldPolicy() {
         act("/api/shield-policy", body: ["required": shieldRequired, "onUnavailable": shieldFailMode])
     }
@@ -1481,6 +1502,7 @@ struct SettingsRootView: View {
                             case .browser: SettingsBrowserView(model: model)
                             case .computerUse: SettingsComputerUseView(model: model)
                             case .fileSystem: SettingsFileSystemView(model: model)
+                            case .utilities: SettingsUtilitiesView(model: model)
                             case .wallet: SettingsWalletView(model: model)
                             case .secureStore: SettingsSecureStoreView(model: model)
                             case .connectors: SettingsConnectorsView(model: model)

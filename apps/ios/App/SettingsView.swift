@@ -1210,11 +1210,12 @@ struct SettingsView: View {
             Text("On this iPhone, GUS stays inside its own app sandbox — brains, chats, and personas. On your Mac core, file access is the work-directory jail: folders you name in policy.json, everything else parks for approval (Settings → File system access on the Mac).")
                 .font(.callout).foregroundColor(.secondary)
             Text("App permissions (Mail, Messages, Notes — Off / Read only / Read and interact) live on the Mac core: Settings → File system access → App permissions there. Messages send/receive runs on your Mac core (approval per send, Shield scan, receipt); iOS does not let GUS send or read Messages on this iPhone, so there is nothing to allow here — the Mac gate is the real one.")
+            Text("Utilities (keep-awake / mouse jiggler, type into console where paste fails) also live on the Mac core: Settings → Utilities there. iOS does not let GUS hold the Mac awake or type into other apps from this iPhone.")
                 .font(.callout).foregroundColor(.secondary)
         } header: {
             shelfHeader("File system access", "folder.badge.gearshape")
         }
-        .modifier(ShelfFilter(show: roomMatches(query, "file system access files folders jail app permissions mail messages notes")))
+        .modifier(ShelfFilter(show: roomMatches(query, "file system access files folders jail app permissions mail messages notes utilities keep awake jiggler type console paste")))
     }
 
     @ViewBuilder

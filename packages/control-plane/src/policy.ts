@@ -793,6 +793,21 @@ export class PolicyStore {
       return this.classifyGitHub(call);
     }
 
+    // 2d2. v0.96.3 utilities: keep_awake / type_text always park —
+    // holding a Mac awake and typing into the focused app are
+    // operator-visible acts; the approval names duration/preview.
+    if (tool === "keep_awake" || tool === "type_text") {
+      if (tool === "keep_awake" && String(args.action ?? "start").toLowerCase() === "status") {
+        return { action: "allow", effectiveClass: "read", reason: "keep-awake status read — no state change" };
+      }
+      return {
+        action: "needs-approval", effectiveClass: declaredClass,
+        reason: tool === "keep_awake"
+          ? "keep-awake changes this Mac's sleep/lock behavior — operator approval required"
+          : "type_text types into the focused Mac app (paste where paste fails) — operator approval of the exact preview required",
+      };
+    }
+
     // 2e. v0.13.0 (Memory Slice B): memory_propose is allowed by
     // code rule — a proposal is inert by construction: executed by
     // the control plane, it appends to candidates.jsonl and can
