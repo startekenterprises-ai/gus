@@ -164,7 +164,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .orchestration: return "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
-        case .selfTest: return "self test qa demo demos debug check health diagnostics record marketing"
+        case .selfTest: return "self test qa demo demos debug presenter presentation sales pitch teleprompter check health diagnostics record marketing"
         case .help: return "help support docs documentation what does this do"
         }
     }

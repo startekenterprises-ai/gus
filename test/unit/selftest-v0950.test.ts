@@ -91,11 +91,11 @@ test("help registry carries Self-Test & Demos in plain words", () => {
   assert.ok(help.includes("Debug mode is off by default."));
 });
 
-test("version is 0.95.0 everywhere it is pinned", () => {
-  assert.ok(read("package.json").includes('"version": "0.95.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.95.0"'));
+test("version is 0.95.1 everywhere it is pinned", () => {
+  assert.ok(read("package.json").includes('"version": "0.95.1"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.95.1"'));
   const facts = read("site-facts.json");
-  assert.equal(facts.split('"0.95.0"').length - 1, 2);
+  assert.equal(facts.split('"0.95.1"').length - 1, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.95.0;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.95.1;").length - 1, 8);
 });

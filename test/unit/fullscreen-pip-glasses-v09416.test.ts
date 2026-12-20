@@ -19,4 +19,4 @@ test("repetition guard collapses label spam",()=>{
  assert.ok(s.includes("j - i >= 3"));
  assert.ok(r("apps/ios/Shared/CallSession.swift").includes("SpokenForm.collapseRepeats"));
 });
-test("version 0.95.0",()=>{assert.ok(r("package.json").includes('"version": "0.95.0"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.95.0;").length-1,8);assert.equal(r("site-facts.json").split('"0.95.0"').length-1,2);});
+test("version 0.95.1",()=>{assert.ok(r("package.json").includes('"version": "0.95.1"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.95.1;").length-1,8);assert.equal(r("site-facts.json").split('"0.95.1"').length-1,2);});

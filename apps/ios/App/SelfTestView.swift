@@ -88,6 +88,26 @@ struct SelfTestView: View {
         } header: {
             shelfHeader("Demo scenarios", "record.circle")
         }
+        Section {
+            Text("Scripted sales presentations your avatar delivers while you screen-record. Each step shows a caption, speaks the line in the real voice, and stages a real surface. Keep clips under a minute.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            ForEach(PresenterScenario.all) { scenario in
+                NavigationLink {
+                    PresenterView(scenario: scenario)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(scenario.title).fontWeight(.medium)
+                        Text(scenario.shows)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+        } header: {
+            shelfHeader("Presenter mode", "person.wave.2")
+        }
     }
 
     @ViewBuilder

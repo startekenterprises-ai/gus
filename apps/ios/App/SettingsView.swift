@@ -178,7 +178,7 @@ struct SettingsView: View {
                  keywords: "data controls delete history export restore privacy"),
             Room(id: "selfTest", title: "Self-Test & Demos",
                  symbol: "checkmark.circle",
-                 keywords: "self test qa demo demos debug check health diagnostics record marketing"),
+                 keywords: "self test qa demo demos debug check health diagnostics record marketing presenter presentation sales pitch teleprompter"),
             Room(id: "general", title: "General",
                  symbol: "gearshape",
                  keywords: "general sign out account restore reset about version build"),

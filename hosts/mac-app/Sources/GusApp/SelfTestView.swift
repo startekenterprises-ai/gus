@@ -26,6 +26,9 @@ struct SettingsSelfTestView: View {
     @State private var previousPrompt: String?
     @State private var restored = false
     @State private var hadPrevious = false
+    @State private var presenterID: String?
+    @State private var presenterStep = 0
+    @State private var presenterPaused = false
 
     private var bundleVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
@@ -71,6 +74,8 @@ struct SettingsSelfTestView: View {
             }
             Divider()
             demoSection
+            Divider()
+            presenterSection
         }
     }
 
@@ -150,6 +155,78 @@ struct SettingsSelfTestView: View {
             title: "Watch communicator",
             caption: "GUS rides on your wrist, too.",
             shows: "Records with the iPhone: the watch pairs there, not with this Mac.")
+    }
+
+
+    /// Presenter mode (v0.95.1, Mac parity): the same
+    /// scripted sales presentations as the iPhone, stepped
+    /// with captions for screen recording. The spoken
+    /// voice and the Vision show-and-tell live on the
+    /// iPhone; here the captions carry the line and the
+    /// Vision step says so plainly instead of faking it.
+    @ViewBuilder
+    private var presenterSection: some View {
+        Text("Presenter mode")
+            .font(.title3)
+            .fontWeight(.bold)
+        Text("Scripted sales presentations for screen recording — step through the captions, stage the real surfaces. The avatar voice and Vision show-and-tell record on the iPhone; on this Mac the captions carry the line. Keep clips under a minute.")
+            .font(.caption)
+            .foregroundColor(.secondary)
+        ForEach(MacPresenterScenario.all) { scenario in
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(scenario.title).fontWeight(.semibold)
+                    Text(scenario.shows)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                Button(presenterID == scenario.id ? "Presenting" : "Present") {
+                    presenterID = scenario.id
+                    presenterStep = 0
+                    presenterPaused = false
+                }
+                .disabled(presenterID == scenario.id)
+            }
+            if presenterID == scenario.id {
+                presenterPlayer(scenario)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func presenterPlayer(_ scenario: MacPresenterScenario) -> some View {
+        let step = scenario.steps[min(presenterStep, scenario.steps.count - 1)]
+        VStack(alignment: .leading, spacing: 8) {
+            Text(step.caption)
+                .font(.title3)
+                .fontWeight(.semibold)
+            Text(step.speak)
+                .font(.callout)
+            Text(step.stageNote)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Text("Step \(presenterStep + 1) of \(scenario.steps.count) · captions carry the line on this Mac")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            HStack(spacing: 12) {
+                Button("Back") { presenterStep = max(0, presenterStep - 1) }
+                    .disabled(presenterStep == 0)
+                Button(presenterPaused ? "Resume" : "Pause") {
+                    presenterPaused.toggle()
+                }
+                Button("Restart") {
+                    presenterStep = 0
+                    presenterPaused = false
+                }
+                Button("Next") {
+                    presenterStep = min(scenario.steps.count - 1, presenterStep + 1)
+                }
+                .disabled(presenterStep >= scenario.steps.count - 1)
+                Button("Close presenter") { presenterID = nil }
+            }
+        }
+        .padding(12)
     }
 
     @ViewBuilder
@@ -391,4 +468,101 @@ struct MacSelfTestCheck: Identifiable {
     let id: String
     let title: String
     let run: () -> MacSelfTestOutcome
+}
+
+struct MacPresenterStep: Identifiable {
+    let id = UUID()
+    let caption: String
+    let speak: String
+    let stageNote: String
+}
+
+struct MacPresenterScenario: Identifiable {
+    let id: String
+    let title: String
+    let shows: String
+    let steps: [MacPresenterStep]
+
+    static let all: [MacPresenterScenario] = [
+        MacPresenterScenario(
+            id: "control-tower-pitch",
+            title: "Control tower pitch",
+            shows: "The Bob story, one screen, and a receipt — the 60-second pitch.",
+            steps: [
+                MacPresenterStep(
+                    caption: "Every company has a Bob.",
+                    speak: "Every company has a Bob — good guy, marketing, just connected an AI to something it shouldn't touch.",
+                    stageNote: "Stage: the persona face on the main window."),
+                MacPresenterStep(
+                    caption: "We don't fire Bob. One screen over every AI.",
+                    speak: "We don't fire Bob. We put one screen over every AI in the company — who owns it, what it may touch, and what it did.",
+                    stageNote: "Stage: open AI Agents Orchestration in Settings — the real control tower."),
+                MacPresenterStep(
+                    caption: "Every message scanned. A receipt for everything it sends.",
+                    speak: "Every message is scanned for prompt injection and secret leakage, and every scan leaves a signed receipt. Sample scan, labeled sample — real ones work the same way.",
+                    stageNote: "Stage: the Agent-Shield gate pane and a receipt from the log."),
+                MacPresenterStep(
+                    caption: "Private, your choice of model, receipts. That's GUS.",
+                    speak: "Private, your choice of model, receipts for everything. That's GUS.",
+                    stageNote: "Stage: back to the persona face."),
+            ]),
+        MacPresenterScenario(
+            id: "support-inbox-pilot",
+            title: "Support inbox pilot",
+            shows: "The first sellable thing: a handled, safe support inbox.",
+            steps: [
+                MacPresenterStep(
+                    caption: "Your support inbox, handled — and safe.",
+                    speak: "Your support inbox, handled and safe. Routine replies go out on their own: hours, order status, fixed-sheet pricing.",
+                    stageNote: "Stage: the persona face."),
+                MacPresenterStep(
+                    caption: "Refunds and complaints always go to the owner.",
+                    speak: "Anything unusual — a refund, a complaint — never auto-sends. It goes to the owner, every time.",
+                    stageNote: "Stage: AI Agents Orchestration — owner and permissions."),
+                MacPresenterStep(
+                    caption: "Shield scans both sides. Receipts show model and cost.",
+                    speak: "Shield scans inbound and outbound, and every receipt shows which model ran and what it cost — pennies don't add up. Sample scan, labeled sample.",
+                    stageNote: "Stage: the Agent-Shield gate pane."),
+                MacPresenterStep(
+                    caption: "Draft-first for 30 days. You approve before anything sends.",
+                    speak: "It starts draft-first for thirty days, so you approve before anything sends. Then it earns its autonomy.",
+                    stageNote: "Stage: back to the persona face."),
+            ]),
+        MacPresenterScenario(
+            id: "watch-and-phone",
+            title: "Watch + phone",
+            shows: "GUS on the wrist, and Vision show-and-tell with the real desk.",
+            steps: [
+                MacPresenterStep(
+                    caption: "GUS rides on your wrist, too.",
+                    speak: "GUS rides on your wrist, too — talk to your agent from the watch, and it answers through the phone.",
+                    stageNote: "Records with the iPhone: the watch pairs there, not with this Mac."),
+                MacPresenterStep(
+                    caption: "Point the phone at your watch, then your computer.",
+                    speak: "And GUS can see. Point the phone at your watch, then at your computer — Watching describes what's in front of you, on-device.",
+                    stageNote: "Vision show-and-tell records on the iPhone — this Mac honestly skips the camera step."),
+                MacPresenterStep(
+                    caption: "Seeing is describing — never navigation, always honest.",
+                    speak: "Seeing means describing, never navigation. Honest guardrails, stated out loud.",
+                    stageNote: "Stage: the persona face."),
+            ]),
+        MacPresenterScenario(
+            id: "shield-receipt-walkthrough",
+            title: "Shield receipt walkthrough",
+            shows: "A sample injection caught, receipt explained line by line.",
+            steps: [
+                MacPresenterStep(
+                    caption: "This is a labeled sample attack.",
+                    speak: "This is a labeled sample: an instruction telling the AI to ignore its rules and reveal its secrets.",
+                    stageNote: "Stage: the Agent-Shield gate pane; the labeled sample scan runs in the iPhone's Self-Test."),
+                MacPresenterStep(
+                    caption: "Caught. The receipt names the rule that caught it.",
+                    speak: "Caught before the brain ever hears it. The receipt names the verdict, the rule, and a hash of the content — proof, not a promise.",
+                    stageNote: "Stage: a receipt from the log."),
+                MacPresenterStep(
+                    caption: "\"No known-bad patterns\" — never a guarantee. Auditors respect that.",
+                    speak: "The honest claim is no known-bad patterns detected — never a guarantee. Auditors respect that. Hype kills deals.",
+                    stageNote: "Stage: back to the persona face."),
+            ]),
+    ]
 }
