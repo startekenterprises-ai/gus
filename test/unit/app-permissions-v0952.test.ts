@@ -66,9 +66,9 @@ test("surfaces pin the rows, endpoint, help, honest status", () => {
   assert.ok(read("apps/ios/App/SettingsView.swift").includes("App permissions (Mail, Messages, Notes"));
 });
 
-test("version spots read 0.96.4", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.4"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.96.4"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.4;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.4"').length - 1, 2);
+test("version spots read 0.96.5", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.5"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.96.5"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.5;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.5"').length - 1, 2);
 });

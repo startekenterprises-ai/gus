@@ -1,5 +1,5 @@
 /**
- * v0.96.4: Champagne G watch-face export regenerated from the
+ * v0.96.5: Champagne G watch-face export regenerated from the
  * v0.96.3 zoomed icon master (Glenn field: iPhone/Mac icons
  * updated, watch export pic still old margin art). Both copies
  * (iOS imageset + Mac resources) carry the new art, hash-pinned
@@ -16,11 +16,11 @@ const sha = (p: string) =>
     .update(Buffer.from(read(p), "base64"))
     .digest("hex");
 
-test("version spots read 0.96.4", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.4"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.96.4"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.4;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.4"').length - 1, 2);
+test("version spots read 0.96.5", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.5"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.96.5"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.5;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.5"').length - 1, 2);
 });
 
 test("watch face G: both copies are the zoomed-master art, hash pinned", () => {

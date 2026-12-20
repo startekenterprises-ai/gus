@@ -45,7 +45,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const IOS_ICON = "apps/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png.b64";
 const MAC_ICON = "hosts/mac-app/Resources/AppIcon-1024.png.b64";
 
-/** The squared-G masters, zoomed +9% in v0.96.4 (prior art in apps/ios/IconMasters-pre-v0963). */
+/** The squared-G masters, zoomed +9% in v0.96.5 (prior art in apps/ios/IconMasters-pre-v0963). */
 const IOS_ICON_SHA256 =
   "7a503b602fbb46e2b5bade7b67fdad99d0b42d0c297bde1f7268be3e834b1560";
 const MAC_ICON_SHA256 =
