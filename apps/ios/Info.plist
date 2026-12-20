@@ -97,6 +97,18 @@
 	-->
 	<key>NSAppleMusicUsageDescription</key>
 	<string>GUS reads the Apple Music track playing on this iPhone — title and artist as text only, no artwork — to show it on your Watch display board when you turn that on in Settings. iOS shares Apple Music only; other apps' music stays theirs.</string>
+	<!-- Morning brief automation (v0.96.0): read-only
+	     calendar + reminders, asked in context on the
+	     one-tap run; the single write is a follow-up
+	     reminder the operator confirms. -->
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>GUS reads today's calendar events for your morning brief, on this iPhone only, when you tap Run. It never changes your calendar.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>GUS reads today's calendar events for your morning brief, on this iPhone only, when you tap Run. It never changes your calendar.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>GUS reads reminders due today for your morning brief and, only if you confirm, creates one follow-up reminder. Nothing leaves this iPhone.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>GUS reads reminders due today for your morning brief and, only if you confirm, creates one follow-up reminder. Nothing leaves this iPhone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>GUS only ever receives the one photo you pick in the system photo picker — for a chat, a call, your Watch display board, or making your avatar look like you. It never browses or reads your photo library, and avatar photos stay on this iPhone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

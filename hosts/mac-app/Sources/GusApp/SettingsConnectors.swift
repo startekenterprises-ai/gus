@@ -608,7 +608,7 @@ struct SettingsFileSystemView: View {
     }
 }
 
-/// App permissions (v0.95.2), mirroring Muse's File system
+/// App permissions (v0.96.0), mirroring Muse's File system
 /// access > App permissions: Mail/Messages/Notes each Off,
 /// Read only, or Read and interact. Default Off. Enforced in
 /// the policy classifier; data paths not connected yet say so.

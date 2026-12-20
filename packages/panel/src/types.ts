@@ -186,7 +186,7 @@ export interface PanelAppPermissionsData {
 export interface PanelSettingsDetailData {
   macWorkDirs: string[];
   macShellAllowlist: string[];
-  /** v0.95.2 app permissions (Mail/Messages/Notes). */
+  /** v0.96.0 app permissions (Mail/Messages/Notes). */
   appPermissions?: PanelAppPermissionsData;
   delegates: PanelDelegateConversationData[];
   /** The file-bridge binding, when one is configured. */
@@ -934,7 +934,7 @@ export interface PanelBackend {
    *  Policy only — provisioning the key stays the onboarding
    *  shield step's job. Live on the next gate decision. */
   setShieldPolicy(policy: PanelShieldPolicyData): Promise<PanelActionResult>;
-  /** v0.95.2: save Mail/Messages/Notes app permissions. */
+  /** v0.96.0: save Mail/Messages/Notes app permissions. */
   setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
   /** v0.8: the settings detail (Mac jail contents + delegates) —
    *  read-only; see PanelSettingsDetailData. */

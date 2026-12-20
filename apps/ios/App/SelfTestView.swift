@@ -89,7 +89,12 @@ struct SelfTestView: View {
             shelfHeader("Demo scenarios", "record.circle")
         }
         Section {
-            Text("Scripted sales presentations your avatar delivers while you screen-record. Each step shows a caption, speaks the line in the real voice, and stages a real surface. Keep clips under a minute.")
+            MorningBriefView()
+        } header: {
+            shelfHeader("Automation — morning brief", "sunrise")
+        }
+        Section {
+            Text("Scripted sales presentations your avatar delivers while you screen-record — or tap Record and GUS records itself, then share the clip straight to TikTok. Each step shows a caption, speaks the line in the real voice, and stages a real surface. Keep clips under a minute.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             ForEach(PresenterScenario.all) { scenario in

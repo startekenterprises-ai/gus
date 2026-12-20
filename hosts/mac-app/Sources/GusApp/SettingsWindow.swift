@@ -164,7 +164,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .orchestration: return "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
-        case .selfTest: return "self test qa demo demos debug presenter presentation sales pitch teleprompter check health diagnostics record marketing"
+        case .selfTest: return "self test qa demo demos debug presenter presentation sales pitch teleprompter check health diagnostics record marketing automation morning brief calendar reminders tiktok clip"
         case .help: return "help support docs documentation what does this do"
         }
     }
@@ -215,7 +215,7 @@ final class SettingsModel: ObservableObject {
     @Published var apiKey = ""
     @Published var baseUrl = ""
     @Published var shieldRequired = true
-    // v0.95.2 app permissions drafts, seeded from settings-detail.
+    // v0.96.0 app permissions drafts, seeded from settings-detail.
     @Published var appPermMail = "off"
     @Published var appPermMessages = "off"
     @Published var appPermNotes = "off"

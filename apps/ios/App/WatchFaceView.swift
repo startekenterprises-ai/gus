@@ -89,6 +89,7 @@ struct WatchFaceSection: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 ForEach(WatchFace.pack) { face in
                     Button {
+                        Self.boardImageBreadcrumb("face-preview-\(face.id)")
                         preview = face
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
@@ -114,6 +115,21 @@ struct WatchFaceSection: View {
                 }
             }
             .padding(.vertical, 4)
+            // Inline preview (v0.96.0, Glenn: watch
+            // graphic export crashed on first click).
+            // The preview used to present as a .sheet
+            // from this filtered List section — the
+            // same presentation class that crashed the
+            // board-image picker three rounds running.
+            // No presentation door remains: tap a face,
+            // it previews and saves right here.
+            if let preview {
+                WatchFacePreview(face: preview) { note in
+                    saveNote = note
+                }
+                Button("Close preview") { self.preview = nil }
+                    .font(.caption)
+            }
             if let saveNote {
                 Text(saveNote)
                     .font(.caption)
@@ -280,11 +296,6 @@ struct WatchFaceSection: View {
                 }
             }
         }
-        .sheet(item: $preview) { face in
-            WatchFacePreview(face: face) { note in
-                saveNote = note
-            }
-        }
         .onAppear {
             // If the last attempt never reached "done",
             // say where it stopped (v0.94.18) — a crash
@@ -327,7 +338,7 @@ struct WatchFaceSection: View {
 }
 
 extension WatchFaceSection {
-    fileprivate static func boardImageBreadcrumb(_ step: String) {
+    static func boardImageBreadcrumb(_ step: String) {
         UserDefaults.standard.set(step, forKey: "gus.watch.boardImageStep")
     }
 
@@ -422,53 +433,40 @@ extension WatchFacePreview {
 struct WatchFacePreview: View {
     let face: WatchFace
     var onSaved: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var note: String?
     @State private var saving = false
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                if let image = UIImage(named: face.imageName) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .cornerRadius(28)
-                        .padding(.horizontal, 40)
-                }
-                Text(face.blurb)
-                    .font(.callout)
+        VStack(spacing: 12) {
+            if let image = UIImage(named: face.imageName) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 260)
+                    .cornerRadius(28)
+            }
+            Text(face.title).fontWeight(.semibold)
+            Text(face.blurb)
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                save()
+            } label: {
+                Text(saving ? "Saving…" : "Save to Photos")
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(saving)
+            if let note {
+                Text(note)
+                    .font(.caption)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-                Button {
-                    save()
-                } label: {
-                    Text(saving ? "Saving…" : "Save to Photos")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(saving)
-                .padding(.horizontal)
-                if let note {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                }
-                Spacer()
-            }
-            .padding(.top)
-            .navigationTitle(face.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
             }
         }
+        .padding(.vertical, 8)
     }
 
     private func save() {
@@ -478,16 +476,33 @@ struct WatchFacePreview: View {
         // carry a huge backing store; a rendered
         // 800x1000 copy is bounded and always has a
         // CGImage. Any failure is a note, not a crash.
-        guard let source = UIImage(named: face.imageName),
-              let image = Self.renderedFace(source) else {
+        WatchFaceSection.boardImageBreadcrumb("face-save-start-\(face.id)")
+        guard let source = UIImage(named: face.imageName) else {
             note = "That face image couldn't be prepared — nothing was saved."
+            WatchFaceSection.boardImageBreadcrumb("done")
             return
         }
         saving = true
+        Task.detached(priority: .userInitiated) {
+            let rendered = WatchFacePreview.renderedFace(source)
+            await MainActor.run {
+                guard let image = rendered else {
+                    saving = false
+                    note = "That face image couldn't be prepared — nothing was saved."
+                    WatchFaceSection.boardImageBreadcrumb("done")
+                    return
+                }
+                saveRendered(image)
+            }
+        }
+    }
+
+    private func saveRendered(_ image: UIImage) {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             DispatchQueue.main.async {
                 guard status == .authorized || status == .limited else {
                     saving = false
+                    WatchFaceSection.boardImageBreadcrumb("done")
                     note = "Photos access was not granted, so nothing was saved. You can allow it in iOS Settings → GUS → Photos."
                     return
                 }
@@ -502,6 +517,7 @@ struct WatchFacePreview: View {
                 } completionHandler: { success, error in
                     DispatchQueue.main.async {
                         saving = false
+                        WatchFaceSection.boardImageBreadcrumb("done")
                         if success {
                             let done = "Saved “\(face.title)” to Photos. Next: Watch app → Face Gallery → Photos → pick it."
                             note = done

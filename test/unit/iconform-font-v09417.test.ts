@@ -18,4 +18,4 @@ test("Iconform is a board font option, preview and wrist render it",()=>{
  assert.ok(r("apps/ios/Watch/WatchCommunicatorView.swift").includes("IconformFont.board("));
  assert.ok(r("apps/ios/App/IconformFont.swift").includes('"Iconform-Bold"'));
 });
-test("version 0.95.2",()=>{assert.ok(r("package.json").includes('"version": "0.95.2"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.95.2;").length-1,8);assert.equal(r("site-facts.json").split('"0.95.2"').length-1,2);});
+test("version 0.96.0",()=>{assert.ok(r("package.json").includes('"version": "0.96.0"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.0;").length-1,8);assert.equal(r("site-facts.json").split('"0.96.0"').length-1,2);});

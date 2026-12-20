@@ -147,7 +147,7 @@ export interface PolicyData {
 export interface MacPolicyData {
   workDirs: string[];
   shellAllowlist: string[];
-  /** v0.95.2: per-app permissions mirroring Muse's File system
+  /** v0.96.0: per-app permissions mirroring Muse's File system
    *  access > App permissions. Default off for every app. */
   appPermissions?: AppPermissions;
 }
@@ -720,7 +720,7 @@ export class PolicyStore {
     chmodSync(this.policyPath, 0o600);
   }
 
-  /** Operator-surface write of mac.appPermissions (v0.95.2),
+  /** Operator-surface write of mac.appPermissions (v0.96.0),
    *  merging into the existing file like writeShield. */
   writeAppPermissions(perms: AppPermissions): AppPermissions {
     const clean = parseAppPermissions(perms);
@@ -757,7 +757,7 @@ export class PolicyStore {
       }
     }
 
-    // 2a2. v0.95.2 app permissions: Mail/Messages/Notes tools are
+    // 2a2. v0.96.0 app permissions: Mail/Messages/Notes tools are
     // gated by the operator's per-app level. Off denies outright;
     // read allows read-class only; interact falls through to the
     // normal classifiers (approvals still apply to sends/writes).

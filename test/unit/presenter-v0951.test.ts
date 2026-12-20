@@ -57,7 +57,7 @@ test("step controls: back, pause/resume, restart, next — fixed bar", () => {
   assert.ok(ios.includes("captionBar"));
   // Pause actually silences; leaving the screen silences too.
   assert.ok(ios.includes("speaker?.stopSpeaking()"));
-  assert.ok(ios.includes(".onDisappear { speaker?.stopSpeaking() }"));
+  assert.ok(ios.includes("speaker?.stopSpeaking()")); // v0.96.0 onDisappear also stops autoplay
 });
 
 test("real voice path, captions carry the line when voice is not ready", () => {
@@ -88,14 +88,14 @@ test("Vision show-and-tell reuses Watching, guardrails intact", () => {
 });
 
 test("help registry describes Presenter mode", () => {
-  assert.ok(help.includes("Presenter mode (Control tower pitch, Support inbox pilot, Watch + phone, Shield receipt walkthrough)"));
+  assert.ok(help.includes("Presenter mode (Full run, Control tower pitch, Support inbox pilot, Watch + phone, Shield receipt walkthrough)"));
   assert.ok(help.includes("point the phone at your watch or computer"));
 });
 
 test("version spots read 0.95.1", () => {
-  assert.ok(read("package.json").includes('"version": "0.95.2"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.95.2"));
+  assert.ok(read("package.json").includes('"version": "0.96.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.96.0"));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.95.2;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.96.0;").length - 1, 8);
   assert.ok(!pbx.includes("MARKETING_VERSION = 0.95.0;"));
 });

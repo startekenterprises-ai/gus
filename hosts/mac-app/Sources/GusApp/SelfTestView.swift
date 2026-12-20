@@ -169,7 +169,7 @@ struct SettingsSelfTestView: View {
         Text("Presenter mode")
             .font(.title3)
             .fontWeight(.bold)
-        Text("Scripted sales presentations for screen recording — step through the captions, stage the real surfaces. The avatar voice and Vision show-and-tell record on the iPhone; on this Mac the captions carry the line. Keep clips under a minute.")
+        Text("Scripted sales presentations for screen recording — step through the captions, stage the real surfaces. The avatar voice, Vision show-and-tell, self-recording, and the morning-brief automation (today's calendar and reminders, confirm-before-create) live on the iPhone; on this Mac the captions carry the line. Keep clips under a minute.")
             .font(.caption)
             .foregroundColor(.secondary)
         ForEach(MacPresenterScenario.all) { scenario in
