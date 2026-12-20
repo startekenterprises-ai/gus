@@ -52,7 +52,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
     /// unshelved and an old one cannot quietly vanish.
     var sections: [SettingsSection] {
         switch self {
-        case .generalGroup: return [.general, .browser, .computerUse, .fileSystem, .wallet, .secureStore, .advanced, .help]
+        case .generalGroup: return [.general, .browser, .computerUse, .fileSystem, .wallet, .secureStore, .advanced, .selfTest, .help]
         case .communications: return [.connectors, .orchestration, .phone, .telegram, .delegates]
         case .protectionGroup: return [.protection, .shield, .governor, .caps]
         case .brainAndModels: return [.provider]
@@ -66,7 +66,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 // bottom (v0.91.0). Raw values are unchanged, so deep
 // links (.gusShowSettingsSection) keep landing.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, browser, computerUse, fileSystem, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, help
+    case general, browser, computerUse, fileSystem, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, selfTest, help
 
     /// The shelf this section sits on (v0.91.0 grouping).
     var group: SettingsGroup {
@@ -99,6 +99,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .orchestration: return "AI Agents Orchestration"
         case .dataControls: return "Data controls"
         case .advanced: return "Advanced"
+        case .selfTest: return "Self-Test & Demos"
         case .help: return "Help & support"
         }
     }
@@ -127,6 +128,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .orchestration: return "point.3.connected.trianglepath.dotted"
         case .dataControls: return "folder"
         case .advanced: return "wrench.and.screwdriver"
+        case .selfTest: return "checkmark.circle"
         case .help: return "questionmark.circle"
         }
     }
@@ -162,6 +164,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .orchestration: return "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
+        case .selfTest: return "self test qa demo demos debug check health diagnostics record marketing"
         case .help: return "help support docs documentation what does this do"
         }
     }
@@ -1455,6 +1458,7 @@ struct SettingsRootView: View {
                             case .orchestration: SettingsOrchestrationView(model: model)
                             case .dataControls: SettingsDataView(model: model)
                             case .advanced: EmptyView()
+                            case .selfTest: SettingsSelfTestView(model: model)
                             case .help: SettingsHelpView(model: model)
                             }
                         }

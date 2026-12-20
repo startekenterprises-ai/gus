@@ -227,7 +227,7 @@ test("resolution order: assignment, then the shipped pairing, then Everyday", ()
   );
   assert.ok(
     resolver.includes("usable(entry)"),
-    "presence + loadability gate the persona's own brain (v0.94.21)",
+    "presence + loadability gate the persona's own brain (v0.95.0)",
   );
   assert.ok(
     resolver.trimEnd().endsWith("return resolved()"),
@@ -315,7 +315,7 @@ test("the readers resolve for the persona: chat, call, vision, debate", () => {
   assert.ok(chatLoads >= 3, "chat: loadBrain, the debate note, the debate pass");
   assert.ok(
     chatView.includes("LocalBrain.loadWithFallback("),
-    "a debate pass loads with fallback for ITS persona (v0.94.21)",
+    "a debate pass loads with fallback for ITS persona (v0.95.0)",
   );
   const callLoads = callSession.split("LocalBrain.loadWithFallback(").length - 1;
   assert.ok(

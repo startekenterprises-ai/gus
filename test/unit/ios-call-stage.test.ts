@@ -45,7 +45,7 @@ test("the stage cycles head → full body → thumbnail on tap", () => {
 test("the camera is a draggable, resizable PiP and never dominates", () => {
   assert.match(header, /private var cameraPiP: some View/);
   assert.match(header, /WatchPreviewHost\(view: call\.watchPreviewView\)/);
-  assert.match(header, /DragGesture\(minimumDistance: 0\)/); // v0.94.21: one high-priority tap+drag owns the PiP
+  assert.match(header, /DragGesture\(minimumDistance: 0\)/); // v0.95.0: one high-priority tap+drag owns the PiP
   assert.match(header, /pipLarge \? 232 : 148/);
   // The old inverted layout is gone: no wide camera
   // tile beside a shrunken persona.

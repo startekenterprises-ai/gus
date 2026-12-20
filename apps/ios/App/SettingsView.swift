@@ -176,6 +176,9 @@ struct SettingsView: View {
             Room(id: "dataControls", title: "Data controls",
                  symbol: "folder",
                  keywords: "data controls delete history export restore privacy"),
+            Room(id: "selfTest", title: "Self-Test & Demos",
+                 symbol: "checkmark.circle",
+                 keywords: "self test qa demo demos debug check health diagnostics record marketing"),
             Room(id: "general", title: "General",
                  symbol: "gearshape",
                  keywords: "general sign out account restore reset about version build"),
@@ -311,6 +314,10 @@ struct SettingsView: View {
         case "watch":
             SettingsRoom(title: "Watch") { query in
                 watchSection(query)
+            }
+        case "selfTest":
+            SettingsRoom(title: "Self-Test & Demos") { _ in
+                SelfTestView()
             }
         default:
             SettingsRoom(title: "General") { query in

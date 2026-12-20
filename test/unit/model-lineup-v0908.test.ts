@@ -174,7 +174,7 @@ test("mac: the same Basics lineup over Advanced, Ollama underneath", () => {
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:3b"'), "Everyday on Mac");
   assert.ok(macSettings.includes('ollamaModel: "qwen2.5vl:7b"'), "Smarter runs on Mac today");
   assert.ok(macSettings.includes('ollamaModel: "dolphin3"'), "Mac uncensored slot unchanged (v0.93.0)");
-  assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'), "Mac Smartest left recommended cards (v0.94.21)");
+  assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'), "Mac Smartest left recommended cards (v0.95.0)");
 
   assert.ok(macSettings.includes("Advanced — download other models"),
     "the provider fields are the Advanced door, still whole");

@@ -30,7 +30,7 @@ const EXPECTED_SECTIONS = [
   "secureStore", "connectors", "orchestration", "protection",
   "shield", "governor", "caps", "provider", "phone", "telegram",
   "delegates", "voice", "devices", "watchFace", "macBridge",
-  "dataControls", "advanced", "help",
+  "dataControls", "advanced", "selfTest", "help",
 ];
 
 function sectionCases(): string[] {
@@ -62,7 +62,7 @@ test("settings groups: Twilio, Telegram, Delegates share Communications; guardra
   assert.deepEqual(shelves.get("brainAndModels"), ["provider"]);
   assert.deepEqual(shelves.get("voiceGroup"), ["voice"]);
   assert.deepEqual(shelves.get("devicesAndData"), ["devices", "watchFace", "macBridge", "dataControls"]);
-  assert.deepEqual(shelves.get("generalGroup"), ["general", "browser", "computerUse", "fileSystem", "wallet", "secureStore", "advanced", "help"]);
+  assert.deepEqual(shelves.get("generalGroup"), ["general", "browser", "computerUse", "fileSystem", "wallet", "secureStore", "advanced", "selfTest", "help"]);
   for (const title of ["Protection", "Brain & Models", "Communications", "Voice", "Devices & Data", "General"]) {
     assert.ok(settingsWindow.includes(`return "${title}"`), `shelf header "${title}"`);
   }

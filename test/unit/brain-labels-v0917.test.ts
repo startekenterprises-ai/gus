@@ -56,7 +56,7 @@ test("labels: Smartest carries the vision trade-off disclaimer", () => {
   assert.ok(swiftManifest.includes(
     "All its memory goes to thinking — text only, cannot see photos. Requires download."));
   assert.ok(!macSettings.includes('basicsCard(name: "Smartest (text only)"'),
-    "v0.94.21: Smartest left the Mac recommended cards for Advanced");
+    "v0.95.0: Smartest left the Mac recommended cards for Advanced");
   assert.ok(help.includes("all its memory goes to thinking"));
 });
 

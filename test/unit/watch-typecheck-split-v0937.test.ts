@@ -64,13 +64,13 @@ test("Watch behavior preserved through the split", () => {
 
 test("iPhone connector/agent rows split out for the type checker", () => {
   assert.ok(settings.includes("private func connectorRow(_ entry: Entry) -> some View"));
-  assert.ok(settings.includes("struct GovernanceAgentRow: View")); // v0.94.21 governance row split
+  assert.ok(settings.includes("struct GovernanceAgentRow: View")); // v0.95.0 governance row split
 });
 
-test("version 0.94.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.94.21"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.94.21"'));
+test("version 0.95.0 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.95.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.95.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.94.21;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.94.21"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.95.0;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.95.0"').length - 1, 2);
 });

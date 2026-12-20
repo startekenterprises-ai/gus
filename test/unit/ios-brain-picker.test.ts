@@ -79,7 +79,7 @@ test("one surface: no tier control survives anywhere in the iOS app", () => {
 test("one surface: Settings' Brains section is the Basics cards, once", () => {
   // v0.90.8: three Basics cards (Everyday, Smarter, Most
   // open) replace the five picker cards.
-  assert.ok(settingsView.includes('Text("Recommended — all three can see")'), "the recommended lineup heads the section (v0.94.21)");
+  assert.ok(settingsView.includes('Text("Recommended — all three can see")'), "the recommended lineup heads the section (v0.95.0)");
   assert.ok(settingsView.includes("basicsEntriesOnThisDevice"), "Smarter vision stands as its own downloadable card (v0.92.11)");
   assert.ok(
     !settingsView.includes("ForEach(GUSModelManifest.downloads"),
