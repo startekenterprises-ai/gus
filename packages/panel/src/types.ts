@@ -179,9 +179,15 @@ export interface PanelDelegateConversationData {
  *  desktop app's Settings window. Read-only in this release:
  *  editing policy.json / delegates.json stays an operator file
  *  action, and the app says so rather than pretending otherwise. */
+export interface PanelAppPermissionsData {
+  mail: string; messages: string; notes: string; shareNewMessages: boolean;
+}
+
 export interface PanelSettingsDetailData {
   macWorkDirs: string[];
   macShellAllowlist: string[];
+  /** v0.95.2 app permissions (Mail/Messages/Notes). */
+  appPermissions?: PanelAppPermissionsData;
   delegates: PanelDelegateConversationData[];
   /** The file-bridge binding, when one is configured. */
   bridge?: { conversationId: string; senderId: string };
@@ -928,6 +934,8 @@ export interface PanelBackend {
    *  Policy only — provisioning the key stays the onboarding
    *  shield step's job. Live on the next gate decision. */
   setShieldPolicy(policy: PanelShieldPolicyData): Promise<PanelActionResult>;
+  /** v0.95.2: save Mail/Messages/Notes app permissions. */
+  setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
   /** v0.8: the settings detail (Mac jail contents + delegates) —
    *  read-only; see PanelSettingsDetailData. */
   settingsDetail(): PanelSettingsDetailData;

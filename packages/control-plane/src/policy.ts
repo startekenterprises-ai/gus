@@ -147,6 +147,45 @@ export interface PolicyData {
 export interface MacPolicyData {
   workDirs: string[];
   shellAllowlist: string[];
+  /** v0.95.2: per-app permissions mirroring Muse's File system
+   *  access > App permissions. Default off for every app. */
+  appPermissions?: AppPermissions;
+}
+
+export type AppPermissionLevel = "off" | "read" | "interact";
+
+export interface AppPermissions {
+  mail: AppPermissionLevel;
+  messages: AppPermissionLevel;
+  notes: AppPermissionLevel;
+  /** Share each new message with GUS. Only meaningful when
+   *  messages is not off; forced false otherwise at parse. */
+  shareNewMessages: boolean;
+}
+
+export const DEFAULT_APP_PERMISSIONS: AppPermissions = {
+  mail: "off", messages: "off", notes: "off", shareNewMessages: false,
+};
+
+/** Which gated app a tool call touches, if any. Future mail, imessage, and notes tools and mac.open_app/focus_window naming
+ *  Mail/Messages/Notes land here; Gmail pack tools are a separate
+ *  connector with its own permission model and are NOT gated here. */
+export function appPermissionTarget(tool: string, args: Record<string, unknown>): "mail"|"messages"|"notes"|null {
+  if (/^(mail_|mail\.)/.test(tool)) return "mail";
+  if (/^(imessage_|messages_|messages\.)/.test(tool)) return "messages";
+  if (/^(notes_|notes\.)/.test(tool)) return "notes";
+  if ((tool === "mac.open_app" || tool === "mac.focus_window") && typeof args.app === "string") {
+    const app = args.app.replace(/\.app$/i, "").toLowerCase();
+    if (app === "mail") return "mail";
+    if (app === "messages") return "messages";
+    if (app === "notes") return "notes";
+  }
+  if ((tool === "mac.fs.read" || tool === "mac.fs.write") && typeof args.path === "string") {
+    if (/Library\/(Mail|Containers\/com\.apple\.mail)/.test(args.path)) return "mail";
+    if (/Library\/(Messages|Containers\/com\.apple\.iChat)/.test(args.path)) return "messages";
+    if (/Library\/(Group Containers\/group\.com\.apple\.notes|Containers\/com\.apple\.Notes)/.test(args.path)) return "notes";
+  }
+  return null;
 }
 
 export const DEFAULT_POLICY: PolicyData = {
@@ -157,7 +196,7 @@ export const DEFAULT_POLICY: PolicyData = {
   shield: { ...DEFAULT_SHIELD_POLICY },
   standingApprovals: [],
   groups: {},
-  mac: { workDirs: [], shellAllowlist: [] },
+  mac: { workDirs: [], shellAllowlist: [], appPermissions: { ...DEFAULT_APP_PERMISSIONS } },
 };
 
 export interface ToolCallShape {
@@ -272,12 +311,25 @@ function parseGroups(raw: unknown): Record<string, string[]> {
  *  toward a wider jail or a longer allowlist. */
 function parseMac(raw: unknown): MacPolicyData {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { workDirs: [], shellAllowlist: [] };
+    return { workDirs: [], shellAllowlist: [], appPermissions: { ...DEFAULT_APP_PERMISSIONS } };
   }
   const m = raw as Partial<MacPolicyData>;
   const strings = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0) : [];
-  return { workDirs: strings(m.workDirs), shellAllowlist: strings(m.shellAllowlist) };
+  return { workDirs: strings(m.workDirs), shellAllowlist: strings(m.shellAllowlist), appPermissions: parseAppPermissions(m.appPermissions) };
+}
+
+/** Defensive: unknown levels parse to off; shareNewMessages is
+ *  forced false while Messages is off. A typo fails closed. */
+export function parseAppPermissions(raw: unknown): AppPermissions {
+  const level = (v: unknown): AppPermissionLevel => v === "read" || v === "interact" ? v : "off";
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_APP_PERMISSIONS };
+  const a = raw as Partial<AppPermissions>;
+  const messages = level(a.messages);
+  return {
+    mail: level(a.mail), messages, notes: level(a.notes),
+    shareNewMessages: messages !== "off" && a.shareNewMessages === true,
+  };
 }
 
 export class PolicyStore {
@@ -668,6 +720,24 @@ export class PolicyStore {
     chmodSync(this.policyPath, 0o600);
   }
 
+  /** Operator-surface write of mac.appPermissions (v0.95.2),
+   *  merging into the existing file like writeShield. */
+  writeAppPermissions(perms: AppPermissions): AppPermissions {
+    const clean = parseAppPermissions(perms);
+    let raw: Record<string, unknown> = {};
+    try {
+      if (existsSync(this.policyPath)) raw = JSON.parse(readFileSync(this.policyPath, "utf8")) as Record<string, unknown>;
+    } catch { raw = {}; }
+    const mac = (raw.mac && typeof raw.mac === "object" && !Array.isArray(raw.mac)) ? raw.mac as Record<string, unknown> : {};
+    mac.appPermissions = clean;
+    raw.mac = mac;
+    if (typeof raw.version !== "number") raw.version = DEFAULT_POLICY.version;
+    if (!Array.isArray(raw.rules)) raw.rules = [];
+    writeFileSync(this.policyPath, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
+    chmodSync(this.policyPath, 0o600);
+    return clean;
+  }
+
   classify(call: ToolCallShape, policy: PolicyData = this.load()): Classification {
     const { tool, declaredClass, args } = call;
 
@@ -684,6 +754,22 @@ export class PolicyStore {
           effectiveClass: declaredClass,
           reason: rule.reason ?? `policy v${policy.version} denies ${tool}`,
         };
+      }
+    }
+
+    // 2a2. v0.95.2 app permissions: Mail/Messages/Notes tools are
+    // gated by the operator's per-app level. Off denies outright;
+    // read allows read-class only; interact falls through to the
+    // normal classifiers (approvals still apply to sends/writes).
+    const appTarget = appPermissionTarget(tool, args);
+    if (appTarget) {
+      const level = (policy.mac.appPermissions ?? DEFAULT_APP_PERMISSIONS)[appTarget];
+      const appName = appTarget === "mail" ? "Mail.app" : appTarget === "messages" ? "Messages.app" : "Notes.app";
+      if (level === "off") {
+        return { action: "deny", effectiveClass: declaredClass, reason: `${appName} permission is Off in Settings > File system access > App permissions — ${tool} is blocked until the operator allows it` };
+      }
+      if (level === "read" && declaredClass !== "read" && tool !== "mac.open_app" && tool !== "mac.focus_window") {
+        return { action: "deny", effectiveClass: declaredClass, reason: `${appName} permission is Read only — ${tool} would change or send, so it is blocked; Read and interact is required` };
       }
     }
 

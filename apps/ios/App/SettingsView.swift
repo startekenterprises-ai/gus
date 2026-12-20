@@ -1209,10 +1209,12 @@ struct SettingsView: View {
         Section {
             Text("On this iPhone, GUS stays inside its own app sandbox — brains, chats, and personas. On your Mac core, file access is the work-directory jail: folders you name in policy.json, everything else parks for approval (Settings → File system access on the Mac).")
                 .font(.callout).foregroundColor(.secondary)
+            Text("App permissions (Mail, Messages, Notes — Off / Read only / Read and interact) live on the Mac core: Settings → File system access → App permissions there. iOS does not let GUS read Mail, Messages, or Notes on this iPhone, so there is nothing to allow here — the Mac gate is the real one.")
+                .font(.callout).foregroundColor(.secondary)
         } header: {
             shelfHeader("File system access", "folder.badge.gearshape")
         }
-        .modifier(ShelfFilter(show: roomMatches(query, "file system access files folders jail")))
+        .modifier(ShelfFilter(show: roomMatches(query, "file system access files folders jail app permissions mail messages notes")))
     }
 
     @ViewBuilder

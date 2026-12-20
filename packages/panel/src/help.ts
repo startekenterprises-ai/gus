@@ -297,6 +297,13 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Swipe up past Chat for the display board — the wrist as a sign: a name tag, a message, live captions of the last reply in big type, or your own photo or logo full-screen (pick it on the iPhone in Settings → Watch face; it syncs to the wrist). Double-tap the avatar or the board to start a call, or long-press if you turn that on in the Watch Settings page — each is its own toggle there, along with a short chirp when a call starts and the board's keep-showing. Holding the Digital Crown stays Siri's; Apple reserves it. Set the name and message on the iPhone (Settings → Watch face; they reach the wrist within a minute) or dictate them on the Watch. Tap the big text for full screen, tap again for the controls. Keep showing holds the board front and full-contrast as a worn sign — honest limit: watchOS still dims the screen on its own schedule and no app can force it bright; it uses more battery, so it is off until you turn it on. During a call the Digital Crown turns the reply volume instead of paging — pages are locked until you tap End, and a volume pill shows the level. Watch Settings can also start a call the moment GUS opens, for the Siri \u201copen GUS\u201d route on a chest-worn watch. The board's Song mode shows the Apple Music track from your iPhone as text, no artwork, when you turn it on in iPhone Settings → Watch face — iOS does not share other apps' music. Status and approvals live on the last page, as before.",
   },
   {
+    id: "app-permissions",
+    title: "App permissions (Mail, Messages, Notes)",
+    tip: "On the Mac core: Settings → File system access → App permissions. Each app is Off, Read only, or Read and interact — default Off.",
+    body:
+      "Off blocks GUS from touching that app outright — the policy gate denies those actions. Read only lets GUS look but never send or change anything. Read and interact allows sends and edits, still parked for your approval. Share new messages (off by default, needs Messages allowed) shares each new message with GUS instead of only when you ask. The gate is enforced in the policy classifier today; the Apple Mail, Messages, and Notes data readers land separately, and the settings pane says so plainly. Gmail is a separate connector with its own permissions. On iPhone there is nothing to allow: iOS does not let GUS read Mail, Messages, or Notes.",
+  },
+  {
     id: "self-test-demos",
     title: "Self-Test & Demos",
     tip: "One tap checks the basics on the device — brains, personas, Vision, voice, Shield, avatar, watch, storage — demo scenarios stage short scenes for screen recording, and Presenter mode delivers scripted sales presentations step by step.",

@@ -215,6 +215,11 @@ final class SettingsModel: ObservableObject {
     @Published var apiKey = ""
     @Published var baseUrl = ""
     @Published var shieldRequired = true
+    // v0.95.2 app permissions drafts, seeded from settings-detail.
+    @Published var appPermMail = "off"
+    @Published var appPermMessages = "off"
+    @Published var appPermNotes = "off"
+    @Published var shareNewMessages = false
     @Published var shieldFailMode = "closed"
     @Published var capTask = ""
     @Published var capDay = ""
@@ -395,7 +400,15 @@ final class SettingsModel: ObservableObject {
         }
         client.get("/api/settings-detail", as: PanelSettingsDetail.self) { [weak self] result in
             DispatchQueue.main.async {
-                if case .success(let d) = result { self?.detail = d }
+                if case .success(let d) = result {
+                    self?.detail = d
+                    if let a = d.appPermissions {
+                        self?.appPermMail = a.mail
+                        self?.appPermMessages = a.messages
+                        self?.appPermNotes = a.notes
+                        self?.shareNewMessages = a.shareNewMessages
+                    }
+                }
             }
         }
         client.get("/api/devices", as: [PanelDevice].self) { [weak self] result in
@@ -596,6 +609,14 @@ final class SettingsModel: ObservableObject {
         if !base.isEmpty { body["baseUrl"] = base }
         apiKey = "" // the field never keeps a key after a save attempt
         act("/api/onboarding/provider", body: body)
+    }
+
+    func saveAppPermissions() {
+        if appPermMessages == "off" { shareNewMessages = false }
+        act("/api/app-permissions", body: [
+            "mail": appPermMail, "messages": appPermMessages,
+            "notes": appPermNotes, "shareNewMessages": shareNewMessages,
+        ])
     }
 
     func saveShieldPolicy() {

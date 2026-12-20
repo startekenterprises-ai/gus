@@ -1087,6 +1087,7 @@ const panelBackend: PanelBackend = {
     return {
       macWorkDirs: mac.workDirs,
       macShellAllowlist: mac.shellAllowlist,
+      appPermissions: mac.appPermissions ?? { mail: "off", messages: "off", notes: "off", shareNewMessages: false },
       delegates: Object.entries(cfg.conversations).map(([conversationId, c]) => ({
         conversationId,
         operatorId: c.operatorId,
@@ -1094,6 +1095,15 @@ const panelBackend: PanelBackend = {
       })),
       bridge: cfg.bridge,
     };
+  },
+  setAppPermissions: async (perms) => {
+    const levels = ["off", "read", "interact"];
+    for (const k of ["mail", "messages", "notes"] as const) {
+      if (!levels.includes(perms[k])) return { ok: false, detail: `Unknown ${k} permission "${perms[k]}" — expected off, read, or interact. Nothing changed.` };
+    }
+    const clean = policy.writeAppPermissions(perms as never);
+    console.log(`[app-permissions] mail=${clean.mail} messages=${clean.messages} notes=${clean.notes} shareNewMessages=${clean.shareNewMessages} (operator Settings change, receipted in policy.json)`);
+    return { ok: true, detail: `App permissions saved — Mail: ${clean.mail}, Messages: ${clean.messages}, Notes: ${clean.notes}${clean.shareNewMessages ? ", new messages shared" : ""}. Live on the next action. Apps set to Off are blocked outright; Read only blocks sends and changes.` };
   },
   setKilled: async (on) => {
     if (on) {

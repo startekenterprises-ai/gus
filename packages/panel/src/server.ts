@@ -972,6 +972,15 @@ export class PanelServer {
       });
       return json(result.ok ? 200 : 400, result);
     }
+    if (method === "POST" && path === "/api/app-permissions") {
+      const body = await this.readJson(req);
+      if (!this.backend.setAppPermissions) return json(501, { ok: false, detail: "App permissions aren't wired in this deployment." });
+      const result = await this.backend.setAppPermissions({
+        mail: String(body.mail ?? "off"), messages: String(body.messages ?? "off"),
+        notes: String(body.notes ?? "off"), shareNewMessages: body.shareNewMessages === true,
+      });
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/vault") {
       const body = await this.readJson(req);
       const result = this.backend.storeSecret(String(body.name ?? ""), String(body.value ?? ""));

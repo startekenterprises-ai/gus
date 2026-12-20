@@ -567,6 +567,14 @@ struct PanelHelpResponse: Decodable {
 struct PanelSettingsDetail: Decodable {
     var macWorkDirs: [String]
     var macShellAllowlist: [String]
+    var appPermissions: AppPermissions?
+
+    struct AppPermissions: Decodable {
+        var mail: String
+        var messages: String
+        var notes: String
+        var shareNewMessages: Bool
+    }
     var delegates: [DelegateConversation]
     var bridge: Bridge?
 

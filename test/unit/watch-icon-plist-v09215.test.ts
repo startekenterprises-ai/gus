@@ -46,11 +46,11 @@ test("build-ipa verification stays strict", () => {
   assert.ok(buildIpa.includes("does not name AppIcon in CFBundleIconName"));
 });
 
-test("version 0.95.1 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.95\.1"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.95\.1/);
-  assert.equal((read("site-facts.json").match(/0\.95\.1/g) ?? []).length, 2);
+test("version 0.95.2 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.95\.2"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.95\.2/);
+  assert.equal((read("site-facts.json").match(/0\.95\.2/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.95\.1/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.95\.2/g) ?? []).length, 8);
 });

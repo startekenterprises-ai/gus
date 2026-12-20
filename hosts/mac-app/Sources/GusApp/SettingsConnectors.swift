@@ -602,6 +602,53 @@ struct SettingsFileSystemView: View {
             Button("Reveal policy.json in Finder") {
                 model.reveal(NSHomeDirectory() + "/.gus/state/policy.json")
             }
+            Divider()
+            AppPermissionsSection(model: model)
+        }
+    }
+}
+
+/// App permissions (v0.95.2), mirroring Muse's File system
+/// access > App permissions: Mail/Messages/Notes each Off,
+/// Read only, or Read and interact. Default Off. Enforced in
+/// the policy classifier; data paths not connected yet say so.
+struct AppPermissionsSection: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("App permissions").font(.headline)
+            Text("When you turn an app Off here, GUS is blocked from touching it — the policy gate denies those actions outright. Read only lets GUS look but never send or change. Read and interact still parks sends for your approval.")
+                .font(.callout).foregroundColor(.secondary)
+            appRow("Mail.app", icon: "envelope", selection: $model.appPermMail,
+                   detail: "Read only: GUS can read your mail. Read and interact: GUS can also draft and, with your approval, send. (Apple Mail data path not connected yet — the gate is live, the reader lands separately. Gmail has its own connector permissions.)")
+            appRow("Messages.app", icon: "message", selection: $model.appPermMessages,
+                   detail: "Read only: GUS can read your messages. Read and interact: GUS can also send on your behalf, with your approval. (Messages data path not connected yet — the gate is live, the reader lands separately.)")
+            Toggle("Share new messages with GUS", isOn: $model.shareNewMessages)
+                .disabled(model.appPermMessages == "off")
+                .onChange(of: model.shareNewMessages) { _, _ in model.saveAppPermissions() }
+            Text("Off: GUS reads Messages only when you ask. On: each new message you send or receive is shared with GUS. Needs Messages permission above.")
+                .font(.caption).foregroundColor(.secondary)
+            appRow("Notes.app", icon: "note.text", selection: $model.appPermNotes,
+                   detail: "Read only: GUS can read your notes. Read and interact: GUS can also create and edit notes. (Notes data path not connected yet — the gate is live, the reader lands separately.)")
+        }
+    }
+
+    private func appRow(_ title: String, icon: String, selection: Binding<String>, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(title, systemImage: icon).fontWeight(.medium)
+                Spacer()
+                Picker("", selection: selection) {
+                    Text("Off").tag("off")
+                    Text("Read only").tag("read")
+                    Text("Read and interact").tag("interact")
+                }
+                .labelsHidden()
+                .frame(width: 190)
+                .onChange(of: selection.wrappedValue) { _, _ in model.saveAppPermissions() }
+            }
+            Text(detail).font(.caption).foregroundColor(.secondary)
         }
     }
 }
