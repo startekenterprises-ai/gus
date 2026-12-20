@@ -623,7 +623,8 @@ struct AppPermissionsSection: View {
             appRow("Mail.app", icon: "envelope", selection: $model.appPermMail,
                    detail: "Read only: GUS can read your mail. Read and interact: GUS can also draft and, with your approval, send. (Apple Mail data path not connected yet — the gate is live, the reader lands separately. Gmail has its own connector permissions.)")
             appRow("Messages.app", icon: "message", selection: $model.appPermMessages,
-                   detail: "Read only: GUS can read your messages. Read and interact: GUS can also send on your behalf, with your approval. (Messages data path not connected yet — the gate is live, the reader lands separately.)")
+                   detail: "Connected on this Mac: Read only lets GUS read recent messages with a person (Full Disk Access may be asked). Read and interact lets GUS send on your behalf — every send parks for your approval of the exact recipient and text, is Shield-scanned, and leaves a receipt below.")
+            messagesConnectedSection
             Toggle("Share new messages with GUS", isOn: $model.shareNewMessages)
                 .disabled(model.appPermMessages == "off")
                 .onChange(of: model.shareNewMessages) { _, _ in model.saveAppPermissions() }
@@ -631,6 +632,56 @@ struct AppPermissionsSection: View {
                 .font(.caption).foregroundColor(.secondary)
             appRow("Notes.app", icon: "note.text", selection: $model.appPermNotes,
                    detail: "Read only: GUS can read your notes. Read and interact: GUS can also create and edit notes. (Notes data path not connected yet — the gate is live, the reader lands separately.)")
+        }
+    }
+
+    @ViewBuilder
+    private var messagesConnectedSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let im = model.detail?.imessage {
+                Label(im.detail, systemImage: im.sendReady ? "checkmark.circle" : "exclamationmark.circle")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Text("Test send to yourself").fontWeight(.medium)
+            HStack {
+                TextField("Your own number, e.g. +1…", text: $model.imessageTestHandle)
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 220)
+                Button("Send test…") { model.imessageConfirming = true }
+                    .disabled(model.appPermMessages != "interact" || model.imessageTestHandle.isEmpty)
+            }
+            if model.appPermMessages != "interact" {
+                Text("Set Messages to Read and interact above to enable the test send.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Text("Most AI agents can't show you this receipt. GUS can.")
+                .font(.callout).fontWeight(.semibold)
+            if let receipts = model.detail?.imessage?.receipts, !receipts.isEmpty {
+                ForEach(receipts) { r in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(r.action) → \(r.handleMasked) · \(r.outcome)")
+                            .font(.caption).fontWeight(.medium)
+                        Text("Shield: \(r.shieldVerdict)\(r.approvalId.map { " · approval \($0)" } ?? "") · \(r.detail)")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                Button("Copy latest receipt") {
+                    if let r = receipts.first {
+                        let line = "GUS receipt \(r.id): \(r.action) to \(r.handleMasked), outcome \(r.outcome), Shield: \(r.shieldVerdict). Most AI agents can't show you this receipt. GUS can."
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(line, forType: .string)
+                    }
+                }
+            } else {
+                Text("No Messages receipts yet — the test send creates the first one.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .confirmationDialog("Send a GUS test iMessage to \(model.imessageTestHandle)?",
+                            isPresented: $model.imessageConfirming) {
+            Button("Approve and send") { model.imessageTestSend() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("GUS sends from this Mac via Messages.app, Shield-scanned, and the receipt appears below.")
         }
     }
 

@@ -142,6 +142,10 @@ export function describeAction(tool: string, args: Record<string, unknown>): str
             : `Change labels (+[${[...(Array.isArray(args.addLabelIds) ? args.addLabelIds.map(String) : []), ...(typeof args.label === "string" ? [args.label] : [])].join(", ")}] -[${Array.isArray(args.removeLabelIds) ? args.removeLabelIds.map(String).join(", ") : ""}])`;
       return `${what} on ${ids.length} Gmail message(s): ${ids.join(", ") || "(none named)"}`;
     }
+    case "imessage_send": {
+      const text = String(args.text ?? "");
+      return `Send an iMessage from this Mac to ${String(args.handle ?? args.to ?? "(no handle named)")} (${text.length} chars): ${JSON.stringify(text.length > 120 ? text.slice(0, 120) + "…" : text)} — Shield-scanned before sending, receipted after`;
+    }
     case "gmail_send": {
       const to = gmailRecipients(args);
       return `Send email to ${to.join(", ") || "(no recipients named)"} — subject "${String(args.subject ?? "")}" (${String(args.body ?? "").length} chars)`;

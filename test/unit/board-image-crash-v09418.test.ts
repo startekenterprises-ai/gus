@@ -5,7 +5,7 @@ test("board picker uses modifier, one sheet only, no shared library",()=>{
  assert.ok(w.includes(".photosPicker(isPresented: $boardImagePicker,"));
  assert.ok(!w.includes(".sheet(isPresented: $boardImagePicker)"));
  assert.ok(!w.includes("PhotosPicker(selection: $boardImageItem,"));
- assert.equal((w.match(/\.sheet\(/g)??[]).length,0); // v0.96.0 inline preview, no sheet at all
+ assert.equal((w.match(/\.sheet\(/g)??[]).length,0); // v0.96.1 inline preview, no sheet at all
  assert.ok(!w.includes("photoLibrary: .shared()"));
 });
 test("breadcrumb names the step, re-entrancy guarded, work deferred",()=>{
@@ -23,4 +23,4 @@ test("codec bounded for huge/HEIC/pano shapes",()=>{
  assert.ok(w.includes("for quality in [0.75, 0.55, 0.35]"));
  assert.ok(!w.includes("UIImage(data: raw)"));
 });
-test("version 0.96.0",()=>{assert.ok(r("package.json").includes('"version": "0.96.0"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.0;").length-1,8);assert.equal(r("site-facts.json").split('"0.96.0"').length-1,2);});
+test("version 0.96.1",()=>{assert.ok(r("package.json").includes('"version": "0.96.1"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.1;").length-1,8);assert.equal(r("site-facts.json").split('"0.96.1"').length-1,2);});

@@ -1,5 +1,5 @@
 /**
- * v0.96.0: watch graphic export crash fix (inline preview, no
+ * v0.96.1: watch graphic export crash fix (inline preview, no
  * sheet from the filtered list), Presenter self-recording +
  * auto-playing Full run, and the morning-brief automation
  * (EventKit read-only, confirm-before-create, receipt).
@@ -59,10 +59,10 @@ test("usage descriptions ship in the bundle plist", () => {
   }
 });
 
-test("version spots read 0.96.0", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.96.0"'));
+test("version spots read 0.96.1", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.1"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.96.1"'));
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.96\.0;/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.96\.1;/g) ?? []).length, 8);
 });

@@ -75,6 +75,7 @@ import { runGmailCleanupProposalsAdmin } from "./gmail-cleanup-proposals.js";
 import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmail-cleanup-scheduler.js";
 import { GitHubPublishService } from "./github.js";
 import { MacService } from "./mac.js";
+import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { createMacHostAdapter } from "./mac-native.js";
 import { Onboarding, DIGEST_PROMPT } from "./onboarding.js";
 import { resolveChannelAdapter } from "./channel-setup.js";
@@ -377,6 +378,15 @@ const mac = new MacService(macHost, {
 // here, where the vault callback and the file bytes meet.
 const github = new GitHubPublishService({ vault });
 
+// v0.96.1: Messages send/receive (Mac core), gated by the
+// app-permissions Messages level, Shield-scanned, receipted.
+const imessage = new IMessageService(new OsascriptIMessageTransport(), {
+  level: () => policy.load().mac.appPermissions?.messages ?? "off",
+  receiptsPath: `${stateDir}/imessage-receipts.jsonl`,
+  shield: shieldGate,
+  vault,
+});
+
 // Phase 10: the Bridge Inbox — file-based delegate ingress (Telegram
 // never delivers bot-to-bot messages, so Nova's requests arrive as
 // files; bridge-inbox.ts). Inert without a `bridge` binding in
@@ -510,7 +520,7 @@ const comm = new CommServer(socketPath, governor, jobs, {
         }
       : { ok: false, summary: r.detail };
   },
-});
+}, imessage);
 host.attachComm(comm);
 host.bindMemoryCommands(memoryWrite);
 
@@ -1094,6 +1104,7 @@ const panelBackend: PanelBackend = {
         delegates: c.delegates.map((d) => ({ name: d.name, senderId: d.senderId })),
       })),
       bridge: cfg.bridge,
+      imessage: { ...imessage.status(), receipts: imessage.receipts(10) },
     };
   },
   setAppPermissions: async (perms) => {
@@ -1104,6 +1115,10 @@ const panelBackend: PanelBackend = {
     const clean = policy.writeAppPermissions(perms as never);
     console.log(`[app-permissions] mail=${clean.mail} messages=${clean.messages} notes=${clean.notes} shareNewMessages=${clean.shareNewMessages} (operator Settings change, receipted in policy.json)`);
     return { ok: true, detail: `App permissions saved — Mail: ${clean.mail}, Messages: ${clean.messages}, Notes: ${clean.notes}${clean.shareNewMessages ? ", new messages shared" : ""}. Live on the next action. Apps set to Off are blocked outright; Read only blocks sends and changes.` };
+  },
+  imessageTestSend: async (handle: string) => {
+    const r = await imessage.execute("operator-test", "imessage_send", { handle, text: "Hi, this is GUS — Glenn's AI agent — sending a test message from his Mac. Most AI agents can't show you this receipt. GUS can." }, "operator-test-send");
+    return { ok: r.ok, detail: r.summary };
   },
   setKilled: async (on) => {
     if (on) {

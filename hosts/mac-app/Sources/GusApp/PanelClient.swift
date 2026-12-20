@@ -575,6 +575,23 @@ struct PanelSettingsDetail: Decodable {
         var notes: String
         var shareNewMessages: Bool
     }
+    var imessage: IMessageStatus?
+    struct IMessageStatus: Decodable {
+        var sendReady: Bool
+        var readReady: Bool
+        var detail: String
+        var receipts: [Receipt]
+        struct Receipt: Decodable, Identifiable {
+            var id: String
+            var ts: Double
+            var action: String
+            var handleMasked: String
+            var shieldVerdict: String
+            var approvalId: String?
+            var outcome: String
+            var detail: String
+        }
+    }
     var delegates: [DelegateConversation]
     var bridge: Bridge?
 

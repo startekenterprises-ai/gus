@@ -57,7 +57,7 @@ test("step controls: back, pause/resume, restart, next — fixed bar", () => {
   assert.ok(ios.includes("captionBar"));
   // Pause actually silences; leaving the screen silences too.
   assert.ok(ios.includes("speaker?.stopSpeaking()"));
-  assert.ok(ios.includes("speaker?.stopSpeaking()")); // v0.96.0 onDisappear also stops autoplay
+  assert.ok(ios.includes("speaker?.stopSpeaking()")); // v0.96.1 onDisappear also stops autoplay
 });
 
 test("real voice path, captions carry the line when voice is not ready", () => {
@@ -93,9 +93,9 @@ test("help registry describes Presenter mode", () => {
 });
 
 test("version spots read 0.95.1", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.96.0"));
+  assert.ok(read("package.json").includes('"version": "0.96.1"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.96.1"));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.96.0;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.96.1;").length - 1, 8);
   assert.ok(!pbx.includes("MARKETING_VERSION = 0.95.0;"));
 });

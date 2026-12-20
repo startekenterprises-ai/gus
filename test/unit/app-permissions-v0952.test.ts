@@ -1,5 +1,5 @@
 /**
- * v0.96.0: App permissions — Mail/Messages/Notes Off / Read only /
+ * v0.96.1: App permissions — Mail/Messages/Notes Off / Read only /
  * Read and interact, mirroring Muse's File system access > App
  * permissions. Default Off, persisted in policy.json
  * (mac.appPermissions), enforced in the policy classifier.
@@ -66,9 +66,9 @@ test("surfaces pin the rows, endpoint, help, honest status", () => {
   assert.ok(read("apps/ios/App/SettingsView.swift").includes("App permissions (Mail, Messages, Notes"));
 });
 
-test("version spots read 0.96.0", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.96.0"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.0;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.0"').length - 1, 2);
+test("version spots read 0.96.1", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.1"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.96.1"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.1;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.1"').length - 1, 2);
 });

@@ -26,6 +26,7 @@ import {
 import { isGmailTool } from "./gmail.js";
 import { isGitHubTool } from "./github.js";
 import { isMacTool } from "./mac.js";
+import { isIMessageTool } from "./imessage.js";
 import type { GovernorMode } from "./governor-mode.js";
 import {
   originDelegateOf,
@@ -166,6 +167,12 @@ export interface MacGate {
  * publishing executes HERE — the vaulted token never crosses to the
  * sandbox, which only ever receives the verified outcome.
  */
+/** v0.96.1: Messages send/receive gate (imessage.ts). Sends park
+ *  as external-send; the approval id rides into the receipt. */
+export interface IMessageGate {
+  execute(jobId: string, tool: string, args: Record<string, unknown>, approvalId?: string): Promise<{ ok: boolean; summary: string; refused?: boolean }>;
+}
+
 export interface GitHubGate {
   execute(
     jobId: string,
@@ -288,6 +295,8 @@ export class CommServer {
      *  memory_propose calls then answer plainly ("memory isn't
      *  configured") instead of ever reaching the runtime. */
     private memoryGate?: MemoryGate,
+    /** v0.96.1: Messages pack executor; absent = plain refusal. */
+    private imessageGate?: IMessageGate,
   ) {}
 
   /** v0.13.0: memory_propose attempts per job (the rate limit
@@ -556,6 +565,22 @@ export class CommServer {
         args: approval.args,
         result: r,
       });
+      return;
+    }
+    if (isIMessageTool(approval.tool)) {
+      if (!this.imessageGate) {
+        const note = "the Messages pack is not configured in this control plane";
+        try { this.jobs.transition(approval.jobId, "failed-loudly", note); } catch { /* settled */ }
+        this.hooks.onDenied(approval.jobId, approval.tool, note);
+        return;
+      }
+      const r = await this.imessageGate.execute(approval.jobId, approval.tool, approval.args, approval.id);
+      if (r.refused) {
+        try { this.jobs.transition(approval.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
+        this.hooks.onDenied(approval.jobId, approval.tool, r.summary);
+        return;
+      }
+      this.send({ t: "approved_execution", jobId: approval.jobId, tool: approval.tool, args: approval.args, result: r });
       return;
     }
     if (isGitHubTool(approval.tool)) {
@@ -1348,6 +1373,22 @@ export class CommServer {
             status: "authorized",
             result: r,
           });
+          break;
+        }
+        // --- v0.96.1: imessage_* executes HERE (Mac core only).
+        if (isIMessageTool(req.tool)) {
+          if (!this.imessageGate) {
+            this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note: "the Messages pack is not configured in this control plane" });
+            break;
+          }
+          const r = await this.imessageGate.execute(req.jobId, req.tool, req.args);
+          if (r.refused) {
+            try { this.jobs.transition(req.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
+            this.hooks.onDenied(req.jobId, req.tool, r.summary);
+            this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note: r.summary });
+            break;
+          }
+          this.send({ t: "tool_result", reqId: req.reqId, status: "authorized", result: r });
           break;
         }
         // --- v0.9.5: github_publish_release executes HERE, in the

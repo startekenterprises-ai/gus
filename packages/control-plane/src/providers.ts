@@ -301,6 +301,8 @@ Available tools (args in braces):
 - workspace_write {"path": "relative/path", "content": "..."} — write a file in your sandbox workspace.
 - fetch {"url": "https://...", "method": "GET"} — fetch a web page (via the egress proxy).
 - github_publish_release {"tag": "v0.9.5", "dmgPath": "/absolute/path/GUS-0.9.5.dmg", "shaPath": "/absolute/path/GUS-0.9.5.dmg.sha256"} — publish a GUS release: upload the named DMG + checksum to the existing draft GitHub release for that tag and publish it. The control plane performs it with the vaulted publish token; the checksum is verified against the DMG before anything uploads. To publish the iOS pair to the same release instead, name "ipaPath": "/absolute/path/GUS-0.9.5.ipa" with the .ipa's own .sha256 as shaPath. Name exactly ONE artifact per call (dmgPath or ipaPath, never both).
+- imessage_send {"handle": "+1...", "text": "..."} — send an iMessage from the operator's Mac via Messages.app. Requires Messages = Read and interact in Settings and the operator's approval of the exact recipient and text; Shield-scanned, receipted. Never send without the operator asking.
+- imessage_recent {"handle": "+1...", "limit": 10} — read recent Messages with one handle on the Mac core (requires Messages permission Read or higher; may need Full Disk Access).
 - memory_propose {"category": "fact", "text": "...", "source": "where this came from, one line"} — propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.
 
 Rules:
@@ -322,6 +324,10 @@ function toolFloorClass(tool: string, args: Record<string, unknown>): ToolClass 
       const method = typeof args.method === "string" ? args.method.toUpperCase() : "GET";
       return method === "GET" || method === "HEAD" ? "read" : "write";
     }
+    case "imessage_send":
+      return "external-send";
+    case "imessage_recent":
+      return "read";
     case "github_publish_release":
       // v0.9.5: publishing is an external send by construction; the
       // floor says so before the classifier even looks (it parks
@@ -440,6 +446,8 @@ export const NATIVE_TOOLS: {
   { tool: "workspace_write", description: "write a file in your sandbox workspace.", parameters: objectSchema({ path: STR, content: STR }, ["path", "content"]) },
   { tool: "fetch", description: "fetch a web page (via the egress proxy).", parameters: objectSchema({ url: STR, method: STR, body: STR, secretName: STR }, ["url"]) },
   { tool: "github_publish_release", description: "publish a GUS release: upload the named DMG + checksum to the existing draft GitHub release for that tag and publish it. The control plane performs it with the vaulted publish token; the checksum is verified against the DMG before anything uploads. To publish the iOS pair to the same release instead, name ipaPath with the .ipa's own .sha256 as shaPath. Name exactly ONE artifact per call (dmgPath or ipaPath, never both).", parameters: objectSchema({ tag: STR, dmgPath: STR, shaPath: STR, ipaPath: STR }, ["tag", "shaPath"]) },
+  { tool: "imessage_send", description: "send an iMessage from the operator's Mac via Messages.app; requires Messages Read-and-interact permission and operator approval of exact recipient/text; Shield-scanned and receipted", parameters: objectSchema({ handle: STR, text: STR }, ["handle", "text"]) },
+  { tool: "imessage_recent", description: "read recent Messages with one handle on the Mac core (Messages permission Read or higher)", parameters: objectSchema({ handle: STR, limit: NUM }, ["handle"]) },
   { tool: "memory_propose", description: "propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.", parameters: objectSchema({ category: STR, text: STR, source: STR }, ["category", "text", "source"]) },
 ];
 

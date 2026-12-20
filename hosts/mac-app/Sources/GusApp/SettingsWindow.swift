@@ -220,6 +220,9 @@ final class SettingsModel: ObservableObject {
     @Published var appPermMessages = "off"
     @Published var appPermNotes = "off"
     @Published var shareNewMessages = false
+    // v0.96.1 Messages test-send drafts.
+    @Published var imessageTestHandle = ""
+    @Published var imessageConfirming = false
     @Published var shieldFailMode = "closed"
     @Published var capTask = ""
     @Published var capDay = ""
@@ -617,6 +620,11 @@ final class SettingsModel: ObservableObject {
             "mail": appPermMail, "messages": appPermMessages,
             "notes": appPermNotes, "shareNewMessages": shareNewMessages,
         ])
+    }
+
+    func imessageTestSend() {
+        imessageConfirming = false
+        act("/api/imessage/test-send", body: ["handle": imessageTestHandle.trimmingCharacters(in: .whitespacesAndNewlines)])
     }
 
     func saveShieldPolicy() {

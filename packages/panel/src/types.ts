@@ -183,7 +183,13 @@ export interface PanelAppPermissionsData {
   mail: string; messages: string; notes: string; shareNewMessages: boolean;
 }
 
+export interface PanelIMessageReceiptData {
+  id: string; ts: number; agent: string; owner: string; action: string;
+  handleMasked: string; messageHash?: string; shieldVerdict: string;
+  approvalId?: string; outcome: string; detail: string;
+}
 export interface PanelSettingsDetailData {
+  imessage?: { sendReady: boolean; readReady: boolean; detail: string; receipts: PanelIMessageReceiptData[] };
   macWorkDirs: string[];
   macShellAllowlist: string[];
   /** v0.96.0 app permissions (Mail/Messages/Notes). */
@@ -936,6 +942,8 @@ export interface PanelBackend {
   setShieldPolicy(policy: PanelShieldPolicyData): Promise<PanelActionResult>;
   /** v0.96.0: save Mail/Messages/Notes app permissions. */
   setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
+  /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
+  imessageTestSend?(handle: string): Promise<PanelActionResult>;
   /** v0.8: the settings detail (Mac jail contents + delegates) —
    *  read-only; see PanelSettingsDetailData. */
   settingsDetail(): PanelSettingsDetailData;
