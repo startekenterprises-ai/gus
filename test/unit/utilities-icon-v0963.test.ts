@@ -1,5 +1,5 @@
 /**
- * v0.96.3: bigger gold-G icon (+9%, thin gunmetal edge, prior art
+ * v0.96.4: bigger gold-G icon (+9%, thin gunmetal edge, prior art
  * restorable) + Easter-egg utilities (keep-awake/jiggler,
  * type-into-console) — approval-parked, secret-guarded, receipted.
  */
@@ -16,11 +16,11 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version spots read 0.96.3", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.3"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.96.3"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.3;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.3"').length - 1, 2);
+test("version spots read 0.96.4", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.4"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.96.4"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.4;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.4"').length - 1, 2);
 });
 
 test("icon: prior art restorable, watch catalog fully assigned", () => {

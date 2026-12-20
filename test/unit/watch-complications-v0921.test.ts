@@ -57,10 +57,11 @@ test("watch faces v0.92.1: recentered masters, 800x1000, both platforms", () => 
   // The regenerated centered masters, pinned by hash so
   // the off-center v0.91.9 art cannot quietly return.
   // G hash updated v0.93.8: v0.93.5 brushed champagne restored.
+  // G hash updated v0.96.4: regenerated from v0.96.3 zoomed icon master.
   const hashes: Record<string, string> = {
     Gus: "b9a493421014ce3d1525e9c3971d555ea4b94d0abae29de676c9a62797aa46e3",
     Shield: "b81a44385d243cbf05b09c3fa64e8ce02c541d3963f5e6e4b7344e7330b9c121",
-    G: "c7958cc84d0189c229257339f32421c6dce02a617a60214507f2df552aabf28d",
+    G: "679d54d47a4479992fc0c1447e30cb34250736a11a1a9b2dbe5021afafe7b51b",
     Dog: "9591db5a80d376e499cd22027923f35cb0e4701bb944deb516cac88657b209f6",
   };
   for (const [face, hash] of Object.entries(hashes)) {

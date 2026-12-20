@@ -48,11 +48,11 @@ test("surfaces: Settings list, creator saves, persona picker", () => {
   assert.match(library, /My avatars/);
 });
 
-test("version 0.96.3 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.3"'));
+test("version 0.96.4 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.4"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.96.3"'));
+    .includes('GUS_VERSION = "0.96.4"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.96.3;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.3"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.96.4;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.4"').length - 1, 2);
 });
