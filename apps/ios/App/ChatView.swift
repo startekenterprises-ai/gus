@@ -1432,6 +1432,17 @@ struct ChatView: View {
                     // the screen back.
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
+                            // v0.96.2 (Glenn field feedback):
+                            // Send rides the keyboard bar
+                            // itself, so it is always
+                            // tappable with the keyboard up
+                            // — Done is optional now, never
+                            // a toll gate before sending.
+                            Button("Send") {
+                                model.send()
+                                composerFocused = false
+                            }
+                            .disabled(!model.canSend)
                             Spacer()
                             Button("Done") { composerFocused = false }
                         }
@@ -1447,6 +1458,8 @@ struct ChatView: View {
                         .font(.title)
                 }
                 .disabled(!model.canSend)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Send message")
             }
             if !model.coreConnected {
                 Text("Connect to your Mac to send photos — its address and token go in Settings (the menu at Chat's top left).")

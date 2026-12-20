@@ -297,6 +297,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Swipe up past Chat for the display board — the wrist as a sign: a name tag, a message, live captions of the last reply in big type, or your own photo or logo full-screen (pick it on the iPhone in Settings → Watch face; it syncs to the wrist). Double-tap the avatar or the board to start a call, or long-press if you turn that on in the Watch Settings page — each is its own toggle there, along with a short chirp when a call starts and the board's keep-showing. Holding the Digital Crown stays Siri's; Apple reserves it. Set the name and message on the iPhone (Settings → Watch face; they reach the wrist within a minute) or dictate them on the Watch. Tap the big text for full screen, tap again for the controls. Keep showing holds the board front and full-contrast as a worn sign — honest limit: watchOS still dims the screen on its own schedule and no app can force it bright; it uses more battery, so it is off until you turn it on. During a call the Digital Crown turns the reply volume instead of paging — pages are locked until you tap End, and a volume pill shows the level. Watch Settings can also start a call the moment GUS opens, for the Siri \u201copen GUS\u201d route on a chest-worn watch. The board's Song mode shows the Apple Music track from your iPhone as text, no artwork, when you turn it on in iPhone Settings → Watch face — iOS does not share other apps' music. Status and approvals live on the last page, as before.",
   },
   {
+    id: "composer",
+    title: "Typing box — expand, send",
+    tip: "Mac: the typing box grows to eight lines, the expand button opens a tall editor, Return makes a new line and Command-Return sends. iPhone: Send sits on the keyboard bar, so you never have to tap Done first.",
+    body:
+      "On the Mac the composer auto-grows from one line to eight as you type or paste, then scrolls inside the box. The expand button beside the mic opens a tall editor for long messages and remembers your choice across launches; Return makes a new line, Command-Return sends, Esc steps out of the box.\n\n" +
+      "On the iPhone, Send rides the keyboard bar itself — tap it with the keyboard up, no Done first. Done is still there when you just want the keyboard away, and dragging the history down dismisses it too. Sending is unchanged underneath: the same Shield scan, caps, approvals, and receipts as any channel message.",
+  },
+  {
     id: "app-permissions",
     title: "App permissions (Mail, Messages, Notes)",
     tip: "On the Mac core: Settings → File system access → App permissions. Each app is Off, Read only, or Read and interact — default Off.",

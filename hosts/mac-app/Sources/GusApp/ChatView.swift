@@ -105,6 +105,10 @@ struct ChatView: View {
     }
 
     @FocusState private var composerFocused: Bool
+    /// v0.96.2: expanded composer (Glenn field feedback —
+    /// the typing area was a bit small for long messages).
+    /// Persisted; auto-grow handles the everyday case.
+    @AppStorage("gus.composer.expanded") private var composerExpanded = false
     /// The live-status strip's visibility — one UserDefaults
     /// switch (default ON: security-first, the record is the
     /// product). The key predates the strip: through v0.11.1 it
@@ -854,13 +858,50 @@ struct ChatView: View {
                 .padding(.horizontal, 14)
             }
             composerCard
+            if composerFocused || composerExpanded {
+                Text("Return for a new line · ⌘Return to send · Esc when done typing")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 18)
+            }
         }
     }
 
+    /// v0.96.2: expand/collapse the composer editor.
+    /// Persisted, so a long-message writer keeps the
+    /// tall box across launches.
+    private var composerExpandToggle: some View {
+        Button {
+            composerExpanded.toggle()
+            composerFocused = true
+        } label: {
+            Image(systemName: composerExpanded
+                  ? "arrow.down.right.and.arrow.up.left"
+                  : "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .foregroundColor(.secondary)
+        }
+        .buttonStyle(.plain)
+        .gusHandCursor()
+        .help(composerExpanded
+              ? "Shrink the typing box back down"
+              : "Expand the typing box for a long message")
+        .accessibilityLabel(composerExpanded ? "Shrink typing box" : "Expand typing box")
+    }
+
     private var composerCard: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .bottom, spacing: 8) {
             composerPlusMenu
-            TextField("Message", text: $model.composerText)
+            // v0.96.2: auto-growing multiline composer —
+            // one line for a quick note, up to eight as
+            // the message grows, then it scrolls inside.
+            // Expanded (the toggle, persisted) opens a
+            // tall editor for long pastes. Return makes
+            // a new line; Command-Return sends (onSubmit
+            // on a vertical field).
+            TextField("Message", text: $model.composerText, axis: .vertical)
+                .lineLimit(composerExpanded ? 8...20 : 1...8)
                 .textFieldStyle(.plain)
                 .font(.body)
                 .focused($composerFocused)
@@ -873,6 +914,8 @@ struct ChatView: View {
                 // caret's claim on the keyboard.
                 .onExitCommand { composerFocused = false }
                 .padding(.vertical, 6)
+                .frame(minHeight: composerExpanded ? 180 : nil, alignment: .topLeading)
+            composerExpandToggle
             micButton
             sendButton
         }
