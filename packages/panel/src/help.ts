@@ -320,6 +320,14 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Type into console is paste where paste fails (VMware/KVM consoles): give GUS text or your clipboard, tap Type, and you get a 3-second countdown to click into the console before GUS types it as real keystrokes. It needs Accessibility permission for GUS. The text is secret-guarded — vault secrets are refused outright, credential-looking text needs an extra confirm, and the receipt stores only a hash, the length, and the front app, never the body. In chat the same tools are keep_awake and type_text, parked for your approval. On iPhone there is nothing to run: these live on the Mac core.",
   },
   {
+    id: "train-your-gus",
+    title: "Train Your GUS — your examples, your model",
+    tip: "Mac Settings → Train Your GUS: add question-and-answer examples with two switches (Approved, Consent), then Export training data writes the file to Downloads. No Terminal.",
+    body:
+      "Most AI companies rent their intelligence from frontier labs. GUS is built the other way: open models you run, control, and train yourself. In Settings → Train Your GUS (on the Mac core) you add examples — one question and the answer you want GUS to learn — and flip Approved and Consent on the ones that are good to learn from. Only examples with both switches on ever export, and secret-shaped text (keys, passwords) is refused outright.\n\n" +
+      "Export training data writes dataset.jsonl plus a manifest with the count and dataset hash into a GUS-Training-Export folder in your Downloads. Train that file anywhere — Unsloth on a GPU machine, or wherever you train — then load the trained model back into GUS like any other model. The data is yours and outlives any one model: re-export the same examples for a newer base model later and compare the results in the Trained models list. A few hundred clean examples beat thousands of noisy ones. GUS does not train inside the app yet; the export and the model loading are the built-in parts, and they are the parts that prove you own your intelligence.",
+  },
+  {
     id: "self-test-demos",
     title: "Self-Test & Demos",
     tip: "One tap checks the basics on the device — brains, personas, Vision, voice, Shield, avatar, watch, storage — demo scenarios stage short scenes for screen recording, and Presenter mode delivers scripted sales presentations step by step.",

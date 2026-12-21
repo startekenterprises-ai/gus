@@ -1001,6 +1001,21 @@ export class PanelServer {
         String(body.text ?? ""), String(body.source ?? ""), body.credentialConfirmed === true);
       return json(result.ok ? 200 : 400, result);
     }
+    if (method === "POST" && path === "/api/training/add") {
+      const body = await this.readJson(req);
+      if (!this.backend.trainingAdd) return json(501, { ok: false, detail: "Train Your GUS isn't wired in this deployment." });
+      const result = await this.backend.trainingAdd({
+        useCase: String(body.useCase ?? ""), question: String(body.question ?? ""),
+        answer: String(body.answer ?? ""), approved: body.approved === true,
+        consent: body.consent === true,
+      });
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/training/export") {
+      if (!this.backend.trainingExport) return json(501, { ok: false, detail: "Train Your GUS isn't wired in this deployment." });
+      const result = await this.backend.trainingExport();
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/vault") {
       const body = await this.readJson(req);
       const result = this.backend.storeSecret(String(body.name ?? ""), String(body.value ?? ""));

@@ -55,7 +55,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
         case .generalGroup: return [.general, .browser, .computerUse, .fileSystem, .utilities, .wallet, .secureStore, .advanced, .selfTest, .help]
         case .communications: return [.connectors, .orchestration, .phone, .telegram, .delegates]
         case .protectionGroup: return [.protection, .shield, .governor, .caps]
-        case .brainAndModels: return [.provider]
+        case .brainAndModels: return [.provider, .train]
         case .voiceGroup: return [.voice]
         case .devicesAndData: return [.devices, .watchFace, .macBridge, .dataControls]
         }
@@ -66,7 +66,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 // bottom (v0.91.0). Raw values are unchanged, so deep
 // links (.gusShowSettingsSection) keep landing.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, browser, computerUse, fileSystem, utilities, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, selfTest, help
+    case general, browser, computerUse, fileSystem, utilities, wallet, secureStore, connectors, orchestration, protection, shield, governor, caps, provider, train, phone, telegram, delegates, voice, devices, watchFace, macBridge, dataControls, advanced, selfTest, help
 
     /// The shelf this section sits on (v0.91.0 grouping).
     var group: SettingsGroup {
@@ -80,6 +80,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .protection: return "Protection"
         case .general: return "General"
         case .provider: return "Provider & model"
+        case .train: return "Train Your GUS"
         case .shield: return "Agent-Shield gate"
         case .caps: return "Spend caps"
         case .governor: return "Governor & delegation"
@@ -110,6 +111,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .protection: return "shield.fill"
         case .general: return "gearshape"
         case .provider: return "cpu"
+        case .train: return "graduationcap"
         case .shield: return "shield"
         case .caps: return "dollarsign.circle"
         case .governor: return "slider.horizontal.3"
@@ -147,6 +149,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .protection: return "shield safety defcon kill switch stop budget profile launch gate password sign in voice calls"
         case .general: return "version update updates setup status spend approvals live status line check for updates"
         case .provider: return "api key model models provider gemini openai anthropic ollama base url brain llm local mlx cluster mac mini thunderbolt rdma exo download offline private on this mac"
+        case .train: return "train training teach examples dataset export fine tune finetune unsloth own your intelligence model learn"
         case .shield: return "agent-shield gate scan scanner required fail closed fail open provision"
         case .caps: return "spend caps budget money limit cost dollars per task per day per month"
         case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy"
@@ -232,6 +235,12 @@ final class SettingsModel: ObservableObject {
     @Published var typeTextDraft = ""
     @Published var typeTextConfirming = false
     @Published var typeCredentialConfirmed = false
+    // v0.97.1 Train Your GUS drafts (plain form, no terminal).
+    @Published var trainUseCase = "general"
+    @Published var trainQuestion = ""
+    @Published var trainAnswer = ""
+    @Published var trainApproved = true
+    @Published var trainConsent = true
     @Published var shieldFailMode = "closed"
     @Published var capTask = ""
     @Published var capDay = ""
@@ -647,6 +656,19 @@ final class SettingsModel: ObservableObject {
             "text": typeTextDraft, "source": source,
             "credentialConfirmed": typeCredentialConfirmed,
         ])
+    }
+    func trainingAdd() {
+        let body: [String: Any] = [
+            "useCase": trainUseCase, "question": trainQuestion,
+            "answer": trainAnswer, "approved": trainApproved,
+            "consent": trainConsent,
+        ]
+        trainQuestion = ""
+        trainAnswer = ""
+        act("/api/training/add", body: body)
+    }
+    func trainingExport() {
+        act("/api/training/export")
     }
     func saveShieldPolicy() {
         act("/api/shield-policy", body: ["required": shieldRequired, "onUnavailable": shieldFailMode])
@@ -1489,6 +1511,7 @@ struct SettingsRootView: View {
                             case .protection: ProtectionSettingsView(model: model)
                             case .general: SettingsGeneralView(model: model)
                             case .provider: SettingsProviderView(model: model)
+                            case .train: SettingsTrainView(model: model)
                             case .shield: SettingsShieldView(model: model)
                             case .caps: SettingsCapsView(model: model)
                             case .governor: SettingsGovernorView(model: model)

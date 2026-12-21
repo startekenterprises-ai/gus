@@ -92,10 +92,10 @@ test("help registry describes Presenter mode", () => {
   assert.ok(help.includes("point the phone at your watch or computer"));
 });
 
-test("version 0.97.00.95.1", () => {
-  assert.ok(read("package.json").includes('"version": "0.97.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.97.0"));
+test("version 0.97.10.95.1", () => {
+  assert.ok(read("package.json").includes('"version": "0.97.1"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.97.1"));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.97.0;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.97.1;").length - 1, 8);
   assert.ok(!pbx.includes("MARKETING_VERSION = 0.95.0;"));
 });

@@ -1,4 +1,4 @@
-# Train Your GUS — Training Data Vault (v0.97.0)
+# Train Your GUS — Training Data Vault (v0.97.0, in-app v0.97.1)
 
 Most AI companies rent their intelligence from frontier labs. GUS is
 built the other way: open models you run, control, and now train
@@ -16,6 +16,19 @@ or unconsented examples never leave by default.
 Each example carries: source (receipt/chat/manual/import), use case,
 tags, method suitability (`sft`/`dpo`/`eval`), chat messages,
 approved + consent flags, Shield verdict, and base-model provenance.
+
+## In the app (v0.97.1, Mac)
+
+No Terminal needed: **Settings → Train Your GUS** on the Mac.
+Add an example (use case, question, answer) with the Approved
+and Consent switches, watch the counts, and tap **Export
+training data** — it writes `dataset.jsonl` + `manifest.json`
+into a timestamped `GUS-Training-Export-…` folder in Downloads
+and shows the path, count, and dataset hash. Recent examples
+and trained-model runs (compared against their base model) list
+on the same screen. Secret-shaped examples are refused at the
+door. GUS deliberately has no terminal UI; the CLI below stays
+for scripting.
 
 ## Filter, export, retrain, compare
 
@@ -58,7 +71,9 @@ pretend the local tier is the ceiling.
 - v1 is the data vault, export/import, run registry, and compare
   loop, plus an Unsloth spike template you run on your own GPU
   machine (a 4B-class QLoRA fits ~6–9 GB VRAM). GUS does not train
-  in-app yet.
+  in-app yet — v0.97.1 puts add/export in Settings (Mac first;
+  the vault lives on the Mac core), training itself still runs
+  where you choose, and GUS loads the trained model back.
 - Mac/Apple-Silicon training (MLX) is promising but unproven by us;
   do not promise it to customers until it has been run end to end.
 - A few hundred clean, approved examples beat thousands of noisy

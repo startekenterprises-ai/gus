@@ -610,6 +610,42 @@ struct PanelSettingsDetail: Decodable {
             var targetApp: String?
         }
     }
+    /// v0.97.1 Train Your GUS status (Mac core vault).
+    var training: TrainingStatus?
+    struct TrainingStatus: Decodable {
+        var total: Int
+        var approved: Int
+        var exportable: Int
+        var recent: [Example]
+        var runs: [Run]
+        var lastExport: LastExport?
+        struct Example: Decodable, Identifiable {
+            var id: String
+            var created: String
+            var useCase: String
+            var question: String
+            var approved: Bool
+            var consent: Bool
+            var shieldScan: String
+        }
+        struct Run: Decodable, Identifiable {
+            var id: String
+            var created: String
+            var useCase: String
+            var baseModel: String
+            var outputModel: String
+            var evalScore: Double?
+            var baseScore: Double?
+            var improvement: Double?
+            var promoted: Bool
+        }
+        struct LastExport: Decodable {
+            var path: String
+            var count: Int
+            var hash: String
+            var created: String
+        }
+    }
     var delegates: [DelegateConversation]
     var bridge: Bridge?
 

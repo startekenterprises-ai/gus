@@ -188,7 +188,26 @@ export interface PanelIMessageReceiptData {
   handleMasked: string; messageHash?: string; shieldVerdict: string;
   approvalId?: string; outcome: string; detail: string;
 }
+/** v0.97.1 Train Your GUS, in-app: counts, recent examples, and
+ *  training runs from the vault on this Mac. Records only — the
+ *  question snippet is the operator's own training example, shown
+ *  back to them in their own Settings. */
+export interface PanelTrainingData {
+  total: number;
+  approved: number;
+  /** Approved + consented + Shield-unblocked: what Export writes. */
+  exportable: number;
+  recent: { id: string; created: string; useCase: string; question: string;
+    approved: boolean; consent: boolean; shieldScan: string }[];
+  runs: { id: string; created: string; useCase: string; baseModel: string;
+    outputModel: string; evalScore?: number; baseScore?: number;
+    improvement?: number; promoted: boolean }[];
+  lastExport?: { path: string; count: number; hash: string; created: string };
+}
+
 export interface PanelSettingsDetailData {
+  /** v0.97.1 training vault status (Mac core). */
+  training?: PanelTrainingData;
   imessage?: { sendReady: boolean; readReady: boolean; detail: string; receipts: PanelIMessageReceiptData[] };
   /** v0.96.3 utilities status + receipts. */
   utilities?: { active: boolean; jiggle: boolean; endsAt?: number; detail: string;
@@ -951,6 +970,10 @@ export interface PanelBackend {
   /** v0.96.3: operator utilities (confirmation-shaped in UI). */
   utilitiesKeepAwake?(action: string, minutes: number, jiggle: boolean): Promise<PanelActionResult>;
   utilitiesTypeText?(text: string, source: string, credentialConfirmed: boolean): Promise<PanelActionResult>;
+  /** v0.97.1: Train Your GUS in-app add/export (Mac core vault). */
+  trainingAdd?(input: { useCase: string; question: string; answer: string;
+    approved: boolean; consent: boolean }): Promise<PanelActionResult>;
+  trainingExport?(): Promise<PanelActionResult>;
   /** v0.8: the settings detail (Mac jail contents + delegates) —
    *  read-only; see PanelSettingsDetailData. */
   settingsDetail(): PanelSettingsDetailData;

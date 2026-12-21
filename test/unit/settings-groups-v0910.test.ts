@@ -28,7 +28,7 @@ const iosSettings = read("apps/ios/App/SettingsView.swift");
 const EXPECTED_SECTIONS = [
   "general", "browser", "computerUse", "fileSystem", "utilities", "wallet",
   "secureStore", "connectors", "orchestration", "protection",
-  "shield", "governor", "caps", "provider", "phone", "telegram",
+  "shield", "governor", "caps", "provider", "train", "phone", "telegram",
   "delegates", "voice", "devices", "watchFace", "macBridge",
   "dataControls", "advanced", "selfTest", "help",
 ];
@@ -59,7 +59,7 @@ test("settings groups: Twilio, Telegram, Delegates share Communications; guardra
   const shelves = groupShelves();
   assert.deepEqual(shelves.get("communications"), ["connectors", "orchestration", "phone", "telegram", "delegates"]);
   assert.deepEqual(shelves.get("protectionGroup"), ["protection", "shield", "governor", "caps"]);
-  assert.deepEqual(shelves.get("brainAndModels"), ["provider"]);
+  assert.deepEqual(shelves.get("brainAndModels"), ["provider", "train"]); // train added v0.97.1
   assert.deepEqual(shelves.get("voiceGroup"), ["voice"]);
   assert.deepEqual(shelves.get("devicesAndData"), ["devices", "watchFace", "macBridge", "dataControls"]);
   assert.deepEqual(shelves.get("generalGroup"), ["general", "browser", "computerUse", "fileSystem", "utilities", "wallet", "secureStore", "advanced", "selfTest", "help"]);

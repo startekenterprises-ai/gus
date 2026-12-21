@@ -77,6 +77,8 @@ import { GitHubPublishService } from "./github.js";
 import { MacService } from "./mac.js";
 import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
+import { TrainingVault } from "@gus/training";
+import { TrainingService } from "./training-service.js";
 import { createMacHostAdapter } from "./mac-native.js";
 import { Onboarding, DIGEST_PROMPT } from "./onboarding.js";
 import { resolveChannelAdapter } from "./channel-setup.js";
@@ -400,6 +402,12 @@ const utilities = new UtilitiesService({
   frontApp: async () => (await macHost.probe()).frontApp,
   clipboardText: pbpaste,
 }, { receiptsPath: `${stateDir}/utilities-receipts.jsonl`, vault });
+
+// v0.97.1: Train Your GUS in-app — the same vault the CLI uses
+// (~/.gus/training, GUS_TRAINING_DIR override), behind Settings
+// buttons so nobody needs Terminal. Export lands in Downloads.
+const training = new TrainingService(
+  new TrainingVault(process.env.GUS_TRAINING_DIR ?? join(homedir(), ".gus", "training")));
 
 const imessage = new IMessageService(new OsascriptIMessageTransport(), {
   level: () => policy.load().mac.appPermissions?.messages ?? "off",
@@ -1127,6 +1135,7 @@ const panelBackend: PanelBackend = {
       bridge: cfg.bridge,
       imessage: { ...imessage.status(), receipts: imessage.receipts(10) },
       utilities: { ...utilities.status(), receipts: utilities.receipts(10) },
+      training: training.status(),
     };
   },
   setAppPermissions: async (perms) => {
@@ -1147,6 +1156,8 @@ const panelBackend: PanelBackend = {
       { text, source, credentialConfirmed }, "operator-settings");
     return { ok: r.ok, detail: r.summary };
   },
+  trainingAdd: async (input) => training.add(input),
+  trainingExport: async () => training.exportDataset(),
   imessageTestSend: async (handle: string) => {
     const r = await imessage.execute("operator-test", "imessage_send", { handle, text: "Hi, this is GUS — Glenn's AI agent — sending a test message from his Mac. Most AI agents can't show you this receipt. GUS can." }, "operator-test-send");
     return { ok: r.ok, detail: r.summary };
