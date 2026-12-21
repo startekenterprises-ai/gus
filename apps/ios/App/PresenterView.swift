@@ -161,6 +161,8 @@ struct PresenterView: View {
     @State private var voiceOn = true
     @State private var speaker: SpeechEngine?
     @State private var shieldLine: String?
+    @State private var qaLine: String?
+    @State private var receiptLine: String?
     @State private var recording = false
     @State private var recordNote: String?
     @State private var recordedURL: URL?
@@ -189,7 +191,13 @@ struct PresenterView: View {
             autoPlaying = false
         }
         .task(id: stepIndex) {
+            // v0.98.0 real-action demo: each stage DOES the
+            // thing and shows the result — no narration-only
+            // steps. QA really runs, Shield really scans,
+            // the receipt step really reads the receipt log.
             if step.stage == .shieldSample { runSampleScan() }
+            if step.stage == .qa { runRealQA() }
+            if step.stage == .receipt { runReceiptLookup() }
             guard autoPlaying, !isLast else {
                 if autoPlaying, isLast {
                     try? await Task.sleep(nanoseconds: 9_000_000_000)
@@ -211,9 +219,15 @@ struct PresenterView: View {
         case .qa:
             VStack(spacing: 12) {
                 avatarStage
-                Label("Self-Test & Demos → Run full QA is the gate this clip proves — run it before recording; a green run is the guaranteed-success demo.",
-                      systemImage: "checkmark.circle")
-                    .multilineTextAlignment(.center)
+                if let qaLine {
+                    Text(qaLine)
+                        .font(.callout.monospaced())
+                        .multilineTextAlignment(.center)
+                } else {
+                    Label("Running the real self-test now…",
+                          systemImage: "checkmark.circle")
+                        .multilineTextAlignment(.center)
+                }
             }
             .padding()
         case .automation:
@@ -221,6 +235,10 @@ struct PresenterView: View {
         case .receipt:
             VStack(spacing: 12) {
                 avatarStage
+                if let receiptLine {
+                    Text(receiptLine).font(.callout.monospaced())
+                        .multilineTextAlignment(.center)
+                }
                 if let shieldLine {
                     Text(shieldLine).font(.callout.monospaced())
                         .multilineTextAlignment(.center)
@@ -389,6 +407,28 @@ struct PresenterView: View {
         .padding()
     }
 
+
+    /// Real QA: run every self-test check live and report
+    /// the actual pass/fail/skip counts on camera.
+    private func runRealQA() {
+        let results = SelfTestChecks.all.map { $0.run() }
+        let pass = results.filter { $0.status == .pass }.count
+        let fail = results.filter { $0.status == .fail }.count
+        let skip = results.filter { $0.status == .skip }.count
+        qaLine = "Self-test just ran: \(pass) pass · \(fail) fail · \(skip) skip (of \(results.count) checks)"
+    }
+
+    /// Real receipt lookup: count and latest entry from the
+    /// on-device Shield receipt log, read live.
+    private func runReceiptLookup() {
+        let receipts = ShieldReceiptLog.shared.allReceipts()
+        if let last = receipts.last {
+            receiptLine = "Receipt log just read: \(receipts.count) receipt(s) on this phone · latest verdict \(last.verdict.rawValue) · rules \(last.rulesVersion)"
+        } else {
+            receiptLine = "Receipt log just read: 0 receipts yet on this phone — the sample scan in this demo writes the first."
+        }
+        if shieldLine == nil { runSampleScan() }
+    }
 
     private func runSampleScan() {
         let scan = ShieldScanner.scan(

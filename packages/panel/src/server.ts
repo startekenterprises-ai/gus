@@ -1011,6 +1011,33 @@ export class PanelServer {
       });
       return json(result.ok ? 200 : 400, result);
     }
+    if (method === "POST" && path === "/api/training/build") {
+      const body = await this.readJson(req);
+      if (!this.backend.trainingBuild) return json(501, { ok: false, detail: "Dataset builder isn't wired in this deployment." });
+      const result = await this.backend.trainingBuild({
+        source: typeof body.source === "string" && body.source ? body.source : undefined,
+        useCase: typeof body.useCase === "string" && body.useCase ? body.useCase : undefined,
+        verdict: typeof body.verdict === "string" && body.verdict ? body.verdict : undefined,
+        persona: typeof body.persona === "string" && body.persona ? body.persona : undefined,
+        days: typeof body.days === "number" ? body.days : undefined,
+        consent: body.consent === true, approved: body.approved === true,
+        previewOnly: body.previewOnly === true,
+      });
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/shield-preset") {
+      const body = await this.readJson(req);
+      if (!this.backend.setShieldPreset) return json(501, { ok: false, detail: "Shield presets aren't wired in this deployment. Nothing changed." });
+      const result = await this.backend.setShieldPreset(String(body.preset ?? ""));
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/approval-policy/learn") {
+      const body = await this.readJson(req);
+      if (!this.backend.learnApproval) return json(501, { ok: false, detail: "Approval learning isn't wired in this deployment. Nothing changed." });
+      const result = await this.backend.learnApproval(
+        String(body.actionClass ?? ""), String(body.choice ?? ""));
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/training/export") {
       if (!this.backend.trainingExport) return json(501, { ok: false, detail: "Train Your GUS isn't wired in this deployment." });
       const result = await this.backend.trainingExport();

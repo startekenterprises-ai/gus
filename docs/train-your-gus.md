@@ -1,4 +1,4 @@
-# Train Your GUS — Training Data Vault (v0.97.0, in-app v0.97.1)
+# Train Your GUS — dataset builder + vault (v0.98.0)
 
 Most AI companies rent their intelligence from frontier labs. GUS is
 built the other way: open models you run, control, and now train
@@ -17,18 +17,39 @@ Each example carries: source (receipt/chat/manual/import), use case,
 tags, method suitability (`sft`/`dpo`/`eval`), chat messages,
 approved + consent flags, Shield verdict, and base-model provenance.
 
-## In the app (v0.97.1, Mac)
+## Dataset builder (v0.98.0, Mac)
 
-No Terminal needed: **Settings → Train Your GUS** on the Mac.
-Add an example (use case, question, answer) with the Approved
-and Consent switches, watch the counts, and tap **Export
-training data** — it writes `dataset.jsonl` + `manifest.json`
-into a timestamped `GUS-Training-Export-…` folder in Downloads
-and shows the path, count, and dataset hash. Recent examples
-and trained-model runs (compared against their base model) list
-on the same screen. Secret-shaped examples are refused at the
-door. GUS deliberately has no terminal UI; the CLI below stays
-for scripting.
+No Terminal needed: **Settings → Brain & Models → Train Your
+GUS** on the Mac. The primary path builds the dataset from what
+GUS already did:
+
+1. **Filter the index** — source (chats / Shield receipts /
+   settlement receipts), use case/topic, verdict, last N days.
+   Live counts: matched / resolvable / metadata-only. Receipts
+   carry metadata only (verdict, topic, hash, cost) — never the
+   words — so a receipt with no local exchange is counted
+   metadata-only and an example is never fabricated from it.
+2. **Consent** — only with the consent switch on does GUS
+   resolve matches to their local chat exchanges. Identifiers
+   (emails, phones, cards, IPs, URLs, known names) are replaced
+   with salted placeholders — same person, same placeholder
+   within the dataset, useless outside it. Secret-shaped
+   exchanges are refused whole.
+3. **Preview + approve the batch** — redacted, truncated
+   examples on screen before anything writes.
+4. **Export** — `dataset.jsonl` in Unsloth SFT format
+   (`{"messages":[{role:system},{role:user},{role:assistant}]}`),
+   `dataset-dpo.jsonl` in TRL conversational DPO format
+   (`{"prompt":[...],"chosen":[...],"rejected":[...]}`) where a
+   corrected/rejected answer exists, and `manifest.json` with
+   filters, counts, redaction report, and SHA-256 hash — into
+   Downloads.
+
+Manual examples remain as a small secondary path on the same
+screen (use case, question, answer, Approved + Consent switches;
+secret-shaped examples refused at the door). Recent examples and
+trained-model runs list below. GUS deliberately has no terminal
+UI; the CLI below stays for scripting.
 
 ## Filter, export, retrain, compare
 

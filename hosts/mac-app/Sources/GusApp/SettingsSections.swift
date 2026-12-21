@@ -447,6 +447,28 @@ struct SettingsGovernorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SettingsPaneTitle(text: "Governor & delegation")
+            // v0.98.0 Shield lock-down presets: one tap each.
+            // Open = permissive + receipts; Balanced = enforcing +
+            // learned always/never; Locked = enforcing, asks all.
+            Text("Shield lock-down").font(.headline)
+            Text("Open: GUS acts without click-approve fatigue — Shield still scans, caps and the kill switch still bind, every action receipted. Balanced: your learned always/never rules apply, the rest asks once. Locked: everything asks.")
+                .font(.callout).foregroundColor(.secondary)
+            HStack {
+                let preset = model.detail?.training?.shieldPreset?.preset ?? "balanced"
+                Button("Open") { model.setShieldPreset("open") }
+                    .disabled(preset == "open")
+                Button("Balanced") { model.setShieldPreset("balanced") }
+                    .disabled(preset == "balanced")
+                Button("Locked") { model.setShieldPreset("locked") }
+                    .disabled(preset == "locked")
+                Text("Now: \(preset)").foregroundColor(.secondary)
+            }
+            if let classes = model.detail?.training?.shieldPreset?.classes, !classes.isEmpty {
+                Text("Learned: " + classes.sorted(by: { $0.key < $1.key })
+                    .map { "\($0.key) = \($0.value)" }.joined(separator: " · "))
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            Divider()
             HStack(spacing: 6) {
                 Text("Governor mode")
                     .font(.headline)

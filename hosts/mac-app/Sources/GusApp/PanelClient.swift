@@ -183,6 +183,20 @@ struct PanelApprovalHistoryEntry: Decodable, Identifiable, Equatable {
 struct PanelActionResult: Decodable {
     var ok: Bool
     var detail: String
+    /// v0.98.0 dataset-builder preview (redacted, truncated).
+    var preview: [Preview]?
+    var counts: Counts?
+    struct Preview: Decodable, Identifiable {
+        var useCase: String
+        var user: String
+        var assistant: String
+        var id: String { useCase + user }
+    }
+    struct Counts: Decodable {
+        var matched: Int
+        var resolvable: Int
+        var metadataOnly: Int
+    }
 }
 
 /// One enrolled device (GET /api/devices, v0.12.0) — mirrors
@@ -644,6 +658,22 @@ struct PanelSettingsDetail: Decodable {
             var count: Int
             var hash: String
             var created: String
+        }
+        /// v0.98.0 dataset builder index counts + vocabularies.
+        var builder: Builder?
+        struct Builder: Decodable {
+            var matched: Int
+            var resolvable: Int
+            var metadataOnly: Int
+            var useCases: [String]
+            var verdicts: [String]
+            var personas: [String]
+        }
+        /// v0.98.0 Shield lock-down preset + learned rules.
+        var shieldPreset: ShieldPreset?
+        struct ShieldPreset: Decodable {
+            var preset: String
+            var classes: [String: String]
         }
     }
     var delegates: [DelegateConversation]

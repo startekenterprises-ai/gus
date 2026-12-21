@@ -1,19 +1,23 @@
 import SwiftUI
 
-/// Train Your GUS (v0.97.1) — buttons and a plain form, no
-/// Terminal. Glenn's direction 2026-12-21: the CLI is too
-/// technical for the average person, and GUS does not grow a
-/// terminal UI. The vault lives on this Mac; export writes a
-/// dataset file to Downloads that can train a model anywhere,
-/// and GUS can load the trained model back.
+/// Train Your GUS (v0.98.0 redesign) — a dataset builder, not a
+/// manual Q/A form. Glenn's screenshot verdict 2026-12-21: build
+/// the dataset from what GUS already did. Receipts carry metadata
+/// only (verdict, topic, hash — never the words); the exchanges
+/// live in the local chat transcript. So: filter the receipt/chat
+/// index, consent to resolve content, preview it redacted,
+/// approve the batch, export Unsloth-ready JSONL to Downloads.
+/// Manual examples remain as a small secondary path. No Terminal.
 struct SettingsTrainView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SettingsPaneTitle(text: "Train Your GUS")
-            Text("Teach GUS your way of answering. Add examples below, then export them as one training file — train a model anywhere (for example Unsloth on a GPU machine), and GUS can load the trained model back. Your examples stay on this Mac until you export.")
+            Text("Build a training dataset from what GUS already did — its receipts and chats on this Mac. Receipts hold metadata only, never the words; with your consent, matching exchanges are pulled from the local transcript, identifiers are salted out, and you approve the redacted batch before anything exports. Train anywhere (Unsloth on a GPU machine), then load the model back.")
                 .font(.callout).foregroundColor(.secondary)
+            builderSection
+            Divider()
             countsSection
             Divider()
             addSection
@@ -30,25 +34,104 @@ struct SettingsTrainView: View {
         model.detail?.training
     }
 
+    // MARK: Dataset builder (primary path)
+
     @ViewBuilder
-    private var countsSection: some View {
-        if let t = training {
-            HStack(spacing: 16) {
-                Label("\(t.total) examples", systemImage: "list.bullet")
-                Label("\(t.approved) approved", systemImage: "checkmark.circle")
-                Label("\(t.exportable) ready to export", systemImage: "square.and.arrow.up")
+    private var builderSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Build dataset from receipts & chats").font(.headline)
+            if let b = training?.builder {
+                let c = model.buildCounts
+                HStack(spacing: 16) {
+                    Label("\(c?.matched ?? b.matched) matched", systemImage: "doc.text.magnifyingglass")
+                    Label("\(c?.resolvable ?? b.resolvable) resolvable", systemImage: "text.bubble")
+                    Label("\(c?.metadataOnly ?? b.metadataOnly) metadata-only", systemImage: "receipt")
+                }
+                .font(.callout)
+                Text("Metadata-only receipts are counted honestly — an example is never fabricated from a receipt.")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                Text("Loading the receipt index…")
+                    .font(.callout).foregroundColor(.secondary)
             }
-            .font(.callout)
-        } else {
-            Text("Loading your training examples…")
-                .font(.callout).foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Picker("Source", selection: $model.buildSource) {
+                    Text("All sources").tag("")
+                    Text("Chats").tag("chat")
+                    Text("Shield receipts").tag("gate")
+                    Text("Settlement receipts").tag("receipts")
+                }
+                .frame(maxWidth: 220)
+                Picker("Use case", selection: $model.buildUseCase) {
+                    Text("All use cases").tag("")
+                    ForEach(training?.builder?.useCases ?? [], id: \.self) { uc in
+                        Text(uc).tag(uc)
+                    }
+                }
+                .frame(maxWidth: 220)
+                Picker("Verdict", selection: $model.buildVerdict) {
+                    Text("All verdicts").tag("")
+                    ForEach(training?.builder?.verdicts ?? [], id: \.self) { v in
+                        Text(v).tag(v)
+                    }
+                }
+                .frame(maxWidth: 200)
+                HStack(spacing: 4) {
+                    Text("Last").foregroundColor(.secondary)
+                    TextField("any", text: $model.buildDays)
+                        .textFieldStyle(.roundedBorder).frame(width: 52)
+                    Text("days").foregroundColor(.secondary)
+                }
+            }
+            Toggle("Consent — resolve matching receipts/chats to their local exchanges, redacted",
+                   isOn: $model.buildConsent)
+            HStack(spacing: 10) {
+                Button("Preview redacted examples") {
+                    model.trainingBuild(previewOnly: true, approved: false)
+                }
+                .disabled(!model.buildConsent)
+                Button("Approve batch & export dataset") {
+                    model.trainingBuild(previewOnly: false, approved: true)
+                }
+                .disabled(!model.buildConsent || model.buildPreview.isEmpty)
+                Button("Counts only") {
+                    model.trainingBuild(previewOnly: false, approved: false)
+                }
+            }
+            if !model.buildPreview.isEmpty {
+                Text("Redacted preview (identifiers salted, secrets refused whole):")
+                    .font(.caption).fontWeight(.medium)
+                ForEach(model.buildPreview.prefix(5)) { ex in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ex.useCase).font(.caption).fontWeight(.medium)
+                        Text("Q: \(ex.user)").font(.caption).foregroundColor(.secondary)
+                        Text("A: \(ex.assistant)").font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            }
+            Text("Export writes dataset.jsonl (Unsloth SFT messages), dataset-dpo.jsonl when preference pairs exist, and manifest.json with filters, counts, redaction report, and hash — into Downloads.")
+                .font(.caption).foregroundColor(.secondary)
         }
     }
 
     @ViewBuilder
+    private var countsSection: some View {
+        if let t = training {
+            HStack(spacing: 16) {
+                Label("\(t.total) vault examples", systemImage: "list.bullet")
+                Label("\(t.approved) approved", systemImage: "checkmark.circle")
+                Label("\(t.exportable) ready to export", systemImage: "square.and.arrow.up")
+            }
+            .font(.callout)
+        }
+    }
+
+    // MARK: Manual example (secondary path)
+
+    @ViewBuilder
     private var addSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Add an example").font(.headline)
+            Text("Add an example by hand").font(.headline)
             Text("One question and the answer you want GUS to learn, in your own words.")
                 .font(.callout).foregroundColor(.secondary)
             HStack {
@@ -79,7 +162,7 @@ struct SettingsTrainView: View {
     @ViewBuilder
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Export training data").font(.headline)
+            Text("Export vault examples").font(.headline)
             Text("Writes dataset.jsonl and manifest.json into a new GUS-Training-Export folder in your Downloads.")
                 .font(.callout).foregroundColor(.secondary)
             Button("Export training data") { model.trainingExport() }
@@ -105,7 +188,7 @@ struct SettingsTrainView: View {
                     }
                 }
             } else {
-                Text("No examples yet — add your first one above.")
+                Text("No vault examples yet — build a dataset above, or add one by hand.")
                     .font(.caption).foregroundColor(.secondary)
             }
         }
@@ -124,7 +207,7 @@ struct SettingsTrainView: View {
                     }
                 }
             } else {
-                Text("No trained models yet. Export your examples, train a model, and its results will be compared here against the model it came from.")
+                Text("No trained models yet. Export a dataset, train a model, and its results will be compared here against the model it came from.")
                     .font(.caption).foregroundColor(.secondary)
             }
         }

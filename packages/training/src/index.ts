@@ -219,3 +219,5 @@ function matches(ex: TrainingExample, f: TrainingFilter): boolean {
   if (f.approvedOnly && !(ex.approved && ex.consent && ex.shieldScan !== "block")) return false;
   return true;
 }
+
+export * from "./dataset-builder.js";

@@ -203,6 +203,14 @@ export interface PanelTrainingData {
     outputModel: string; evalScore?: number; baseScore?: number;
     improvement?: number; promoted: boolean }[];
   lastExport?: { path: string; count: number; hash: string; created: string };
+  /** v0.98.0 dataset builder: receipt/chat index counts + filter
+   *  vocabularies. Metadata only — no content pre-consent. */
+  builder?: {
+    matched: number; resolvable: number; metadataOnly: number;
+    useCases: string[]; verdicts: string[]; personas: string[];
+  };
+  /** v0.98.0 Shield lock-down preset + learned class rules. */
+  shieldPreset?: { preset: string; classes: Record<string, string> };
 }
 
 export interface PanelSettingsDetailData {
@@ -974,6 +982,17 @@ export interface PanelBackend {
   trainingAdd?(input: { useCase: string; question: string; answer: string;
     approved: boolean; consent: boolean }): Promise<PanelActionResult>;
   trainingExport?(): Promise<PanelActionResult>;
+  /** v0.98.0: build a dataset from receipts/chats. Consent +
+   *  batch approval gate content resolution; export to Downloads. */
+  trainingBuild?(input: { source?: string; useCase?: string; verdict?: string;
+    persona?: string; days?: number; consent: boolean; approved: boolean;
+    previewOnly?: boolean }): Promise<PanelActionResult & {
+    preview?: { useCase: string; user: string; assistant: string }[];
+    counts?: { matched: number; resolvable: number; metadataOnly: number } }>;
+  /** v0.98.0: one-tap Shield lock-down preset (open/balanced/locked). */
+  setShieldPreset?(preset: string): Promise<PanelActionResult>;
+  /** v0.98.0: learn always/never for an action class. */
+  learnApproval?(actionClass: string, choice: string): Promise<PanelActionResult>;
   /** v0.8: the settings detail (Mac jail contents + delegates) —
    *  read-only; see PanelSettingsDetailData. */
   settingsDetail(): PanelSettingsDetailData;

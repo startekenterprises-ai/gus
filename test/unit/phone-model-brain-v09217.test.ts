@@ -434,12 +434,12 @@ test("receipt: structured booking request, owner to confirm", () => {
   assert.match(report, /script receptionist took over/);
 });
 
-test("version 0.97.1 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.97\.1"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.97\.1/);
-  assert.match(read("site-facts.json"), /0\.97\.1/);
+test("version 0.98.0 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.98\.0"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.98\.0/);
+  assert.match(read("site-facts.json"), /0\.98\.0/);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.97\.1/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.98\.0/g) ?? []).length, 8);
 });
 
 test("watch: no watchOS-unavailable speaker override (archive regression)", () => {

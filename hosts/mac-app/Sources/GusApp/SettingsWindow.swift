@@ -241,6 +241,14 @@ final class SettingsModel: ObservableObject {
     @Published var trainAnswer = ""
     @Published var trainApproved = true
     @Published var trainConsent = true
+    // v0.98.0 dataset builder drafts.
+    @Published var buildSource = ""
+    @Published var buildUseCase = ""
+    @Published var buildVerdict = ""
+    @Published var buildDays = ""
+    @Published var buildConsent = false
+    @Published var buildPreview: [PanelActionResult.Preview] = []
+    @Published var buildCounts: PanelActionResult.Counts?
     @Published var shieldFailMode = "closed"
     @Published var capTask = ""
     @Published var capDay = ""
@@ -669,6 +677,36 @@ final class SettingsModel: ObservableObject {
     }
     func trainingExport() {
         act("/api/training/export")
+    }
+    /// v0.98.0: dataset builder — counts/preview/export in one
+    /// endpoint; consent + batch approval gate content.
+    func trainingBuild(previewOnly: Bool, approved: Bool) {
+        var body: [String: Any] = [
+            "consent": buildConsent, "approved": approved,
+            "previewOnly": previewOnly,
+        ]
+        if !buildSource.isEmpty { body["source"] = buildSource }
+        if !buildUseCase.isEmpty { body["useCase"] = buildUseCase }
+        if !buildVerdict.isEmpty { body["verdict"] = buildVerdict }
+        if let days = Int(buildDays), days > 0 { body["days"] = days }
+        client.post("/api/training/build", jsonBody: body) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let r):
+                    self.notice = r.detail
+                    if let preview = r.preview { self.buildPreview = preview }
+                    if let counts = r.counts { self.buildCounts = counts }
+                case .failure(let e):
+                    self.notice = "Could not reach the panel: \(e.localizedDescription)"
+                }
+                self.load()
+            }
+        }
+    }
+    /// v0.98.0: one-tap Shield lock-down preset.
+    func setShieldPreset(_ preset: String) {
+        act("/api/shield-preset", body: ["preset": preset])
     }
     func saveShieldPolicy() {
         act("/api/shield-policy", body: ["required": shieldRequired, "onUnavailable": shieldFailMode])

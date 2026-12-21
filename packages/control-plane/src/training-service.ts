@@ -12,7 +12,8 @@
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { TrainingVault, scanExample } from "@gus/training";
+import { TrainingVault, scanExample, buildDataset, datasetCounts, type DatasetFilter } from "@gus/training";
+import { mkdirSync, writeFileSync } from "node:fs";
 import type {
   PanelActionResult,
   PanelTrainingData,
@@ -32,6 +33,8 @@ export class TrainingService {
   constructor(
     private vault: TrainingVault,
     private downloadsDir: string = join(homedir(), "Downloads"),
+    /** v0.98.0: control-plane state dir — receipts + chat live here. */
+    private stateDir?: string,
   ) {}
 
   status(): PanelTrainingData {
@@ -69,6 +72,7 @@ export class TrainingService {
       recent,
       runs,
       lastExport: this.lastExport,
+      builder: this.stateDir ? datasetCounts(this.stateDir) : undefined,
     };
   }
 
@@ -131,4 +135,62 @@ export class TrainingService {
       detail: `Exported ${manifest.count} example(s) to ${outDir} (dataset.jsonl + manifest.json, dataset hash ${manifest.hash.slice(0, 12)}…). That file can train a model anywhere — Unsloth on a GPU machine, or upload it where you train — and GUS can load the trained model back.`,
     };
   }
+
+  /**
+   * v0.98.0 dataset builder: filter receipts/chats, preview
+   * redacted examples (consent required), approve the batch,
+   * export Unsloth SFT (+ DPO where pairs exist) to Downloads.
+   * No consent or no approval = counts only, nothing written.
+   */
+  build(input: TrainingBuildInput): PanelActionResult & {
+    preview?: { useCase: string; user: string; assistant: string }[];
+    counts?: { matched: number; resolvable: number; metadataOnly: number };
+  } {
+    if (!this.stateDir) {
+      return { ok: false, detail: "Dataset builder isn't wired to the state dir in this deployment." };
+    }
+    const filter: DatasetFilter = {
+      source: input.source as DatasetFilter["source"],
+      useCase: input.useCase, verdict: input.verdict, persona: input.persona,
+      fromTs: input.days ? Date.now() - input.days * 86_400_000 : undefined,
+    };
+    const counts = datasetCounts(this.stateDir, filter);
+    if (!input.consent) {
+      return {
+        ok: true, counts,
+        detail: `${counts.matched} receipt/chat record(s) match — ${counts.resolvable} can resolve to a local exchange, ${counts.metadataOnly} are metadata-only (receipts carry no content, by design). Turn on consent to preview redacted examples; nothing was read or written.`,
+      };
+    }
+    const built = buildDataset(this.stateDir, {
+      filter, consent: true, approved: input.approved || !!input.previewOnly,
+    });
+    if (input.previewOnly || !input.approved) {
+      return {
+        ok: true, counts, preview: built.preview,
+        detail: `Preview: ${built.manifest.examplesResolved} redacted example(s) ready (${built.manifest.dpoCount} preference pair(s)), ${built.manifest.metadataOnly} metadata-only, ${built.manifest.redaction.secretsRefused} refused for secret shapes. Approve the batch to export.`,
+      };
+    }
+    if (built.manifest.sftCount === 0) {
+      return { ok: false, counts, preview: built.preview,
+        detail: "Nothing to export — no selected record resolved to an approved local exchange. Widen the filters or check consent." };
+    }
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    const outDir = join(this.downloadsDir, `GUS-Training-Export-${stamp}`);
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, "dataset.jsonl"), built.sftJsonl);
+    if (built.dpoJsonl) writeFileSync(join(outDir, "dataset-dpo.jsonl"), built.dpoJsonl);
+    writeFileSync(join(outDir, "manifest.json"),
+      JSON.stringify(built.manifest, null, 2) + "\n");
+    this.lastExport = { path: outDir, count: built.manifest.sftCount,
+      hash: built.manifest.hash, created: built.manifest.created };
+    return {
+      ok: true, counts, preview: built.preview,
+      detail: `Exported ${built.manifest.sftCount} SFT example(s)${built.manifest.dpoCount ? ` + ${built.manifest.dpoCount} DPO pair(s)` : ""} to ${outDir}. Identifiers were salted; ${built.manifest.metadataOnly} metadata-only receipt(s) were counted, never fabricated. Train anywhere (Unsloth), then load the model back into GUS.`,
+    };
+  }
+}
+
+export interface TrainingBuildInput {
+  source?: string; useCase?: string; verdict?: string; persona?: string;
+  days?: number; consent: boolean; approved: boolean; previewOnly?: boolean;
 }

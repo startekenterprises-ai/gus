@@ -1016,6 +1016,15 @@ struct SettingsView: View {
                         .onChange(of: shieldPosture) { newValue in
                             ShieldSettings.posture = newValue
                         }
+                        // v0.98.0: same lock-down presets as the
+                        // Mac — Open / Balanced / Locked.
+                        Text(shieldPosture == .permissive
+                             ? "Open preset: GUS acts without asking; Shield scans and receipts everything, stops nothing."
+                             : shieldPosture == .standard
+                             ? "Balanced preset: known attacks stop, suspicious turns ask once."
+                             : "Locked preset: anything suspicious — or unevaluable — stops.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         NavigationLink("Shield log") {
                             ShieldLogView()
                         }

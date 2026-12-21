@@ -1,5 +1,5 @@
 /**
- * v0.97.1 Train Your GUS in-app (Mac Settings) — Glenn 2026-12-21:
+ * v0.98.0 Train Your GUS in-app (Mac Settings) — Glenn 2026-12-21:
  * the CLI is too technical for the average person; no terminal UI
  * in GUS, buttons/forms only. Service behavior over a real vault
  * plus pins that the pane, routes, and shelf wiring exist.
@@ -71,7 +71,7 @@ test("panel routes + backend wiring exist, unwired answers 501", () => {
   assert.ok(server.includes('path === "/api/training/export"'));
   assert.ok(server.includes("Train Your GUS isn't wired"));
   const main = read("packages/control-plane/src/main.ts");
-  assert.ok(main.includes("training: training.status()"));
+  assert.ok(main.includes("training: { ...training.status(),"));
   assert.ok(main.includes("trainingAdd: async (input) => training.add(input)"));
   assert.ok(main.includes('join(homedir(), ".gus", "training")'));
   assert.ok(read("packages/control-plane/package.json").includes('"@gus/training"'));
@@ -87,7 +87,7 @@ test("Mac pane: shelved under Brain & Models, plain words, no terminal", () => {
   assert.ok(win.includes('act("/api/training/add"'));
   assert.ok(win.includes('act("/api/training/export")'));
   const view = read("hosts/mac-app/Sources/GusApp/SettingsTrainView.swift");
-  for (const words of ["Add an example", "Approved — this example is good to learn from",
+  for (const words of ["Add an example by hand", "Approved — this example is good to learn from",
     "Consent — I agree this example may be used for training",
     "Export training data", "Recent examples", "Trained models",
     "ready to export", "No trained models yet"]) {
@@ -95,14 +95,14 @@ test("Mac pane: shelved under Brain & Models, plain words, no terminal", () => {
   }
   assert.ok(!/Process\(|NSTask|shell/.test(view), "no terminal/shell in the pane");
   assert.ok(read("packages/panel/src/help.ts").includes('id: "train-your-gus"'));
-  assert.ok(read("docs/train-your-gus.md").includes("Settings → Train Your GUS"));
+  assert.ok(read("docs/train-your-gus.md").includes("Settings → Brain & Models → Train Your"));
 });
 
-test("version 0.97.1 in every spot, build 73", () => {
-  assert.ok(read("package.json").includes('"version": "0.97.1"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.97.1"'));
+test("version 0.98.0 in every spot, build 74", () => {
+  assert.ok(read("package.json").includes('"version": "0.98.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.98.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.97.1;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 73;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.97.1"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.98.0;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 74;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.98.0"').length - 1, 2);
 });

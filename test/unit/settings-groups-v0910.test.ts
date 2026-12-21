@@ -59,7 +59,7 @@ test("settings groups: Twilio, Telegram, Delegates share Communications; guardra
   const shelves = groupShelves();
   assert.deepEqual(shelves.get("communications"), ["connectors", "orchestration", "phone", "telegram", "delegates"]);
   assert.deepEqual(shelves.get("protectionGroup"), ["protection", "shield", "governor", "caps"]);
-  assert.deepEqual(shelves.get("brainAndModels"), ["provider", "train"]); // train added v0.97.1
+  assert.deepEqual(shelves.get("brainAndModels"), ["provider", "train"]); // train added v0.98.0
   assert.deepEqual(shelves.get("voiceGroup"), ["voice"]);
   assert.deepEqual(shelves.get("devicesAndData"), ["devices", "watchFace", "macBridge", "dataControls"]);
   assert.deepEqual(shelves.get("generalGroup"), ["general", "browser", "computerUse", "fileSystem", "utilities", "wallet", "secureStore", "advanced", "selfTest", "help"]);

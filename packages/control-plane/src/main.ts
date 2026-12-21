@@ -121,6 +121,10 @@ import {
   type BudgetProfile,
 } from "./budget-profile.js";
 import { loadApproverPolicy, writeApproverPolicy } from "./approver-policy.js";
+import {
+  applyShieldPreset, learnApprovalChoice, loadApprovalPolicy,
+  type ShieldPreset,
+} from "./approval-policy.js";
 import { DeviceRegistry } from "./devices.js";
 import { IdentityService } from "./identity.js";
 import { MemoryWriteService } from "./memory-write.js";
@@ -407,7 +411,8 @@ const utilities = new UtilitiesService({
 // (~/.gus/training, GUS_TRAINING_DIR override), behind Settings
 // buttons so nobody needs Terminal. Export lands in Downloads.
 const training = new TrainingService(
-  new TrainingVault(process.env.GUS_TRAINING_DIR ?? join(homedir(), ".gus", "training")));
+  new TrainingVault(process.env.GUS_TRAINING_DIR ?? join(homedir(), ".gus", "training")),
+  join(homedir(), "Downloads"), stateDir);
 
 const imessage = new IMessageService(new OsascriptIMessageTransport(), {
   level: () => policy.load().mac.appPermissions?.messages ?? "off",
@@ -1135,7 +1140,8 @@ const panelBackend: PanelBackend = {
       bridge: cfg.bridge,
       imessage: { ...imessage.status(), receipts: imessage.receipts(10) },
       utilities: { ...utilities.status(), receipts: utilities.receipts(10) },
-      training: training.status(),
+      training: { ...training.status(),
+        shieldPreset: loadApprovalPolicy(stateDir) },
     };
   },
   setAppPermissions: async (perms) => {
@@ -1158,6 +1164,27 @@ const panelBackend: PanelBackend = {
   },
   trainingAdd: async (input) => training.add(input),
   trainingExport: async () => training.exportDataset(),
+  trainingBuild: async (input) => training.build(input),
+  setShieldPreset: async (preset) => {
+    if (preset !== "open" && preset !== "balanced" && preset !== "locked") {
+      return { ok: false, detail: `Unknown preset "${preset}" — expected open, balanced, or locked. Nothing changed.` };
+    }
+    const { governorMode } = applyShieldPreset(stateDir, preset as ShieldPreset, "panel");
+    const detail: Record<string, string> = {
+      open: "Shield preset: OPEN — Governor permissive. GUS acts without click-approve fatigue; Shield still scans, caps and kill switch still bind, every action is receipted and every let-through is in the report.",
+      balanced: "Shield preset: BALANCED — enforcing, with your learned always/never rules honored. Everything else asks once and can be learned.",
+      locked: "Shield preset: LOCKED — enforcing, learned always-rules ignored. Every action asks. Receipts unchanged.",
+    };
+    return { ok: true, detail: `${detail[preset]} (Governor: ${governorMode}.)` };
+  },
+  learnApproval: async (actionClass, choice) => {
+    if (choice !== "once" && choice !== "always" && choice !== "never") {
+      return { ok: false, detail: `Unknown choice "${choice}" — expected once, always, or never. Nothing learned.` };
+    }
+    if (!actionClass) return { ok: false, detail: "No action class named. Nothing learned." };
+    const r = learnApprovalChoice(stateDir, actionClass, choice, "panel");
+    return { ok: true, detail: r.detail };
+  },
   imessageTestSend: async (handle: string) => {
     const r = await imessage.execute("operator-test", "imessage_send", { handle, text: "Hi, this is GUS — Glenn's AI agent — sending a test message from his Mac. Most AI agents can't show you this receipt. GUS can." }, "operator-test-send");
     return { ok: r.ok, detail: r.summary };
