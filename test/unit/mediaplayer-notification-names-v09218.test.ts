@@ -27,11 +27,11 @@ test("real MediaPlayer notification names, beginGenerating kept", () => {
     "MPMusicPlayerController.playbackStateDidChangeNotification"));
 });
 
-test("version 0.96.6 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.96\.6"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.96\.6/);
-  assert.equal((read("site-facts.json").match(/0\.96\.6/g) ?? []).length, 2);
+test("version 0.97.0 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.97\.0"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.97\.0/);
+  assert.equal((read("site-facts.json").match(/0\.97\.0/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.96\.6/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.97\.0/g) ?? []).length, 8);
 });

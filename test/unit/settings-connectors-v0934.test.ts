@@ -93,10 +93,10 @@ test("honest wallet/secure-store/browser copy, no fake surfaces", () => {
   assert.match(ios, /GUS holds no card and no balance/);
 });
 
-test("version 0.96.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.6"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.96.6"'));
+test("version 0.97.0 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.97.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.97.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.96.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.97.0;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.97.0"').length - 1, 2);
 });

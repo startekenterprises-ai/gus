@@ -175,7 +175,7 @@ base64 -d < "$REPO_DIR/apps/ios/VRMStageAssets/seed.vrm.b64" > "$APP/Contents/Re
 
 PAYLOAD="$APP/Contents/Resources/gus"
 cp "$REPO_DIR/package.json" "$PAYLOAD/package.json"
-for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local; do
+for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local training; do
   mkdir -p "$PAYLOAD/packages/$pkg"
   cp -R "$REPO_DIR/packages/$pkg/dist" "$PAYLOAD/packages/$pkg/dist"
   cp "$REPO_DIR/packages/$pkg/package.json" "$PAYLOAD/packages/$pkg/package.json"
@@ -194,7 +194,7 @@ cp "$REPO_DIR/packages/channels/phone/package.json" "$PAYLOAD/packages/channels/
 # @gus/* through these relative symlinks, exactly like the repo's
 # npm-workspaces layout.
 mkdir -p "$PAYLOAD/node_modules/@gus"
-for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local; do
+for pkg in shared gate vault egress front-door panel control-plane runtime kokoro-local training; do
   ln -s "../../packages/$pkg" "$PAYLOAD/node_modules/@gus/$pkg"
 done
 ln -s "../../packages/channels/telegram" "$PAYLOAD/node_modules/@gus/telegram"
