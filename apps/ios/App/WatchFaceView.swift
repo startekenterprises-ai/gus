@@ -63,7 +63,6 @@ struct WatchFaceSection: View {
     /// operator's photo/logo for the wrist sign's Img
     /// mode. Downscaled JPEG kept here; the snapshot
     /// builder syncs it to the Watch by revision.
-    @State private var boardImagePicker = false
     @State private var boardImageItem: PhotosPickerItem?
     @State private var boardImageNote: String?
     @State private var boardImageRevision =
@@ -163,12 +162,21 @@ struct WatchFaceSection: View {
                     }
                 }
             }
-            Button("Display board image — pick photo or logo") {
-                guard !boardImageBusy else { return }
-                Self.boardImageBreadcrumb("picker-open")
-                boardImagePicker = true
+            // Inline picker row (v0.96.6, Glenn: still
+            // crashing on tap). Every prior door
+            // presented FROM this Section inside the
+            // ShelfFilter-conditional List — sheet,
+            // then .photosPicker modifier on the
+            // Section itself. A Section is not a
+            // stable presentation anchor: the filter
+            // can rebuild/remove it mid-presentation.
+            // The row below is its own view and the
+            // PhotosPicker presents from itself, the
+            // standard shape, with no modifier or
+            // sheet riding the filtered list.
+            BoardImagePickerRow(disabled: boardImageBusy) { item in
+                boardImageItem = item
             }
-            .disabled(boardImageBusy)
             if UserDefaults.standard.data(forKey: "gus.watch.boardImageJPEG") != nil {
                 Button("Remove display board image", role: .destructive) {
                     saveBoardImage(nil)
@@ -229,37 +237,11 @@ struct WatchFaceSection: View {
         } footer: {
             Text("No app can add a watch face or its complications automatically — Apple offers no such API, so Save to Photos plus the Watch app steps below are the whole route, for GUS and every face app. Apple doesn't allow true third-party watch faces — every face app ships wallpaper for Apple's Photos face, and so do we. Tap a face, save it to Photos, then on this iPhone open the Watch app → Face Gallery → Photos and pick the image. For the top and bottom complication slots, choose GUS: Talk to Gus opens GUS on your wrist, ready to talk, and GUS status shows his last reported status with its age. Tapping the time opening Calendar is Apple's Photos-face behavior.\n\nThe communicator: open GUS on the Watch and the persona fills the screen — Call records on the wrist — speak naturally, a short pause sends the recording to this iPhone to become words, and the reply speaks back sentence by sentence in the persona's own Kokoro voice from this iPhone (the Watch system voice, labeled, only if Kokoro is unavailable); tap the avatar to interrupt. Chat shows recent wrist exchanges, and the mic button is Mute — tap to stop listening, tap again to resume. Swipe to switch personas. Words ride to this iPhone, pass the Shield gate with a receipt, and answer through the persona's brain here or on your core; the reply is spoken on the wrist. If you imported your own avatar, its portrait syncs to the wrist for Gus — your own file, personal-use license, to be replaced with a licensed avatar before App Store distribution. Swipe up for the display board — name tag, message, live captions, or your image full-screen; set its words and image above (they reach the wrist within a minute) or dictate the words on the Watch. Tap the board text or image for full screen; Keep showing holds it front and full-contrast (watchOS still dims on its own schedule).")
         }
-        // No shared-library picker (v0.92.20,
-        // Glenn: change image crashed every time).
-        // Passing the shared library makes PhotosUI
-        // require NSPhotoLibraryUsageDescription and
-        // read-library authorization; without the
-        // usage string iOS kills the app on
-        // presentation. Nothing here needs item
-        // identifiers, so the plain out-of-process
-        // picker — no authorization, only the photo
-        // picked — is the right door. Same fix in
-        // Chat and Call.
-        // v0.94.11 (Glenn: Display logo button still
-        // crashes on launch): the picker no longer
-        // presents from this List section through the
-        // ShelfFilter — that presentation path is the
-        // crash suspect. It rides its own sheet with
-        // the PhotosPicker view, the same shape as
-        // every other picker door in the app.
-        // v0.94.18 (crash round 3): the picker is the
-        // .photosPicker MODIFIER now — the same shape
-        // as Chat, Call, and the avatar creator, which
-        // do not crash. The v0.94.11 sheet wrapping a
-        // PhotosPicker view was the only door of its
-        // kind, and it sat as a SECOND .sheet on this
-        // Section beside the face-preview sheet —
-        // two sheets on one view is a known SwiftUI
-        // presentation conflict. One sheet remains
-        // (preview); the picker needs none.
-        .photosPicker(isPresented: $boardImagePicker,
-                      selection: $boardImageItem,
-                      matching: .images)
+        // No shared-library picker: passing the
+        // shared library makes PhotosUI require
+        // NSPhotoLibraryUsageDescription; the plain
+        // out-of-process picker needs no
+        // authorization, only the photo picked.
         .onChange(of: boardImageItem) { _, item in
             guard let item, !boardImageBusy else { return }
             boardImageBusy = true
@@ -367,6 +349,35 @@ extension WatchFaceSection {
         boardImageNote = jpeg == nil
             ? "Board image removed — the wrist clears it on sync."
             : "Board image saved — it reaches the wrist within a minute, in the board's Img mode."
+    }
+}
+
+
+/// The board-image picker row (v0.96.6): its own
+/// view, inline PhotosPicker presenting from
+/// itself — never a modifier/sheet anchored to the
+/// ShelfFilter-conditional Settings Section, the
+/// presentation family that crashed on tap through
+/// v0.96.6. Selection hands up to the section,
+/// which owns decode/save/breadcrumbs.
+struct BoardImagePickerRow: View {
+    let disabled: Bool
+    var onPicked: (PhotosPickerItem) -> Void
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        PhotosPicker(selection: $item, matching: .images) {
+            Text("Display board image — pick photo or logo")
+        }
+        .disabled(disabled)
+        .simultaneousGesture(TapGesture().onEnded {
+            WatchFaceSection.boardImageBreadcrumb("picker-open")
+        })
+        .onChange(of: item) { _, picked in
+            guard let picked else { return }
+            onPicked(picked)
+            item = nil
+        }
     }
 }
 

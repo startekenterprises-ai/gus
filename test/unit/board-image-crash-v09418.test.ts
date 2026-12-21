@@ -1,11 +1,13 @@
 import {test} from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
 const r=(p:string)=>readFileSync(p,"utf8");
-test("board picker uses modifier, one sheet only, no shared library",()=>{
+test("board picker inline row, no sheet/modifier on section, no shared library",()=>{
  const w=r("apps/ios/App/WatchFaceView.swift");
- assert.ok(w.includes(".photosPicker(isPresented: $boardImagePicker,"));
- assert.ok(!w.includes(".sheet(isPresented: $boardImagePicker)"));
- assert.ok(!w.includes("PhotosPicker(selection: $boardImageItem,"));
- assert.equal((w.match(/\.sheet\(/g)??[]).length,0); // v0.96.1 inline preview, no sheet at all
+ // v0.96.6: modifier on the ShelfFilter Section still crashed;
+ // inline PhotosPicker row presents from itself.
+ assert.ok(w.includes("struct BoardImagePickerRow: View"));
+ assert.ok(w.includes("PhotosPicker(selection: $item, matching: .images)"));
+ assert.ok(!w.includes(".photosPicker(isPresented:"));
+ assert.equal((w.match(/\.sheet\(/g)??[]).length,0);
  assert.ok(!w.includes("photoLibrary: .shared()"));
 });
 test("breadcrumb names the step, re-entrancy guarded, work deferred",()=>{
@@ -23,4 +25,4 @@ test("codec bounded for huge/HEIC/pano shapes",()=>{
  assert.ok(w.includes("for quality in [0.75, 0.55, 0.35]"));
  assert.ok(!w.includes("UIImage(data: raw)"));
 });
-test("version 0.96.5",()=>{assert.ok(r("package.json").includes('"version": "0.96.5"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.5;").length-1,8);assert.equal(r("site-facts.json").split('"0.96.5"').length-1,2);});
+test("version 0.96.6",()=>{assert.ok(r("package.json").includes('"version": "0.96.6"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.96.6;").length-1,8);assert.equal(r("site-facts.json").split('"0.96.6"').length-1,2);});

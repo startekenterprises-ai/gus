@@ -1,5 +1,5 @@
 /**
- * v0.96.5: watch installability — Glenn 2026-12-20:
+ * v0.96.6: watch installability — Glenn 2026-12-20:
  * GUS would not install on the watch, complications
  * missing from the photo face editor. Audit: catalog
  * assignments, embed phases, entitlements, bundle ids
@@ -18,20 +18,20 @@ const root = process.cwd();
 const pbx = readFileSync(join(root, "apps/ios/GUS.xcodeproj/project.pbxproj"), "utf8");
 const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
 
-test("v0.96.5 watch install: build number bumped and uniform", () => {
+test("v0.96.6 watch install: build number bumped and uniform", () => {
   const builds = [...pbx.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((m) => m[1]);
   assert.equal(builds.length, 8);
   assert.ok(builds.every((b) => b === builds[0]), `build mismatch: ${builds}`);
   assert.ok(Number(builds[0]) >= 70, "frozen build 69 blocks watch reinstall recognition");
 });
 
-test("v0.96.5 watch install: marketing version parity all targets", () => {
+test("v0.96.6 watch install: marketing version parity all targets", () => {
   const versions = [...pbx.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((m) => m[1]);
   assert.equal(versions.length, 8);
   assert.ok(versions.every((v) => v === version), `${versions} vs ${version}`);
 });
 
-test("v0.96.5 watch install: catalog roles + embed phases", () => {
+test("v0.96.6 watch install: catalog roles + embed phases", () => {
   const contents = JSON.parse(
     readFileSync(join(root, "apps/ios/Watch/Assets.xcassets/AppIcon.appiconset/Contents.json"), "utf8"),
   );
@@ -42,7 +42,7 @@ test("v0.96.5 watch install: catalog roles + embed phases", () => {
   assert.match(pbx, /WKCompanionAppBundleIdentifier = com\.startekenterprises\.gus/);
 });
 
-test("v0.96.5 watch install: build-ipa exported-bundle gate", () => {
+test("v0.96.6 watch install: build-ipa exported-bundle gate", () => {
   const script = readFileSync(join(root, "hosts/ios-app/build-ipa.sh"), "utf8");
   assert.match(script, /PlugIns\/GUSComplications\.appex/);
   assert.match(script, /WKCompanionAppBundleIdentifier/);

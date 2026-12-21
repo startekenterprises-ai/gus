@@ -110,19 +110,19 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.96.5 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.96\.5"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.96\.5/);
-  assert.equal((read("site-facts.json").match(/0\.96\.5/g) ?? []).length, 2);
+test("version 0.96.6 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.96\.6"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.96\.6/);
+  assert.equal((read("site-facts.json").match(/0\.96\.6/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.96\.5/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.96\.6/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
   const face = read("apps/ios/App/WatchFaceView.swift");
   assert.match(face, /import PhotosUI/);
-  assert.match(face, /\.photosPicker\(isPresented: \$boardImagePicker/);
+  assert.match(face, /struct BoardImagePickerRow: View/); // v0.96.6 inline row
   assert.match(face, /Display board image — pick photo or logo/);
   assert.match(face, /Remove display board image/);
   assert.match(face, /kCGImageSourceThumbnailMaxPixelSize: 512/, "downscaled to wrist size (v0.93.8 ImageIO)");

@@ -355,7 +355,7 @@ xcrun assetutil --info "$WATCH_IN_IPA/Assets.car" 2>/dev/null | grep -q '"Name" 
   || fail "the exported Watch Assets.car carries no AppIcon renditions — actool compiled the catalog without the icon (unassigned children). Refusing to ship a placeholder watch icon."
 echo "build-ipa: watch icon verified in the exported .ipa — Assets.car ($WATCH_CAR_BYTES bytes) with AppIcon renditions + CFBundleIconName=AppIcon."
 
-# v0.96.5: watch installability gate — Glenn field report
+# v0.96.6: watch installability gate — Glenn field report
 # 2026-12-20: GUS would not install on the watch and the
 # complications vanished from the face editor. Source audit
 # found catalog/embed/entitlements sound but
@@ -371,7 +371,7 @@ for BUNDLE_PLIST in "$APP_IN_IPA/Info.plist" "$WATCH_IN_IPA/Info.plist" "$COMPLI
   BUNDLE_SHORT=$(plutil -extract CFBundleShortVersionString raw -o - "$BUNDLE_PLIST" 2>/dev/null || true)
   BUNDLE_BUILD=$(plutil -extract CFBundleVersion raw -o - "$BUNDLE_PLIST" 2>/dev/null || true)
   [ "$BUNDLE_SHORT" = "$VERSION" ] || fail "$BUNDLE_PLIST version $BUNDLE_SHORT != $VERSION — version mismatch blocks watch install. Refusing to ship."
-  [ -n "$BUNDLE_BUILD" ] && [ "$BUNDLE_BUILD" != "69" ] || fail "$BUNDLE_PLIST build $BUNDLE_BUILD is the frozen pre-v0.96.5 build — watchOS sees no new build to install. Refusing to ship."
+  [ -n "$BUNDLE_BUILD" ] && [ "$BUNDLE_BUILD" != "69" ] || fail "$BUNDLE_PLIST build $BUNDLE_BUILD is the frozen pre-v0.96.6 build — watchOS sees no new build to install. Refusing to ship."
 done
 echo "build-ipa: watch installability verified — complications appex embedded, companion id, version/build parity ($VERSION)."
 

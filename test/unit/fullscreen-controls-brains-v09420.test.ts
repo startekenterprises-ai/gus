@@ -54,11 +54,11 @@ test("three recommended brains, all vision; Smartest in Advanced", () => {
   assert.ok(!mac.includes('basicsCard(name: "Smartest (text only)"'));
 });
 
-test("version 0.96.5 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.5"'));
+test("version 0.96.6 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.6"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.96.5"'));
+    .includes('GUS_VERSION = "0.96.6"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.96.5;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.5"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.96.6;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.6"').length - 1, 2);
 });

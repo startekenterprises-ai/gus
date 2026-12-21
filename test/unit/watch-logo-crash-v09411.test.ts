@@ -22,9 +22,9 @@ const face = read("apps/ios/App/WatchFaceView.swift");
 const model = read("apps/ios/Watch/WatchCommunicatorModel.swift");
 const bridge = read("apps/ios/App/WatchBridge.swift");
 
-test("picker is the modifier, one sheet only (round 3)", () => {
-  assert.ok(face.includes(
-    ".photosPicker(isPresented: $boardImagePicker"));
+test("picker is inline row, no sheet/modifier on section (v0.96.6)", () => {
+  assert.ok(face.includes("struct BoardImagePickerRow: View"));
+  assert.ok(!face.includes(".photosPicker(isPresented:"));
   assert.doesNotMatch(face, /\.sheet\(isPresented: \$boardImagePicker\)/);
   assert.equal((face.match(/\.sheet\(/g) ?? []).length, 0) // v0.96.1 inline preview;
 });
@@ -50,11 +50,11 @@ test("no force unwraps in the logo path", () => {
   }
 });
 
-test("version 0.96.5 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.96.5"'));
+test("version 0.96.6 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.96.6"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.96.5"'));
+    .includes('GUS_VERSION = "0.96.6"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.96.5;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.96.5"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.96.6;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.96.6"').length - 1, 2);
 });
