@@ -2,6 +2,7 @@ import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import Vision
 
 /// Avatar Creator (v0.94.0): Settings → Voice →
@@ -140,6 +141,14 @@ struct AvatarCreatorView: View {
     /// it": each tap bumps it and the preview stage
     /// plays options.action once. Idle plays nothing.
     @State private var actionSeq = 0
+    /// Import instead (v0.99.1): a picked .vrm goes
+    /// straight to the library and opens the assign
+    /// sheet — it never touches the preview/backup
+    /// flow above. Separate state for the picker and
+    /// the sheet, so neither fights the creator's own
+    /// presentation.
+    @State private var showImportPicker = false
+    @State private var importedEntry: AvatarLibraryEntry?
 
     var body: some View {
         NavigationStack {
@@ -982,6 +991,54 @@ struct AvatarCreatorView: View {
             Text("Export shares the .vrm file — it works in other VRM apps and on the Mac. A clean stylized character, not a photo scan; selfie-made avatars are a later tier.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            // v0.99.1: the other door — bring a .vrm made
+            // elsewhere. It is saved to My avatars as-is
+            // and assigned to personas; the creator's
+            // sliders only reshape avatars GUS makes
+            // here, they cannot tweak an imported mesh.
+            Button {
+                showImportPicker = true
+            } label: {
+                Label("Import a .vrm instead…",
+                      systemImage: "square.and.arrow.down")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            Text("Already have a .vrm from VRoid Studio or Avaturn? Import it and assign it to personas. The sliders above tweak avatars GUS makes here — an imported avatar is saved, named, and assigned as-is; its mesh isn't reshaped by these sliders.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .fileImporter(
+            isPresented: $showImportPicker,
+            // Same door as Settings' custom avatar
+            // picker: .vrm has no system type, so accept
+            // generic data too and let validation refuse
+            // anything that is not a VRM, in plain words.
+            allowedContentTypes: [
+                UTType(filenameExtension: "vrm") ?? .data,
+                .data,
+            ],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    let added = AvatarLibraryStore.shared
+                        .importFile(from: url)
+                    if let entry = added.entry {
+                        error = nil
+                        importedEntry = entry
+                    } else {
+                        error = added.problem
+                    }
+                }
+            case .failure:
+                error =
+                    "That file couldn't be picked — try again from Files."
+            }
+        }
+        .sheet(item: $importedEntry) { entry in
+            AvatarAssignSheet(entry: entry)
         }
     }
 

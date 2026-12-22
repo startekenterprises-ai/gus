@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Avatar library (v0.94.2, Glenn 2026-12-18:
 /// "users could make and store or save many avatars
@@ -167,6 +168,31 @@ final class AvatarLibraryStore: ObservableObject {
         return (entry, nil)
     }
 
+    /// Import a picked .vrm file straight into the
+    /// library (v0.99.1), named from its filename.
+    /// Deliberately does NOT become the default and
+    /// does not touch the current avatar — assigning
+    /// it (to personas, or as default) is a separate,
+    /// explicit step. Returns the entry, or nil with
+    /// the problem in plain words.
+    @discardableResult
+    func importFile(from url: URL)
+        -> (entry: AvatarLibraryEntry?, problem: String?) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return (nil, "That file couldn't be read — try picking it again from Files.")
+        }
+        let name = url.deletingPathExtension()
+            .lastPathComponent
+        return add(data: data, name: name)
+    }
+
     func rename(_ entry: AvatarLibraryEntry,
                 to name: String) {
         let trimmed = name.trimmingCharacters(
@@ -263,6 +289,9 @@ struct AvatarLibrarySection: View {
         AvatarLibraryStore.shared
     @State private var renaming: AvatarLibraryEntry?
     @State private var renameText = ""
+    @State private var importPicker = false
+    @State private var importError: String?
+    @State private var assigning: AvatarLibraryEntry?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -275,6 +304,47 @@ struct AvatarLibrarySection: View {
             ForEach(library.entries) { entry in
                 entryRow(entry)
             }
+            // v0.99.1: import lands in the library only
+            // — named from its file, not made default,
+            // current avatar untouched. Assign it from
+            // its menu, to as many personas as you like.
+            Button("Import avatar (.vrm)…") {
+                importPicker = true
+            }
+            Text("Imported avatars are saved here as-is, named from their file. They don't replace your current avatar until you assign them to personas or make one the default.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if let importError {
+                Text(importError)
+                    .font(.caption)
+                    .foregroundColor(.red)
+            }
+        }
+        .fileImporter(
+            isPresented: $importPicker,
+            // Same door as Settings' custom avatar
+            // picker: .vrm has no system type, so accept
+            // generic data too and let validation refuse
+            // anything that is not a VRM, in plain words.
+            allowedContentTypes: [
+                UTType(filenameExtension: "vrm") ?? .data,
+                .data,
+            ],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    importError = library
+                        .importFile(from: url).problem
+                }
+            case .failure:
+                importError =
+                    "That file couldn't be picked — try again from Files."
+            }
+        }
+        .sheet(item: $assigning) { entry in
+            AvatarAssignSheet(entry: entry)
         }
         .alert("Rename avatar",
                isPresented: Binding(
@@ -313,6 +383,9 @@ struct AvatarLibrarySection: View {
             Menu {
                 Button("Use as default") {
                     library.setDefault(entry.id)
+                }
+                Button("Assign to personas…") {
+                    assigning = entry
                 }
                 Button("Rename…") {
                     renameText = entry.name
@@ -365,6 +438,67 @@ struct PersonaAvatarPicker: View {
                  : "A pick here stands on the call stage for \(personaName) only. Default avatar follows Settings.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+        }
+    }
+}
+
+/// Assign one library avatar to personas (v0.99.1):
+/// a checklist over every persona — one avatar can
+/// serve many personas, so this is many independent
+/// toggles, not a single pick. Checking a persona
+/// sets its own avatar to this entry; unchecking
+/// clears its pick back to the default/stock fallback.
+struct AvatarAssignSheet: View {
+    let entry: AvatarLibraryEntry
+    @ObservedObject private var library =
+        AvatarLibraryStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var pickCount = 0
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("One avatar can serve many personas — check every persona who should wear \(entry.name). Unchecked personas keep their own pick, or the default.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Section("Personas") {
+                    let _ = pickCount
+                    ForEach(LocalBrain.allPersonas) { starter in
+                        let assigned = library
+                            .personaAvatarID(starter.id)
+                            == entry.id
+                        Button {
+                            library.setPersonaAvatar(
+                                assigned ? nil : entry.id,
+                                forPersona: starter.id)
+                            pickCount += 1
+                        } label: {
+                            HStack {
+                                Text(starter.name)
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                if assigned {
+                                    Image(systemName: "checkmark")
+                                        .foregroundColor(.accentColor)
+                                }
+                            }
+                        }
+                        .accessibilityLabel(
+                            "\(starter.name)\(assigned ? ", wears \(entry.name)" : "")")
+                        .accessibilityAddTraits(
+                            assigned ? [.isSelected] : [])
+                    }
+                }
+            }
+            .navigationTitle("Assign \(entry.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 }

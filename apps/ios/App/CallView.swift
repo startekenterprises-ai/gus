@@ -156,9 +156,11 @@ struct CallView: View {
     /// own minimize button; a slim row brings it back.
     /// Default shown.
     @AppStorage("gus.transcript.hidden") private var transcriptHidden = false
-    /// Avatar-only (v0.93.6, Glenn): double-tap the
+    /// Avatar full screen (v0.93.6, Glenn; renamed
+    /// from "Avatar only" in v0.99.1 — same mode, the
+    /// words now say what it does): double-tap the
     /// stage (single tap still cycles framing) or the
-    /// Avatar only button hides ALL chrome — only the
+    /// Avatar full screen button hides ALL chrome — only the
     /// avatar, like the watch name tag. Single tap
     /// restores. Closed captions ride over it when
     /// the persisted CC toggle is on.
@@ -169,7 +171,7 @@ struct CallView: View {
     /// Analyze Photo / Vision dock), another tap
     /// hides them again. Double-tap still enters
     /// avatar-only from the call screen; leaving is
-    /// the overlay's "Show full screen" button, so a
+    /// the overlay's "Show call screen" button, so a
     /// single tap never strands or ejects anyone.
     @State private var avatarOnlyControls = false
     /// Full-screen controls, expanded (v0.94.20,
@@ -287,6 +289,15 @@ struct CallView: View {
     @State private var autoEyeDY: Double? = nil
     @State private var autoEyeSpacing: Double? = nil
     @State private var autoEyeDiameter: Double? = nil
+    /// Raw eye-bone fractions from the stage (v0.99.1):
+    /// the call-screen auto values above are converted
+    /// through the small stage's size, so avatar full
+    /// screen re-derives its placement from these
+    /// against the full-screen stage instead of scaling
+    /// the small-stage numbers up.
+    @State private var autoEyeFractions:
+        (lx: Double, ly: Double,
+         rx: Double, ry: Double)? = nil
     /// Transcript expanded (v0.92.8): stage yields height
     /// so eyes + Vision dock stay on screen.
     @State private var transcriptExpanded = false
@@ -324,11 +335,46 @@ struct CallView: View {
         guard midX > 0.05, midX < 0.95, midY > 0.02, midY < 0.98,
               centerDist > 6 else { return }
         let diameter = min(max(centerDist * 0.55, 10), 64)
+        autoEyeFractions = (lx: lx, ly: ly, rx: rx, ry: ry)
         autoEyeDX = (midX - 0.5) * vrmW
         autoEyeDY = (midY - 0.5) * vrmH
             + (Double(stageHeight) - vrmH) / 2
         autoEyeDiameter = diameter
         autoEyeSpacing = max(4, centerDist - diameter)
+    }
+    /// Full-screen eye placement (v0.99.1): the same
+    /// eye-bone fractions, converted through the
+    /// full-bleed stage's real size (VRMFaceView
+    /// fullBleed: side = 0.96 x screen height; full
+    /// framing H = min(side x 1.86, 980), W = H x 0.54;
+    /// otherwise H = side, W = side x 1.15) — replacing
+    /// the fixed 2.2x scale + fixed upward offset that
+    /// ignored where the eyes actually are. Glasses
+    /// lenses cover wider than pupils, so their
+    /// diameter factor is larger.
+    private func fullScreenEyePlacement(
+        fractions: (lx: Double, ly: Double,
+                    rx: Double, ry: Double),
+        screenHeight: CGFloat)
+        -> (diameter: CGFloat, spacing: CGFloat,
+            offset: CGSize) {
+        let side = Double(screenHeight) * 0.96
+        let stageH = avatarFraming == "full"
+            ? min(side * 1.86, 980) : side
+        let stageW = avatarFraming == "full"
+            ? stageH * 0.54 : side * 1.15
+        let centerDist = abs(fractions.rx - fractions.lx)
+            * stageW
+        let factor = eyeStyle == "glasses" ? 0.7 : 0.55
+        let diameter = min(max(centerDist * factor, 10), 90)
+        let spacing = max(4, centerDist - diameter)
+        let midX = (fractions.lx + fractions.rx) / 2
+        let midY = (fractions.ly + fractions.ry) / 2
+        return (diameter: CGFloat(diameter),
+                spacing: CGFloat(spacing),
+                offset: CGSize(
+                    width: (midX - 0.5) * stageW,
+                    height: (midY - 0.5) * stageH))
     }
     private func setEyeAlignment(dx: Double? = nil, dy: Double? = nil,
                                  spacing: Double? = nil, diameter: Double? = nil) {
@@ -830,9 +876,26 @@ struct CallView: View {
             // so it steps aside (the normal call's rule).
             // Glasses off, the PiP is the self-view.
             if eyeReflectionActive {
-                eyeReflectionPair(scale: 2.2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .offset(y: -proxy.size.height * 0.22)
+                // v0.99.1: auto-align seats the pair from
+                // the eye-bone fractions at full-screen
+                // size; manual alignment keeps the legacy
+                // scaled placement it was tuned under.
+                if eyeAutoActive, let fractions = autoEyeFractions {
+                    let placement = fullScreenEyePlacement(
+                        fractions: fractions,
+                        screenHeight: proxy.size.height)
+                    eyeReflectionPair(
+                        explicitDiameter: placement.diameter,
+                        explicitSpacing: placement.spacing,
+                        explicitOffset: placement.offset)
+                        .frame(maxWidth: .infinity,
+                               maxHeight: .infinity)
+                } else {
+                    eyeReflectionPair(scale: 2.2)
+                        .frame(maxWidth: .infinity,
+                               maxHeight: .infinity)
+                        .offset(y: -proxy.size.height * 0.22)
+                }
             }
             if call.watchOn && !eyeReflectionActive {
                 VStack {
@@ -869,7 +932,7 @@ struct CallView: View {
                     }
                 }
                 if !avatarOnlyHintSeen && !avatarOnlyControls {
-                    Text("Avatar only — tap once for controls, tap again to hide them")
+                    Text("Avatar full screen — tap once for controls, tap again to hide them")
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.75))
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -885,7 +948,7 @@ struct CallView: View {
             avatarOnlyControls.toggle()
             avatarOnlyHintSeen = true
         }
-        .accessibilityLabel("Avatar only — tap once to show controls, tap again to hide them")
+        .accessibilityLabel("Avatar full screen — tap once to show controls, tap again to hide them")
         }
     }
 
@@ -906,7 +969,7 @@ struct CallView: View {
             }
             framingPicker
             // v0.94.16: two rows — one row hyphenated
-            // "Cap-tions" and wrapped "Show full screen"
+            // "Cap-tions" and wrapped "Show call screen"
             // over three lines on Glenn's phone.
             HStack(spacing: 20) {
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
@@ -943,7 +1006,7 @@ struct CallView: View {
                 avatarOnly = false
                 avatarOnlyControls = false
             } label: {
-                Label("Show full screen",
+                Label("Show call screen",
                       systemImage: "rectangle.expand.vertical")
                     .font(.caption).fontWeight(.semibold)
                     .lineLimit(1)
@@ -1185,13 +1248,13 @@ struct CallView: View {
                     avatarOnly = true
                     avatarOnlyControls = false
                 } label: {
-                    Label("Avatar only", systemImage: "person.crop.rectangle")
+                    Label("Avatar full screen", systemImage: "person.crop.rectangle")
                         .font(.caption).fontWeight(.semibold)
                 }
-                .accessibilityLabel("Avatar only — hide everything except the avatar; tap to restore")
+                .accessibilityLabel("Avatar full screen — hide everything except the avatar; tap to restore")
                 Toggle("Captions", isOn: $avatarOnlyCaptions)
                     .font(.caption)
-                    .accessibilityLabel("Closed captions over avatar-only")
+                    .accessibilityLabel("Closed captions over avatar full screen")
                 if showMovesButton {
                     Button { showMovesSheet = true } label: {
                         Label("Moves", systemImage: "figure.dance")
@@ -1444,8 +1507,22 @@ struct CallView: View {
     /// refreshed a few times a second — a reflection
     /// shimmers, it does not need to be live video, and
     /// the one preview surface stays the PiP's.
-    private func eyeReflectionPair(scale: CGFloat = 1) -> some View {
-        let diameter = CGFloat(eyeDiameter) * scale
+    /// Explicit diameter/spacing/offset (v0.99.1) are
+    /// the full-screen auto placement, already in
+    /// points at that size; nil keeps the scaled
+    /// call-screen alignment exactly as before.
+    private func eyeReflectionPair(
+        scale: CGFloat = 1,
+        explicitDiameter: CGFloat? = nil,
+        explicitSpacing: CGFloat? = nil,
+        explicitOffset: CGSize? = nil) -> some View {
+        let diameter = explicitDiameter
+            ?? CGFloat(eyeDiameter) * scale
+        let spacing = explicitSpacing
+            ?? CGFloat(eyeSpacing) * scale
+        let pairOffset = explicitOffset ?? CGSize(
+            width: CGFloat(eyeDX) * scale,
+            height: CGFloat(eyeDY) * scale)
         let glasses = eyeStyle == "glasses"
         return ZStack {
             if glasses {
@@ -1453,10 +1530,10 @@ struct CallView: View {
                 // through both lenses, mirrored-glasses read.
                 Capsule()
                     .fill(Color.black.opacity(0.85))
-                    .frame(width: CGFloat(eyeSpacing) * scale + diameter * 2.6,
+                    .frame(width: spacing + diameter * 2.6,
                            height: max(3, diameter * 0.10))
             }
-            HStack(spacing: CGFloat(eyeSpacing) * scale) {
+            HStack(spacing: spacing) {
                 // Dual lenses (v0.92.16): Both mode puts
                 // front in the left lens, rear in the
                 // right; otherwise both lenses mirror
@@ -1470,10 +1547,10 @@ struct CallView: View {
         // Generous hit area (v0.92.0): the pair is the
         // drag target, padded well past the circles so
         // the stage tap underneath can't steal it.
-        .frame(width: CGFloat(eyeSpacing) * scale + diameter * 2 + 44,
+        .frame(width: spacing + diameter * 2 + 44,
                height: diameter + 44)
         .contentShape(Rectangle())
-        .offset(x: CGFloat(eyeDX) * scale, y: CGFloat(eyeDY) * scale)
+        .offset(pairOffset)
         .highPriorityGesture(
             DragGesture(minimumDistance: 2)
                 .onChanged { value in

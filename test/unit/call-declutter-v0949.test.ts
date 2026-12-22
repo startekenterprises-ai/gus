@@ -47,7 +47,7 @@ test("avatar-only: tap toggles controls, watch pattern", () => {
     call.indexOf("private var headerSection"));
   assert.ok(overlay.includes("callDockRow"), "dock in overlay");
   assert.ok(overlay.includes("topControlsRow"), "top bar in overlay");
-  assert.ok(overlay.includes("Show full screen"), "way back");
+  assert.ok(overlay.includes("Show call screen"), "way back");
   assert.ok(overlay.includes("framingPicker"), "framing in overlay");
   // Double-tap still enters, controls starting hidden.
   assert.match(call,
@@ -73,11 +73,11 @@ test("brain menu rows say less", () => {
   assert.ok(!brain.includes("— in use"));
 });
 
-test("version 0.99.0 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.99.0"'));
+test("version 0.99.1 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.99.1"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.99.0"'));
+    .includes('GUS_VERSION = "0.99.1"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.99.0;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.99.0"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.99.1;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.99.1"').length - 1, 2);
 });

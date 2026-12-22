@@ -33,7 +33,7 @@ test("iPhone avatar-only: double-tap/button in, tap restores, CC persisted", () 
   assert.match(call, /@State private var avatarOnly = false/);
   assert.match(call, /gus\.avatarOnly\.captions/);
   assert.match(call, /onTapGesture\(count: 2\) \{ avatarOnly = true; avatarOnlyControls = false \}/);
-  assert.match(call, /Label\("Avatar only"/);
+  assert.match(call, /Label\("Avatar full screen"/);
   assert.match(call, /Toggle\("Captions", isOn: \$avatarOnlyCaptions\)/);
   assert.match(call, /avatarOnlyStage/);
   assert.match(call, /tap once for controls, tap again to hide them/);
@@ -68,10 +68,10 @@ test("logo crash: bounded decode, no full-size body decode, data-based Photos sa
   assert.match(face, /Champagne G/);
 });
 
-test("version 0.99.0 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.99.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.99.0"'));
+test("version 0.99.1 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.99.1"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.99.1"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.99.0;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.99.0"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.99.1;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.99.1"').length - 1, 2);
 });
