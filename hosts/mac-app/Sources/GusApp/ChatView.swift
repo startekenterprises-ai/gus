@@ -1608,7 +1608,7 @@ struct ChatView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .help("What GUS's looking is for — Look narrates, Listen answers about what it sees, Pin a task steers every turn to one job until you unpin")
+            .help("What GUS's looking is for — Look narrates, Listen answers about what it sees, Auto lets GUS pick and stays quiet while you talk, Pin a task steers every turn to one job until you unpin")
             if !model.pinnedTask.isEmpty {
                 HStack(spacing: 8) {
                     Text("Pinned: \(model.pinnedTask)")
@@ -1622,7 +1622,7 @@ struct ChatView: View {
                         .help("Unpin — back to Listen; the task stops steering the call")
                 }
             } else {
-                Text("Look narrates what GUS sees. Listen answers about it. Pin a task and GUS stays on it.")
+                Text("Look narrates what GUS sees. Listen answers about it. Auto lets GUS pick — quiet while you talk, speaks up in a real silence. Pin a task and GUS stays on it.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

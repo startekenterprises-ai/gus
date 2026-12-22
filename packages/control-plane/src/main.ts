@@ -122,7 +122,7 @@ import {
 } from "./budget-profile.js";
 import { loadApproverPolicy, writeApproverPolicy } from "./approver-policy.js";
 import {
-  applyShieldPreset, learnApprovalChoice, loadApprovalPolicy,
+  applyShieldPreset, decideActionClass, learnApprovalChoice, loadApprovalPolicy,
   type ShieldPreset,
 } from "./approval-policy.js";
 import { DeviceRegistry } from "./devices.js";
@@ -554,7 +554,7 @@ const comm = new CommServer(socketPath, governor, jobs, {
         }
       : { ok: false, summary: r.detail };
   },
-}, imessage, utilities);
+}, imessage, utilities, (actionClass) => decideActionClass(stateDir, actionClass));
 host.attachComm(comm);
 host.bindMemoryCommands(memoryWrite);
 

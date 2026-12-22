@@ -1,5 +1,5 @@
 /**
- * v0.98.0 Train Your GUS v1 — Training Data Vault.
+ * v0.99.0 Train Your GUS v1 — Training Data Vault.
  * Store held separately, approved+consented-only export by default,
  * filter/export/import round-trip, run registry + compare ranking.
  */
@@ -71,11 +71,11 @@ test("package wired into workspaces, build, and Mac DMG payload", () => {
   assert.ok(read("docs/train-your-gus.md").includes("Frontier for heavy lifting"));
 });
 
-test("version 0.98.0 in every spot, build 74", () => {
-  assert.ok(read("package.json").includes('"version": "0.98.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.98.0"'));
+test("version 0.99.0 in every spot, build 75", () => {
+  assert.ok(read("package.json").includes('"version": "0.99.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.99.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.98.0;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 74;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.98.0"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.99.0;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 75;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.99.0"').length - 1, 2);
 });

@@ -30,21 +30,23 @@ test("the shared logic is mirrored byte-for-byte, no drift", () => {
     "VisionModes.swift must be identical on iPhone and Mac");
 });
 
-test("three modes, persisted, Listen the default", () => {
+test("four modes, persisted, Listen the default", () => {
   assert.match(iosModes, /enum VisionMode: String, CaseIterable, Identifiable/);
   assert.match(iosModes, /case look/);
   assert.match(iosModes, /case listen/);
+  assert.match(iosModes, /case auto/);
   assert.match(iosModes, /case pinned/);
   assert.match(iosModes, /static let defaultsKey = "gus\.vision\.mode"/);
   assert.match(iosModes, /static let pinnedTaskKey = "gus\.vision\.pinnedTask"/);
   assert.match(iosModes, /\?\? \.listen/);
   assert.match(iosModes, /case \.look: return "Look"/);
   assert.match(iosModes, /case \.listen: return "Listen"/);
+  assert.match(iosModes, /case \.auto: return "Auto"/);
   assert.match(iosModes, /case \.pinned: return "Pin a task"/);
 });
 
-test("Listen is silent, Look and Pinned speak; Pinned has a silence word", () => {
-  assert.match(iosModes, /var speaksObservations: Bool \{ self != \.listen \}/);
+test("Listen and Auto have no blanket speak; Look and Pinned speak; Pinned has a silence word", () => {
+  assert.match(iosModes, /var speaksObservations: Bool \{ self == \.look \|\| self == \.pinned \}/);
   assert.match(iosModes, /reply with exactly: NOTHING/);
   // The look loop stores every observation for
   // grounding and speaks only where the mode speaks.
@@ -77,7 +79,7 @@ test("voice pin with required spoken read-back; unpin by voice", () => {
   assert.match(iosModes, /static func isUnpinRequest/);
 });
 
-test("the call screen: three buttons, pin sheet, long-press to pin", () => {
+test("the call screen: mode buttons, pin sheet, long-press to pin", () => {
   assert.match(callView, /private var visionModeRow: some View/);
   assert.match(callView, /Picker\("Vision mode"/);
   assert.match(callView, /ForEach\(VisionMode\.allCases\)/);

@@ -9,7 +9,7 @@
  */
 import { createServer, type Server, type Socket } from "node:net";
 import { chmodSync, existsSync, unlinkSync } from "node:fs";
-import type { ContextProfile, ControlMessage, JobRecord, MessageImage, RuntimeRequest } from "@gus/shared";
+import type { ContextProfile, ControlMessage, JobRecord, MessageImage, RuntimeRequest, ToolClass } from "@gus/shared";
 import { GUS_VERSION, screenText } from "@gus/shared";
 import type { ShieldGate } from "@gus/gate";
 import type { Governor } from "./governor.js";
@@ -39,6 +39,26 @@ import {
 } from "./approver-policy.js";
 import type { Classification } from "./policy.js";
 import type { ContextAssembler } from "./context-pack.js";
+import { NEVER_ALWAYS_CLASSES, type PolicyDecision } from "./approval-policy.js";
+
+/**
+ * v0.99.0: map the classifier's effective ToolClass onto the
+ * approval-policy action class the learned always/ask/never rules
+ * are keyed by (approval-policy.ts). Destructive, external-send
+ * and pay land on floor classes (delete/send/pay), so in Balanced
+ * they always ask — a learned "always" can only ever un-park
+ * read/write parks (Mac input injection, utilities, …). Read/write
+ * keep their names so the operator learns one vocabulary.
+ */
+export function actionClassForToolClass(effectiveClass: ToolClass): string {
+  switch (effectiveClass) {
+    case "destructive": return "delete";
+    case "external-send": return "send";
+    case "pay": return "pay";
+    case "write": return "write";
+    case "read": return "read";
+  }
+}
 
 /** v0.9.8: the voice fast lane's reply budget — a spoken answer
  *  is a few sentences (~200–250 tokens at the outside), so a voice
@@ -300,6 +320,16 @@ export class CommServer {
     private imessageGate?: IMessageGate,
     /** v0.96.3: utilities executor (keep_awake/type_text); absent = plain refusal. */
     private utilitiesGate?: IMessageGate,
+    /** v0.99.0: the learned approval policy (approval-policy.ts
+     *  decideActionClass), re-read per park like the mode. Absent =
+     *  park exactly as before (the canary's scratch endpoint never
+     *  inherits the operator's learned rules). Consulted ONLY in
+     *  enforcing mode: permissive already proceeds on the mode's
+     *  say-so (with approver routing), so the learned rules have
+     *  nothing to add there. */
+    private approvalDecisionFn?: (
+      actionClass: string,
+    ) => { decision: PolicyDecision; reason: string },
   ) {}
 
   /** v0.13.0: memory_propose attempts per job (the rate limit
@@ -1194,6 +1224,53 @@ export class CommServer {
         }
 
         if (cls.action === "needs-approval") {
+          // v0.99.0: in ENFORCING mode the learned approval policy
+          // gets first say (approval-policy.ts): a class the
+          // operator marked "always" proceeds without click-approve
+          // fatigue (stamped like a permissive let-through, so the
+          // report shows every un-parked action), a "never" class
+          // is refused outright, and "ask" parks exactly as before.
+          // Permissive never consults it — that path below is
+          // unchanged. Floor classes (delete/send/pay, where
+          // destructive/external-send/pay map) can never proceed
+          // here: decideActionClass already refuses to learn them
+          // "always", and the explicit floor check keeps the park
+          // site safe even if the preset file says Open while the
+          // Governor was flipped back to enforcing on its own —
+          // floors ask every time the Governor enforces.
+          let learnedProceed = false;
+          if (!this.permissive() && this.approvalDecisionFn) {
+            const actionClass = actionClassForToolClass(cls.effectiveClass);
+            const learned = this.approvalDecisionFn(actionClass);
+            if (learned.decision === "refuse") {
+              const note =
+                `refused by the learned approval policy for "${actionClass}": ${learned.reason} ` +
+                `(tool ${req.tool} would otherwise park: ${cls.reason})`;
+              try {
+                this.jobs.transition(req.jobId, "failed-loudly", note);
+              } catch {
+                /* already settled/parked — refusal stands regardless */
+              }
+              this.hooks.onDenied(req.jobId, req.tool, note);
+              this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note });
+              break;
+            }
+            if (learned.decision === "proceed" && !NEVER_ALWAYS_CLASSES.has(actionClass)) {
+              learnedProceed = true;
+              const detail =
+                `tool ${req.tool} would PARK for approval (${cls.reason}) — ` +
+                `proceeding under learned "always" for ${actionClass} in enforcing mode (${learned.reason})`;
+              this.hooks.onPermissiveAction?.(req.jobId, detail);
+              this.hooks.logRuntime("warn", `learned-always let-through for job ${req.jobId}: ${detail}`);
+            } else if (learned.decision === "proceed") {
+              this.hooks.logRuntime(
+                "warn",
+                `approval policy said proceed for floor class ${actionClass} (job ${req.jobId}, tool ${req.tool}) — ` +
+                  `floor classes always ask while the Governor enforces; parking`,
+              );
+            }
+          }
+
           // v0.5: in permissive mode the operator's approver policy
           // may route this park to an agent approver (approver-
           // policy.ts) instead of letting it proceed on the mode's
@@ -1226,7 +1303,7 @@ export class CommServer {
             // like an operator denial.
             const outcome = await this.gusApproval(req, cls, apol, route.scopeClass, job);
             if (outcome === "denied") break;
-          } else if (!this.permissive() || route.kind === "delegate" || route.kind === "park-operator") {
+          } else if ((!this.permissive() && !learnedProceed) || route.kind === "delegate" || route.kind === "park-operator") {
             // Park: the approval record (with the exact screened
             // arguments + their hash) is created BEFORE the job parks;
             // the host presents it on the channel. The runtime's turn
@@ -1271,7 +1348,7 @@ export class CommServer {
               note: `parked for approval ${approval.id}: nothing executed`,
             });
             break;
-          } else {
+          } else if (!learnedProceed) {
             // Permissive, no delegation route: the v0.4 let-through,
             // unchanged — stamped with WHY no approver was consulted
             // (delegation off, a floor class, outside the scope, or

@@ -274,9 +274,10 @@ final class CallSession: NSObject, ObservableObject {
     // phone.
     @Published private(set) var watchOn = false
     /// Vision mode (v0.82.0): what the eyes are FOR —
-    /// Look / Listen / Pin a task (VisionModes.swift,
-    /// mirrored on the Mac). Persisted across calls;
-    /// the call screen's bar carries the three buttons.
+    /// Look / Listen / Auto / Pin a task
+    /// (VisionModes.swift, mirrored on the Mac).
+    /// Persisted across calls; the call screen's bar
+    /// carries the buttons.
     @Published private(set) var visionMode: VisionMode = VisionMode.current
     /// The active persona's pin (v0.86.0): one per
     /// persona, shared with chat — refreshed at call
@@ -304,6 +305,20 @@ final class CallSession: NSObject, ObservableObject {
     /// conversational turn carries it as a stage
     /// direction. Memory only, like every frame.
     private var latestWatchObservation: String?
+    /// Auto vision's facts (v0.99.0), supplied to the
+    /// pure AutoVisionPolicy: when the operator last
+    /// spoke (a changed partial or a final, stamped in
+    /// handleTranscript — the echo guard has already
+    /// run, so GUS's own voice never stamps it), what
+    /// they last said (the scene-question check), and
+    /// when an observation was last spoken aloud in
+    /// ANY mode, so switching to Auto right after Look
+    /// narrated does not narrate again. Reset per call
+    /// in startCall: silence is measured from the call
+    /// starting, not from a previous call's talk.
+    private var lastHumanSpeechAt: Date?
+    private var lastHumanText = ""
+    private var lastObservationSpokenAt: Date?
     /// The selected camera (v0.86.0): persisted, so a
     /// front-camera choice survives the call it was
     /// made in — Watching snapshots from the camera
@@ -815,6 +830,15 @@ final class CallSession: NSObject, ObservableObject {
         // ended, and this is the belt to that suspender.
         if watchOn { stopWatch(announce: false) }
         watchNotice = nil
+        // Auto vision's clocks (v0.99.0) start with the
+        // call: the operator has not spoken yet, and no
+        // observation has been spoken — but the silence
+        // Auto measures runs from here, so a greeting is
+        // never talked over by a first look.
+        lastHumanSpeechAt = Date()
+        lastHumanText = ""
+        lastObservationSpokenAt = nil
+        latestWatchObservation = nil
         pinnedTask = VisionMode.pinnedTask(
             forPersona: LocalBrain.activeMemoryPersonaID)
         // Dog Companion (v0.89.0): the session shape is
@@ -1686,6 +1710,11 @@ final class CallSession: NSObject, ObservableObject {
     func sendTypedMessage(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard phase == .live, !text.isEmpty else { return }
+        // Typed words are the operator talking too
+        // (v0.99.0): Auto's clock and scene-question
+        // check read them the same as spoken words.
+        lastHumanSpeechAt = Date()
+        lastHumanText = text
         noteAvatarAction(in: text)
         liveReplyText = ""
         if gusSpeaking {
@@ -2285,6 +2314,13 @@ final class CallSession: NSObject, ObservableObject {
                     // pinned engine answered its silence
                     // word. In Listen the look is silent
                     // by design — conversation first.
+                    // Auto (v0.99.0) asks the policy: the
+                    // operator's voice and their pauses
+                    // outrank the observation, a scene
+                    // question is answered by the turn
+                    // itself (grounded via steering, the
+                    // held-turn rule above), and only a
+                    // real silence earns spoken narration.
                     if !text.isEmpty, text != "NOTHING" {
                         if self.dogSessionActive {
                             // Logged for the owner's report,
@@ -2292,6 +2328,22 @@ final class CallSession: NSObject, ObservableObject {
                             // soothing line only on the
                             // cadence DogCompanion allows.
                             self.noteDogObservation(text)
+                        } else if self.visionMode == .auto {
+                            // Never over GUS's own reply or a
+                            // turn being composed, either —
+                            // overlap is the failure Auto
+                            // exists to end.
+                            if self.corePhase == "listening",
+                               !self.gusSpeaking,
+                               self.autoVisionDecision() == .speakObservation {
+                                self.speakWatchObservation(text)
+                            }
+                            // staySilent and
+                            // answerWithObservation both
+                            // leave the observation stored
+                            // above: silent grounding for
+                            // the next turn, never narration
+                            // over the operator.
                         } else if self.visionMode.speaksObservations {
                             self.speakWatchObservation(text)
                         }
@@ -2549,12 +2601,53 @@ final class CallSession: NSObject, ObservableObject {
         appendPhotoEntry(imageData: nil, note: report)
     }
 
+    /// Auto's call for this moment (v0.99.0): gather
+    /// the facts, ask the pure policy. humanSpeaking is
+    /// the best signal the session has — a live partial
+    /// on screen that changed within the ordinary
+    /// endpoint patience (the recognizer is mid-
+    /// utterance); a stale partial is a pause, and the
+    /// seconds-since-speech rule covers it. The scene
+    /// question is read from the operator's latest
+    /// words, partial or final, and only while it is
+    /// fresh — a scene question from a minute ago was
+    /// answered and must not silence Auto forever.
+    /// Endpoint (core-STT)
+    /// calls never reach the on-device look loop, so
+    /// these clocks only govern where they are stamped.
+    private func autoVisionDecision() -> AutoVisionPolicy.Decision {
+        let now = Date()
+        let partialAge = now.timeIntervalSince(lastPartialChangeAt)
+        let humanSpeaking =
+            !liveTranscript.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty
+            && partialAge <= AutoVisionPolicy.normalEndpointSilenceSeconds
+        let secondsSinceHumanSpeech = lastHumanSpeechAt.map {
+            now.timeIntervalSince($0)
+        } ?? .infinity
+        let secondsSinceObservationSpoken = lastObservationSpokenAt.map {
+            now.timeIntervalSince($0)
+        }
+        let sceneText = liveTranscript.isEmpty
+            ? lastHumanText : liveTranscript
+        let sceneQuestion = AutoVisionPolicy.isSceneQuestion(sceneText)
+            && secondsSinceHumanSpeech
+                < AutoVisionPolicy.sceneQuestionFreshSeconds
+        return AutoVisionPolicy.decide(
+            humanSpeaking: humanSpeaking,
+            secondsSinceHumanSpeech: secondsSinceHumanSpeech,
+            secondsSinceObservationSpoken: secondsSinceObservationSpoken,
+            sceneQuestion: sceneQuestion)
+    }
+
     /// One Watch observation, spoken as its own turn: the
     /// canned-turn path with the watch marker, so the
     /// transcript labels it GUS LOOKED — nobody spoke — and
     /// the pump's reply-side Shield scan applies to it like
-    /// everything else GUS says.
+    /// everything else GUS says. Stamps Auto's last-spoken
+    /// clock (v0.99.0) whichever mode spoke it.
     private func speakWatchObservation(_ text: String) {
+        lastObservationSpokenAt = Date()
         speakCannedLocalTurn(transcript: nil, canned: text, watchObservation: true)
     }
 
@@ -3288,6 +3381,19 @@ final class CallSession: NSObject, ObservableObject {
 
     private func handleTranscript(_ text: String, isFinal: Bool) {
         if isEcho(text) { return }
+        // Auto vision's human-speech clock (v0.99.0):
+        // stamped here, after the echo guard (GUS's own
+        // voice is never the operator talking) and
+        // before the push-to-talk split (held speech is
+        // speech too). Only a CHANGED partial or a final
+        // stamps — a recognizer repeating a stale
+        // partial is a pause, not more talking.
+        let heard = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if !heard.isEmpty, isFinal || text != lastPartialText {
+            lastHumanSpeechAt = Date()
+            lastHumanText = heard
+        }
         // Push to talk (v0.41.0): the echo guard above has
         // already run — it is unchanged in this mode — but
         // from here the paths divide. In push-to-talk a
@@ -3540,12 +3646,17 @@ final class CallSession: NSObject, ObservableObject {
 
     /// The end-of-speech watchdog (see the note at the
     /// recognizer properties): every quarter second, a live
-    /// partial that has not changed for 1.4 s while the call
-    /// is listening — not thinking, not speaking, no local
-    /// generation in flight — is dispatched as the utterance's
-    /// final, and the recognizer restarts clean. Barge-in is
-    /// untouched: partials still cut speech the moment they
-    /// land; this only supplies the final the system withholds.
+    /// partial that has not changed for the endpoint
+    /// patience while the call is listening — not thinking,
+    /// not speaking, no local generation in flight — is
+    /// dispatched as the utterance's final, and the
+    /// recognizer restarts clean. The patience is the
+    /// policy's (v0.99.0): 1.4 s ordinarily, 3.5 s when
+    /// the fragment sounds like gathering thoughts, so a
+    /// pause to think is not cut off as a finished turn.
+    /// Barge-in is untouched: partials still cut speech the
+    /// moment they land; this only supplies the final the
+    /// system withholds.
     /// Hands-free only (v0.41.0): in push-to-talk a stale
     /// partial is a held thought, not an ended turn — the
     /// watchdog never synthesizes a final there; the
@@ -3560,7 +3671,8 @@ final class CallSession: NSObject, ObservableObject {
                 let text = self.liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty,
                       text == self.lastPartialText,
-                      Date().timeIntervalSince(self.lastPartialChangeAt) > 1.4,
+                      Date().timeIntervalSince(self.lastPartialChangeAt)
+                        > AutoVisionPolicy.endpointSilenceSeconds(text),
                       self.corePhase == "listening",
                       !self.gusSpeaking,
                       self.transport == .core || self.localGenerationDone

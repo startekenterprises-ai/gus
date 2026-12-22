@@ -20,8 +20,8 @@
  *
  * Floors no preset or learned rule can cross (existing law,
  * restated here so this file can never soften it): vault_read is
- * hard-denied; deletes, installs, sends/posts/publishes, git
- * push, sudo/kill-class shell and keychain access are never
+ * hard-denied; deletes, installs, sends/posts/publishes, payments,
+ * git push, sudo/kill-class shell and keychain access are never
  * "always"-eligible — they ask every time in Balanced/Locked,
  * and in Open they proceed only because Permissive records
  * rather than enforces (still scanned, capped, receipted).
@@ -55,7 +55,7 @@ const POLICY_FILE = "approval-policy.json";
 /** Action classes that can never be learned as "always". */
 export const NEVER_ALWAYS_CLASSES = new Set([
   "vault-read", "delete", "install", "send", "post", "publish",
-  "git-push", "sudo", "keychain",
+  "pay", "git-push", "sudo", "keychain",
 ]);
 
 export function parseApprovalPolicy(raw: unknown): ApprovalPolicy {

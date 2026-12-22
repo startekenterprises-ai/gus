@@ -1835,15 +1835,17 @@ struct CallView: View {
         .cornerRadius(12)
     }
 
-    /// Vision modes (v0.82.0): Look / Listen / Pin a
-    /// task — three buttons in the quality pick's own
+    /// Vision modes (v0.82.0): Look / Listen / Auto /
+    /// Pin a task — buttons in the quality pick's own
     /// segmented shape, because they answer the sibling
     /// question (what the looking is FOR). Look narrates
     /// what it sees; Listen keeps looks silent and
-    /// grounds answers; Pin opens the sheet (or re-pins
-    /// the standing task) and steers everything until
-    /// unpinned. The pinned task's words sit under the
-    /// control while they steer.
+    /// grounds answers; Auto (v0.99.0) lets GUS pick
+    /// moment by moment, quiet while the operator talks
+    /// or gathers a thought; Pin opens the sheet (or
+    /// re-pins the standing task) and steers everything
+    /// until unpinned. The pinned task's words sit
+    /// under the control while they steer.
     private var visionModeRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             Picker("Vision mode", selection: Binding(
@@ -1873,7 +1875,7 @@ struct CallView: View {
                         .font(.caption2)
                 }
             } else {
-                Text("Look narrates what GUS sees. Listen answers about it. Pin a task and GUS stays on it.")
+                Text("Look narrates what GUS sees. Listen answers about it. Auto lets GUS pick — quiet while you talk, speaks up in a real silence. Pin a task and GUS stays on it.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -2,7 +2,7 @@ import Foundation
 
 /// Vision modes (v0.82.0, Glenn's 2026-12-10 direction):
 /// what GUS is DOING with its eyes while Watching, as
-/// three buttons beside Quick/Balanced/Detailed — the
+/// buttons beside Quick/Balanced/Detailed — the
 /// quality pick says how carefully it looks, this says
 /// what the looking is for. The field failure behind
 /// it: outfit-picking, where GUS alternated between
@@ -15,6 +15,15 @@ import Foundation
 ///   grounds the answer when the operator asks about
 ///   what is in front of the camera. Conversation
 ///   first, eyes in support.
+/// - Auto (v0.99.0): GUS picks, moment by moment —
+///   silent while the operator talks or gathers a
+///   thought, scene questions answered from what it
+///   sees, an observation spoken only into a real
+///   silence and at most once in a while
+///   (AutoVisionPolicy below). The field failure
+///   behind it: GUS describing what it saw over the
+///   operator describing it, cutting in on pauses
+///   that were only thinking.
 /// - Pinned: a custom task ("watch Wheel of Fortune
 ///   and help me solve it", "play with my dog",
 ///   "narrate the game") steers both the observation
@@ -33,6 +42,7 @@ import Foundation
 enum VisionMode: String, CaseIterable, Identifiable {
     case look
     case listen
+    case auto
     case pinned
 
     var id: String { rawValue }
@@ -41,6 +51,7 @@ enum VisionMode: String, CaseIterable, Identifiable {
         switch self {
         case .look: return "Look"
         case .listen: return "Listen"
+        case .auto: return "Auto"
         case .pinned: return "Pin a task"
         }
     }
@@ -163,8 +174,12 @@ enum VisionMode: String, CaseIterable, Identifiable {
 
     /// Whether ambient observations are spoken aloud in
     /// this mode. Listen keeps them silent (they ground
-    /// answers instead); Look and Pinned speak up.
-    var speaksObservations: Bool { self != .listen }
+    /// answers instead); Look and Pinned speak up. Auto
+    /// is false here on purpose: it has no blanket
+    /// yes/no — AutoVisionPolicy decides per
+    /// observation, from who is talking and how long
+    /// the quiet has lasted.
+    var speaksObservations: Bool { self == .look || self == .pinned }
 
     /// The vision engine's ask for an ambient look in
     /// this mode. Look keeps the quality tier's own
@@ -173,10 +188,11 @@ enum VisionMode: String, CaseIterable, Identifiable {
     /// a silence word, so an unchanged scene does not
     /// narrate itself. Listen looks with the tier's
     /// prompt too — the observation is stored, not
-    /// spoken.
+    /// spoken. Auto likewise: the quality prompt, and
+    /// the policy decides what the answer is for.
     func observationPrompt(qualityPrompt: String, task: String) -> String {
         switch self {
-        case .look, .listen:
+        case .look, .listen, .auto:
             return qualityPrompt
         case .pinned:
             return "Your pinned task: \(task). Look at this photo only for that task. "
@@ -202,6 +218,23 @@ enum VisionMode: String, CaseIterable, Identifiable {
                 "Through the camera you can currently see: \(observation) "
                 + "Use that only if their words are about what is in front of the camera; "
                 + "do not describe the scene unprompted.")
+        }
+        if self == .auto {
+            // Pause tolerance (v0.99.0): the operator
+            // gathering a thought out loud — fragments,
+            // fillers, trailing off — is still talking.
+            // This rides every Auto turn, observation or
+            // not, because the pause it protects is in
+            // the conversation, not the camera.
+            parts.append(
+                "Auto vision: the operator may pause mid-thought, trail off, "
+                + "or talk in fragments while gathering their thoughts. Wait "
+                + "quietly through pauses — do not fill silence, do not finish "
+                + "their sentence, and do not change the subject to what you "
+                + "see. If they seem mid-thought, reply with at most a brief "
+                + "quiet acknowledgment and stop, leaving room for them to "
+                + "keep going or interrupt. Answer only what they actually "
+                + "asked, briefly.")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -311,5 +344,168 @@ enum VisionMode: String, CaseIterable, Identifiable {
         }
         if task.hasSuffix(".") { task = String(task.dropLast()) }
         return task
+    }
+}
+
+/// Auto's moment-by-moment call (v0.99.0): a pure
+/// policy — no clocks, no session state — so the
+/// thresholds are one readable place and the call
+/// session only supplies the facts. The order of the
+/// rules IS the design: the operator's voice outranks
+/// everything, a scene question is answered (from the
+/// stored observation, through the turn's steering —
+/// never narrated raw over the question), and an
+/// unprompted observation is spoken only into a real
+/// silence, at most once in a while. Everything else
+/// is silence: in Auto, not talking is the default
+/// and speaking up is the exception that must qualify.
+enum AutoVisionPolicy {
+    enum Decision: Equatable {
+        /// Speak this observation aloud, unprompted.
+        case speakObservation
+        /// Say nothing; the observation is stored and
+        /// grounds a later answer.
+        case staySilent
+        /// The operator asked about the scene: the
+        /// conversational turn answers, grounded in
+        /// the stored observation (steeringInstruction).
+        /// The raw observation itself is not narrated.
+        case answerWithObservation
+    }
+
+    /// After the operator speaks, this much quiet must
+    /// pass before Auto may speak at all — a pause to
+    /// gather a thought is still their turn.
+    static let quietAfterHumanSpeechSeconds: Double = 4
+    /// Unprompted speech needs a silence this long:
+    /// nobody is mid-conversation any more.
+    static let silenceBeforeSpeakingSeconds: Double = 12
+    /// And at most one spoken observation per this
+    /// long, however quiet the room stays.
+    static let minSecondsBetweenSpokenObservations: Double = 30
+    /// A scene question stays "the current question"
+    /// this long; older than that it was answered (or
+    /// dropped) and must not silence Auto forever —
+    /// the caller age-gates isSceneQuestion with it.
+    static let sceneQuestionFreshSeconds: Double = 30
+    /// End-of-speech patience for a fragment that
+    /// sounds like gathering thoughts (isGatheringThoughts).
+    static let gatheringEndpointSilenceSeconds: Double = 3.5
+    /// The ordinary end-of-speech patience.
+    static let normalEndpointSilenceSeconds: Double = 1.4
+
+    static func decide(
+        humanSpeaking: Bool,
+        secondsSinceHumanSpeech: Double,
+        secondsSinceObservationSpoken: Double?,
+        sceneQuestion: Bool
+    ) -> Decision {
+        if humanSpeaking
+            || secondsSinceHumanSpeech < quietAfterHumanSpeechSeconds {
+            return .staySilent
+        }
+        if sceneQuestion {
+            return .answerWithObservation
+        }
+        let observationDue: Bool
+        if let sinceSpoken = secondsSinceObservationSpoken {
+            observationDue =
+                sinceSpoken >= minSecondsBetweenSpokenObservations
+        } else {
+            observationDue = true
+        }
+        if secondsSinceHumanSpeech >= silenceBeforeSpeakingSeconds,
+           observationDue {
+            return .speakObservation
+        }
+        return .staySilent
+    }
+
+    /// Is this utterance asking about what the camera
+    /// sees? Deliberately blunt, like the pin scan: a
+    /// question word (what/who/where/which) together
+    /// with a scene word (see/look/camera/this/that…)
+    /// counts, as do a few explicit phrases with no
+    /// question word. A false positive only grounds
+    /// the answer in the observation; a false negative
+    /// is the Listen behavior Auto falls back to.
+    static func isSceneQuestion(_ text: String) -> Bool {
+        let words = normalizedWords(text)
+        guard !words.isEmpty else { return false }
+        let joined = words.joined(separator: " ")
+        let phrases = [
+            "can you see", "could you see", "do you see",
+            "look at this", "look at that",
+            "describe the scene", "describe the room",
+            "in front of the camera",
+        ]
+        if phrases.contains(where: { joined.contains($0) }) {
+            return true
+        }
+        let questionWords: Set<String> = ["what", "who", "where", "which"]
+        let sceneWords: Set<String> = [
+            "see", "seeing", "look", "looking", "camera",
+            "this", "that", "here", "holding", "wearing",
+            "front", "photo", "picture", "screen", "scene",
+            "match", "matches", "outfit",
+        ]
+        return !questionWords.isDisjoint(with: words)
+            && !sceneWords.isDisjoint(with: words)
+    }
+
+    /// Does this fragment sound like someone gathering
+    /// their thoughts rather than finishing? Ends on a
+    /// filler or conjunction (um/uh/er/like/so/and/
+    /// but/or), trails off (ellipsis, comma, dash), or
+    /// is a very short fragment with no sentence end.
+    /// Short complete answers ("yes", "stop", "thank
+    /// you") are finished thoughts and never count —
+    /// patience must not delay an answer that is whole.
+    static func isGatheringThoughts(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if trimmed.hasSuffix("...") || trimmed.hasSuffix("…")
+            || trimmed.hasSuffix(",") || trimmed.hasSuffix("-")
+            || trimmed.hasSuffix("—") {
+            return true
+        }
+        let words = normalizedWords(trimmed)
+        guard let last = words.last else { return false }
+        let fillers: Set<String> = [
+            "um", "uh", "er", "erm", "hmm",
+            "like", "so", "and", "but", "or",
+        ]
+        if fillers.contains(last) { return true }
+        if trimmed.hasSuffix(".") || trimmed.hasSuffix("?")
+            || trimmed.hasSuffix("!") {
+            return false
+        }
+        let completeShortAnswers: Set<String> = [
+            "yes", "no", "yeah", "nope", "okay", "ok",
+            "stop", "thanks", "hello", "hi", "bye",
+            "thank you", "hang up", "never mind",
+            "good night", "good morning",
+        ]
+        if completeShortAnswers.contains(words.joined(separator: " ")) {
+            return false
+        }
+        return words.count <= 3
+    }
+
+    /// How long a partial must sit unchanged before it
+    /// counts as the end of the utterance: longer for
+    /// a gathering-thoughts fragment, so a pause to
+    /// think is not mistaken for a finished turn.
+    static func endpointSilenceSeconds(_ text: String) -> Double {
+        isGatheringThoughts(text)
+            ? gatheringEndpointSilenceSeconds
+            : normalEndpointSilenceSeconds
+    }
+
+    private static func normalizedWords(_ text: String) -> [String] {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
     }
 }

@@ -1,5 +1,5 @@
 /**
- * v0.98.0 Train Your GUS dataset builder + approval policy.
+ * v0.99.0 Train Your GUS dataset builder + approval policy.
  * Receipts are metadata-only; content resolves only with consent
  * + batch approval, redacted/salted, secrets refused whole.
  * Presets: Open/Balanced/Locked, learned always/never, floors.

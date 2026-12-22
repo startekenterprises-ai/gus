@@ -50,11 +50,11 @@ test("no force unwraps in the logo path", () => {
   }
 });
 
-test("version 0.98.0 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.98.0"'));
+test("version 0.99.0 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.99.0"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.98.0"'));
+    .includes('GUS_VERSION = "0.99.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.98.0;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.98.0"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.99.0;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.99.0"').length - 1, 2);
 });

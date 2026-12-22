@@ -160,7 +160,7 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   assert.ok(spoken.includes("noteAvatarAction(in: text)"), "spoken finals are scanned");
   const typed = callSession.slice(
     callSession.indexOf("func sendTypedMessage"),
-    callSession.indexOf("func sendTypedMessage") + 400,
+    callSession.indexOf("func sendTypedMessage") + 700,
   );
   assert.ok(typed.includes("noteAvatarAction(in: text)"), "typed sends are scanned");
   // v0.81.0: the tap cycles head → full body →

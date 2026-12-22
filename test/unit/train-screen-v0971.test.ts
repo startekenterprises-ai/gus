@@ -1,5 +1,5 @@
 /**
- * v0.98.0 Train Your GUS in-app (Mac Settings) — Glenn 2026-12-21:
+ * v0.99.0 Train Your GUS in-app (Mac Settings) — Glenn 2026-12-21:
  * the CLI is too technical for the average person; no terminal UI
  * in GUS, buttons/forms only. Service behavior over a real vault
  * plus pins that the pane, routes, and shelf wiring exist.
@@ -98,11 +98,11 @@ test("Mac pane: shelved under Brain & Models, plain words, no terminal", () => {
   assert.ok(read("docs/train-your-gus.md").includes("Settings → Brain & Models → Train Your"));
 });
 
-test("version 0.98.0 in every spot, build 74", () => {
-  assert.ok(read("package.json").includes('"version": "0.98.0"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.98.0"'));
+test("version 0.99.0 in every spot, build 75", () => {
+  assert.ok(read("package.json").includes('"version": "0.99.0"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.99.0"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.98.0;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 74;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.98.0"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.99.0;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 75;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.99.0"').length - 1, 2);
 });
