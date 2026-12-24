@@ -26,6 +26,8 @@ struct SettingsGeneralView: View {
     @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.board.placement") private var boardPlacement = "main"
     @AppStorage("gus.board.statsBanner") private var boardStatsBanner = "full"
+    @AppStorage("gus.board.highlightsState") private var boardHighlightsState = "expanded"
+    @AppStorage("gus.board.highlightsAlwaysTop") private var boardHighlightsAlwaysTop = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -39,19 +41,31 @@ struct SettingsGeneralView: View {
                 .foregroundColor(.secondary)
             Divider()
             Toggle("Show Endeavor board", isOn: $boardEnabled)
-            Text("Your Endeavor board and intake portal inside GUS — full web board embedded, glance and stats banner native. This switch always lives here in Settings → General, so turning the board off never strands you without a way back.")
+            Text("Your Endeavor board and intake portal inside GUS. The main pane is the full Portal board embedded (filters, views, columns, buttons, bottom tabs); the glance is the side-panel summary beside Chat. This switch always lives here in Settings → General, so turning the board off never strands you without a way back.")
                 .font(.caption).foregroundColor(.secondary)
             if boardEnabled {
                 Picker("Endeavor board placement", selection: $boardPlacement) {
-                    Text("Main pane").tag("main")
-                    Text("Side panel").tag("side")
+                    Text("Main pane (full board)").tag("main")
+                    Text("Side panel (glance)").tag("side")
                 }
-                Picker("Endeavor board stats banner", selection: $boardStatsBanner) {
+                Picker("Board highlights strip", selection: $boardHighlightsState) {
+                    Text("Hidden").tag("hidden")
+                    Text("Minimized").tag("minimized")
+                    Text("Expanded (stats cards)").tag("expanded")
+                    Text("Full board pulled down").tag("full")
+                }
+                Toggle("Highlights always at the top (every section)",
+                       isOn: $boardHighlightsAlwaysTop)
+                Text("The highlights strip sits below the chat header: P1, waiting, overdue, done and revenue cards. Pull it down (drag its header or the chevron) to expand into the full board; minimize it to one line or hide it — the state is remembered. Off above means highlights show in Chat only.")
+                    .font(.caption).foregroundColor(.secondary)
+                Picker("Side glance stats banner", selection: $boardStatsBanner) {
                     Text("Full").tag("full")
                     Text("Minimized").tag("mini")
                     Text("Hidden").tag("hidden")
                 }
             }
+            Divider()
+            SettingsRailButtonsView()
             Divider()
             if let s = model.status {
                 SettingsRow(title: "GUS version", value: s.version)
@@ -82,6 +96,57 @@ struct SettingsGeneralView: View {
             Text("Updates download from GitHub Releases, verify their checksum, and swap the app in place — the same one-click path as the menu bar. State (vault, policy, jobs, receipts) is never touched by an update.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            Divider()
+            SettingsSelfUpgradeView()
+        }
+    }
+}
+
+/// Rail button customization (v0.100.10): every main rail
+/// button can be switched off for a focused or enterprise
+/// layout, persisted per button. Two floors: the bottom
+/// Menu (which carries Settings — the way back to these
+/// switches) is never toggleable, and Chat reappears if
+/// New chat is hidden too, so home is never stranded.
+struct SettingsRailButtonsView: View {
+    @AppStorage("gus.rail.chat") private var showChat = true
+    @AppStorage("gus.rail.search") private var showSearch = true
+    @AppStorage("gus.rail.jobs") private var showJobs = true
+    @AppStorage("gus.rail.approvals") private var showApprovals = true
+    @AppStorage("gus.rail.gateways") private var showGateways = true
+    @AppStorage("gus.rail.shield") private var showShield = true
+    @AppStorage("gus.rail.newChat") private var showNewChat = true
+    @AppStorage("gus.board.enabled") private var boardEnabled = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Rail buttons").font(.headline)
+            Text("Show only the buttons this Mac needs — a focused layout for one job, or everything for the full enterprise surface. Choices are remembered. The bottom Menu always stays: it carries Settings, the way back here. Hiding Approvals also hides its waiting badge (the sidebar still lists them).")
+                .font(.caption).foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Button("Focused (Chat, board, New chat)") {
+                    showChat = true; showSearch = false; showJobs = false
+                    showApprovals = false; showGateways = false
+                    showShield = false; showNewChat = true
+                }
+                Button("Show all") {
+                    showChat = true; showSearch = true; showJobs = true
+                    showApprovals = true; showGateways = true
+                    showShield = true; showNewChat = true
+                }
+            }
+            Toggle("Chat", isOn: $showChat)
+            Toggle("Search", isOn: $showSearch)
+            Toggle("Jobs", isOn: $showJobs)
+            Toggle("Approvals", isOn: $showApprovals)
+            Toggle("Gateways", isOn: $showGateways)
+            Toggle("Endeavor board", isOn: $boardEnabled)
+            Toggle("Shield", isOn: $showShield)
+            Toggle("New chat", isOn: $showNewChat)
+            if !showChat && !showNewChat {
+                Text("Chat stays visible while New chat is hidden, so the home screen is never stranded away.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
         }
     }
 }

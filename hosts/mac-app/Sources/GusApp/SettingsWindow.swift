@@ -147,7 +147,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var searchKeywords: String {
         switch self {
         case .protection: return "shield safety defcon kill switch stop budget profile launch gate password sign in voice calls"
-        case .general: return "version update updates setup status spend approvals live status line check for updates endeavor board portal intake show hide side panel stats"
+        case .general: return "version update updates setup status spend approvals live status line check for updates endeavor board portal intake show hide side panel stats highlights strip pull down rail buttons focused enterprise self upgrade self-upgrade pull build reload rollback"
         case .provider: return "api key model models provider gemini openai anthropic ollama base url brain llm local mlx cluster mac mini thunderbolt rdma exo download offline private on this mac"
         case .train: return "train training teach examples dataset export fine tune finetune unsloth own your intelligence model learn"
         case .shield: return "agent-shield gate scan scanner required fail closed fail open provision"

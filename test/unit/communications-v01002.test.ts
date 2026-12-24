@@ -1,5 +1,5 @@
 /**
- * v0.100.9 "Communications" (Glenn 2026-12-24, board row 19270):
+ * v0.100.10 "Communications" (Glenn 2026-12-24, board row 19270):
  * Gmail under Productivity gets a real setup pane — guided OAuth,
  * fields straight to vault, multi-account + default send-from,
  * per-account Once/Always/Never permissions, background sync,
@@ -23,13 +23,13 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.9 in every spot, build 86", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.9"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.9"'));
+test("version 0.100.10 in every spot, build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.10"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.10"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.9;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 86;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.9"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.10;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 87;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.10"').length - 1, 2);
 });
 
 test("gmail row is a real setup flow, not a gray label", () => {

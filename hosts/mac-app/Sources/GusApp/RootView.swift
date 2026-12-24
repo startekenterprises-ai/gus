@@ -23,6 +23,10 @@ struct RootView: View {
     @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.board.placement") private var boardPlacement = "main"
     @AppStorage("gus.board.sideVisible") private var boardSideVisible = true
+    /// v0.100.10: highlights strip pin — on = top of every
+    /// section, off = Chat only (state itself lives in
+    /// BoardHighlightsStrip / Settings).
+    @AppStorage("gus.board.highlightsAlwaysTop") private var highlightsAlwaysTop = true
 
     var body: some View {
         // v0.14.5: the launch gate stands in front of the main
@@ -42,6 +46,10 @@ struct RootView: View {
         }
         .frame(minWidth: 440, idealWidth: 1180, maxWidth: .infinity,
                minHeight: 420, idealHeight: 760, maxHeight: .infinity)
+        // v0.100.10: self-upgrade check on launch, per its
+        // mode (off = nothing, ask = report, auto = check +
+        // prepare only; installing is always a human click).
+        .task { SelfUpgradeModel.shared.checkOnLaunchIfEnabled() }
         // v0.14.0 (shell performance): the desktop poll runs
         // only while the root view is on screen.
         .onAppear { model.pollingSuspended = false }
@@ -116,6 +124,19 @@ struct RootView: View {
                     VStack(spacing: 0) {
                         TopBarView(model: model)
                         Divider()
+                        // v0.100.10: board highlights across
+                        // the top, below the chat header —
+                        // cards, pull-down to the full board,
+                        // minimize/hide, all persisted. The
+                        // board main pane already IS the full
+                        // board, so the strip stands down there.
+                        if boardEnabled && model.section != .board
+                            && (highlightsAlwaysTop || model.section == .chat) {
+                            BoardHighlightsStrip(onOpenBoardMain: {
+                                boardPlacement = "main"
+                                model.section = .board
+                            })
+                        }
                         Group {
                             switch model.section {
                             case .chat:
@@ -460,6 +481,20 @@ struct RailView: View {
     @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.board.placement") private var boardPlacement = "main"
     @AppStorage("gus.board.sideVisible") private var boardSideVisible = true
+    /// v0.100.10: rail buttons toggleable in Settings →
+    /// General (focused/enterprise customization), persisted
+    /// per button. The bottom Menu is NEVER toggleable — it
+    /// carries Settings, the way back to these switches —
+    /// and Chat reappears if New chat is also hidden, so
+    /// the home screen can never be stranded away.
+    @AppStorage("gus.rail.chat") private var showChat = true
+    @AppStorage("gus.rail.search") private var showSearch = true
+    @AppStorage("gus.rail.jobs") private var showJobs = true
+    @AppStorage("gus.rail.approvals") private var showApprovals = true
+    @AppStorage("gus.rail.gateways") private var showGateways = true
+    @AppStorage("gus.rail.shield") private var showShield = true
+    @AppStorage("gus.rail.newChat") private var showNewChat = true
+    private var chatVisible: Bool { showChat || !showNewChat }
     /// The rail entry currently wearing the hover bubble
     /// (its label), and the delayed-show work behind it —
     /// the bubble waits a beat so a pointer sweeping the
@@ -469,11 +504,13 @@ struct RailView: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            if chatVisible {
             railButton(symbol: "bubble.left.and.bubble.right", label: "Chat",
                        help: "Chat — the home screen: talk to GUS here. Every message goes through the same scan, caps, and receipts as any channel. Clicking pops out the conversation list; ⌘J jumps here from anywhere in the window.",
                        selected: model.section == .chat) {
                 model.section = .chat
                 model.chatsPanelPresented = true
+            }
             }
             // Search is a Desktop 2 feature — present in the layout,
             // disabled with the reason rather than fake-working.
@@ -482,6 +519,7 @@ struct RailView: View {
             // the one icon with no words at all). The button
             // itself stays disabled; the wrapper carries the
             // hover, so the bubble arrives anyway.
+            if showSearch {
             ZStack {
                 Button {
                 } label: {
@@ -501,30 +539,37 @@ struct RailView: View {
                 }
             }
             .accessibilityLabel("Search")
+            }
+            if showJobs {
             railButton(symbol: "checklist", label: "Jobs",
                        help: "Jobs — everything GUS has run, newest first: state, cost in dollars, outcome, and the settlement receipt for each job.",
                        selected: model.section == .jobs) {
                 model.section = .jobs
+            }
             }
             // Approvals & history as a section (GUI polish,
             // 2026-11-16): the pending queue and its resolution
             // history, badged with the parked count — which is
             // also what keeps parked approvals visible when the
             // window is narrow and the right sidebar is folded.
+            if showApprovals {
             railButton(symbol: "doc.text", label: "Approvals",
                        help: "Approvals — consequential actions parked for your yes or no, with the history of how past ones were resolved. The badge counts what's waiting.",
                        selected: model.section == .approvals,
                        badge: model.approvals.count) {
                 model.section = .approvals
             }
+            }
+            if showGateways {
             railButton(symbol: "square.grid.2x2", label: "Gateways",
                        help: "Gateways — the connections on file: model provider, the Agent-Shield gate, Telegram, the Mac bridge, delegates, and the Governor's caps.",
                        selected: model.section == .gateways) {
                 model.section = .gateways
             }
+            }
             if boardEnabled {
                 railButton(symbol: "list.bullet.rectangle", label: "Endeavor board",
-                           help: "Endeavor board — full board and intake portal, full-width or popped to the side panel (Settings → General). Clicking any other rail item moves away; nothing traps you here. Connect with your personal Portal token; no token, no data.",
+                           help: "Endeavor board — the full Portal board embedded in the main pane, or the glance popped to the side panel beside Chat (Settings → General). The highlights strip across the top pulls down into the full board. Your Portal token powers the glance and highlights; the web board carries its own sign-in.",
                            selected: model.section == .board
                                || (boardPlacement == "side" && boardSideVisible)) {
                     if boardPlacement == "side" {
@@ -542,6 +587,7 @@ struct RailView: View {
             // headline, and the rail was the one surface
             // that didn't carry it. The same destination as
             // the top bar's Protection button.
+            if showShield {
             railButton(symbol: "shield.fill", label: "Shield",
                        help: "Shield — the protection home: Governor enforcement, the Shield gate, budget, and the rest of the posture on one screen (Settings → Protection). The D-number badge on the icon is this Mac's DEFCON level right now, the same readout the top bar carries.",
                        selected: model.section == .settings && model.settingsSection == .protection,
@@ -549,12 +595,15 @@ struct RailView: View {
                 model.settingsSection = .protection
                 model.section = .settings
             }
+            }
+            if showNewChat {
             Divider()
                 .frame(width: 30)
             railButton(symbol: "square.and.pencil", label: "New chat",
                        help: "New chat — jump to Chat with the composer focused, ready for a fresh message.",
                        selected: false) {
                 model.newChat()
+            }
             }
             Spacer()
             // The bottom hamburger (v0.75.0, the operator's

@@ -2,8 +2,9 @@ import Security
 import SwiftUI
 import WebKit
 
-/// Endeavor board + intake portal (v0.100.1), Mac mirror of
-/// the iPhone Board tab — additive and toggle-gated
+/// Endeavor board + intake portal (v0.100.1; main pane =
+/// full Portal board, glance = side panel, v0.100.10) —
+/// additive and toggle-gated
 /// (`gus.board.enabled`, default ON; the sidebar tab carries
 /// its own off switch, and off = exactly v0.99.1). Chat,
 /// calls and brains never import this file.
@@ -259,16 +260,268 @@ struct MacBoardClient {
     }
 }
 
+/// One stats card (P1 / waiting / overdue / done / revenue),
+/// shared by the side-glance banner and the top highlights
+/// strip so the two surfaces can never disagree (v0.100.10).
+struct MacBoardStatCard: Identifiable {
+    let value: String
+    let label: String
+    let color: Color
+    var id: String { label }
+}
+
+enum MacBoardStats {
+    static func cards(from rows: [MacBoardRow]) -> [MacBoardStatCard] {
+        let open = rows.filter { !$0.isDone }
+        let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
+        let today = fmt.string(from: Date())
+        func money(_ v: Double) -> String {
+            v == 0 ? "$0" : "$" + NumberFormatter.localizedString(
+                from: NSNumber(value: v), number: .decimal)
+        }
+        return [
+            MacBoardStatCard(
+                value: "\(open.filter { ($0.priority ?? 9) <= 1 }.count)",
+                label: "P1 OPEN", color: .red),
+            MacBoardStatCard(
+                value: "\(open.filter { $0.isBlockerish }.count)",
+                label: "WAITING / BLOCKED", color: .orange),
+            MacBoardStatCard(
+                value: "\(open.filter { ($0.due_date ?? "9999") < today }.count)",
+                label: "OVERDUE", color: .primary),
+            MacBoardStatCard(
+                value: "\(rows.filter { $0.isDone }.count)",
+                label: "DONE", color: .green),
+            MacBoardStatCard(
+                value: money(rows.compactMap { $0.revenuePotential }.reduce(0, +)),
+                label: "REVENUE POTENTIAL", color: .primary),
+            MacBoardStatCard(
+                value: money(rows.compactMap { $0.revenueActual }.reduce(0, +)),
+                label: "REVENUE ACTUAL", color: .green),
+        ]
+    }
+
+    static func oneLine(from rows: [MacBoardRow]) -> String {
+        cards(from: rows)
+            .map { "\($0.value) \($0.label.lowercased())" }
+            .joined(separator: " · ")
+    }
+}
+
+struct MacBoardStatCardsView: View {
+    let cards: [MacBoardStatCard]
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(cards) { card in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(card.value).font(.title3).fontWeight(.bold)
+                            .foregroundColor(card.color)
+                        Text(card.label).font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(10)
+                    .frame(minWidth: 104, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.primary.opacity(0.06)))
+                }
+            }
+        }
+    }
+}
+
+/// Top highlights strip (v0.100.10, Glenn's screenshots): the
+/// board's numbers across the top of the Mac window, below
+/// the chat header — P1 / waiting / overdue / done / revenue
+/// cards, pull down (drag the header, or the chevron) to
+/// expand into the full embedded Portal board, minimize to
+/// one line, or hide. State persists
+/// (`gus.board.highlightsState`: hidden / minimized /
+/// expanded / full; default expanded) and so does the
+/// always-at-top pin (`gus.board.highlightsAlwaysTop`,
+/// default on: every section; off: Chat only). Hidden is
+/// never a strand: Settings → General and the board pane
+/// both bring it back.
+struct BoardHighlightsStrip: View {
+    var onOpenBoardMain: () -> Void = {}
+    @AppStorage("gus.board.highlightsState") private var state = "expanded"
+    @AppStorage("gus.board.highlightsAlwaysTop") private var alwaysTop = true
+    @State private var rows: [MacBoardRow] = []
+    @State private var allRows: [MacBoardRow] = []
+    @State private var loading = false
+    @State private var errorText: String?
+    @State private var connected = MacBoardSettings.isConnected
+    @State private var reloadToken = 0
+
+    private var statsSource: [MacBoardRow] { allRows.isEmpty ? rows : allRows }
+
+    var body: some View {
+        Group {
+            if state != "hidden" {
+                VStack(alignment: .leading, spacing: 6) {
+                    header
+                    content
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(GusTheme.surfaceMuted.opacity(0.45))
+                .overlay(alignment: .bottom) { Divider() }
+            }
+        }
+        .task { if connected { await load() } }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Endeavor board highlights").font(.caption).fontWeight(.semibold)
+            if connected && !statsSource.isEmpty {
+                Text("\(statsSource.count) rows").font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            Button {
+                alwaysTop.toggle()
+            } label: {
+                Image(systemName: alwaysTop ? "pin.fill" : "pin")
+            }
+            .help(alwaysTop
+                ? "Pinned at the top of every section. Click to show highlights in Chat only."
+                : "Highlights show in Chat only. Click to pin them at the top of every section.")
+            if connected {
+                Button { Task { await load() } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help("Refresh the board numbers")
+            }
+            if state == "full" {
+                Button("Open in main pane") { onOpenBoardMain() }
+            }
+            if state != "minimized" {
+                Button { shrinkStep() } label: {
+                    Image(systemName: "chevron.up")
+                }
+                .help(state == "full"
+                    ? "Minimize the full board back to the highlights cards"
+                    : "Minimize highlights to one line")
+            }
+            if state != "full" {
+                Button { expandStep() } label: {
+                    Image(systemName: "chevron.down")
+                }
+                .help(state == "minimized"
+                    ? "Expand highlights to the stats cards"
+                    : "Pull down: expand to the full Endeavor board")
+            }
+            Button { state = "hidden" } label: {
+                Image(systemName: "xmark")
+            }
+            .help("Hide highlights — Settings → General (or the board pane) brings them back")
+        }
+        .font(.caption)
+        .buttonStyle(.borderless)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    if value.translation.height > 40 {
+                        expandStep()
+                    } else if value.translation.height < -40 {
+                        shrinkStep()
+                    }
+                }
+        )
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if state == "full" {
+            VStack(spacing: 4) {
+                BoardPortalWebView(urlString: MacBoardSettings.portalURL,
+                                   reloadToken: reloadToken)
+                    .frame(height: 440)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                HStack {
+                    Text("Full Endeavor board — filters, views, columns and buttons are the Portal's own.")
+                        .font(.caption2).foregroundColor(.secondary)
+                    Spacer()
+                    Button("Reload board") { reloadToken += 1 }
+                        .font(.caption2).buttonStyle(.borderless)
+                }
+            }
+        } else if !connected {
+            HStack(spacing: 10) {
+                Text("Connect your Endeavor board to see P1, waiting, overdue, done and revenue here.")
+                    .font(.caption).foregroundColor(.secondary)
+                Button("Connect") { onOpenBoardMain() }
+                    .font(.caption).buttonStyle(.borderless)
+            }
+        } else if let errorText {
+            Text(errorText).font(.caption).foregroundColor(.red)
+        } else if state == "minimized" {
+            Text(loading && statsSource.isEmpty
+                 ? "Loading board highlights…"
+                 : MacBoardStats.oneLine(from: statsSource))
+                .font(.caption2).foregroundColor(.secondary)
+                .lineLimit(2)
+        } else if loading && statsSource.isEmpty {
+            Text("Loading board highlights…")
+                .font(.caption).foregroundColor(.secondary)
+        } else {
+            MacBoardStatCardsView(cards: MacBoardStats.cards(from: statsSource))
+        }
+    }
+
+    /// Pull-down steps: minimized → expanded (cards) → full
+    /// (the embedded Portal board). Dragging up walks back;
+    /// hiding is always the explicit ✕, never a drag.
+    private func expandStep() {
+        state = state == "minimized" ? "expanded" : "full"
+    }
+
+    private func shrinkStep() {
+        state = state == "full" ? "expanded" : "minimized"
+    }
+
+    private func load() async {
+        loading = true
+        defer { loading = false }
+        connected = MacBoardSettings.isConnected
+        guard connected else { return }
+        do {
+            rows = try await MacBoardClient().activeRows()
+            allRows = (try? await MacBoardClient().allRows()) ?? rows
+            errorText = nil
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+}
+
+/// The board destination (v0.100.10): the MAIN pane defaults
+/// to the embedded FULL Portal board web view — filters,
+/// views, columns, buttons and bottom tabs are the Portal's
+/// own, full features, not the native glance list. The
+/// glance (blockers / waiting / claim / release, the
+/// iOS-like summary) is the SIDE-PANEL mode: pop it beside
+/// Chat while you talk, expand back to the full board in
+/// the main pane. Intake rides the same main pane. The
+/// Portal token still gates the native glance/stats; the
+/// web board carries its own sign-in session.
 struct BoardTabView: View {
     /// Toggle back-out hook: turning Board off returns to
     /// Chat (the rail entry disappears with the toggle).
     var onDisable: (() -> Void)? = nil
     @AppStorage("gus.board.enabled") private var boardEnabled = true
-    /// v0.100.7: stats banner full/mini/hidden, persisted;
-    /// placement main/side (side = glance panel beside Chat).
+    /// Stats banner full/mini/hidden in the side glance,
+    /// persisted; placement main/side (side = glance panel
+    /// beside Chat).
     @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
     @AppStorage("gus.board.placement") private var placement = "main"
     @AppStorage("gus.board.sideVisible") private var sideVisible = true
+    @AppStorage("gus.board.highlightsState") private var highlightsState = "expanded"
+    /// Main-pane surface: "portal" (the full board, the
+    /// default) or "intake". Persisted, so reopening the
+    /// board lands where you left it.
+    @AppStorage("gus.board.mainSurface") private var mainSurface = "portal"
     var compact = false
     var onPopToSide: (() -> Void)? = nil
     var onExpandMain: (() -> Void)? = nil
@@ -280,7 +533,7 @@ struct BoardTabView: View {
     @State private var receiptText: String?
     @State private var tokenDraft = ""
     @State private var connected = MacBoardSettings.isConnected
-    @State private var webURL: String?
+    @State private var showConnect = false
 
     private var blockers: [MacBoardRow] {
         rows.filter { $0.isBlockerish || ($0.priority ?? 9) <= 1 }
@@ -290,26 +543,10 @@ struct BoardTabView: View {
         rows.filter { $0.todo_owner != nil && $0.isBlockerish }
     }
     private var statsSource: [MacBoardRow] { allRows.isEmpty ? rows : allRows }
-    private var todayString: String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
-    }
-    private var statCards: [(String, String, Color)] {
-        let open = statsSource.filter { !$0.isDone }
-        let potential = statsSource.compactMap { $0.revenuePotential }.reduce(0, +)
-        let actual = statsSource.compactMap { $0.revenueActual }.reduce(0, +)
-        func money(_ v: Double) -> String {
-            v == 0 ? "$0" : "$" + NumberFormatter.localizedString(
-                from: NSNumber(value: v), number: .decimal)
-        }
-        return [
-            ("\(open.filter { ($0.priority ?? 9) <= 1 }.count)", "P1 OPEN", .red),
-            ("\(open.filter { $0.isBlockerish }.count)", "WAITING / BLOCKED", .orange),
-            ("\(open.filter { ($0.due_date ?? "9999") < todayString }.count)", "OVERDUE", .primary),
-            ("\(statsSource.filter { $0.isDone }.count)", "DONE", .green),
-            (money(potential), "REVENUE POTENTIAL", .primary),
-            (money(actual), "REVENUE ACTUAL", .green),
-        ]
+    private var mainURL: String {
+        mainSurface == "intake"
+            ? MacBoardSettings.intakeURL
+            : MacBoardSettings.portalURL
     }
 
     @ViewBuilder
@@ -330,27 +567,12 @@ struct BoardTabView: View {
                     .fixedSize()
                 }
                 if statsBanner == "mini" {
-                    Text(statCards.map { "\($0.0) \($0.1.lowercased())" }
-                        .joined(separator: " · "))
+                    Text(MacBoardStats.oneLine(from: statsSource))
                         .font(.caption2).foregroundColor(.secondary)
                         .lineLimit(2)
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Array(statCards.enumerated()), id: \.offset) { _, card in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(card.0).font(.title3).fontWeight(.bold)
-                                        .foregroundColor(card.2)
-                                    Text(card.1).font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
-                                .padding(10)
-                                .frame(minWidth: 104, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.primary.opacity(0.06)))
-                            }
-                        }
-                    }
+                    MacBoardStatCardsView(
+                        cards: MacBoardStats.cards(from: statsSource))
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -360,59 +582,19 @@ struct BoardTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Endeavor board").font(.headline)
-                Spacer()
-                if connected {
-                    Button { Task { await load() } } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            .padding(12)
-            HStack(spacing: 10) {
-                if compact {
-                    Button("Expand to main pane") {
-                        placement = "main"; onExpandMain?()
-                    }
-                } else {
-                    Button("Pop to side panel") {
-                        placement = "side"; sideVisible = true; onPopToSide?()
-                    }
-                }
-                if statsBanner == "hidden" {
-                    Button("Show stats") { statsBanner = "full" }
-                }
-                Spacer()
-            }
-            .font(.caption).buttonStyle(.borderless)
-            .padding(.horizontal, 12).padding(.bottom, 8)
+            headerBar
             Divider()
-            statsBannerView
-            if let webURL {
-                VStack(spacing: 0) {
-                    HStack {
-                        Button("‹ Endeavor board glance") { self.webURL = nil }
-                            .buttonStyle(.borderless)
-                        Spacer()
-                        Button { reloadToken += 1 } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Reload")
-                        if let url = URL(string: webURL) {
-                            Link("Open in browser", destination: url)
-                        }
-                    }
-                    .padding(8)
-                    BoardPortalWebView(urlString: webURL, reloadToken: reloadToken)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if compact {
+                statsBannerView
+                if !connected || showConnect {
+                    connectState
+                } else {
+                    glanceList
                 }
-            } else if !connected {
+            } else if showConnect {
                 connectState
             } else {
-                glanceList
+                mainWebSurface
             }
             Divider()
             Toggle("Show Endeavor board (Settings → General brings it back)", isOn: Binding(
@@ -424,25 +606,131 @@ struct BoardTabView: View {
         .task { if connected { await load() } }
     }
 
+    private var headerBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(compact ? "Endeavor board glance" : "Endeavor board")
+                    .font(.headline)
+                Spacer()
+                if connected {
+                    Button { Task { await load() } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Refresh the glance and stats")
+                }
+            }
+            HStack(spacing: 10) {
+                if compact {
+                    Button("Expand to main pane") {
+                        placement = "main"; onExpandMain?()
+                    }
+                    .help("Expand to the full Endeavor board in the main pane")
+                    if statsBanner == "hidden" {
+                        Button("Show stats") { statsBanner = "full" }
+                    }
+                } else {
+                    Button {
+                        mainSurface = "portal"; showConnect = false
+                    } label: {
+                        Text("Full board")
+                            .fontWeight(mainSurface == "portal" && !showConnect
+                                        ? .semibold : .regular)
+                    }
+                    .help("The full Portal board, embedded — filters, views, columns, buttons, bottom tabs")
+                    Button {
+                        mainSurface = "intake"; showConnect = false
+                    } label: {
+                        Text("Intake portal")
+                            .fontWeight(mainSurface == "intake" && !showConnect
+                                        ? .semibold : .regular)
+                    }
+                    Button("Pop to side panel") {
+                        placement = "side"; sideVisible = true; onPopToSide?()
+                    }
+                    .help("Pop the glance (blockers, waiting, claim/release) to the side panel beside Chat; expand back here any time")
+                    Button(connected ? "Token ✓" : "Connect token") {
+                        showConnect.toggle()
+                    }
+                    .help("The Portal token powers the native glance and highlights; the web board above carries its own sign-in")
+                    if highlightsState == "hidden" {
+                        Button("Show highlights") { highlightsState = "expanded" }
+                    }
+                    Spacer()
+                    Button { reloadToken += 1 } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .help("Reload the embedded board")
+                    if let url = URL(string: mainURL) {
+                        Link("Open in browser", destination: url)
+                    }
+                }
+                if compact { Spacer() }
+            }
+            .font(.caption).buttonStyle(.borderless)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    /// The main pane: the full Portal board (or Intake),
+    /// embedded full-size by default. Without a token the
+    /// web board still opens (its own sign-in); a slim bar
+    /// names what the token adds and where to paste it.
+    private var mainWebSurface: some View {
+        VStack(spacing: 0) {
+            if !connected {
+                HStack(spacing: 10) {
+                    Text("Full board below — sign in on the page if it asks. The glance and highlights need your Portal token.")
+                        .font(.caption).foregroundColor(.secondary)
+                    Button("Connect token") { showConnect = true }
+                        .font(.caption).buttonStyle(.borderless)
+                    Spacer()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                Divider()
+            }
+            BoardPortalWebView(urlString: mainURL, reloadToken: reloadToken)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     private var connectState: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Connect your Endeavor board").font(.subheadline).fontWeight(.semibold)
-            Text("Paste your personal Portal token. It lives in this Mac's Keychain — never in the app, never shown back. Google sign-in replaces this once the server wires it. Until you connect, no board data is shown.")
+            Text("Paste your personal Portal token. It lives in this Mac's Keychain — never in the app, never shown back. It powers the native glance and the highlights strip; the full web board carries its own sign-in. Google sign-in replaces this once the server wires it. Until you connect, no glance data is shown.")
                 .font(.caption)
                 .foregroundColor(.secondary)
             SecureField("Portal token", text: $tokenDraft)
-            Button("Connect") {
-                MacBoardSettings.token = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                tokenDraft = ""
-                connected = MacBoardSettings.isConnected
-                Task { await load() }
+            HStack(spacing: 10) {
+                Button("Connect") {
+                    MacBoardSettings.token = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    tokenDraft = ""
+                    connected = MacBoardSettings.isConnected
+                    showConnect = false
+                    Task { await load() }
+                }
+                .disabled(tokenDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                if !compact {
+                    Button("Back to full board") { showConnect = false }
+                        .buttonStyle(.borderless)
+                }
+                if connected {
+                    Button("Disconnect Endeavor board", role: .destructive) {
+                        MacBoardSettings.token = ""
+                        rows = []
+                        allRows = []
+                        connected = false
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
-            .disabled(tokenDraft.trimmingCharacters(in: .whitespaces).isEmpty)
             Spacer()
         }
         .padding(12)
     }
 
+    /// The side-panel glance: the iOS-like summary beside
+    /// Chat — blockers, waiting, claim/release with receipts.
     private var glanceList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -456,17 +744,25 @@ struct BoardTabView: View {
                 section("Waiting on you", waiting)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("FULL VIEWS").font(.caption2).foregroundColor(.secondary)
-                    Button("Open full Endeavor board (web, full features)") { webURL = MacBoardSettings.portalURL }
-                    Button("Open Intake portal") { webURL = MacBoardSettings.intakeURL }
+                    Button("Open full Endeavor board (web, full features)") {
+                        mainSurface = "portal"
+                        placement = "main"
+                        onExpandMain?()
+                    }
+                    Button("Open Intake portal") {
+                        mainSurface = "intake"
+                        placement = "main"
+                        onExpandMain?()
+                    }
                     Button("Disconnect Endeavor board", role: .destructive) {
                         MacBoardSettings.token = ""
                         rows = []
+                        allRows = []
                         connected = false
                     }
                 }
             }
             .padding(20)
-            .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .overlay { if loading { ProgressView() } }
