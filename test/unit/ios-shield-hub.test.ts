@@ -127,7 +127,7 @@ test("hub: toggles write ShieldSettings' own keys — no parallel state", () => 
 
 test("tabs: three roots, Settings gone, Shield tab is the hub", () => {
   const assertions = rootView.match(/\.toolbar\(\.visible, for: \.tabBar\)/g) ?? [];
-  assert.equal(assertions.length, 3, "one visibility assertion per tab root");
+  assert.equal(assertions.length, 4, "one visibility assertion per tab root (v0.100.0 adds Board)");
   assert.ok(!rootView.includes('Label("Settings", systemImage: "gearshape")'),
     "the Settings tab item must be gone");
   assert.ok(rootView.includes("ShieldHubView()"), "the Shield tab hosts the hub");

@@ -19,6 +19,7 @@ struct SettingsView: View {
     /// The voice audition's state (v0.33.0) — observed so
     /// a failed preview's words land under the voice list.
     @ObservedObject private var preview = VoicePreviewPlayer.shared
+    @AppStorage("gus.board.enabled") private var boardEnabled = true
     @State private var coreAddress = GUSSettings.baseURLString
     @State private var coreToken = GUSSettings.token
     @State private var engineKind: SpeechEngineKind = .preferred
@@ -1087,6 +1088,17 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func accountSection(_ query: String) -> some View {
+                // v0.100.0: Board & intake toggle — the
+                // back-out switch. Off hides the Board tab
+                // entirely; GUS is then exactly v0.99.1.
+                Section {
+                    Toggle("Board & intake tab", isOn: $boardEnabled)
+                    Text("Your Endeavor board and intake portal inside GUS. Connect with your personal Portal token in the Board tab; it lives in this iPhone's Keychain. Off = no Board tab, nothing else changes.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor")))
+
                 Section {
                     Button(role: .destructive) {
                         Task { await model.signOut() }

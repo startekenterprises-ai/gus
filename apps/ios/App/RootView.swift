@@ -48,6 +48,9 @@ struct RootView: View {
     /// pick in the Personas tab can land in Chat, the same
     /// landing a sheet pick gives by dismissing.
     @State private var selectedTab = 0
+    /// v0.100.0: Board & intake tab toggle (default ON;
+    /// Settings → General flips it off = full back-out).
+    @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.shield.enabled") private var shieldEnabled = true
     @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
 
@@ -138,6 +141,15 @@ struct RootView: View {
                     .toolbar(.visible, for: .tabBar)
                     .tabItem { Label("Personas", systemImage: "person.2") }
                     .tag(2)
+                    // v0.100.0: Board & intake — additive,
+                    // toggle-gated. Disconnected shows a
+                    // connect state and no data.
+                    if boardEnabled {
+                        BoardView()
+                            .toolbar(.visible, for: .tabBar)
+                            .tabItem { Label("Board", systemImage: "list.bullet.rectangle") }
+                            .tag(3)
+                    }
                 }
                 .tabBarNeverMinimizes()
                 // Kokoro prepares itself (Glenn, 2026-11-20 —
