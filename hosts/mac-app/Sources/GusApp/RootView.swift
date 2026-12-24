@@ -124,7 +124,7 @@ struct RootView: View {
                             case .gateways:
                                 GatewaysView(model: model)
                             case .board:
-                                // Full-width main pane (v0.100.3):
+                                // Full-width main pane (v0.100.4):
                                 // glance + embedded Portal/Intake
                                 // get the whole content column.
                                 BoardTabView(onDisable: { model.section = .chat })

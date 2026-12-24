@@ -183,6 +183,11 @@ struct PanelApprovalHistoryEntry: Decodable, Identifiable, Equatable {
 struct PanelActionResult: Decodable {
     var ok: Bool
     var detail: String
+    /// v0.100.4 Gmail browser connect.
+    var authUrl: String?
+    var flowId: String?
+    var state: String?
+    var email: String?
     /// v0.98.0 dataset-builder preview (redacted, truncated).
     var preview: [Preview]?
     var counts: Counts?
@@ -575,12 +580,13 @@ struct PanelHelpResponse: Decodable {
     var entries: [PanelHelpEntry]
 }
 
-/// v0.100.3 Gmail accounts (GET /api/gmail/accounts) — presence
+/// v0.100.4 Gmail accounts (GET /api/gmail/accounts) — presence
 /// and permission choices only; credential values never cross.
 struct PanelGmailAccounts: Decodable {
     var accounts: [Account]
     var defaultAccountId: String?
     var legacyConnected: Bool
+    var oauthClientConfigured: Bool?
     var hardLines: [String]
 
     struct Account: Decodable, Identifiable {

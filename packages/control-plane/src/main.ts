@@ -74,6 +74,7 @@ import {
   GMAIL_HARD_LINES, GMAIL_OAUTH_SECRET, defaultGmailPermissions,
   gmailAccountId, gmailCredentialHealth, gmailVaultNameFor, runGmailAdmin,
 } from "./gmail.js";
+import { GmailOAuthFlow, GMAIL_OAUTH_CLIENT_SECRET } from "./gmail-oauth.js";
 import { cleanupBatchRecord, GmailCleanupManifestStore, runGmailCleanupAdmin } from "./gmail-cleanup.js";
 import { runGmailCleanupProposalsAdmin } from "./gmail-cleanup-proposals.js";
 import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmail-cleanup-scheduler.js";
@@ -164,9 +165,11 @@ if (process.argv[2] === "vault-admin") {
 // blocked senders). Constructed before the gmail-admin branch so the
 // CLI can report/revoke against the same file the service maintains.
 const gmailDirectory = new GmailDirectory(`${stateDir}/gmail-directory.json`);
-// v0.100.3: named Gmail accounts registry (labels/permissions only,
+// v0.100.4: named Gmail accounts registry (labels/permissions only,
 // never secrets — each account's OAuth material is its own vault entry).
 const gmailAccounts = new GmailAccountStore(`${stateDir}/gmail-accounts.json`);
+// v0.100.4: pending browser-connect flows (loopback PKCE).
+const gmailOAuthFlows = new Map<string, GmailOAuthFlow>();
 
 if (process.argv[2] === "gmail-admin") {
   const rest = process.argv.slice(3);
@@ -1162,7 +1165,7 @@ const panelBackend: PanelBackend = {
     console.log(`[app-permissions] mail=${clean.mail} messages=${clean.messages} notes=${clean.notes} shareNewMessages=${clean.shareNewMessages} (operator Settings change, receipted in policy.json)`);
     return { ok: true, detail: `App permissions saved — Mail: ${clean.mail}, Messages: ${clean.messages}, Notes: ${clean.notes}${clean.shareNewMessages ? ", new messages shared" : ""}. Live on the next action. Apps set to Off are blocked outright; Read only blocks sends and changes.` };
   },
-  // v0.100.3 Gmail accounts. Operator Settings surface: setup
+  // v0.100.4 Gmail accounts. Operator Settings surface: setup
   // fields go straight into the vault and are never echoed,
   // logged, or shown back. Disconnect removes that account's
   // vault entry and leaves a receipt line (names only).
@@ -1178,6 +1181,7 @@ const panelBackend: PanelBackend = {
       })),
       defaultAccountId: data.defaultAccountId,
       legacyConnected: vault.has(GMAIL_OAUTH_SECRET),
+      oauthClientConfigured: vault.has(GMAIL_OAUTH_CLIENT_SECRET),
       hardLines: [...GMAIL_HARD_LINES],
     };
   },
@@ -1211,6 +1215,64 @@ const panelBackend: PanelBackend = {
     return { ok: true, detail: health.healthy
       ? `Gmail account "${label || email}" connected and verified — Google accepted the credential. It lives in the vault and is never shown back.`
       : `Gmail account "${label || email}" saved to the vault, but the test failed: ${health.detail} Fix the Google side, then tap Test connection.` };
+  },
+  gmailSaveOAuthClient: async (input) => {
+    if (!input.clientId.trim() || !input.clientSecret.trim()) {
+      return { ok: false, detail: "Both the client ID and client secret are needed for the one-time Google setup. Nothing was stored." };
+    }
+    try {
+      vault.add(GMAIL_OAUTH_CLIENT_SECRET, JSON.stringify({
+        client_id: input.clientId.trim(), client_secret: input.clientSecret.trim(),
+      }));
+    } catch (e) {
+      return { ok: false, detail: `Could not store the OAuth client in the vault: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    return { ok: true, detail: "One-time Google setup saved to the vault. From here, Add an account just pops your browser to Google's account chooser — pick the account, done." };
+  },
+  gmailOAuthStart: async () => {
+    const client = vault.withSecret(GMAIL_OAUTH_CLIENT_SECRET, (v) => {
+      try { return JSON.parse(v) as { client_id?: string; client_secret?: string }; }
+      catch { return {}; }
+    });
+    if (!client?.client_id || !client?.client_secret) {
+      return { ok: false, detail: "One-time Google setup first: create the StarTek OAuth client in Google Cloud (steps in Advanced below) and paste its ID/secret once. After that, Add an account is just the browser account chooser." };
+    }
+    const flow = new GmailOAuthFlow({
+      clientId: client.client_id, clientSecret: client.client_secret,
+      onConnected: async ({ refreshToken, email }) => {
+        const id = gmailAccountId(email);
+        const vaultName = gmailVaultNameFor(id);
+        vault.add(vaultName, JSON.stringify({
+          client_id: client.client_id, client_secret: client.client_secret,
+          refresh_token: refreshToken,
+        }));
+        const existing = gmailAccounts.load().accounts.find((a) => a.id === id);
+        gmailAccounts.upsert({
+          id, label: existing?.label ?? email, email, vaultName,
+          permissions: existing?.permissions ?? defaultGmailPermissions(),
+          backgroundSync: existing?.backgroundSync ?? false,
+        }, !gmailAccounts.load().defaultAccountId);
+        appendFileSync(`${stateDir}/gmail-receipts.jsonl`,
+          JSON.stringify({ ts: Date.now(), kind: "gmail-account", action: "connect-browser", account: id, label: email }) + "\n");
+        const health = await gmailCredentialHealth(vault, undefined, vaultName);
+        return health.healthy
+          ? `Gmail account ${email} connected and verified — Google accepted the credential. It lives in the vault and is never shown back.`
+          : `Gmail account ${email} saved to the vault, but the test failed: ${health.detail} Tap Test connection on its card.`;
+      },
+    });
+    try {
+      const authUrl = await flow.start();
+      gmailOAuthFlows.set(flow.id, flow);
+      return { ok: true, detail: "Opening your browser to Google's account chooser…", authUrl, flowId: flow.id };
+    } catch (e) {
+      return { ok: false, detail: `Could not start the browser sign-in: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  },
+  gmailOAuthStatus: (flowId) => {
+    const flow = gmailOAuthFlows.get(flowId);
+    if (!flow) return { ok: false, detail: "That sign-in flow is gone (expired or already finished). Tap Add an account to try again.", state: "error" };
+    if (flow.state !== "pending") gmailOAuthFlows.delete(flowId);
+    return { ok: flow.state === "done", detail: flow.detail, state: flow.state, email: flow.email };
   },
   gmailTestAccount: async (id) => {
     const account = gmailAccounts.load().accounts.find((a) => a.id === id);

@@ -235,7 +235,7 @@ final class SettingsModel: ObservableObject {
     @Published var typeTextDraft = ""
     @Published var typeTextConfirming = false
     @Published var typeCredentialConfirmed = false
-    // v0.100.3 Gmail accounts (Connectors > Productivity).
+    // v0.100.4 Gmail accounts (Connectors > Productivity).
     // Setup drafts are cleared the moment they are sent to the
     // vault; they are never stored or shown back.
     @Published var gmail: PanelGmailAccounts?
@@ -247,6 +247,9 @@ final class SettingsModel: ObservableObject {
     @Published var gmailMakeDefault = true
     @Published var gmailShowSetup = false
     @Published var gmailDisconnectAllConfirming = false
+    @Published var gmailOAuthClientId = ""
+    @Published var gmailOAuthClientSecret = ""
+    @Published var gmailConnecting = false
     @Published var gmailDisconnectConfirmingId: String?
     // v0.97.1 Train Your GUS drafts (plain form, no terminal).
     @Published var trainUseCase = "general"
@@ -666,7 +669,7 @@ final class SettingsModel: ObservableObject {
         ])
     }
 
-    // MARK: Gmail accounts (v0.100.3)
+    // MARK: Gmail accounts (v0.100.4)
 
     func gmailAddAccount() {
         let body: [String: Any] = [
@@ -681,6 +684,73 @@ final class SettingsModel: ObservableObject {
         // live in the vault now, never in this form.
         gmailClientId = ""; gmailClientSecret = ""; gmailRefreshToken = ""
         act("/api/gmail/accounts", body: body)
+    }
+
+    /// One-time StarTek OAuth client (Advanced): paste once,
+    /// straight to vault, drafts cleared immediately.
+    func gmailSaveOAuthClient() {
+        let body: [String: Any] = [
+            "clientId": gmailOAuthClientId.trimmingCharacters(in: .whitespacesAndNewlines),
+            "clientSecret": gmailOAuthClientSecret.trimmingCharacters(in: .whitespacesAndNewlines),
+        ]
+        gmailOAuthClientId = ""; gmailOAuthClientSecret = ""
+        act("/api/gmail/oauth/client", body: body)
+    }
+
+    /// Muse-style Add an account: core starts a PKCE
+    /// loopback flow, we pop the default browser to
+    /// Google's account chooser, then poll until done.
+    func gmailConnectInBrowser() {
+        gmailConnecting = true
+        notice = "Opening your browser to Google's account chooser…"
+        client.post("/api/gmail/oauth/start", jsonBody: [:]) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let r) where r.ok:
+                    if let raw = r.authUrl, let url = URL(string: raw),
+                       let flowId = r.flowId {
+                        NSWorkspace.shared.open(url)
+                        self.gmailPollOAuth(flowId: flowId, tries: 0)
+                    } else {
+                        self.gmailConnecting = false
+                        self.notice = "The core did not return a Google sign-in link. Nothing was connected."
+                    }
+                case .success(let r):
+                    self.gmailConnecting = false
+                    self.notice = r.detail
+                    self.load()
+                case .failure(let e):
+                    self.gmailConnecting = false
+                    self.notice = "Could not reach the panel: \(e.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func gmailPollOAuth(flowId: String, tries: Int) {
+        if tries > 150 {
+            gmailConnecting = false
+            notice = "Timed out waiting for the browser sign-in. Nothing was connected — try Add an account again."
+            load()
+            return
+        }
+        client.get("/api/gmail/oauth/status/\(flowId)",
+                   as: PanelActionResult.self) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success(let r) = result, r.state != "pending" {
+                    self.gmailConnecting = false
+                    self.notice = r.detail
+                    if r.ok { self.gmailShowSetup = false }
+                    self.load()
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    self.gmailPollOAuth(flowId: flowId, tries: tries + 1)
+                }
+            }
+        }
     }
 
     func gmailTest(_ id: String) { act("/api/gmail/accounts/\(id)/test") }

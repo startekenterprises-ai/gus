@@ -192,7 +192,7 @@ final class WatchSnapshotBuilder: ObservableObject {
             }
         }
 
-        // Endeavor board glance (v0.100.3): the phone
+        // Endeavor board glance (v0.100.4): the phone
         // fetches with its Keychain Portal token and
         // the wrist renders titles/counts only — no
         // token, no web portal on the Watch. Toggle

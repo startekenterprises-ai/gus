@@ -519,7 +519,7 @@ struct CallView: View {
         }
     }
 
-    // v0.100.3 archive fix: body split into distinct
+    // v0.100.4 archive fix: body split into distinct
     // sub-expressions (stage / lifecycle / presentation
     // helpers below) after the v0.100.1 captions
     // observers pushed the monolithic NavigationStack

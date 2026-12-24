@@ -71,7 +71,7 @@ struct MacBoardRow: Decodable, Identifiable {
         title.uppercased().hasPrefix("BLOCKER:") || title.uppercased().hasPrefix("DECISION:")
     }
 
-    // Tolerant decode (v0.100.3, Glenn field error "data
+    // Tolerant decode (v0.100.4, Glenn field error "data
     // couldn't be read because it isn't in the correct
     // format" after pasting a fresh Portal token): the
     // Portal wraps rows in an ok/result envelope and

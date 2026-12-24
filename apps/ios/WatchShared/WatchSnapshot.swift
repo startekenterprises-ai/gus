@@ -78,7 +78,7 @@ struct WatchHighlight: Codable, Identifiable, Sendable {
     var id: Int { seq }
 }
 
-/// One Endeavor board row, wrist-sized (v0.100.3):
+/// One Endeavor board row, wrist-sized (v0.100.4):
 /// title and due date only — read-only basics. The
 /// Portal token never leaves the iPhone; the phone
 /// fetches with it and the wrist renders this.
@@ -156,7 +156,7 @@ struct WatchSnapshot: Codable, Sendable {
     let boardFontFamily: String?
     let boardFontSize: Double?
     let boardFontWeight: String?
-    /// Endeavor board glance (v0.100.3, Glenn: Watch
+    /// Endeavor board glance (v0.100.4, Glenn: Watch
     /// should see board basics): top blockers/decisions
     /// and waiting-on-you rows, computed on the iPhone
     /// from the Portal with the phone's token — no

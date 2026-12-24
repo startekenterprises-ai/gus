@@ -981,7 +981,7 @@ export class PanelServer {
       });
       return json(result.ok ? 200 : 400, result);
     }
-    // v0.100.3 Gmail accounts (operator tier only — none of these
+    // v0.100.4 Gmail accounts (operator tier only — none of these
     // paths is on the device surface). Setup fields go straight
     // to the vault in the backend; nothing echoes a value back.
     if (method === "GET" && path === "/api/gmail/accounts") {
@@ -997,6 +997,24 @@ export class PanelServer {
         refreshToken: String(body.refreshToken ?? ""), makeDefault: body.makeDefault === true,
       });
       return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/gmail/oauth/client") {
+      const body = await this.readJson(req);
+      if (!this.backend.gmailSaveOAuthClient) return json(501, { ok: false, detail: "Gmail browser connect isn't wired in this deployment." });
+      const result = await this.backend.gmailSaveOAuthClient({
+        clientId: String(body.clientId ?? ""), clientSecret: String(body.clientSecret ?? ""),
+      });
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/gmail/oauth/start") {
+      if (!this.backend.gmailOAuthStart) return json(501, { ok: false, detail: "Gmail browser connect isn't wired in this deployment." });
+      const result = await this.backend.gmailOAuthStart();
+      return json(result.ok ? 200 : 400, result);
+    }
+    const gmailOAuthStatus = path.match(/^\/api\/gmail\/oauth\/status\/([^/]+)$/);
+    if (method === "GET" && gmailOAuthStatus) {
+      if (!this.backend.gmailOAuthStatus) return json(501, { ok: false, detail: "Gmail browser connect isn't wired in this deployment." });
+      return json(200, this.backend.gmailOAuthStatus(decodeURIComponent(gmailOAuthStatus[1])));
     }
     if (method === "POST" && path === "/api/gmail/disconnect-all") {
       if (!this.backend.gmailDisconnectAll) return json(501, { ok: false, detail: "Gmail disconnect isn't wired in this deployment." });

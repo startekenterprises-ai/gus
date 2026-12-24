@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Endeavor board + intake portal (v0.100.3) — additive and
+/// Endeavor board + intake portal (v0.100.4) — additive and
 /// toggle-gated (Settings → Board & intake, `gus.board.enabled`,
 /// Board is a proper navigation destination: the glance is
 /// home, Full board / Intake PUSH full-screen inside this
@@ -55,7 +55,7 @@ struct BoardRow: Decodable, Identifiable {
         title.uppercased().hasPrefix("BLOCKER:") || title.uppercased().hasPrefix("DECISION:")
     }
 
-    // Tolerant decode (v0.100.3, Glenn field error "data
+    // Tolerant decode (v0.100.4, Glenn field error "data
     // couldn't be read because it isn't in the correct
     // format" after pasting a fresh Portal token): the
     // Portal wraps rows in an ok/result envelope and
@@ -380,7 +380,7 @@ struct BoardView: View {
     }
 }
 
-/// Pushed destinations inside the Board tab (v0.100.3).
+/// Pushed destinations inside the Board tab (v0.100.4).
 /// A push, not a sheet: the page stays put until the
 /// operator taps Back to the glance — nothing auto-dismisses.
 enum BoardDestination: Hashable {

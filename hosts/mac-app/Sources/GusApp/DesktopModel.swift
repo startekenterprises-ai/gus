@@ -77,7 +77,7 @@ final class DesktopModel: ObservableObject {
         case jobs
         case approvals
         case gateways
-        /// v0.100.3 (Glenn field): Board promoted from the
+        /// v0.100.4 (Glenn field): Board promoted from the
         /// narrow right sidebar to a main rail section —
         /// full-width pane, portals full-size.
         case board

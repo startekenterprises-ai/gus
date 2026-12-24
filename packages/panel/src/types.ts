@@ -183,7 +183,7 @@ export interface PanelAppPermissionsData {
   mail: string; messages: string; notes: string; shareNewMessages: boolean;
 }
 
-/** v0.100.3 Gmail multi-account (Settings > Connectors >
+/** v0.100.4 Gmail multi-account (Settings > Connectors >
  *  Productivity). Presence + choices only — credential values
  *  never cross this contract; setup fields travel one way in. */
 export interface PanelGmailAccountData {
@@ -199,6 +199,9 @@ export interface PanelGmailAccountsData {
   accounts: PanelGmailAccountData[];
   defaultAccountId?: string;
   legacyConnected: boolean;
+  /** One-time StarTek Google OAuth client on file? When
+   *  true, Add an account is pure browser chooser. */
+  oauthClientConfigured: boolean;
   hardLines: string[];
 }
 
@@ -992,7 +995,7 @@ export interface PanelBackend {
   setShieldPolicy(policy: PanelShieldPolicyData): Promise<PanelActionResult>;
   /** v0.96.0: save Mail/Messages/Notes app permissions. */
   setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
-  /** v0.100.3: Gmail accounts — list, add (fields straight to
+  /** v0.100.4: Gmail accounts — list, add (fields straight to
    *  vault), test, permissions, default, disconnect one/all. */
   gmailAccounts?(): PanelGmailAccountsData;
   gmailAddAccount?(input: { label: string; email: string; clientId: string;
@@ -1003,6 +1006,12 @@ export interface PanelBackend {
   gmailSetDefault?(id: string): Promise<PanelActionResult>;
   gmailDisconnect?(id: string): Promise<PanelActionResult>;
   gmailDisconnectAll?(): Promise<PanelActionResult>;
+  /** v0.100.4 browser connect: save the one-time OAuth
+   *  client, start a PKCE loopback flow (returns the
+   *  Google auth URL for the Mac to open), poll status. */
+  gmailSaveOAuthClient?(input: { clientId: string; clientSecret: string }): Promise<PanelActionResult>;
+  gmailOAuthStart?(): Promise<PanelActionResult & { authUrl?: string; flowId?: string }>;
+  gmailOAuthStatus?(flowId: string): PanelActionResult & { state?: string; email?: string };
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
   imessageTestSend?(handle: string): Promise<PanelActionResult>;
   /** v0.96.3: operator utilities (confirmation-shaped in UI). */

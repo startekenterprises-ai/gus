@@ -106,7 +106,7 @@ struct WatchRootView: View {
         }
     }
 
-    /// The Endeavor board glance (v0.100.3, Glenn):
+    /// The Endeavor board glance (v0.100.4, Glenn):
     /// blockers/decisions and waiting-on-you basics
     /// on the status page — a swipe destination, the
     /// avatar-first page untouched. Read-only: titles,

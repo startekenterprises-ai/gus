@@ -34,7 +34,7 @@ struct ConnectorEntry: Identifiable {
 
 struct ConnectorRow: View {
     let entry: ConnectorEntry
-    /// v0.100.3: Gmail's setup lives in this pane (below the
+    /// v0.100.4: Gmail's setup lives in this pane (below the
     /// catalog), so its row button opens that section instead
     /// of jumping to another Settings section.
     var onGmailSetup: (() -> Void)? = nil
@@ -86,6 +86,16 @@ struct SettingsConnectorsView: View {
     @ObservedObject var model: SettingsModel
     @State private var query = ""
     @State private var filter = "Available"
+    /// v0.100.4 (Glenn field): Set up/Manage opened the
+    /// Gmail section below the catalog, off-screen — the
+    /// click looked dead. Scroll to it and flash a
+    /// highlight so the eye lands where the action went.
+    // Audit: other rows jump to their own Settings
+    // section or are plain "Coming" text — Gmail was
+    // the only row opening content below the fold.
+    @State private var gmailHighlighted = false
+    static let gmailSectionID = "connectors-gmail-section"
+    static let gmailSetupID = "connectors-gmail-setup"
 
     private var entries: [ConnectorEntry] {
         let s = model.status
@@ -161,6 +171,32 @@ struct SettingsConnectorsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            connectorsContent(proxy: proxy)
+        }
+    }
+
+    private func scrollToGmail(_ proxy: ScrollViewProxy,
+                               setup: Bool = false) {
+        gmailHighlighted = true
+        // Let the setup form lay out first, then scroll —
+        // scrolling in the same tick targets the old height.
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(setup ? Self.gmailSetupID
+                                     : Self.gmailSectionID,
+                               anchor: .top)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            withAnimation(.easeOut(duration: 0.4)) {
+                gmailHighlighted = false
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func connectorsContent(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsPaneTitle(text: "Connectors")
             Text("What GUS can reach, in one place. Connected means the connection really stands on this Mac; everything else says how it gets set up. Traffic through a connector passes Agent-Shield by default.")
@@ -195,6 +231,7 @@ struct SettingsConnectorsView: View {
                         ForEach(rows) { entry in
                             ConnectorRow(entry: entry, onGmailSetup: {
                                 model.gmailShowSetup = true
+                                scrollToGmail(proxy)
                             })
                             if entry.id != rows.last?.id { Divider() }
                         }
@@ -210,7 +247,12 @@ struct SettingsConnectorsView: View {
             // File system access. Same bindings, same
             // persistence; UI moved only.
             Divider()
-            GmailSection(model: model)
+            GmailSection(model: model,
+                         highlighted: gmailHighlighted,
+                         onSetupOpened: {
+                             scrollToGmail(proxy, setup: true)
+                         })
+                .id(Self.gmailSectionID)
             Divider()
             AppPermissionsSection(model: model)
         }
@@ -889,7 +931,7 @@ struct SettingsUtilitiesView: View {
     }
 }
 
-/// Gmail (v0.100.3, Glenn): the real setup pane behind the
+/// Gmail (v0.100.4, Glenn): the real setup pane behind the
 /// Productivity row — guided Google steps in plain words,
 /// fields that go straight to the vault (never shown back),
 /// multi-account with default send-from, per-account
@@ -899,6 +941,8 @@ struct SettingsUtilitiesView: View {
 /// recipients always prompt; Shield + receipts on sends.
 struct GmailSection: View {
     @ObservedObject var model: SettingsModel
+    var highlighted: Bool = false
+    var onSetupOpened: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -907,11 +951,13 @@ struct GmailSection: View {
                 Spacer()
                 Button(model.gmailShowSetup ? "Hide setup" : "Add an account") {
                     model.gmailShowSetup.toggle()
+                    if model.gmailShowSetup { onSetupOpened?() }
                 }
             }
             accountsList
             if model.gmailShowSetup {
                 GmailSetupForm(model: model)
+                    .id(SettingsConnectorsView.gmailSetupID)
             }
             hardLines
             if let gmail = model.gmail,
@@ -931,6 +977,12 @@ struct GmailSection: View {
                 }
             }
         }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(highlighted ? GusTheme.surfaceMuted : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .stroke(highlighted ? Color.accentColor : Color.clear,
+                    lineWidth: 2))
     }
 
     private var disconnectAllNames: String {
@@ -1104,13 +1156,65 @@ struct GmailPermissionsEditor: View {
 /// are cleared from the form immediately.
 struct GmailSetupForm: View {
     @ObservedObject var model: SettingsModel
+    @State private var showAdvanced = false
+    @State private var showManual = false
+
+    private var clientConfigured: Bool {
+        model.gmail?.oauthClientConfigured == true
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Set up a Gmail account").fontWeight(.semibold)
-            Text("One-time Google side, about ten minutes. GUS never sees your Google password — you create a key for GUS and paste it here; it goes straight into the vault on this Mac and is never shown back.")
-                .font(.callout).foregroundColor(.secondary)
-            steps
+            Text("Add a Gmail account").fontWeight(.semibold)
+            if clientConfigured {
+                Text("Tap below and your browser pops open to Google's account chooser. Pick the account, approve, done — nothing to fill in here. GUS never sees your Google password; the credential Google hands back goes straight into the vault on this Mac and is never shown back.")
+                    .font(.callout).foregroundColor(.secondary)
+                Button(model.gmailConnecting
+                       ? "Waiting for the browser…"
+                       : "Add an account — choose in browser") {
+                    model.gmailConnectInBrowser()
+                }
+                .disabled(model.gmailConnecting)
+                .buttonStyle(.borderedProminent)
+            } else {
+                Text("One-time Google setup first (about ten minutes, once ever — not per account): GUS needs its own Google OAuth client so the browser account chooser can hand it a credential. Create it once, paste its ID and secret under Advanced, and from then on Add an account is just: browser pops, pick the account, done.")
+                    .font(.callout).foregroundColor(.secondary)
+                steps
+                Button("I created the OAuth client — paste it in Advanced") {
+                    showAdvanced = true
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            DisclosureGroup("Advanced — one-time OAuth client", isExpanded: $showAdvanced) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(clientConfigured
+                         ? "A StarTek OAuth client is on file in the vault. Pasting a new one replaces it (accounts already connected keep working until their next refresh)."
+                         : "Paste the Desktop-app OAuth client's ID and secret once. They go straight to the vault, are cleared from this form, and are never shown back.")
+                        .font(.caption).foregroundColor(.secondary)
+                    SecureField("OAuth client ID", text: $model.gmailOAuthClientId)
+                        .textFieldStyle(.roundedBorder)
+                    SecureField("OAuth client secret", text: $model.gmailOAuthClientSecret)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Save one-time setup") { model.gmailSaveOAuthClient() }
+                        .disabled(model.gmailOAuthClientId.isEmpty
+                            || model.gmailOAuthClientSecret.isEmpty)
+                }
+                .padding(.top, 6)
+            }
+            DisclosureGroup("Advanced — manual paste fallback", isExpanded: $showManual) {
+                manualForm.padding(.top, 6)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(GusTheme.surface))
+    }
+
+    @ViewBuilder
+    private var manualForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("No browser flow? Paste a refresh token you minted yourself (OAuth Playground, scope https://www.googleapis.com/auth/gmail.modify, signed in as the mailbox). Values go straight to the vault and are cleared immediately.")
+                .font(.caption).foregroundColor(.secondary)
             HStack(spacing: 10) {
                 TextField("Account label (e.g. StarTek)", text: $model.gmailLabel)
                     .textFieldStyle(.roundedBorder)
@@ -1131,12 +1235,7 @@ struct GmailSetupForm: View {
                     || model.gmailClientSecret.isEmpty
                     || model.gmailRefreshToken.isEmpty
                     || (model.gmailLabel.isEmpty && model.gmailEmail.isEmpty))
-            Text("Connect saves to the vault, then tests the credential against Google right away and tells you plainly whether it worked.")
-                .font(.caption).foregroundColor(.secondary)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(GusTheme.surface))
     }
 
     @ViewBuilder
@@ -1144,10 +1243,9 @@ struct GmailSetupForm: View {
         VStack(alignment: .leading, spacing: 4) {
             step(1, "console.cloud.google.com → create a project (any name, e.g. GUS Mail).")
             step(2, "APIs & Services → Library → enable the Gmail API.")
-            step(3, "OAuth consent screen → External → fill the basics → Publish app (status: In production). If it stays in Testing, Google expires the key after 7 days.")
+            step(3, "OAuth consent screen → External → fill the basics → Publish app (status: In production). If it stays in Testing, Google expires credentials after 7 days.")
             step(4, "Credentials → Create credentials → OAuth client ID → Desktop app. Copy the client ID and client secret.")
-            step(5, "Get a refresh token for scope https://www.googleapis.com/auth/gmail.modify — Google's OAuth Playground (developers.google.com/oauthplayground) with your own client ID/secret under its settings gear, signed in as the mailbox you are connecting. Expect an \"unverified app\" warning; it is your own app.")
-            step(6, "Paste the three values below and tap Connect account.")
+            step(5, "Paste them under Advanced below and save. That is the whole one-time setup — every account after that is the browser chooser.")
         }
     }
 
