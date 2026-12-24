@@ -34,6 +34,10 @@ struct ConnectorEntry: Identifiable {
 
 struct ConnectorRow: View {
     let entry: ConnectorEntry
+    /// v0.100.2: Gmail's setup lives in this pane (below the
+    /// catalog), so its row button opens that section instead
+    /// of jumping to another Settings section.
+    var onGmailSetup: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -50,7 +54,14 @@ struct ConnectorRow: View {
                 }
             }
             Spacer()
-            if entry.connected {
+            if entry.id == "gmail", let onGmailSetup {
+                if entry.connected {
+                    Text("Connected")
+                        .font(.callout).fontWeight(.medium)
+                        .foregroundColor(.green)
+                }
+                Button(entry.connected ? "Manage" : "Set up") { onGmailSetup() }
+            } else if entry.connected {
                 Text("Connected")
                     .font(.callout).fontWeight(.medium)
                     .foregroundColor(.green)
@@ -99,10 +110,12 @@ struct SettingsConnectorsView: View {
                 shieldByDefault: true, setupSection: .provider,
                 setupLabel: "Set up"),
             ConnectorEntry(id: "gmail", name: "Gmail",
-                blurb: "Inbox cleanup and replies, archive never delete. Setup is the one-time Gmail sign-in on this Mac.",
-                section: "Productivity", connected: false,
+                blurb: gmailBlurb,
+                section: "Productivity",
+                connected: (model.gmail?.accounts.contains { $0.connected } ?? false)
+                    || (model.gmail?.legacyConnected ?? false),
                 shieldByDefault: true, setupSection: nil,
-                setupLabel: "Set up on this Mac"),
+                setupLabel: "Set up"),
             ConnectorEntry(id: "calendar", name: "Google Calendar",
                 blurb: "Scheduling and bookings. Not wired yet — GUS will say so rather than pretend.",
                 section: "Productivity", connected: false,
@@ -124,6 +137,18 @@ struct SettingsConnectorsView: View {
                 shieldByDefault: true, setupSection: .orchestration,
                 setupLabel: "Open"),
         ]
+    }
+
+    private var gmailBlurb: String {
+        let names = (model.gmail?.accounts ?? [])
+            .filter { $0.connected }.map { $0.label }
+        if !names.isEmpty {
+            return "Connected: \(names.joined(separator: ", ")). Inbox cleanup and replies, archive never delete."
+        }
+        if model.gmail?.legacyConnected == true {
+            return "Connected (single account on file). Add named accounts below for multi-account."
+        }
+        return "Inbox cleanup and replies, archive never delete. One-time setup on this Mac, below."
     }
 
     private var visible: [ConnectorEntry] {
@@ -168,7 +193,9 @@ struct SettingsConnectorsView: View {
                         .padding(.top, 6)
                     VStack(spacing: 0) {
                         ForEach(rows) { entry in
-                            ConnectorRow(entry: entry)
+                            ConnectorRow(entry: entry, onGmailSetup: {
+                                model.gmailShowSetup = true
+                            })
                             if entry.id != rows.last?.id { Divider() }
                         }
                     }
@@ -182,6 +209,8 @@ struct SettingsConnectorsView: View {
             // hunt for under Communications, not under
             // File system access. Same bindings, same
             // persistence; UI moved only.
+            Divider()
+            GmailSection(model: model)
             Divider()
             AppPermissionsSection(model: model)
         }
@@ -856,6 +885,277 @@ struct SettingsUtilitiesView: View {
                 Text("No utility receipts yet — start keep-awake or type something and the first one lands here.")
                     .font(.caption).foregroundColor(.secondary)
             }
+        }
+    }
+}
+
+/// Gmail (v0.100.2, Glenn): the real setup pane behind the
+/// Productivity row — guided Google steps in plain words,
+/// fields that go straight to the vault (never shown back),
+/// multi-account with default send-from, per-account
+/// Once/Always/Never permissions, background sync, and
+/// disconnect per account plus Disconnect all. Hard lines
+/// are stated, not toggled: deletes, bulk, and first-time
+/// recipients always prompt; Shield + receipts on sends.
+struct GmailSection: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Gmail").font(.headline)
+                Spacer()
+                Button(model.gmailShowSetup ? "Hide setup" : "Add an account") {
+                    model.gmailShowSetup.toggle()
+                }
+            }
+            accountsList
+            if model.gmailShowSetup {
+                GmailSetupForm(model: model)
+            }
+            hardLines
+            if let gmail = model.gmail,
+               !gmail.accounts.isEmpty || gmail.legacyConnected {
+                Button("Disconnect all Gmail accounts", role: .destructive) {
+                    model.gmailDisconnectAllConfirming = true
+                }
+                .confirmationDialog(
+                    "Disconnect all Gmail accounts?",
+                    isPresented: $model.gmailDisconnectAllConfirming) {
+                    Button("Disconnect all", role: .destructive) {
+                        model.gmailDisconnectAll()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes the vault credential for: \(disconnectAllNames). GUS will no longer read or send mail for any of them. Receipted.")
+                }
+            }
+        }
+    }
+
+    private var disconnectAllNames: String {
+        var names = (model.gmail?.accounts ?? []).map { $0.label }
+        if model.gmail?.legacyConnected == true {
+            names.append("legacy single account")
+        }
+        return names.isEmpty ? "no accounts" : names.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var accountsList: some View {
+        if let gmail = model.gmail {
+            if gmail.accounts.isEmpty && !gmail.legacyConnected {
+                Text("Not connected. No credential on file means GUS makes zero Gmail requests. Add an account to set one up.")
+                    .font(.callout).foregroundColor(.secondary)
+            }
+            if gmail.legacyConnected && gmail.accounts.isEmpty {
+                Text("Connected: single account on file (legacy credential). It keeps working; add a named account below to get multi-account, permissions, and disconnect controls.")
+                    .font(.callout).foregroundColor(.secondary)
+            }
+            ForEach(gmail.accounts) { account in
+                GmailAccountCard(model: model, account: account)
+            }
+        } else {
+            Text("Loading Gmail accounts from the core…")
+                .font(.callout).foregroundColor(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var hardLines: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Hard lines — no toggle switches these off:")
+                .font(.caption).fontWeight(.semibold)
+            ForEach(model.gmail?.hardLines ?? [], id: \.self) { line in
+                Label(line, systemImage: "lock.fill")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+}
+
+/// One connected Gmail account: status, default send-from,
+/// test, permissions, background sync, disconnect.
+struct GmailAccountCard: View {
+    @ObservedObject var model: SettingsModel
+    let account: PanelGmailAccounts.Account
+    @State private var permissions: [String: String]
+    @State private var backgroundSync: Bool
+    @State private var showPermissions = false
+
+    init(model: SettingsModel, account: PanelGmailAccounts.Account) {
+        self.model = model
+        self.account = account
+        _permissions = State(initialValue: account.permissions)
+        _backgroundSync = State(initialValue: account.backgroundSync)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(account.label).fontWeight(.medium)
+                if let email = account.email {
+                    Text(email).font(.caption).foregroundColor(.secondary)
+                }
+                if account.isDefault {
+                    Text("Default send-from")
+                        .font(.caption).fontWeight(.semibold)
+                        .foregroundColor(.green)
+                }
+                Spacer()
+                Text(account.connected ? "Connected" : "Credential missing")
+                    .font(.callout)
+                    .foregroundColor(account.connected ? .green : .orange)
+            }
+            HStack(spacing: 10) {
+                Button("Test connection") { model.gmailTest(account.id) }
+                if !account.isDefault {
+                    Button("Make default") { model.gmailSetDefault(account.id) }
+                }
+                Button(showPermissions ? "Hide permissions" : "Permissions") {
+                    showPermissions.toggle()
+                }
+                Spacer()
+                Button("Disconnect", role: .destructive) {
+                    model.gmailDisconnectConfirmingId = account.id
+                }
+            }
+            if showPermissions {
+                GmailPermissionsEditor(
+                    permissions: $permissions,
+                    backgroundSync: $backgroundSync)
+                Button("Save permissions") {
+                    model.gmailSavePermissions(
+                        account, permissions: permissions,
+                        backgroundSync: backgroundSync)
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(GusTheme.surface))
+        .confirmationDialog(
+            "Disconnect \(account.label)?",
+            isPresented: Binding(
+                get: { model.gmailDisconnectConfirmingId == account.id },
+                set: { if !$0 { model.gmailDisconnectConfirmingId = nil } })) {
+            Button("Disconnect \(account.label)", role: .destructive) {
+                model.gmailDisconnect(account.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes only this account's credential from the vault. Other accounts keep working. Receipted.")
+        }
+    }
+}
+
+/// Muse-shaped permission rows: Read, Write/delete,
+/// Background sync. Each is Once / Always / Never.
+struct GmailPermissionsEditor: View {
+    @Binding var permissions: [String: String]
+    @Binding var backgroundSync: Bool
+
+    private let readRows: [(String, String)] = [
+        ("readDrafts", "Drafts"), ("readLabels", "Labels"),
+        ("readFilters", "Filters"), ("accessEmails", "Access emails"),
+        ("searchEmails", "Search emails"),
+    ]
+    private let writeRows: [(String, String)] = [
+        ("draftEmails", "Draft emails"), ("sendEmails", "Send emails"),
+        ("unsubscribeEmails", "Unsubscribe"), ("manageLabels", "Manage labels"),
+        ("markRead", "Mark as read"), ("importEmails", "Import emails"),
+        ("moveTrash", "Move to/from trash"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Read").font(.caption).fontWeight(.semibold)
+            ForEach(readRows, id: \.0) { row in permissionRow(row) }
+            Text("Write / delete").font(.caption).fontWeight(.semibold)
+            ForEach(writeRows, id: \.0) { row in permissionRow(row) }
+            Toggle("Background sync (scheduled cleanup checks this account)",
+                   isOn: $backgroundSync)
+                .font(.callout)
+            Text("Once = ask every time. Always = proceed without asking (still Shield-scanned and receipted). Never = refuse outright. Deletes, bulk actions, and first-time recipients always prompt regardless.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+    }
+
+    private func permissionRow(_ row: (String, String)) -> some View {
+        HStack {
+            Text(row.1).font(.callout)
+            Spacer()
+            Picker("", selection: Binding(
+                get: { permissions[row.0] ?? "once" },
+                set: { permissions[row.0] = $0 })) {
+                Text("Once").tag("once")
+                Text("Always").tag("always")
+                Text("Never").tag("never")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 210)
+        }
+    }
+}
+
+/// The guided setup form. Steps in plain words; the three
+/// secret fields go straight to the vault on Connect and
+/// are cleared from the form immediately.
+struct GmailSetupForm: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Set up a Gmail account").fontWeight(.semibold)
+            Text("One-time Google side, about ten minutes. GUS never sees your Google password — you create a key for GUS and paste it here; it goes straight into the vault on this Mac and is never shown back.")
+                .font(.callout).foregroundColor(.secondary)
+            steps
+            HStack(spacing: 10) {
+                TextField("Account label (e.g. StarTek)", text: $model.gmailLabel)
+                    .textFieldStyle(.roundedBorder)
+                TextField("Mailbox address", text: $model.gmailEmail)
+                    .textFieldStyle(.roundedBorder)
+            }
+            SecureField("Client ID", text: $model.gmailClientId)
+                .textFieldStyle(.roundedBorder)
+            SecureField("Client secret", text: $model.gmailClientSecret)
+                .textFieldStyle(.roundedBorder)
+            SecureField("Refresh token", text: $model.gmailRefreshToken)
+                .textFieldStyle(.roundedBorder)
+            Toggle("Make this the default send-from account",
+                   isOn: $model.gmailMakeDefault)
+                .font(.callout)
+            Button("Connect account") { model.gmailAddAccount() }
+                .disabled(model.gmailClientId.isEmpty
+                    || model.gmailClientSecret.isEmpty
+                    || model.gmailRefreshToken.isEmpty
+                    || (model.gmailLabel.isEmpty && model.gmailEmail.isEmpty))
+            Text("Connect saves to the vault, then tests the credential against Google right away and tells you plainly whether it worked.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(GusTheme.surface))
+    }
+
+    @ViewBuilder
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            step(1, "console.cloud.google.com → create a project (any name, e.g. GUS Mail).")
+            step(2, "APIs & Services → Library → enable the Gmail API.")
+            step(3, "OAuth consent screen → External → fill the basics → Publish app (status: In production). If it stays in Testing, Google expires the key after 7 days.")
+            step(4, "Credentials → Create credentials → OAuth client ID → Desktop app. Copy the client ID and client secret.")
+            step(5, "Get a refresh token for scope https://www.googleapis.com/auth/gmail.modify — Google's OAuth Playground (developers.google.com/oauthplayground) with your own client ID/secret under its settings gear, signed in as the mailbox you are connecting. Expect an \"unverified app\" warning; it is your own app.")
+            step(6, "Paste the three values below and tap Connect account.")
+        }
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("\(n).").font(.callout).fontWeight(.semibold)
+            Text(text).font(.callout).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

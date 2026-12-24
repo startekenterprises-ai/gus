@@ -139,11 +139,11 @@ test("creator files make no network calls", () => {
   }
 });
 
-test("version 0.100.1 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.1"'));
+test("version 0.100.2 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.2"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.1"'));
+    .includes('GUS_VERSION = "0.100.2"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.1;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.1"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.2;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.2"').length - 1, 2);
 });

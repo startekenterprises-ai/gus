@@ -69,7 +69,11 @@ import {
   probeLocalEndpoint,
   type LocalEngineKind,
 } from "./local-models.js";
-import { GmailDirectory, GmailService, HttpGmailTransport, runGmailAdmin } from "./gmail.js";
+import {
+  GmailAccountStore, GmailDirectory, GmailService, HttpGmailTransport,
+  GMAIL_HARD_LINES, GMAIL_OAUTH_SECRET, defaultGmailPermissions,
+  gmailAccountId, gmailCredentialHealth, gmailVaultNameFor, runGmailAdmin,
+} from "./gmail.js";
 import { cleanupBatchRecord, GmailCleanupManifestStore, runGmailCleanupAdmin } from "./gmail-cleanup.js";
 import { runGmailCleanupProposalsAdmin } from "./gmail-cleanup-proposals.js";
 import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmail-cleanup-scheduler.js";
@@ -160,6 +164,9 @@ if (process.argv[2] === "vault-admin") {
 // blocked senders). Constructed before the gmail-admin branch so the
 // CLI can report/revoke against the same file the service maintains.
 const gmailDirectory = new GmailDirectory(`${stateDir}/gmail-directory.json`);
+// v0.100.2: named Gmail accounts registry (labels/permissions only,
+// never secrets — each account's OAuth material is its own vault entry).
+const gmailAccounts = new GmailAccountStore(`${stateDir}/gmail-accounts.json`);
 
 if (process.argv[2] === "gmail-admin") {
   const rest = process.argv.slice(3);
@@ -353,6 +360,8 @@ const gmail = new GmailService(new HttpGmailTransport(vault), {
   directory: gmailDirectory,
   shield: shieldGate,
   vault,
+  accounts: gmailAccounts,
+  transportForAccount: (account) => new HttpGmailTransport(vault, undefined, account.vaultName),
 });
 
 // Phase 7: the Mac-control pack. Executes in this process (like the
@@ -1152,6 +1161,104 @@ const panelBackend: PanelBackend = {
     const clean = policy.writeAppPermissions(perms as never);
     console.log(`[app-permissions] mail=${clean.mail} messages=${clean.messages} notes=${clean.notes} shareNewMessages=${clean.shareNewMessages} (operator Settings change, receipted in policy.json)`);
     return { ok: true, detail: `App permissions saved — Mail: ${clean.mail}, Messages: ${clean.messages}, Notes: ${clean.notes}${clean.shareNewMessages ? ", new messages shared" : ""}. Live on the next action. Apps set to Off are blocked outright; Read only blocks sends and changes.` };
+  },
+  // v0.100.2 Gmail accounts. Operator Settings surface: setup
+  // fields go straight into the vault and are never echoed,
+  // logged, or shown back. Disconnect removes that account's
+  // vault entry and leaves a receipt line (names only).
+  gmailAccounts: () => {
+    const data = gmailAccounts.load();
+    return {
+      accounts: data.accounts.map((a) => ({
+        id: a.id, label: a.label, email: a.email,
+        connected: vault.has(a.vaultName),
+        isDefault: a.id === data.defaultAccountId,
+        backgroundSync: a.backgroundSync,
+        permissions: { ...a.permissions },
+      })),
+      defaultAccountId: data.defaultAccountId,
+      legacyConnected: vault.has(GMAIL_OAUTH_SECRET),
+      hardLines: [...GMAIL_HARD_LINES],
+    };
+  },
+  gmailAddAccount: async (input) => {
+    const label = input.label.trim();
+    const email = input.email.trim().toLowerCase();
+    if (!label && !email) return { ok: false, detail: "Name the account (a label like StarTek, or the mailbox address). Nothing was stored." };
+    if (!input.clientId.trim() || !input.clientSecret.trim() || !input.refreshToken.trim()) {
+      return { ok: false, detail: "All three fields are needed: client ID, client secret, and refresh token. Nothing was stored." };
+    }
+    const id = gmailAccountId(email || label);
+    const vaultName = gmailVaultNameFor(id);
+    try {
+      vault.add(vaultName, JSON.stringify({
+        client_id: input.clientId.trim(),
+        client_secret: input.clientSecret.trim(),
+        refresh_token: input.refreshToken.trim(),
+      }));
+    } catch (e) {
+      return { ok: false, detail: `Could not store the credential in the vault: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const existing = gmailAccounts.load().accounts.find((a) => a.id === id);
+    gmailAccounts.upsert({
+      id, label: label || email, email: email || undefined, vaultName,
+      permissions: existing?.permissions ?? defaultGmailPermissions(),
+      backgroundSync: existing?.backgroundSync ?? false,
+    }, input.makeDefault);
+    appendFileSync(`${stateDir}/gmail-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "gmail-account", action: "connect", account: id, label: label || email }) + "\n");
+    const health = await gmailCredentialHealth(vault, undefined, vaultName);
+    return { ok: true, detail: health.healthy
+      ? `Gmail account "${label || email}" connected and verified — Google accepted the credential. It lives in the vault and is never shown back.`
+      : `Gmail account "${label || email}" saved to the vault, but the test failed: ${health.detail} Fix the Google side, then tap Test connection.` };
+  },
+  gmailTestAccount: async (id) => {
+    const account = gmailAccounts.load().accounts.find((a) => a.id === id);
+    if (!account) return { ok: false, detail: `No Gmail account "${id}" on file.` };
+    const health = await gmailCredentialHealth(vault, undefined, account.vaultName);
+    return { ok: health.healthy, detail: health.healthy
+      ? `"${account.label}" is connected — Google accepted the credential (token exchange succeeded).`
+      : `"${account.label}" test failed: ${health.detail}` };
+  },
+  gmailSetPermissions: async (id, permissions, backgroundSync) => {
+    const data = gmailAccounts.load();
+    const account = data.accounts.find((a) => a.id === id);
+    if (!account) return { ok: false, detail: `No Gmail account "${id}" on file. Nothing changed.` };
+    const merged = { ...account.permissions };
+    for (const [k, v] of Object.entries(permissions)) {
+      if (k in merged && (v === "once" || v === "always" || v === "never")) {
+        (merged as Record<string, string>)[k] = v;
+      }
+    }
+    gmailAccounts.upsert({ ...account, permissions: merged, backgroundSync }, false);
+    return { ok: true, detail: `Permissions saved for "${account.label}". Hard lines still bind: deletes, bulk, and first-time recipients always prompt.` };
+  },
+  gmailSetDefault: async (id) => {
+    const data = gmailAccounts.load();
+    const account = data.accounts.find((a) => a.id === id);
+    if (!account) return { ok: false, detail: `No Gmail account "${id}" on file.` };
+    gmailAccounts.save({ ...data, defaultAccountId: id });
+    return { ok: true, detail: `"${account.label}" is now the default send-from account.` };
+  },
+  gmailDisconnect: async (id) => {
+    const { removed } = gmailAccounts.remove(id);
+    if (!removed) return { ok: false, detail: `No Gmail account "${id}" on file.` };
+    vault.remove(removed.vaultName);
+    appendFileSync(`${stateDir}/gmail-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "gmail-account", action: "disconnect", account: removed.id, label: removed.label }) + "\n");
+    return { ok: true, detail: `Disconnected "${removed.label}" — its credential is removed from the vault (receipted). Other accounts are untouched. Revoke on Google's permissions page too for a full cut.` };
+  },
+  gmailDisconnectAll: async () => {
+    const data = gmailAccounts.load();
+    const names = data.accounts.map((a) => a.label);
+    for (const a of data.accounts) vault.remove(a.vaultName);
+    const legacy = vault.remove(GMAIL_OAUTH_SECRET);
+    gmailAccounts.save({ accounts: [] });
+    appendFileSync(`${stateDir}/gmail-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "gmail-account", action: "disconnect-all", accounts: data.accounts.map((a) => a.id), legacy }) + "\n");
+    return { ok: true, detail: names.length || legacy
+      ? `Disconnected all Gmail accounts (${[...names, ...(legacy ? ["legacy gmail-oauth"] : [])].join(", ")}) — credentials removed from the vault, receipted.`
+      : "No Gmail accounts were connected — nothing to disconnect." };
   },
   utilitiesKeepAwake: async (action: string, minutes: number, jiggle: boolean) => {
     const r = await utilities.execute("operator-settings", "keep_awake", { action, minutes, jiggle }, "operator-settings");

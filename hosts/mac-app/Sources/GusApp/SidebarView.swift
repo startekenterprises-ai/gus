@@ -29,12 +29,8 @@ import SwiftUI
 struct SidebarView: View {
     @ObservedObject var model: DesktopModel
     @State private var tab: Tab = .activity
-    /// v0.100.1: Board & intake toggle (default ON; off in
-    /// the Board tab itself = full back-out to v0.99.1).
-    @AppStorage("gus.board.enabled") private var boardEnabled = true
-
     enum Tab {
-        case activity, approvals, identity, board
+        case activity, approvals, identity
     }
 
     var body: some View {
@@ -50,8 +46,6 @@ struct SidebarView: View {
                 ApprovalsTabView(model: model)
             case .identity:
                 IdentityTabView(model: model)
-            case .board:
-                BoardTabView()
             }
         }
         .frame(width: 304)
@@ -113,10 +107,6 @@ struct SidebarView: View {
                       help: "Approvals — consequential actions parked for your yes or no, and the history of how they were resolved. The badge counts what's waiting.")
             tabButton(.identity, symbol: "person.crop.circle", label: "Identity",
                       help: "Identity — this GUS's avatar, name, status, memory, and voice. The avatar and name are yours to change.")
-            if boardEnabled {
-                tabButton(.board, symbol: "list.bullet.rectangle", label: "Board",
-                          help: "Board — your Endeavor board blockers and intake portal. Connect with your personal Portal token; no token, no data.")
-            }
         }
         .padding(4)
         .background(Capsule().fill(GusTheme.surfaceMuted))

@@ -519,8 +519,25 @@ struct CallView: View {
         }
     }
 
+    // v0.100.2 archive fix: body split into distinct
+    // sub-expressions (stage / lifecycle / presentation
+    // helpers below) after the v0.100.1 captions
+    // observers pushed the monolithic NavigationStack
+    // expression past the Swift type-checker's limit
+    // (CallView.swift:522 "unable to type-check this
+    // expression in reasonable time"). Code motion
+    // only: same view tree, same modifier order.
     var body: some View {
         NavigationStack {
+            callScreen
+        }
+    }
+
+    private var callScreen: some View {
+        callPresentation(callLifecycle(callStage))
+    }
+
+    private var callStage: some View {
             // The top inset, owned (v0.52.1): the first
             // element's clearance is computed HERE from the
             // explicitly read safe-area inset — never left
@@ -590,6 +607,10 @@ struct CallView: View {
             // during a call the End control is the way out
             // and dismisses itself.
             .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func callLifecycle<Content: View>(_ content: Content) -> some View {
+        content
             // One tap means call (v0.30.0): the cover
             // connects on appear when the door asked it to.
             // didAutoStart keeps a later re-appear (the
@@ -649,6 +670,14 @@ struct CallView: View {
                     firstLaunchOverlay
                 }
             }
+    }
+
+    private func callPresentation<Content: View>(_ content: Content) -> some View {
+        callPresentationPartTwo(callPresentationPartOne(content))
+    }
+
+    private func callPresentationPartOne<Content: View>(_ content: Content) -> some View {
+        content
             // Vision-brain gate (v0.86.0): the one-tap
             // offer — borrow Vision for the session,
             // keep it for this persona, download it
@@ -704,6 +733,10 @@ struct CallView: View {
             .sheet(isPresented: $showVoiceSwitcher) {
                 voiceSwitcherSheet
             }
+    }
+
+    private func callPresentationPartTwo<Content: View>(_ content: Content) -> some View {
+        content
             // The in-call camera (v0.36.0): the SYSTEM
             // camera, full-screen, one photo per presentation
             // — the pragmatic v1 (no custom viewfinder, no
@@ -758,7 +791,6 @@ struct CallView: View {
             } message: { held in
                 Text("What you said matched \(held.ruleID) — Shield quarantined it before GUS heard it. The scan is recorded in Settings → Security → Shield log.")
             }
-        }
     }
 
     // MARK: - Body sections (v0.40.1)

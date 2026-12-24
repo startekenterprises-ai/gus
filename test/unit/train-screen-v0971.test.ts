@@ -98,11 +98,11 @@ test("Mac pane: shelved under Brain & Models, plain words, no terminal", () => {
   assert.ok(read("docs/train-your-gus.md").includes("Settings → Brain & Models → Train Your"));
 });
 
-test("version 0.100.1 in every spot, build 78", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.1"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.1"'));
+test("version 0.100.2 in every spot, build 79", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.2"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.2"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.1;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 78;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.1"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.2;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 79;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.2"').length - 1, 2);
 });

@@ -434,26 +434,29 @@ export class HttpGmailTransport implements GmailTransport {
   constructor(
     private vault: VaultBroker,
     private http: GmailHttpFetch = defaultHttpFetch,
+    /** v0.100.2 multi-account: which vault entry this transport
+     *  speaks for. Default is the legacy single-account secret. */
+    private secretName: string = GMAIL_OAUTH_SECRET,
   ) {}
 
   private oauthMaterial(): OAuthMaterial {
-    if (!this.vault.has(GMAIL_OAUTH_SECRET)) {
+    if (!this.vault.has(this.secretName)) {
       throw new Error(
-        `no vault secret named "${GMAIL_OAUTH_SECRET}" — the Gmail pack is not set up yet (see docs/gmail-pack.md)`,
+        `no vault secret named "${this.secretName}" — that Gmail account is not set up yet (Settings > Connectors > Gmail)`,
       );
     }
-    const material = this.vault.withSecret(GMAIL_OAUTH_SECRET, (v) => {
+    const material = this.vault.withSecret(this.secretName, (v) => {
       let parsed: Partial<OAuthMaterial>;
       try {
         parsed = JSON.parse(v) as Partial<OAuthMaterial>;
       } catch {
         throw new Error(
-          `vault secret "${GMAIL_OAUTH_SECRET}" is not the expected JSON {client_id, client_secret, refresh_token}`,
+          `vault secret "${this.secretName}" is not the expected JSON {client_id, client_secret, refresh_token}`,
         );
       }
       if (!parsed.client_id || !parsed.client_secret || !parsed.refresh_token) {
         throw new Error(
-          `vault secret "${GMAIL_OAUTH_SECRET}" is not the expected JSON {client_id, client_secret, refresh_token}`,
+          `vault secret "${this.secretName}" is not the expected JSON {client_id, client_secret, refresh_token}`,
         );
       }
       return {
@@ -462,7 +465,7 @@ export class HttpGmailTransport implements GmailTransport {
         refresh_token: parsed.refresh_token,
       };
     });
-    if (!material) throw new Error(`vault secret "${GMAIL_OAUTH_SECRET}" vanished mid-call`);
+    if (!material) throw new Error(`vault secret "${this.secretName}" vanished mid-call`);
     return material;
   }
 
@@ -621,10 +624,49 @@ export class GmailService {
       directory: GmailDirectory;
       shield?: GmailShieldScanner;
       vault?: VaultBroker;
+      /** v0.100.2 multi-account: registry + per-account transport
+       *  factory. Absent = the legacy single-account pack. */
+      accounts?: GmailAccountStore;
+      transportForAccount?: (account: GmailAccount) => GmailTransport;
     },
   ) {}
 
   async execute(jobId: string, tool: string, args: Record<string, unknown>): Promise<GmailOutcome> {
+    // v0.100.2: pick the account first. No account and no legacy
+    // credential = not connected, refused plainly, zero requests.
+    // A "never" permission refuses here; "once"/"always" prompting
+    // stays with the classifier/approval engine, and its hard
+    // lines (deletes, bulk, first-time recipient) bind regardless.
+    if (this.opts.accounts) {
+      const wanted = typeof args.account === "string" ? args.account
+        : typeof args.fromAccount === "string" ? args.fromAccount : undefined;
+      const account = this.opts.accounts.resolve(wanted);
+      if (wanted && account
+          && account.id !== gmailAccountId(wanted)
+          && account.label.toLowerCase() !== wanted.trim().toLowerCase()
+          && (account.email ?? "").toLowerCase() !== wanted.trim().toLowerCase()) {
+        return { ok: false, refused: true,
+          summary: `${tool} refused: no Gmail account named "${wanted}" is connected — nothing was sent or read` };
+      }
+      if (!account) {
+        if (!this.opts.vault?.has(GMAIL_OAUTH_SECRET)) {
+          return { ok: false, refused: true,
+            summary: `${tool} refused: Gmail is not connected — set up an account in Settings > Connectors > Gmail. Nothing was sent or read.` };
+        }
+        // Legacy single credential: fall through on this transport.
+      } else {
+        const perm = gmailPermissionForTool(tool);
+        if (account.permissions[perm] === "never") {
+          return { ok: false, refused: true,
+            summary: `${tool} refused: the "${account.label}" Gmail account permission "${perm}" is set to Never in Settings > Connectors > Gmail — nothing was sent or read` };
+        }
+        const inner = new GmailService(
+          this.opts.transportForAccount?.(account) ?? this.transport,
+          { directory: this.opts.directory, shield: this.opts.shield, vault: this.opts.vault });
+        const r = await inner.execute(jobId, tool, args);
+        return { ...r, summary: `[Gmail account: ${account.label}${account.email ? ` <${account.email}>` : ""}] ${r.summary}` };
+      }
+    }
     try {
       switch (tool) {
         case "gmail_search":
@@ -941,17 +983,18 @@ export interface GmailCredentialHealth {
 export async function gmailCredentialHealth(
   vault: VaultBroker,
   http?: GmailHttpFetch,
+  secretName: string = GMAIL_OAUTH_SECRET,
 ): Promise<GmailCredentialHealth> {
-  if (!vault.has(GMAIL_OAUTH_SECRET)) {
+  if (!vault.has(secretName)) {
     return {
       configured: false,
       shapeOk: false,
       healthy: false,
-      detail: `no vault secret named "${GMAIL_OAUTH_SECRET}" — the Gmail pack is not set up yet (see docs/gmail-pack.md)`,
+      detail: `no vault secret named "${secretName}" — that Gmail account is not set up yet (Settings > Connectors > Gmail)`,
     };
   }
   try {
-    await new HttpGmailTransport(vault, http).verifyCredential();
+    await new HttpGmailTransport(vault, http, secretName).verifyCredential();
     return { configured: true, shapeOk: true, healthy: true, detail: "token exchange succeeded" };
   } catch (e) {
     const detail = e instanceof Error ? e.message : String(e);
@@ -1007,5 +1050,194 @@ export async function runGmailAdmin(
   } catch (e) {
     console.error(`gmail-admin: ${e instanceof Error ? e.message : String(e)}`);
     return 1;
+  }
+}
+
+// ------------------------------------------------- multi-account (v0.100.2)
+
+/**
+ * v0.100.2 "Communications" (Glenn, board row 19270): Gmail setup
+ * lives in Mac Settings > Connectors > Productivity, Muse-shaped:
+ * multiple accounts, per-account permissions, per-account and
+ * disconnect-all. Each account's OAuth material is its OWN vault
+ * entry ("gmail-oauth-<id>"; the vault name rule allows no colon).
+ * The legacy single secret "gmail-oauth" still works untouched as
+ * the implicit account until the operator adds named accounts.
+ * The registry file holds NO secrets — labels, permission choices,
+ * default send-from, background-sync flag only.
+ */
+export type GmailPermissionChoice = "once" | "always" | "never";
+
+export const GMAIL_READ_PERMISSIONS = [
+  "readDrafts", "readLabels", "readFilters", "accessEmails", "searchEmails",
+] as const;
+export const GMAIL_WRITE_PERMISSIONS = [
+  "draftEmails", "sendEmails", "unsubscribeEmails", "manageLabels",
+  "markRead", "importEmails", "moveTrash",
+] as const;
+export type GmailPermissionKey =
+  | (typeof GMAIL_READ_PERMISSIONS)[number]
+  | (typeof GMAIL_WRITE_PERMISSIONS)[number];
+
+export type GmailPermissions = Record<GmailPermissionKey, GmailPermissionChoice>;
+
+/** Defaults mirror the pack's existing posture: reads flow
+ *  (Shield-scanned), writes ask once, sends ask once. */
+export function defaultGmailPermissions(): GmailPermissions {
+  return {
+    readDrafts: "always", readLabels: "always", readFilters: "always",
+    accessEmails: "always", searchEmails: "always",
+    draftEmails: "always", sendEmails: "once", unsubscribeEmails: "once",
+    manageLabels: "once", markRead: "always", importEmails: "once",
+    moveTrash: "once",
+  };
+}
+
+/** Hard lines no toggle can switch off (policy.ts enforces the
+ *  same floors at classification; the pane states them in words). */
+export const GMAIL_HARD_LINES = [
+  "Deletes always prompt — permanent delete is never automatic.",
+  "Bulk actions always prompt and name the exact messages.",
+  "A first-time recipient always prompts before any send.",
+  "Agent-Shield scans inbound mail and every outbound send; each send leaves a receipt naming the account.",
+] as const;
+
+/** Which permission a gmail_* tool needs. */
+export function gmailPermissionForTool(tool: string): GmailPermissionKey {
+  switch (tool) {
+    case "gmail_search": return "searchEmails";
+    case "gmail_read":
+    case "gmail_summarize": return "accessEmails";
+    case "gmail_draft": return "draftEmails";
+    case "gmail_send":
+    case "gmail_reply": return "sendEmails";
+    case "gmail_label":
+    case "gmail_archive":
+    case "gmail_spam": return "manageLabels";
+    case "gmail_block_sender": return "manageLabels";
+    case "gmail_delete": return "moveTrash";
+    default: return "accessEmails";
+  }
+}
+
+export interface GmailAccount {
+  /** Slug id, also the vault suffix: gmail-oauth-<id>. */
+  id: string;
+  /** Operator label, e.g. "StarTek". Shown in receipts. */
+  label: string;
+  /** The mailbox address, when the operator named it. */
+  email?: string;
+  vaultName: string;
+  permissions: GmailPermissions;
+  backgroundSync: boolean;
+}
+
+export interface GmailAccountsData {
+  accounts: GmailAccount[];
+  defaultAccountId?: string;
+}
+
+export function gmailAccountId(labelOrEmail: string): string {
+  const slug = labelOrEmail.toLowerCase()
+    .replace(/@.*$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return slug || "account";
+}
+
+export function gmailVaultNameFor(id: string): string {
+  return `${GMAIL_OAUTH_SECRET}-${id}`;
+}
+
+function cleanPermissions(raw: unknown): GmailPermissions {
+  const out = defaultGmailPermissions();
+  if (raw && typeof raw === "object") {
+    for (const k of Object.keys(out) as GmailPermissionKey[]) {
+      const v = (raw as Record<string, unknown>)[k];
+      if (v === "once" || v === "always" || v === "never") out[k] = v;
+    }
+  }
+  return out;
+}
+
+/** The non-secret account registry (<state>/gmail-accounts.json). */
+export class GmailAccountStore {
+  constructor(private path: string) {}
+
+  load(): GmailAccountsData {
+    try {
+      if (existsSync(this.path)) {
+        const raw = JSON.parse(readFileSync(this.path, "utf8")) as Partial<GmailAccountsData>;
+        const accounts: GmailAccount[] = [];
+        for (const a of Array.isArray(raw.accounts) ? raw.accounts : []) {
+          if (!a || typeof a.id !== "string" || !a.id) continue;
+          accounts.push({
+            id: a.id,
+            label: typeof a.label === "string" && a.label ? a.label : a.id,
+            email: typeof a.email === "string" && a.email ? a.email : undefined,
+            vaultName: typeof a.vaultName === "string" && a.vaultName
+              ? a.vaultName : gmailVaultNameFor(a.id),
+            permissions: cleanPermissions(a.permissions),
+            backgroundSync: a.backgroundSync === true,
+          });
+        }
+        const def = typeof raw.defaultAccountId === "string"
+          && accounts.some((a) => a.id === raw.defaultAccountId)
+          ? raw.defaultAccountId : accounts[0]?.id;
+        return { accounts, defaultAccountId: def };
+      }
+    } catch {
+      /* malformed registry: no named accounts — the legacy secret
+         path still applies, nothing is invented */
+    }
+    return { accounts: [] };
+  }
+
+  save(data: GmailAccountsData): void {
+    writeFileSync(this.path, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
+    chmodSync(this.path, 0o600);
+  }
+
+  /** Resolve the account a call speaks for: explicit arg
+   *  (account / fromAccount, by id, label, or email), else the
+   *  default send-from, else the first account. */
+  resolve(wanted?: string): GmailAccount | undefined {
+    const data = this.load();
+    if (wanted) {
+      const w = wanted.trim().toLowerCase();
+      const hit = data.accounts.find(
+        (a) => a.id === w || a.label.toLowerCase() === w
+          || (a.email ?? "").toLowerCase() === w);
+      if (hit) return hit;
+    }
+    return data.accounts.find((a) => a.id === data.defaultAccountId)
+      ?? data.accounts[0];
+  }
+
+  upsert(account: GmailAccount, makeDefault: boolean): GmailAccountsData {
+    const data = this.load();
+    const rest = data.accounts.filter((a) => a.id !== account.id);
+    const accounts = [...rest, account];
+    const next: GmailAccountsData = {
+      accounts,
+      defaultAccountId: makeDefault || !data.defaultAccountId
+        ? account.id : data.defaultAccountId,
+    };
+    this.save(next);
+    return next;
+  }
+
+  remove(id: string): { data: GmailAccountsData; removed?: GmailAccount } {
+    const data = this.load();
+    const removed = data.accounts.find((a) => a.id === id);
+    const accounts = data.accounts.filter((a) => a.id !== id);
+    const next: GmailAccountsData = {
+      accounts,
+      defaultAccountId: data.defaultAccountId === id
+        ? accounts[0]?.id : data.defaultAccountId,
+    };
+    this.save(next);
+    return { data: next, removed };
   }
 }

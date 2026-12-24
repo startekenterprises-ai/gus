@@ -575,6 +575,25 @@ struct PanelHelpResponse: Decodable {
     var entries: [PanelHelpEntry]
 }
 
+/// v0.100.2 Gmail accounts (GET /api/gmail/accounts) — presence
+/// and permission choices only; credential values never cross.
+struct PanelGmailAccounts: Decodable {
+    var accounts: [Account]
+    var defaultAccountId: String?
+    var legacyConnected: Bool
+    var hardLines: [String]
+
+    struct Account: Decodable, Identifiable {
+        var id: String
+        var label: String
+        var email: String?
+        var connected: Bool
+        var isDefault: Bool
+        var backgroundSync: Bool
+        var permissions: [String: String]
+    }
+}
+
 /// The settings detail (GET /api/settings-detail, v0.8): what the
 /// status summary only counts — the Mac jail's contents and the
 /// named delegates. Read-only in this release.

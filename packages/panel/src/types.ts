@@ -183,6 +183,25 @@ export interface PanelAppPermissionsData {
   mail: string; messages: string; notes: string; shareNewMessages: boolean;
 }
 
+/** v0.100.2 Gmail multi-account (Settings > Connectors >
+ *  Productivity). Presence + choices only — credential values
+ *  never cross this contract; setup fields travel one way in. */
+export interface PanelGmailAccountData {
+  id: string;
+  label: string;
+  email?: string;
+  connected: boolean;
+  isDefault: boolean;
+  backgroundSync: boolean;
+  permissions: Record<string, string>;
+}
+export interface PanelGmailAccountsData {
+  accounts: PanelGmailAccountData[];
+  defaultAccountId?: string;
+  legacyConnected: boolean;
+  hardLines: string[];
+}
+
 export interface PanelIMessageReceiptData {
   id: string; ts: number; agent: string; owner: string; action: string;
   handleMasked: string; messageHash?: string; shieldVerdict: string;
@@ -973,6 +992,17 @@ export interface PanelBackend {
   setShieldPolicy(policy: PanelShieldPolicyData): Promise<PanelActionResult>;
   /** v0.96.0: save Mail/Messages/Notes app permissions. */
   setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
+  /** v0.100.2: Gmail accounts — list, add (fields straight to
+   *  vault), test, permissions, default, disconnect one/all. */
+  gmailAccounts?(): PanelGmailAccountsData;
+  gmailAddAccount?(input: { label: string; email: string; clientId: string;
+    clientSecret: string; refreshToken: string; makeDefault: boolean }): Promise<PanelActionResult>;
+  gmailTestAccount?(id: string): Promise<PanelActionResult>;
+  gmailSetPermissions?(id: string, permissions: Record<string, string>,
+    backgroundSync: boolean): Promise<PanelActionResult>;
+  gmailSetDefault?(id: string): Promise<PanelActionResult>;
+  gmailDisconnect?(id: string): Promise<PanelActionResult>;
+  gmailDisconnectAll?(): Promise<PanelActionResult>;
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
   imessageTestSend?(handle: string): Promise<PanelActionResult>;
   /** v0.96.3: operator utilities (confirmation-shaped in UI). */

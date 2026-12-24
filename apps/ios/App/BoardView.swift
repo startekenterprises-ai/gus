@@ -50,9 +50,94 @@ struct BoardRow: Decodable, Identifiable {
     var isBlockerish: Bool {
         title.uppercased().hasPrefix("BLOCKER:") || title.uppercased().hasPrefix("DECISION:")
     }
+
+    // Tolerant decode (v0.100.2, Glenn field error "data
+    // couldn't be read because it isn't in the correct
+    // format" after pasting a fresh Portal token): the
+    // Portal wraps rows in an ok/result envelope and
+    // field types vary (owners array or comma string,
+    // id/priority/parent_id Int or String). Unknown
+    // fields are ignored; missing optionals stay nil.
+    private enum CodingKeys: String, CodingKey {
+        case id, title, name, status, priority, owners
+        case next_todo, todo_owner, due_date, parent_id
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = Self.flexInt(c, .id) ?? 0
+        title = Self.flexString(c, .title)
+            ?? Self.flexString(c, .name) ?? "(untitled)"
+        status = Self.flexString(c, .status)
+        priority = Self.flexInt(c, .priority)
+        if let list = try? c.decode([String].self, forKey: .owners) {
+            owners = list
+        } else if let joined = Self.flexString(c, .owners) {
+            owners = joined.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        } else {
+            owners = nil
+        }
+        next_todo = Self.flexString(c, .next_todo)
+        todo_owner = Self.flexString(c, .todo_owner)
+        due_date = Self.flexString(c, .due_date)
+        parent_id = Self.flexInt(c, .parent_id)
+    }
+
+    private static func flexInt(
+        _ c: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys) -> Int? {
+        if let v = try? c.decode(Int.self, forKey: key) { return v }
+        if let s = try? c.decode(String.self, forKey: key) {
+            return Int(s.trimmingCharacters(in: .whitespaces))
+        }
+        if let d = try? c.decode(Double.self, forKey: key) { return Int(d) }
+        return nil
+    }
+
+    private static func flexString(
+        _ c: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys) -> String? {
+        if let s = try? c.decode(String.self, forKey: key) { return s }
+        if let v = try? c.decode(Int.self, forKey: key) { return String(v) }
+        return nil
+    }
 }
 
-private struct BoardListResponse: Decodable { let endeavors: [BoardRow]? }
+/// Envelope-tolerant list: bare array, {endeavors:[...]},
+/// or wrapped {ok:true,result:{endeavors:[...]}} /
+/// {data:...} (the Portal's real shape), recursively.
+private struct BoardRowListResponse: Decodable {
+    let endeavors: [BoardRow]?
+    private enum CodingKeys: String, CodingKey {
+        case endeavors, result, data, items, rows
+    }
+    init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(),
+           let arr = try? single.decode([BoardRow].self) {
+            endeavors = arr
+            return
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let rows = try? c.decode([BoardRow].self, forKey: .endeavors) {
+            endeavors = rows
+            return
+        }
+        for key in [CodingKeys.result, .data, .items, .rows] {
+            if let rows = try? c.decode([BoardRow].self, forKey: key) {
+                endeavors = rows
+                return
+            }
+            if let nested = try? c.decode(BoardRowListResponse.self, forKey: key),
+               let rows = nested.endeavors {
+                endeavors = rows
+                return
+            }
+        }
+        endeavors = nil
+    }
+}
 
 /// Minimal Portal REST client. Named User-Agent (the Portal
 /// refuses default library UAs), Bearer per-user token,
@@ -62,10 +147,16 @@ struct BoardClient {
     enum BoardError: Error, LocalizedError {
         case notConnected
         case http(Int)
+        case badShape(String)
         var errorDescription: String? {
             switch self {
             case .notConnected: return "Board not connected — paste your Portal token first."
-            case .http(let code): return "Portal answered \(code) — check the token and try again."
+            case .http(let code):
+                return code == 401 || code == 403
+                    ? "Portal answered \(code) — the token was rejected (it may have been regenerated). Paste a fresh token."
+                    : "Portal answered \(code) — check the token and try again."
+            case .badShape(let shape):
+                return "Portal answered, but the board data shape wasn't recognized (\(shape)). The token may be fine — report this shape."
             }
         }
     }
@@ -94,9 +185,17 @@ struct BoardClient {
 
     func activeRows() async throws -> [BoardRow] {
         let data = try await request("/endeavors?status=Active")
-        if let wrapped = try? JSONDecoder().decode(BoardListResponse.self, from: data),
+        if let wrapped = try? JSONDecoder().decode(BoardRowListResponse.self, from: data),
            let rows = wrapped.endeavors { return rows }
-        return try JSONDecoder().decode([BoardRow].self, from: data)
+        let shape: String
+        if let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            shape = "top-level keys: " + obj.keys.sorted().joined(separator: ", ")
+        } else if (try? JSONSerialization.jsonObject(with: data)) is [Any] {
+            shape = "top-level array"
+        } else {
+            shape = "not JSON, \(data.count) bytes"
+        }
+        throw BoardError.badShape(shape)
     }
 
     /// One write; returns the server Shield/audit receipt id
@@ -105,7 +204,9 @@ struct BoardClient {
     func write(_ path: String, body: [String: Any]) async throws -> String? {
         let data = try await request(path, method: "POST", body: body)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let shield = json?["shield"] as? [String: Any]
+        let result = json?["result"] as? [String: Any]
+        let shield = (json?["shield"] as? [String: Any])
+            ?? (result?["shield"] as? [String: Any])
         return shield?["receipt_id"] as? String
     }
 }

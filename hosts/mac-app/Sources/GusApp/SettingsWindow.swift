@@ -235,6 +235,19 @@ final class SettingsModel: ObservableObject {
     @Published var typeTextDraft = ""
     @Published var typeTextConfirming = false
     @Published var typeCredentialConfirmed = false
+    // v0.100.2 Gmail accounts (Connectors > Productivity).
+    // Setup drafts are cleared the moment they are sent to the
+    // vault; they are never stored or shown back.
+    @Published var gmail: PanelGmailAccounts?
+    @Published var gmailLabel = ""
+    @Published var gmailEmail = ""
+    @Published var gmailClientId = ""
+    @Published var gmailClientSecret = ""
+    @Published var gmailRefreshToken = ""
+    @Published var gmailMakeDefault = true
+    @Published var gmailShowSetup = false
+    @Published var gmailDisconnectAllConfirming = false
+    @Published var gmailDisconnectConfirmingId: String?
     // v0.97.1 Train Your GUS drafts (plain form, no terminal).
     @Published var trainUseCase = "general"
     @Published var trainQuestion = ""
@@ -438,6 +451,11 @@ final class SettingsModel: ObservableObject {
                         self?.shareNewMessages = a.shareNewMessages
                     }
                 }
+            }
+        }
+        client.get("/api/gmail/accounts", as: PanelGmailAccounts.self) { [weak self] result in
+            DispatchQueue.main.async {
+                if case .success(let g) = result { self?.gmail = g }
             }
         }
         client.get("/api/devices", as: [PanelDevice].self) { [weak self] result in
@@ -646,6 +664,40 @@ final class SettingsModel: ObservableObject {
             "mail": appPermMail, "messages": appPermMessages,
             "notes": appPermNotes, "shareNewMessages": shareNewMessages,
         ])
+    }
+
+    // MARK: Gmail accounts (v0.100.2)
+
+    func gmailAddAccount() {
+        let body: [String: Any] = [
+            "label": gmailLabel.trimmingCharacters(in: .whitespacesAndNewlines),
+            "email": gmailEmail.trimmingCharacters(in: .whitespacesAndNewlines),
+            "clientId": gmailClientId.trimmingCharacters(in: .whitespacesAndNewlines),
+            "clientSecret": gmailClientSecret.trimmingCharacters(in: .whitespacesAndNewlines),
+            "refreshToken": gmailRefreshToken.trimmingCharacters(in: .whitespacesAndNewlines),
+            "makeDefault": gmailMakeDefault,
+        ]
+        // Clear the secret drafts before the call returns — they
+        // live in the vault now, never in this form.
+        gmailClientId = ""; gmailClientSecret = ""; gmailRefreshToken = ""
+        act("/api/gmail/accounts", body: body)
+    }
+
+    func gmailTest(_ id: String) { act("/api/gmail/accounts/\(id)/test") }
+    func gmailSetDefault(_ id: String) { act("/api/gmail/accounts/\(id)/default") }
+    func gmailDisconnect(_ id: String) {
+        gmailDisconnectConfirmingId = nil
+        act("/api/gmail/accounts/\(id)/disconnect")
+    }
+    func gmailDisconnectAll() {
+        gmailDisconnectAllConfirming = false
+        act("/api/gmail/disconnect-all")
+    }
+    func gmailSavePermissions(_ account: PanelGmailAccounts.Account,
+                              permissions: [String: String],
+                              backgroundSync: Bool) {
+        act("/api/gmail/accounts/\(account.id)/permissions",
+            body: ["permissions": permissions, "backgroundSync": backgroundSync])
     }
 
     func imessageTestSend() {

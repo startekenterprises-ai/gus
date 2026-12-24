@@ -981,6 +981,55 @@ export class PanelServer {
       });
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.100.2 Gmail accounts (operator tier only — none of these
+    // paths is on the device surface). Setup fields go straight
+    // to the vault in the backend; nothing echoes a value back.
+    if (method === "GET" && path === "/api/gmail/accounts") {
+      if (!this.backend.gmailAccounts) return json(501, { ok: false, detail: "Gmail accounts aren't wired in this deployment." });
+      return json(200, this.backend.gmailAccounts());
+    }
+    if (method === "POST" && path === "/api/gmail/accounts") {
+      const body = await this.readJson(req);
+      if (!this.backend.gmailAddAccount) return json(501, { ok: false, detail: "Gmail setup isn't wired in this deployment." });
+      const result = await this.backend.gmailAddAccount({
+        label: String(body.label ?? ""), email: String(body.email ?? ""),
+        clientId: String(body.clientId ?? ""), clientSecret: String(body.clientSecret ?? ""),
+        refreshToken: String(body.refreshToken ?? ""), makeDefault: body.makeDefault === true,
+      });
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/gmail/disconnect-all") {
+      if (!this.backend.gmailDisconnectAll) return json(501, { ok: false, detail: "Gmail disconnect isn't wired in this deployment." });
+      const result = await this.backend.gmailDisconnectAll();
+      return json(result.ok ? 200 : 400, result);
+    }
+    const gmailAcct = path.match(/^\/api\/gmail\/accounts\/([^/]+)\/(test|permissions|default|disconnect)$/);
+    if (method === "POST" && gmailAcct) {
+      const id = decodeURIComponent(gmailAcct[1]);
+      const op = gmailAcct[2];
+      if (op === "test") {
+        if (!this.backend.gmailTestAccount) return json(501, { ok: false, detail: "Gmail test isn't wired in this deployment." });
+        const result = await this.backend.gmailTestAccount(id);
+        return json(result.ok ? 200 : 400, result);
+      }
+      if (op === "permissions") {
+        const body = await this.readJson(req);
+        if (!this.backend.gmailSetPermissions) return json(501, { ok: false, detail: "Gmail permissions aren't wired in this deployment." });
+        const perms = (body.permissions && typeof body.permissions === "object")
+          ? Object.fromEntries(Object.entries(body.permissions as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
+          : {};
+        const result = await this.backend.gmailSetPermissions(id, perms, body.backgroundSync === true);
+        return json(result.ok ? 200 : 400, result);
+      }
+      if (op === "default") {
+        if (!this.backend.gmailSetDefault) return json(501, { ok: false, detail: "Gmail default account isn't wired in this deployment." });
+        const result = await this.backend.gmailSetDefault(id);
+        return json(result.ok ? 200 : 400, result);
+      }
+      if (!this.backend.gmailDisconnect) return json(501, { ok: false, detail: "Gmail disconnect isn't wired in this deployment." });
+      const result = await this.backend.gmailDisconnect(id);
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/imessage/test-send") {
       const body = await this.readJson(req);
       if (!this.backend.imessageTestSend) return json(501, { ok: false, detail: "Messages test-send isn't wired in this deployment." });

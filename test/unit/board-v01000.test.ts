@@ -1,5 +1,5 @@
 /**
- * v0.100.1 Endeavor board + intake portal in GUS.
+ * v0.100.2 Endeavor board + intake portal in GUS.
  * Pins: per-user token only (never baked in), no credential =
  * no data, named User-Agent, tenant never assumed client-side,
  * glance derivation, receipted writes, toggle-gated tabs on
@@ -16,13 +16,13 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.1 in every spot, build 78", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.1"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.1"'));
+test("version 0.100.2 in every spot, build 79", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.2"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.2"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.1;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 78;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.1"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.2;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 79;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.2"').length - 1, 2);
 });
 
 test("no credential = no data, no request", async () => {
@@ -99,9 +99,10 @@ test("apps: toggle-gated Board tab, Keychain token, embedded portal", () => {
   assert.ok(mac.includes('MacBoardKeychain.read("gus.board.token")'));
   assert.ok(mac.includes("WKWebView"));
   assert.ok(mac.includes("Open in browser"));
-  const sidebar = read("hosts/mac-app/Sources/GusApp/SidebarView.swift");
-  assert.ok(sidebar.includes("if boardEnabled"));
-  assert.ok(sidebar.includes("BoardTabView()"));
+  const macRoot = read("hosts/mac-app/Sources/GusApp/RootView.swift");
+  assert.ok(macRoot.includes("if boardEnabled"));
+  assert.ok(macRoot.includes("BoardTabView(onDisable:"));
+  assert.ok(macRoot.includes("model.section = .board"));
   // No baked credential anywhere in the new surfaces.
   for (const src of [ios, mac, read("packages/control-plane/src/board.ts")]) {
     assert.ok(!/Bearer [A-Za-z0-9_-]{16,}/.test(src), "no baked bearer token");

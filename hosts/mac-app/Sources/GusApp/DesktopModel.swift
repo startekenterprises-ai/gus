@@ -77,6 +77,10 @@ final class DesktopModel: ObservableObject {
         case jobs
         case approvals
         case gateways
+        /// v0.100.2 (Glenn field): Board promoted from the
+        /// narrow right sidebar to a main rail section —
+        /// full-width pane, portals full-size.
+        case board
         /// v0.14.0: Settings as a section of this window — the
         /// separate Settings window is gone (see RootView).
         case settings

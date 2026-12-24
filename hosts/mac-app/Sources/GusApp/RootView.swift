@@ -123,6 +123,11 @@ struct RootView: View {
                                 ApprovalsView(model: model)
                             case .gateways:
                                 GatewaysView(model: model)
+                            case .board:
+                                // Full-width main pane (v0.100.2):
+                                // glance + embedded Portal/Intake
+                                // get the whole content column.
+                                BoardTabView(onDisable: { model.section = .chat })
                             case .settings:
                                 // v0.93.6 (Glenn): Settings is a
                                 // popup over the app (Muse's
@@ -137,7 +142,7 @@ struct RootView: View {
                     // v0.14.0: the Settings section needs the
                     // width — its own pane list rides inside it —
                     // so the right sidebar stands down there.
-                    if proxy.size.width >= 780 {
+                    if proxy.size.width >= 780 && model.section != .board {
                         Divider()
                         SidebarView(model: model)
                     }
@@ -437,6 +442,9 @@ struct ChatsSlideOver: View {
 /// Shield entry it was missing.
 struct RailView: View {
     @ObservedObject var model: DesktopModel
+    /// Board & intake toggle (default ON; off in the Board
+    /// pane itself = full back-out, rail entry gone).
+    @AppStorage("gus.board.enabled") private var boardEnabled = true
     /// The rail entry currently wearing the hover bubble
     /// (its label), and the delayed-show work behind it —
     /// the bubble waits a beat so a pointer sweeping the
@@ -498,6 +506,13 @@ struct RailView: View {
                        help: "Gateways — the connections on file: model provider, the Agent-Shield gate, Telegram, the Mac bridge, delegates, and the Governor's caps.",
                        selected: model.section == .gateways) {
                 model.section = .gateways
+            }
+            if boardEnabled {
+                railButton(symbol: "list.bullet.rectangle", label: "Board",
+                           help: "Board — your Endeavor board and intake portal, full-width. Connect with your personal Portal token; no token, no data.",
+                           selected: model.section == .board) {
+                    model.section = .board
+                }
             }
             // v0.72.0: the Shield's own rail entry (the
             // operator's direction) — protection is the
