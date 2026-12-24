@@ -72,7 +72,7 @@ enum VoiceSpeechPrompt: Identifiable {
 /// into lanes and gates every publish on a real change — see
 /// init and the refresh functions.
 final class DesktopModel: ObservableObject {
-    enum Section {
+    enum Section: String {
         case chat
         case jobs
         case approvals
@@ -86,7 +86,15 @@ final class DesktopModel: ObservableObject {
         case settings
     }
 
-    @Published var section: Section = .chat
+    @Published var section: Section = DesktopModel.restoredSection() {
+        didSet { UserDefaults.standard.set(section.rawValue, forKey: "gus.lastSection") }
+    }
+    static func restoredSection() -> Section {
+        // v0.100.8: start on last-used tab (never Settings popup).
+        let raw = UserDefaults.standard.string(forKey: "gus.lastSection") ?? ""
+        let s = Section(rawValue: raw) ?? .chat
+        return s == .settings ? .chat : s
+    }
     /// v0.14.0: the Settings section's selected pane, so a
     /// deep link (the Identity tab's "Open Settings → Voice")
     /// can preselect it from outside the Settings view.

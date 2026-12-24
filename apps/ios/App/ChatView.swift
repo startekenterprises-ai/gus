@@ -224,6 +224,7 @@ struct ChatView: View {
                 ScrollViewReader { proxy in
                     GeometryReader { outer in
                     ScrollView {
+                      VStack(alignment: .leading, spacing: 12) {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             if model.messages.isEmpty {
                                 Text("Nothing here yet — type below, or tap the phone button up top to talk. This is the same GUS, in text.")
@@ -249,18 +250,24 @@ struct ChatView: View {
                                 .id("switching")
                             }
                             if model.isReplying {
-                                HStack(spacing: 8) {
-                                    ProgressView()
-                                    Text("GUS is thinking…")
-                                        .font(.callout)
-                                        .foregroundColor(.secondary)
+                                TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                                    let elapsed = max(0, Int(ctx.date.timeIntervalSince(model.replyStartedAt)))
+                                    let dots = String(repeating: ".", count: (elapsed % 3) + 1)
+                                    HStack(spacing: 8) {
+                                        ProgressView()
+                                        Text("\(model.activityNote)\(dots)  \(elapsed)s")
+                                            .font(.callout)
+                                            .foregroundColor(.secondary)
+                                    }
                                 }
                                 .id("thinking")
                             }
-                            // The bottom sentinel (v0.91.4):
-                            // its frame in the scroll space
-                            // says how far the latest message
-                            // sits below the fold.
+                        }
+                            // The bottom sentinel (v0.91.4; v0.100.8
+                            // moved OUTSIDE LazyVStack — lazy
+                            // de-instantiation when scrolled far up
+                            // froze chatAtBottom=true and the jump
+                            // button never appeared, Glenn field).
                             Color.clear
                                 .frame(height: 1)
                                 .id("chat-bottom")
@@ -270,7 +277,7 @@ struct ChatView: View {
                                             key: ChatBottomFrameKey.self,
                                             value: geo.frame(in: .named("chatScroll")))
                                     })
-                        }
+                      }
                         .padding(16)
                     }
                     .coordinateSpace(name: "chatScroll")
@@ -466,10 +473,10 @@ struct ChatView: View {
             }
         } label: {
             ZStack(alignment: .topTrailing) {
-                Image(systemName: "chevron.down")
+                Label("Latest", systemImage: "chevron.down")
                     .font(.callout.weight(.semibold))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.secondary.opacity(0.18)))
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Capsule().fill(Color.secondary.opacity(0.22)))
                 if chatUnseenCount > 0 {
                     Text("\(chatUnseenCount)")
                         .font(.caption2.weight(.bold))
@@ -1554,6 +1561,9 @@ final class ChatModel: ObservableObject {
     @Published private(set) var messages: [ChatMessage] = []
     @Published var draft = ""
     @Published private(set) var isReplying = false
+    /// v0.100.8: live activity line + start, real events only.
+    @Published private(set) var activityNote = "Thinking"
+    @Published private(set) var replyStartedAt = Date()
     @Published private(set) var mode: CallMode = CallMode.preferred
     /// The active persona's pinned task (v0.86.0) —
     /// the same pin the call inherits, refreshed on
@@ -1640,7 +1650,10 @@ final class ChatModel: ObservableObject {
     private let client = GUSClient.shared
     private var localChain: Task<Void, Never>?
     private var replyingCount = 0 {
-        didSet { isReplying = replyingCount > 0 }
+        didSet {
+            isReplying = replyingCount > 0
+            if replyingCount > 0 && oldValue == 0 { replyStartedAt = Date(); activityNote = "Thinking" }
+        }
     }
     private var corePollTask: Task<Void, Never>?
     private var pendingCoreExchanges: [UUID] = []
@@ -2937,6 +2950,10 @@ final class ChatModel: ObservableObject {
                 guard let self else { return }
                 if !self.pendingCoreExchanges.isEmpty {
                     self.syncWithCore()
+                    if let st = try? await self.client.status(),
+                       let act = st.settings?.activity {
+                        self.activityNote = act.note
+                    }
                 }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }

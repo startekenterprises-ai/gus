@@ -1,5 +1,5 @@
 /**
- * v0.100.7 (Glenn field, 2026-12-24): "Find my Gmail draft to
+ * v0.100.6 (Glenn field, 2026-12-24): "Find my Gmail draft to
  * Jared about my resumes and send it now" died on mac.observe —
  * Accessibility not granted. Root cause: the brain's tool
  * catalog (TOOL_PROTOCOL + NATIVE_TOOLS) carried NO gmail_*
@@ -30,11 +30,11 @@ import { describeAction } from "../../packages/control-plane/src/approvals.js";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-test("version 0.100.7 build 83", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.7"'));
+test("version 0.100.8 build 85", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.8"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.7;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 84;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.8;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 85;").length - 1, 8);
 });
 
 test("brain catalogs carry gmail tools + hard email routing", () => {

@@ -1347,6 +1347,11 @@ export class ChannelHost {
   }
 
   onJobUpdate(jobId: string, note: string): void {
+    // v0.100.8: activity notes are the live status line.
+    if (note.startsWith("activity:")) {
+      this.jobs.noteActivity(jobId, note.slice("activity:".length).trim());
+      return;
+    }
     // v0.14.3: the runtime's task guard exhausted on this job —
     // record the cause so onJobFinal settles it on its own terms
     // (see the guard branch there). The remainder of the note is

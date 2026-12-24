@@ -122,6 +122,8 @@ export interface PanelJobData {
   tokensIn: number;
   tokensOut: number;
   outcomeNote?: string;
+  activityNote?: string;
+  activityAt?: number;
   /** The settlement receipt id. "gus_rcpt_…" = local stub (Phase 0
    *  issuer, kept only where no Shield call applied); "rcpt_…" = a
    *  real, verifiable Agent-Shield receipt. */

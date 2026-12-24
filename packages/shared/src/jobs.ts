@@ -73,6 +73,9 @@ export interface JobRecord {
   updatedAt: number;
   /** Plain-language outcome/reason. Screened before it is written. */
   outcomeNote?: string;
+  /** v0.100.8: live activity from real runtime events. */
+  activityNote?: string;
+  activityAt?: number;
   /** Governor-metered cost in USD (0 for local/fake inference in Phase 0). */
   costUsd: number;
   tokensIn: number;

@@ -61,6 +61,8 @@ struct PanelStatus: Decodable {
     struct Settings: Decodable {
         let telegramConfigured: Bool?
         let connectors: Connectors?
+        let activity: Activity?
+        struct Activity: Decodable { let note: String; let at: Double; let startedAt: Double }
         struct Connectors: Decodable {
             let gmail: Gmail
             let telegramConfigured: Bool?

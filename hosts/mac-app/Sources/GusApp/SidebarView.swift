@@ -29,6 +29,7 @@ import SwiftUI
 struct SidebarView: View {
     @ObservedObject var model: DesktopModel
     @State private var tab: Tab = .activity
+    @State private var headerNameDraft = ""
     enum Tab {
         case activity, approvals, identity
     }
@@ -78,10 +79,14 @@ struct SidebarView: View {
             )
             .padding(3)
             .overlay(Circle().stroke(GusTheme.gold.opacity(0.55), lineWidth: 2))
-            Text(model.displayName)
-                .font(.title3)
-                .fontWeight(.semibold)
-                .lineLimit(1)
+            // v0.100.8: name editable right at the avatar.
+            TextField("GUS", text: $headerNameDraft)
+                .font(.title3).fontWeight(.semibold)
+                .multilineTextAlignment(.center)
+                .textFieldStyle(.plain)
+                .onSubmit { model.setDisplayName(headerNameDraft) }
+                .onAppear { headerNameDraft = model.displayName }
+                .help("Edit his name right here — Return saves.")
             HStack(spacing: 5) {
                 Circle()
                     .fill(model.reachable ? Color.green : Color.secondary)
@@ -90,6 +95,10 @@ struct SidebarView: View {
                     .font(.caption)
                     .foregroundColor(model.status?.killed == true ? .red : .secondary)
                     .lineLimit(1)
+            }
+            // v0.100.8: version under Running, always visible in alpha.
+            if let version = model.status?.version {
+                Text("v\(version)").font(.caption2).foregroundColor(.secondary)
             }
         }
         .frame(maxWidth: .infinity)
@@ -365,7 +374,6 @@ struct IdentityTabView: View {
             VStack(alignment: .leading, spacing: 14) {
                 avatarEditor
                 nameEditor
-                statusBlock
                 Divider()
                 // v0.43.0: the persona block — the picker,
                 // the persona's voice card, and its memory

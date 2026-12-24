@@ -47,6 +47,7 @@ struct RootView: View {
     /// The selected tab (v0.85.0): owned here so a persona
     /// pick in the Personas tab can land in Chat, the same
     /// landing a sheet pick gives by dismissing.
+    @AppStorage("gus.lastTab") private var lastTab = 0
     @State private var selectedTab = 0
     /// v0.100.1: Board & intake tab toggle (default ON;
     /// Settings → General flips it off = full back-out).
@@ -152,6 +153,8 @@ struct RootView: View {
                     }
                 }
                 .tabBarNeverMinimizes()
+                .onAppear { selectedTab = (lastTab == 3 && !boardEnabled) ? 0 : lastTab }
+                .onChange(of: selectedTab) { _, t in lastTab = t }
                 // Kokoro prepares itself (Glenn, 2026-11-20 —
                 // no "Prepare voice" tap): warm-up starts the
                 // moment the signed-in shell opens, on the

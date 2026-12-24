@@ -722,6 +722,8 @@ function toPanelJob(j: JobRecord, urls: Map<string, string>): PanelJobData {
     tokensIn: j.tokensIn,
     tokensOut: j.tokensOut,
     outcomeNote: j.outcomeNote,
+    activityNote: j.activityNote,
+    activityAt: j.activityAt,
     receiptId: j.receiptId,
     receiptVerifyUrl: j.receiptId?.startsWith("rcpt_")
       ? (urls.get(j.receiptId) ?? `${shieldGate.client.baseUrl}/v/${j.receiptId}`)
@@ -980,6 +982,11 @@ const panelBackend: PanelBackend = {
           // v0.100.7: device-safe connector presence (labels
           // only) so iPhone Connectors shows real Gmail state
           // instead of hardcoded "Set up on your Mac".
+          // v0.100.8: live activity for device chat status.
+          activity: (() => {
+            const running = jobs.list(20).find((j) => j.state === "running" || j.state === "queued");
+            return running ? { note: running.activityNote ?? "Working", at: running.activityAt ?? running.updatedAt, startedAt: running.createdAt } : null;
+          })(),
           connectors: (() => {
             const data = gmailAccounts.load();
             const accounts = data.accounts

@@ -114,6 +114,7 @@ async function driveLoop(
         send({ t: "job_update", jobId, note: "aborted:killed" });
         return;
       }
+      send({ t: "job_update", jobId, note: `activity:${hop === 0 ? "Thinking" : "Thinking about the result"}` });
       const res = await request<Extract<ControlMessage, { t: "model_response" }>>(
         {
           t: "model_request",
@@ -132,6 +133,7 @@ async function driveLoop(
       }
       if (res.toolCall) {
         const tc = res.toolCall;
+        send({ t: "job_update", jobId, note: `activity:Running ${tc.tool}` });
         const auth = await request<Extract<ControlMessage, { t: "tool_result" }>>(
           { t: "tool_call", reqId: `tc${++seq}`, jobId, tool: tc.tool, declaredClass: tc.declaredClass, args: tc.args },
           (m) => m.t === "tool_result",
@@ -171,6 +173,7 @@ async function driveLoop(
             };
           }
         }
+        send({ t: "job_update", jobId, note: `activity:${tc.tool} ${outcome.ok ? "done" : "failed"}` });
         send({ t: "tool_report", reqId: `tr${++seq}`, jobId, ok: outcome.ok, summary: outcome.summary });
         // v0.14.3: a tool has executed — the task guard's condition
         // (zero tool calls) is false from here on, permanently.

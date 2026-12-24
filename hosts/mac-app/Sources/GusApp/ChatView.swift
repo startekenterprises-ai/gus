@@ -313,6 +313,7 @@ struct ChatView: View {
                     SecureLogView(model: model, expands: false, boundedHeight: 190)
                 }
             }
+            activityStrip
             Divider()
             composer
             if let notice = model.notice {
@@ -451,6 +452,25 @@ struct ChatView: View {
         .buttonStyle(.plain)
         .gusHandCursor()
         .help("The newest line of the secure log. Tap to expand the log right here — bounded, with the same filters as the Jobs section's full log, which also lives there with export. Hide this strip in Settings → General.")
+    }
+
+    /// v0.100.8: live activity — real runtime events (thinking /
+    /// tool name) + elapsed, lightweight text only (no GL avatar
+    /// needed on the OCLP iMac). Animated dots via TimelineView.
+    @ViewBuilder private var activityStrip: some View {
+        if let job = model.jobs.first(where: { $0.state == "running" || $0.state == "queued" }) {
+            TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                let elapsed = max(0, Int(ctx.date.timeIntervalSince1970 - job.createdAt / 1000))
+                let dots = String(repeating: ".", count: (elapsed % 3) + 1)
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("\(job.activityNote ?? "Working")\(dots)  \(elapsed)s")
+                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 6)
+            }
+        }
     }
 
     // MARK: Transcript

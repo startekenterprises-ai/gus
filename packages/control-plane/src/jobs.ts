@@ -199,6 +199,16 @@ export class JobRunner implements TaskStore {
     this.persist(rec);
   }
 
+  /** v0.100.8: stamp live activity (thinking/tool) for UIs. */
+  noteActivity(id: string, note: string): void {
+    const rec = this.jobs.get(id);
+    if (!rec) return;
+    rec.activityNote = screenText(note).redacted;
+    rec.activityAt = Date.now();
+    rec.updatedAt = rec.activityAt;
+    this.persist(rec);
+  }
+
   transition(
     id: string,
     next: JobState,

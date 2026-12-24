@@ -91,6 +91,8 @@ struct PanelJob: Decodable, Identifiable, Equatable {
     var tokensIn: Int
     var tokensOut: Int
     var outcomeNote: String?
+    var activityNote: String?
+    var activityAt: Double?
     var receiptId: String?
 }
 

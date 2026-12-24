@@ -1,5 +1,5 @@
 /**
- * v0.100.7 Gmail setup scroll (Glenn field): Mac 100.2
+ * v0.100.8 Gmail setup scroll (Glenn field): Mac 100.2
  * Gmail row was no longer gray, but Set up opened the
  * section below the catalog off-screen — click looked
  * dead. Set up/Manage and Add an account now scroll to
@@ -18,17 +18,17 @@ const read = (p: string) => readFileSync(p, "utf8");
 const conn = () =>
   read("hosts/mac-app/Sources/GusApp/SettingsConnectors.swift");
 
-test("version 0.100.7 in every spot, build 83", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.7"'));
+test("version 0.100.8 in every spot, build 85", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.8"'));
   assert.ok(
     read("packages/shared/src/version.ts").includes(
-      'GUS_VERSION = "0.100.7"',
+      'GUS_VERSION = "0.100.8"',
     ),
   );
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.7;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 84;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.7"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.8;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 85;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.8"').length - 1, 2);
 });
 
 test("gmail Set up/Manage scrolls to section with highlight", () => {

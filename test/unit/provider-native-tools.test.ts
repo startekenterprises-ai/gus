@@ -169,7 +169,7 @@ test("native names: at most one dot — multi-dot tails collapse, the rest pass 
       "mac.observe", "mac.open_app", "mac.focus_window", "mac.click", "mac.type", "mac.key",
       "mac.scroll", "mac.fs.read", "mac.fs.write", "mac.shell.run", "mac.picker.select",
       "workspace_read", "workspace_write", "fetch", "github_publish_release", "imessage_send", "imessage_recent", "keep_awake", "type_text",
-      // v0.100.7: gmail_* join the brain catalog (were absent —
+      // v0.100.8: gmail_* join the brain catalog (were absent —
       // email tasks improvised via mac.observe and died on AX)
       "gmail_search", "gmail_list_drafts", "gmail_send_draft", "gmail_read", "gmail_send",
       "gmail_reply", "gmail_draft", "gmail_label", "gmail_archive", "gmail_spam",

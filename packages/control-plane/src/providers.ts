@@ -963,6 +963,19 @@ export class AnthropicProvider extends RemoteProvider {
   }
 }
 
+/** v0.100.8: OpenAI-shaped content may be a string or a parts
+ *  array; reasoning models may also return content:null with
+ *  reasoning_content only. Extract text from either shape. */
+export function openAiMessageText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((c) => c && typeof c === "object" && typeof (c as {text?:unknown}).text === "string")
+      .map((c) => (c as {text:string}).text).join("");
+  }
+  return "";
+}
+
 export class OpenAiCompatibleProvider extends RemoteProvider {
   readonly id: ProviderId;
   readonly model: string;
@@ -1037,17 +1050,25 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
     let inReported = true;
     let outReported = true;
     let text = "";
+    let finishReason = "";
     while (attempts < 2) {
       attempts++;
+      // v0.100.8: an identical retry after a reasoning model
+      // burned the whole budget thinking (finish_reason=length,
+      // content empty) fails identically — field: Meta Spark,
+      // ~2min silent then "returned no text". Retry ONCE with
+      // 4x budget so the answer itself fits.
+      const budget = (opts?.maxTokensOut ?? this.maxTokensOut) * (attempts > 1 ? 4 : 1);
       const res = await this.callWithKey(this.keyName, this.keyRequired, "authorization", `${this.base}/chat/completions`, {
         model: this.model,
-        max_tokens: opts?.maxTokensOut ?? this.maxTokensOut,
+        max_tokens: budget,
         messages: [{ role: "user", content }],
       });
       const body = await this.expectOk(res, this.who);
       const choices = Array.isArray(body.choices) ? (body.choices as Array<Record<string, unknown>>) : [];
       const message = (choices[0]?.message ?? {}) as { content?: unknown };
-      text = typeof message.content === "string" ? message.content : "";
+      finishReason = typeof choices[0]?.finish_reason === "string" ? choices[0].finish_reason : "";
+      text = openAiMessageText(message.content);
       const usage = (body.usage ?? {}) as { prompt_tokens?: number; completion_tokens?: number };
       if (typeof usage.prompt_tokens === "number") inSum += usage.prompt_tokens;
       else inReported = false;
@@ -1055,7 +1076,7 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
       else outReported = false;
       if (text) break;
     }
-    if (!text) throw new Error(`${this.who} returned no text`);
+    if (!text) throw new Error(`${this.who} returned no text after ${attempts} attempts${finishReason ? ` (finish_reason=${finishReason})` : ""} — the model may have spent its reply budget reasoning; try again or pick another brain in Setup`);
     return {
       reply: this.parseToolReply(text),
       tokensIn: inReported ? inSum : estimateTokens(prompt),
@@ -1166,11 +1187,13 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
     let inReported = true;
     let outReported = true;
     let reply: ProviderReply | undefined;
+    let finishReason = "";
     while (attempts < 2) {
       attempts++;
+      const budget = (opts?.maxTokensOut ?? this.maxTokensOut) * (attempts > 1 ? 4 : 1);
       const res = await this.callWithKey(this.keyName, this.keyRequired, "authorization", `${this.base}/chat/completions`, {
         model: this.model,
-        max_tokens: opts?.maxTokensOut ?? this.maxTokensOut,
+        max_tokens: budget,
         messages: openAiNativeMessages(messages),
         tools: NATIVE_TOOLS.map((t) => ({
           type: "function",
@@ -1216,13 +1239,14 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
         reply = this.nativeReply(fn.name, args, typeof first.id === "string" ? first.id : undefined);
         break;
       }
-      const text = typeof message.content === "string" ? message.content : "";
+      finishReason = typeof choices[0]?.finish_reason === "string" ? choices[0].finish_reason : "";
+      const text = openAiMessageText(message.content);
       if (text) {
         reply = this.parseToolReply(text);
         break;
       }
     }
-    if (!reply) throw new Error(`${this.who} returned no text`);
+    if (!reply) throw new Error(`${this.who} returned no text after ${attempts} attempts${finishReason ? ` (finish_reason=${finishReason})` : ""} — the model may have spent its reply budget reasoning; try again or pick another brain in Setup`);
     return {
       reply,
       tokensIn: inReported ? inSum : estimateTokens(nativeRequestEstimateText(messages)),
