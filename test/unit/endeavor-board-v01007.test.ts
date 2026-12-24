@@ -17,13 +17,13 @@ import { join } from "node:path";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-test("version 0.100.8 build 85 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.8"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.8"'));
+test("version 0.100.9 build 86 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.9"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.9"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.8;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 85;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.8"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.9;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 86;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.9"').length - 1, 2);
 });
 
 test("Endeavor board name on Mac, iOS, Watch", () => {

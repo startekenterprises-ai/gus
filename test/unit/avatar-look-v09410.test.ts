@@ -69,11 +69,11 @@ test("jaw, ears, tie read natural", () => {
   assert.doesNotMatch(creator, /r: 0\.42,\s+g: 0\.08, b: 0\.14/);
 });
 
-test("version 0.100.8 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.8"'));
+test("version 0.100.9 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.9"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.8"'));
+    .includes('GUS_VERSION = "0.100.9"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.8;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.8"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.9;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.9"').length - 1, 2);
 });

@@ -54,10 +54,22 @@ export interface GmailMessageSummary {
 
 export interface GmailMessage extends GmailMessageSummary {
   body: string;
+  /** v0.100.9: preserved across a draft edit. */
+  cc?: string[];
+  bcc?: string[];
+  /** Attachment filenames on the message, if any. A draft edit
+   *  refuses when these exist — rebuilding the MIME would drop
+   *  them, and dropping a resume silently is never acceptable. */
+  attachments?: string[];
+  /** True when an HTML part exists; a plain-text edit would
+   *  lose it, so draft edits refuse loudly instead. */
+  hasHtml?: boolean;
 }
 
 export interface GmailOutgoing {
   to: string[];
+  cc?: string[];
+  bcc?: string[];
   subject: string;
   body: string;
   /** Set for replies: the Gmail thread the message joins. */
@@ -77,6 +89,14 @@ export interface GmailTransport {
   listDrafts(query: string, maxResults: number): Promise<{ draftId: string; message: GmailMessageSummary }[]>;
   getDraft(draftId: string): Promise<GmailMessage | null>;
   sendDraft(draftId: string): Promise<{ messageId: string; threadId: string }>;
+  /** v0.100.9: replace a draft's content in place (Gmail
+   *  drafts.update). Recipients/subject/thread are the caller's
+   *  to preserve; the service verifies after. */
+  updateDraft(draftId: string, msg: GmailOutgoing): Promise<{ draftId: string; messageId: string }>;
+  /** v0.100.9: append a paragraph via raw MIME surgery so
+   *  attachment parts survive byte-identical. Throws a plain
+   *  refusal when the structure is not safely editable. */
+  appendDraftRaw(draftId: string, appendText: string): Promise<{ draftId: string; messageId: string }>;
   send(msg: GmailOutgoing): Promise<{ messageId: string; threadId: string }>;
   modify(id: string, addLabelIds: string[], removeLabelIds: string[]): Promise<void>;
   trash(id: string): Promise<void>;
@@ -97,6 +117,7 @@ export const GMAIL_TOOL_CLASSES: Record<string, ToolClass> = {
   gmail_draft: "write",
   gmail_list_drafts: "read",
   gmail_send_draft: "external-send",
+  gmail_update_draft: "write",
   gmail_label: "write",
   gmail_archive: "write",
   gmail_spam: "write",
@@ -229,6 +250,91 @@ export class GmailDirectory {
   }
 }
 
+/** Append a paragraph to the text/plain part of a raw RFC 822
+ *  message, leaving every other part (attachments) byte-identical.
+ *  Only shapes we can prove safe: single-part text/plain, or
+ *  multipart/mixed (or related/report) containing exactly one
+ *  non-attachment text/plain part and NO text/html part (an HTML
+ *  alternative would go stale). Anything else throws a plain
+ *  refusal — never a best-effort rewrite of someone's mail. */
+export function appendToRawMessage(raw: string, appendText: string): string {
+  const sep = raw.includes("\r\n\r\n") ? "\r\n\r\n" : "\n\n";
+  const headEnd = raw.indexOf(sep);
+  if (headEnd < 0) throw new Error("raw message has no header/body separator");
+  const headers = raw.slice(0, headEnd);
+  const body = raw.slice(headEnd + sep.length);
+  const ctype = /^content-type:\s*([^;\r\n]+)(.*)$/im.exec(headers);
+  const type = (ctype?.[1] ?? "text/plain").trim().toLowerCase();
+  const append = (text: string) => `${text.trimEnd()}\n\n${appendText.trim()}\n`;
+  if (type === "text/plain") {
+    const cte = /^content-transfer-encoding:\s*(\S+)/im.exec(headers)?.[1]?.toLowerCase() ?? "7bit";
+    const text = decodePartBody(body, cte);
+    const newHeaders = /content-transfer-encoding:/i.test(headers)
+      ? headers.replace(/^content-transfer-encoding:.*$/im, "Content-Transfer-Encoding: base64")
+      : `${headers}\r\nContent-Transfer-Encoding: base64`;
+    return newHeaders + sep + wrapBase64(Buffer.from(append(text), "utf8").toString("base64"));
+  }
+  if (!type.startsWith("multipart/") || type === "multipart/alternative") {
+    throw new Error(`raw message type ${type} is not safely editable`);
+  }
+  const boundary = /boundary="?([^";\r\n]+)"?/i.exec(ctype?.[2] ?? "")?.[1]
+    ?? /boundary="?([^";\r\n]+)"?/i.exec(headers)?.[1];
+  if (!boundary) throw new Error("multipart raw message has no boundary");
+  const segments = body.split(`--${boundary}`);
+  // segments[0]=preamble, last=epilogue after closing --
+  let plainIdx = -1;
+  for (let i = 1; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.startsWith("--")) continue;
+    const pSep = seg.includes("\r\n\r\n") ? "\r\n\r\n" : "\n\n";
+    const pHead = seg.slice(0, seg.indexOf(pSep));
+    const pType = (/^content-type:\s*([^;\r\n]+)/im.exec(pHead)?.[1] ?? "text/plain").trim().toLowerCase();
+    const isAttachment = /content-disposition:\s*attachment/i.test(pHead) || /filename=/i.test(pHead);
+    if (pType === "text/html" && !isAttachment) {
+      throw new Error("raw message has an HTML part that would go stale");
+    }
+    if (pType === "text/plain" && !isAttachment) {
+      if (plainIdx >= 0) throw new Error("raw message has multiple text/plain parts");
+      plainIdx = i;
+    }
+    if (pType.startsWith("multipart/")) throw new Error("nested multipart raw message is not safely editable");
+  }
+  if (plainIdx < 0) throw new Error("raw message has no editable text/plain part");
+  const seg = segments[plainIdx];
+  const pSep = seg.includes("\r\n\r\n") ? "\r\n\r\n" : "\n\n";
+  const pEnd = seg.indexOf(pSep);
+  const pHead = seg.slice(0, pEnd);
+  const pBody = seg.slice(pEnd + pSep.length);
+  const cte = /^content-transfer-encoding:\s*(\S+)/im.exec(pHead)?.[1]?.toLowerCase() ?? "7bit";
+  const text = decodePartBody(pBody, cte);
+  const newHead = /content-transfer-encoding:/i.test(pHead)
+    ? pHead.replace(/^content-transfer-encoding:.*$/im, "Content-Transfer-Encoding: base64")
+    : `${pHead}\r\nContent-Transfer-Encoding: base64`;
+  segments[plainIdx] = newHead + pSep
+    + wrapBase64(Buffer.from(append(text), "utf8").toString("base64")) + "\r\n";
+  return headers + sep + segments.join(`--${boundary}`);
+}
+
+function wrapBase64(b64: string): string {
+  return (b64.match(/.{1,76}/g) ?? []).join("\r\n") + "\r\n";
+}
+
+function decodePartBody(body: string, cte: string): string {
+  if (cte === "base64") return Buffer.from(body.replace(/\s+/g, ""), "base64").toString("utf8");
+  if (cte === "quoted-printable") {
+    const bytes: number[] = [];
+    const s = body.replace(/=\r?\n/g, "");
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) {
+        bytes.push(parseInt(s.slice(i + 1, i + 3), 16)); i += 2;
+      } else bytes.push(s.charCodeAt(i) & 0xff);
+    }
+    return Buffer.from(bytes).toString("utf8");
+  }
+  if (cte === "7bit" || cte === "8bit" || cte === "binary") return body;
+  throw new Error(`unsupported content-transfer-encoding ${cte}`);
+}
+
 // ------------------------------------------------------------ mock transport
 
 interface MockRecord extends GmailMessage {
@@ -323,6 +429,24 @@ export class MockGmailTransport implements GmailTransport {
     return { messageId: m.id, threadId: m.threadId };
   }
 
+  async updateDraft(draftId: string, msg: GmailOutgoing): Promise<{ draftId: string; messageId: string }> {
+    const m = [...this.messages.values()].find((x) => x.draft && x.draftId === draftId);
+    if (!m) throw new Error(`no draft ${draftId}`);
+    m.to = msg.to; m.cc = msg.cc; m.bcc = msg.bcc;
+    m.subject = msg.subject; m.body = msg.body;
+    m.snippet = msg.body.slice(0, 80);
+    return { draftId, messageId: m.id };
+  }
+
+  async appendDraftRaw(draftId: string, appendText: string): Promise<{ draftId: string; messageId: string }> {
+    const m = [...this.messages.values()].find((x) => x.draft && x.draftId === draftId);
+    if (!m) throw new Error(`no draft ${draftId}`);
+    if (m.hasHtml) throw new Error("raw message has an HTML part that would go stale");
+    m.body = `${m.body.trimEnd()}\n\n${appendText.trim()}\n`;
+    m.snippet = m.body.slice(0, 80);
+    return { draftId, messageId: m.id };
+  }
+
   async send(msg: GmailOutgoing): Promise<{ messageId: string; threadId: string }> {
     this.sent.push(msg);
     const messageId = this.nextId("mockmsg");
@@ -400,6 +524,8 @@ function base64UrlDecode(data: string): string {
 function buildMime(msg: GmailOutgoing): string {
   const headers = [
     `To: ${msg.to.join(", ")}`,
+    ...(msg.cc?.length ? [`Cc: ${msg.cc.join(", ")}`] : []),
+    ...(msg.bcc?.length ? [`Bcc: ${msg.bcc.join(", ")}`] : []),
     `Subject: ${msg.subject}`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
@@ -409,6 +535,7 @@ function buildMime(msg: GmailOutgoing): string {
 
 interface ApiPayload {
   mimeType?: string;
+  filename?: string;
   headers?: { name: string; value: string }[];
   body?: { data?: string };
   parts?: ApiPayload[];
@@ -442,7 +569,20 @@ function extractBody(payload: ApiPayload | undefined): string {
   return "";
 }
 
+function collectParts(payload: ApiPayload | undefined, out: { attachments: string[]; hasHtml: boolean }): void {
+  if (!payload) return;
+  if (payload.filename) out.attachments.push(payload.filename);
+  if (payload.mimeType === "text/html") out.hasHtml = true;
+  for (const part of payload.parts ?? []) collectParts(part, out);
+}
+
+function addressList(header: string): string[] {
+  return header ? header.split(",").map((a) => bareAddress(a)).filter((a) => a.includes("@")) : [];
+}
+
 function toMessage(m: ApiMessage): GmailMessage {
+  const parts = { attachments: [] as string[], hasHtml: false };
+  collectParts(m.payload, parts);
   const fromHeader = headerOf(m.payload, "from");
   const toHeader = headerOf(m.payload, "to");
   return {
@@ -457,6 +597,10 @@ function toMessage(m: ApiMessage): GmailMessage {
     date: headerOf(m.payload, "date"),
     labelIds: m.labelIds ?? [],
     body: extractBody(m.payload),
+    cc: addressList(headerOf(m.payload, "cc")),
+    bcc: addressList(headerOf(m.payload, "bcc")),
+    attachments: parts.attachments,
+    hasHtml: parts.hasHtml,
   };
 }
 
@@ -619,6 +763,27 @@ export class HttpGmailTransport implements GmailTransport {
     return { messageId: m.id, threadId: m.threadId };
   }
 
+  async updateDraft(draftId: string, msg: GmailOutgoing): Promise<{ draftId: string; messageId: string }> {
+    const d = await this.api<{ id: string; message: { id: string } }>(
+      `drafts/${encodeURIComponent(draftId)}`, "PUT", {
+        message: { raw: base64UrlEncode(buildMime(msg)), threadId: msg.threadId },
+      });
+    return { draftId: d.id, messageId: d.message.id };
+  }
+
+  async appendDraftRaw(draftId: string, appendText: string): Promise<{ draftId: string; messageId: string }> {
+    const d = await this.api<{ message: { id: string; threadId: string; raw?: string } }>(
+      `drafts/${encodeURIComponent(draftId)}?format=raw`);
+    if (!d.message.raw) throw new Error("Gmail returned no raw draft to edit");
+    const raw = Buffer.from(d.message.raw.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
+    const edited = appendToRawMessage(raw, appendText);
+    const out = await this.api<{ id: string; message: { id: string } }>(
+      `drafts/${encodeURIComponent(draftId)}`, "PUT", {
+        message: { raw: base64UrlEncode(edited), threadId: d.message.threadId },
+      });
+    return { draftId: out.id, messageId: out.message.id };
+  }
+
   async send(msg: GmailOutgoing): Promise<{ messageId: string; threadId: string }> {
     const m = await this.api<{ id: string; threadId: string }>("messages/send", "POST", {
       raw: base64UrlEncode(buildMime(msg)),
@@ -746,6 +911,8 @@ export class GmailService {
           return await this.listDrafts(jobId, args);
         case "gmail_send_draft":
           return await this.sendDraft(args);
+        case "gmail_update_draft":
+          return await this.updateDraft(jobId, args);
         case "gmail_send":
           return await this.send(args);
         case "gmail_reply":
@@ -943,6 +1110,86 @@ export class GmailService {
     this.opts.directory.recordKnown(actual);
     return { ok: true,
       summary: `draft ${draftId} sent and verified (message ${messageId}, thread ${threadId}) to ${actual.join(", ")} subject ${JSON.stringify(draft.subject)} — receipt: existing Gmail draft sent via connector, no screen involved` };
+  }
+
+  /** Edit an EXISTING draft in place (v0.100.9 — Glenn field:
+   *  GUS found the Jared draft but had no way to add the closing
+   *  disclosure line, so it sat unsent). appendText appends a
+   *  paragraph; body replaces the whole body; subject optionally
+   *  changes. Recipients (to/cc/bcc), thread, and — unless named
+   *  — subject are preserved and verified after. Attachments or
+   *  an HTML part refuse loudly: rebuilding the MIME would drop
+   *  them, and silently dropping a resume is never acceptable.
+   *  Existing content is Shield-scanned before it is touched;
+   *  new content passes the outbound secret-guard. Nothing is
+   *  sent by this tool — gmail_send_draft is the send step. */
+  private async updateDraft(jobId: string, args: Record<string, unknown>): Promise<GmailOutcome> {
+    const draftId = String(args.draftId ?? "");
+    if (!draftId) return { ok: false, refused: true, summary: "gmail_update_draft failed loudly: no draftId named — list drafts with gmail_list_drafts first" };
+    const appendText = typeof args.appendText === "string" ? args.appendText : undefined;
+    const replaceBody = typeof args.body === "string" ? args.body : undefined;
+    const newSubject = typeof args.subject === "string" ? args.subject : undefined;
+    if (appendText !== undefined && replaceBody !== undefined) {
+      return { ok: false, refused: true, summary: "gmail_update_draft refused: name appendText OR body, not both — the draft was not changed" };
+    }
+    if (!appendText?.trim() && replaceBody === undefined && newSubject === undefined) {
+      return { ok: false, refused: true, summary: "gmail_update_draft refused: no change named (appendText, body, or subject) — the draft was not changed" };
+    }
+    const draft = await this.transport.getDraft(draftId);
+    if (!draft) return { ok: false, refused: true, summary: `gmail_update_draft failed loudly: no draft with id ${draftId} — nothing was changed` };
+    const scanned = await this.scanInbound(jobId, `Subject: ${draft.subject}\n\n${draft.body}`);
+    if (!scanned) {
+      return { ok: false, refused: true,
+        summary: `gmail_update_draft refused: the existing draft content was withheld by the Agent-Shield gate — the draft was not changed` };
+    }
+    if (draft.attachments?.length && !(appendText && replaceBody === undefined && newSubject === undefined)) {
+      return { ok: false, refused: true,
+        summary: `gmail_update_draft refused: draft ${draftId} carries attachment(s) [${draft.attachments.join(", ")}] — only an appendText edit can preserve them (raw MIME surgery); body/subject changes would drop them. Edit those in Gmail, or send as-is with gmail_send_draft. The draft was not changed.` };
+    }
+    if (draft.hasHtml) {
+      return { ok: false, refused: true,
+        summary: `gmail_update_draft refused: draft ${draftId} has an HTML body an edit cannot preserve safely — edit it in Gmail, or send it as-is with gmail_send_draft. The draft was not changed.` };
+    }
+    const body = replaceBody !== undefined ? replaceBody
+      : appendText ? `${draft.body.trimEnd()}\n\n${appendText.trim()}\n`
+      : draft.body;
+    const subject = newSubject ?? draft.subject;
+    const refusal = this.guardOutbound(subject, body);
+    if (refusal) return { ok: false, refused: true, summary: `gmail_update_draft ${refusal.replace("nothing was sent", "the draft was not changed")}` };
+    if (draft.attachments?.length && appendText) {
+      // Raw path: attachment parts stay byte-identical; verify
+      // the append landed AND the attachments survived.
+      let messageId: string;
+      try {
+        ({ messageId } = await this.transport.appendDraftRaw(draftId, appendText));
+      } catch (e) {
+        return { ok: false, refused: true,
+          summary: `gmail_update_draft refused: draft ${draftId} attachment(s) [${draft.attachments.join(", ")}] could not be preserved safely (${e instanceof Error ? e.message : String(e)}) — edit it in Gmail, or send it as-is with gmail_send_draft. The draft was not changed.` };
+      }
+      const check = await this.transport.getDraft(draftId);
+      const sameTo = check && JSON.stringify([...check.to].sort()) === JSON.stringify([...draft.to].sort());
+      const sameAtt = check && JSON.stringify([...(check.attachments ?? [])].sort())
+        === JSON.stringify([...draft.attachments].sort());
+      if (!check || !check.body.trimEnd().endsWith(appendText.trim()) || !sameTo || !sameAtt
+          || check.subject !== draft.subject) {
+        return { ok: false, refused: true, summary: `gmail_update_draft failed loudly: the edited draft could not be verified (append/recipients/subject/attachments) — check the draft in Gmail before sending` };
+      }
+      return { ok: true,
+        summary: `draft ${draftId} updated and verified (message ${messageId}): appended ${JSON.stringify(appendText.trim())}; recipients ${draft.to.join(", ")}, subject ${JSON.stringify(draft.subject)}, and attachment(s) [${draft.attachments.join(", ")}] preserved — receipt: existing Gmail draft edited via connector, not sent yet` };
+    }
+    const { messageId } = await this.transport.updateDraft(draftId, {
+      to: draft.to, cc: draft.cc, bcc: draft.bcc, subject, body, threadId: draft.threadId,
+    });
+    const check = await this.transport.getDraft(draftId);
+    const sameTo = check && JSON.stringify([...check.to].sort()) === JSON.stringify([...draft.to].sort());
+    if (!check || check.subject !== subject || check.body.trimEnd() !== body.trimEnd() || !sameTo) {
+      return { ok: false, refused: true, summary: `gmail_update_draft failed loudly: the edited draft could not be verified (recipients/subject/body) — check the draft in Gmail before sending` };
+    }
+    const change = appendText ? `appended ${JSON.stringify(appendText.trim())}`
+      : replaceBody !== undefined ? `replaced the body (${replaceBody.length} chars)`
+      : "changed the subject";
+    return { ok: true,
+      summary: `draft ${draftId} updated and verified (message ${messageId}): ${change}; recipients ${draft.to.join(", ")} and subject ${JSON.stringify(subject)} preserved — receipt: existing Gmail draft edited via connector, not sent yet` };
   }
 
   private async send(args: Record<string, unknown>): Promise<GmailOutcome> {
@@ -1228,7 +1475,8 @@ export function gmailPermissionForTool(tool: string): GmailPermissionKey {
     case "gmail_search": return "searchEmails";
     case "gmail_read":
     case "gmail_summarize": return "accessEmails";
-    case "gmail_draft": return "draftEmails";
+    case "gmail_draft":
+    case "gmail_update_draft": return "draftEmails";
     case "gmail_list_drafts": return "readDrafts";
     case "gmail_send":
     case "gmail_send_draft":

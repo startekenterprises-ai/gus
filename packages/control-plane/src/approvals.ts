@@ -181,6 +181,14 @@ export function describeAction(tool: string, args: Record<string, unknown>): str
         `and ${String(args.shaPath ?? "?")} to the ${String(args.tag ?? "?")} draft release and publish it ` +
         `(the vaulted "github" token is used inside the control plane — the agent never sees the value)`
       );
+    case "gmail_update_draft": {
+      const change = typeof args.appendText === "string" && args.appendText
+        ? `append exactly: ${JSON.stringify(args.appendText)}`
+        : typeof args.body === "string"
+          ? `replace the body with exactly (${args.body.length} chars): ${JSON.stringify(args.body.length > 300 ? args.body.slice(0, 300) + "…" : args.body)}`
+          : `change the subject to ${JSON.stringify(String(args.subject ?? ""))}`;
+      return `Edit existing Gmail draft ${String(args.draftId ?? "?")} — ${change} (recipients preserved and verified; append preserves attachments, HTML refuses; not sent)`;
+    }
     case "gmail_draft": {
       const to = gmailRecipients(args);
       return `Create a Gmail draft to ${to.join(", ") || "(no recipients named)"} — subject "${String(args.subject ?? "")}" (draft only, not sent)`;

@@ -30,11 +30,11 @@ import { describeAction } from "../../packages/control-plane/src/approvals.js";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-test("version 0.100.8 build 85", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.8"'));
+test("version 0.100.9 build 86", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.9"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.8;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 85;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.9;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 86;").length - 1, 8);
 });
 
 test("brain catalogs carry gmail tools + hard email routing", () => {

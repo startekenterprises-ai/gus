@@ -455,6 +455,24 @@ export class PolicyStore {
           effectiveClass: "write",
           reason: "gmail draft only — nothing is sent; the outbound secret-guard still runs at execution",
         };
+      case "gmail_update_draft": {
+        // v0.100.9: editing an existing draft is a write whose
+        // approval must show the exact change; a standing
+        // approval for gmail-update-draft can cover repeats.
+        if (!String(args.draftId ?? "")) {
+          return park("gmail_update_draft names no draftId — list drafts with gmail_list_drafts first", "write");
+        }
+        const standing = this.standingMatch(policy, actionClass, []);
+        if (standing) {
+          return { action: "allow", effectiveClass: "write",
+            reason: `standing approval (always) covers ${actionClass}${standing.reason ? `: ${standing.reason}` : ""}` };
+        }
+        const change = typeof args.appendText === "string" && args.appendText
+          ? `append ${JSON.stringify(args.appendText)}`
+          : typeof args.body === "string" ? `replace the body (${args.body.length} chars)`
+          : "change the subject";
+        return park(`edit Gmail draft ${String(args.draftId)}: ${change} — draft edits need a one-time approval showing the exact change`, "write");
+      }
       case "gmail_block_sender":
         return {
           action: "allow",

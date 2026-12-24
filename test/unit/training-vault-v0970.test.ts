@@ -71,11 +71,11 @@ test("package wired into workspaces, build, and Mac DMG payload", () => {
   assert.ok(read("docs/train-your-gus.md").includes("Frontier for heavy lifting"));
 });
 
-test("version 0.100.8 in every spot, build 85", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.8"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.8"'));
+test("version 0.100.9 in every spot, build 86", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.9"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.9"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.8;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 85;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.8"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.9;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 86;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.9"').length - 1, 2);
 });

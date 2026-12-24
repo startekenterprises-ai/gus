@@ -21,4 +21,4 @@ test("moves cheat sheet buttons + checkbox",()=>{
  assert.ok(c.includes("struct MovesCheatSheet"));assert.ok(c.includes("showMovesButton"));
  assert.ok(c.includes("say: dance"));assert.ok(c.includes("playAvatarAction"));
 });
-test("version 0.100.8",()=>{assert.ok(r("package.json").includes('"version": "0.100.8"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.8;").length-1,8);assert.equal(r("site-facts.json").split('"0.100.8"').length-1,2);});
+test("version 0.100.9",()=>{assert.ok(r("package.json").includes('"version": "0.100.9"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.9;").length-1,8);assert.equal(r("site-facts.json").split('"0.100.9"').length-1,2);});

@@ -111,6 +111,8 @@ class RecordingTransport implements GmailTransport {
   async listDrafts(q: string, n: number) { return this.inner.listDrafts(q, n); }
   async getDraft(id: string) { return this.inner.getDraft(id); }
   async sendDraft(id: string) { return this.inner.sendDraft(id); }
+  async updateDraft(id: string, m: GmailOutgoing) { return this.inner.updateDraft(id, m); }
+  async appendDraftRaw(id: string, a: string) { return this.inner.appendDraftRaw(id, a); }
   async send(m: GmailOutgoing) {
     this.rec("send", [m]);
     return this.inner.send(m);
@@ -147,6 +149,8 @@ class ThrowingTransport implements GmailTransport {
   async listDrafts(): Promise<never> { throw new Error("down"); }
   async getDraft(): Promise<never> { throw new Error("down"); }
   async sendDraft(): Promise<never> { throw new Error("down"); }
+  async updateDraft(): Promise<never> { throw new Error("down"); }
+  async appendDraftRaw(): Promise<never> { throw new Error("down"); }
   async createDraft(): Promise<never> {
     throw new Error("unreachable");
   }
