@@ -65,6 +65,14 @@ export interface PanelStatusData {
      *  enabled + both endpoints set reads "configured"; the URLs
      *  themselves live behind /api/voice/settings. */
     voice: { enabled: boolean; configured: boolean };
+    /** v0.100.7: connector presence for device surfaces
+     *  (/api/status is device-tier): connected + account
+     *  labels/emails only, never a secret. Optional so
+     *  older backends keep decoding. */
+    connectors?: {
+      gmail: { connected: boolean; accounts: { label: string; email: string }[] };
+      telegramConfigured: boolean;
+    };
   };
 }
 

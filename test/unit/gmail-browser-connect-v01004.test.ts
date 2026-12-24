@@ -1,5 +1,5 @@
 /**
- * v0.100.6 Gmail browser connect (Glenn): Add an account
+ * v0.100.7 Gmail browser connect (Glenn): Add an account
  * pops the browser to Google's account chooser — OAuth
  * authorization-code + PKCE, loopback redirect, refresh
  * token exchanged server-side into the vault. One-time

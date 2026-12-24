@@ -19,6 +19,13 @@ struct SettingsGeneralView: View {
     /// SAME UserDefaults switch the chat strip and the Jobs
     /// log header bind, so the controls can never disagree.
     @AppStorage("gus.secureLogVisible") private var secureLogVisible = true
+    /// v0.100.7 (Glenn field bug): the Endeavor board toggle
+    /// lived ONLY inside the board pane — unchecking it removed
+    /// the rail entry AND the only way back. It lives here in
+    /// Settings → General permanently now; off never hides this.
+    @AppStorage("gus.board.enabled") private var boardEnabled = true
+    @AppStorage("gus.board.placement") private var boardPlacement = "main"
+    @AppStorage("gus.board.statsBanner") private var boardStatsBanner = "full"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -30,6 +37,21 @@ struct SettingsGeneralView: View {
             Text("One slim line above the composer carrying the newest entry of the secure log — the full log, with its filters and search, lives in the Jobs section. On by default: the record is the product. Hiding the line stops nothing; the recording continues underneath.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            Divider()
+            Toggle("Show Endeavor board", isOn: $boardEnabled)
+            Text("Your Endeavor board and intake portal inside GUS — full web board embedded, glance and stats banner native. This switch always lives here in Settings → General, so turning the board off never strands you without a way back.")
+                .font(.caption).foregroundColor(.secondary)
+            if boardEnabled {
+                Picker("Endeavor board placement", selection: $boardPlacement) {
+                    Text("Main pane").tag("main")
+                    Text("Side panel").tag("side")
+                }
+                Picker("Endeavor board stats banner", selection: $boardStatsBanner) {
+                    Text("Full").tag("full")
+                    Text("Minimized").tag("mini")
+                    Text("Hidden").tag("hidden")
+                }
+            }
             Divider()
             if let s = model.status {
                 SettingsRow(title: "GUS version", value: s.version)

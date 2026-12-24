@@ -67,6 +67,12 @@ struct MacBoardRow: Decodable, Identifiable {
     let todo_owner: String?
     let due_date: String?
     let parent_id: Int?
+    let revenuePotential: Double?
+    let revenueActual: Double?
+    var isDone: Bool {
+        let s = (status ?? "").lowercased()
+        return s.contains("done") || s.contains("complete") || s == "closed"
+    }
     var isBlockerish: Bool {
         title.uppercased().hasPrefix("BLOCKER:") || title.uppercased().hasPrefix("DECISION:")
     }
@@ -81,6 +87,8 @@ struct MacBoardRow: Decodable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, title, name, status, priority, owners
         case next_todo, todo_owner, due_date, parent_id
+        case revenue_potential, revenuePotential, revenue
+        case revenue_actual, revenueActual
     }
 
     init(from decoder: Decoder) throws {
@@ -103,6 +111,21 @@ struct MacBoardRow: Decodable, Identifiable {
         todo_owner = Self.flexString(c, .todo_owner)
         due_date = Self.flexString(c, .due_date)
         parent_id = Self.flexInt(c, .parent_id)
+        revenuePotential = Self.flexDouble(c, .revenue_potential)
+            ?? Self.flexDouble(c, .revenuePotential)
+            ?? Self.flexDouble(c, .revenue)
+        revenueActual = Self.flexDouble(c, .revenue_actual)
+            ?? Self.flexDouble(c, .revenueActual)
+    }
+
+    private static func flexDouble(
+        _ c: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys) -> Double? {
+        if let v = try? c.decode(Double.self, forKey: key) { return v }
+        if let s = try? c.decode(String.self, forKey: key) {
+            return Double(s.filter { $0.isNumber || $0 == "." || $0 == "-" })
+        }
+        return nil
     }
 
     private static func flexInt(
@@ -200,7 +223,18 @@ struct MacBoardClient {
     }
 
     func activeRows() async throws -> [MacBoardRow] {
-        let data = try await request("/endeavors?status=Active")
+        try await rows("/endeavors?status=Active")
+    }
+
+    /// Every row (stats banner: done/revenue need more than
+    /// Active); falls back to Active if the server refuses.
+    func allRows() async throws -> [MacBoardRow] {
+        if let all = try? await rows("/endeavors"), !all.isEmpty { return all }
+        return try await activeRows()
+    }
+
+    private func rows(_ path: String) async throws -> [MacBoardRow] {
+        let data = try await request(path)
         if let wrapped = try? JSONDecoder().decode(MacBoardRowListResponse.self, from: data),
            let rows = wrapped.endeavors { return rows }
         let shape: String
@@ -230,6 +264,16 @@ struct BoardTabView: View {
     /// Chat (the rail entry disappears with the toggle).
     var onDisable: (() -> Void)? = nil
     @AppStorage("gus.board.enabled") private var boardEnabled = true
+    /// v0.100.7: stats banner full/mini/hidden, persisted;
+    /// placement main/side (side = glance panel beside Chat).
+    @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
+    @AppStorage("gus.board.placement") private var placement = "main"
+    @AppStorage("gus.board.sideVisible") private var sideVisible = true
+    var compact = false
+    var onPopToSide: (() -> Void)? = nil
+    var onExpandMain: (() -> Void)? = nil
+    @State private var allRows: [MacBoardRow] = []
+    @State private var reloadToken = 0
     @State private var rows: [MacBoardRow] = []
     @State private var loading = false
     @State private var errorText: String?
@@ -245,11 +289,79 @@ struct BoardTabView: View {
     private var waiting: [MacBoardRow] {
         rows.filter { $0.todo_owner != nil && $0.isBlockerish }
     }
+    private var statsSource: [MacBoardRow] { allRows.isEmpty ? rows : allRows }
+    private var todayString: String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+    private var statCards: [(String, String, Color)] {
+        let open = statsSource.filter { !$0.isDone }
+        let potential = statsSource.compactMap { $0.revenuePotential }.reduce(0, +)
+        let actual = statsSource.compactMap { $0.revenueActual }.reduce(0, +)
+        func money(_ v: Double) -> String {
+            v == 0 ? "$0" : "$" + NumberFormatter.localizedString(
+                from: NSNumber(value: v), number: .decimal)
+        }
+        return [
+            ("\(open.filter { ($0.priority ?? 9) <= 1 }.count)", "P1 OPEN", .red),
+            ("\(open.filter { $0.isBlockerish }.count)", "WAITING / BLOCKED", .orange),
+            ("\(open.filter { ($0.due_date ?? "9999") < todayString }.count)", "OVERDUE", .primary),
+            ("\(statsSource.filter { $0.isDone }.count)", "DONE", .green),
+            (money(potential), "REVENUE POTENTIAL", .primary),
+            (money(actual), "REVENUE ACTUAL", .green),
+        ]
+    }
+
+    @ViewBuilder
+    private var statsBannerView: some View {
+        if connected && statsBanner != "hidden" {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Endeavor board").font(.caption).fontWeight(.semibold)
+                    Text("\(statsSource.count) rows").font(.caption2)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Menu(statsBanner == "mini" ? "Stats: mini" : "Stats: full") {
+                        Button("Full") { statsBanner = "full" }
+                        Button("Minimize") { statsBanner = "mini" }
+                        Button("Hide") { statsBanner = "hidden" }
+                    }
+                    .font(.caption2)
+                    .fixedSize()
+                }
+                if statsBanner == "mini" {
+                    Text(statCards.map { "\($0.0) \($0.1.lowercased())" }
+                        .joined(separator: " · "))
+                        .font(.caption2).foregroundColor(.secondary)
+                        .lineLimit(2)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(statCards.enumerated()), id: \.offset) { _, card in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(card.0).font(.title3).fontWeight(.bold)
+                                        .foregroundColor(card.2)
+                                    Text(card.1).font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                .padding(10)
+                                .frame(minWidth: 104, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color.primary.opacity(0.06)))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            Divider()
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Board").font(.headline)
+                Text("Endeavor board").font(.headline)
                 Spacer()
                 if connected {
                     Button { Task { await load() } } label: {
@@ -259,19 +371,42 @@ struct BoardTabView: View {
                 }
             }
             .padding(12)
+            HStack(spacing: 10) {
+                if compact {
+                    Button("Expand to main pane") {
+                        placement = "main"; onExpandMain?()
+                    }
+                } else {
+                    Button("Pop to side panel") {
+                        placement = "side"; sideVisible = true; onPopToSide?()
+                    }
+                }
+                if statsBanner == "hidden" {
+                    Button("Show stats") { statsBanner = "full" }
+                }
+                Spacer()
+            }
+            .font(.caption).buttonStyle(.borderless)
+            .padding(.horizontal, 12).padding(.bottom, 8)
             Divider()
+            statsBannerView
             if let webURL {
                 VStack(spacing: 0) {
                     HStack {
-                        Button("‹ Board glance") { self.webURL = nil }
+                        Button("‹ Endeavor board glance") { self.webURL = nil }
                             .buttonStyle(.borderless)
                         Spacer()
+                        Button { reloadToken += 1 } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Reload")
                         if let url = URL(string: webURL) {
                             Link("Open in browser", destination: url)
                         }
                     }
                     .padding(8)
-                    BoardPortalWebView(urlString: webURL)
+                    BoardPortalWebView(urlString: webURL, reloadToken: reloadToken)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else if !connected {
@@ -280,7 +415,7 @@ struct BoardTabView: View {
                 glanceList
             }
             Divider()
-            Toggle("Board & intake", isOn: Binding(
+            Toggle("Show Endeavor board (Settings → General brings it back)", isOn: Binding(
                 get: { boardEnabled },
                 set: { boardEnabled = $0; if !$0 { onDisable?() } }))
                 .font(.caption)
@@ -321,9 +456,9 @@ struct BoardTabView: View {
                 section("Waiting on you", waiting)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("FULL VIEWS").font(.caption2).foregroundColor(.secondary)
-                    Button("Open Portal (full board)") { webURL = MacBoardSettings.portalURL }
+                    Button("Open full Endeavor board (web, full features)") { webURL = MacBoardSettings.portalURL }
                     Button("Open Intake portal") { webURL = MacBoardSettings.intakeURL }
-                    Button("Disconnect board", role: .destructive) {
+                    Button("Disconnect Endeavor board", role: .destructive) {
                         MacBoardSettings.token = ""
                         rows = []
                         connected = false
@@ -373,6 +508,7 @@ struct BoardTabView: View {
         defer { loading = false }
         do {
             rows = try await MacBoardClient().activeRows()
+            allRows = (try? await MacBoardClient().allRows()) ?? rows
             errorText = nil
         } catch {
             errorText = error.localizedDescription
@@ -394,6 +530,7 @@ struct BoardTabView: View {
 /// login session survives; browser link is the fallback).
 struct BoardPortalWebView: NSViewRepresentable {
     let urlString: String
+    var reloadToken: Int = 0
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -405,6 +542,11 @@ struct BoardPortalWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        if reloadToken != context.coordinator.lastReloadToken {
+            context.coordinator.lastReloadToken = reloadToken
+            webView.reload()
+            return
+        }
         guard context.coordinator.loadedURL != urlString else { return }
         context.coordinator.loadedURL = urlString
         load(webView)
@@ -422,5 +564,6 @@ struct BoardPortalWebView: NSViewRepresentable {
 
     final class Coordinator {
         var loadedURL: String?
+        var lastReloadToken = 0
     }
 }

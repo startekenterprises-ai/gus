@@ -20,6 +20,9 @@ struct SettingsView: View {
     /// a failed preview's words land under the voice list.
     @ObservedObject private var preview = VoicePreviewPlayer.shared
     @AppStorage("gus.board.enabled") private var boardEnabled = true
+    /// v0.100.7 audit: Moves-button toggle lived only in the
+    /// cheat sheet the button itself opens — off = no way back.
+    @AppStorage("gus.avatar.showMovesButton") private var showMovesButton = true
     @State private var coreAddress = GUSSettings.baseURLString
     @State private var coreToken = GUSSettings.token
     @State private var engineKind: SpeechEngineKind = .preferred
@@ -1093,12 +1096,16 @@ struct SettingsView: View {
                 // back-out switch. Off hides the Board tab
                 // entirely; GUS is then exactly v0.99.1.
                 Section {
-                    Toggle("Board & intake tab", isOn: $boardEnabled)
-                    Text("Your Endeavor board and intake portal inside GUS. Connect with your personal Portal token in the Board tab; it lives in this iPhone's Keychain. Off = no Board tab, nothing else changes.")
+                    Toggle("Show Endeavor board tab", isOn: $boardEnabled)
+                    Text("Your Endeavor board and intake portal inside GUS. Connect with your personal Portal token in the Endeavor board tab; this switch always lives here, so off never strands you. it lives in this iPhone's Keychain. Off = no Board tab, nothing else changes.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor show hide")))
+                Section {
+                    Toggle("Show the Moves button on calls", isOn: $showMovesButton)
+                }
+                .modifier(ShelfFilter(show: roomMatches(query, "general moves button call avatar show hide")))
 
                 Section {
                     Button(role: .destructive) {
@@ -1184,7 +1191,8 @@ struct SettingsView: View {
     @ViewBuilder
     private func connectorsSection(_ query: String) -> some View {
         ConnectorsRoomView(coreConfigured: !coreAddress.isEmpty,
-                           tokenStored: !coreToken.isEmpty)
+                           tokenStored: !coreToken.isEmpty,
+                           roomQuery: query)
             .modifier(ShelfFilter(show: roomMatches(query, "connectors connected available gmail calendar telegram twilio productivity messaging ai agents")))
     }
 
@@ -1530,8 +1538,16 @@ struct SettingsRoom<Content: View>: View {
 struct ConnectorsRoomView: View {
     let coreConfigured: Bool
     let tokenStored: Bool
-    @State private var query = ""
+    /// v0.100.7: the room's own search (pinned drawer) is the
+    /// ONE search — the inner TextField duplicated it and
+    /// overlapped the header (Glenn screenshot).
+    var roomQuery: String = ""
     @State private var filter = "Available"
+    @State private var gmailAccounts: [String] = []
+    @State private var gmailConnected = false
+    @State private var telegramConnected = false
+    @State private var statusLoaded = false
+    private var query: String { roomQuery }
 
     private struct Entry: Identifiable {
         let id: String
@@ -1551,15 +1567,17 @@ struct ConnectorsRoomView: View {
                   actionLabel: "Set up in Communications"),
             Entry(id: "telegram", name: "Telegram",
                   blurb: "Message GUS and approve work from Telegram (set up on the Mac).",
-                  section: "Messaging", connected: false,
+                  section: "Messaging", connected: telegramConnected,
                   actionLabel: "Set up on your Mac"),
             Entry(id: "twilio", name: "Phone line (Twilio)",
                   blurb: "GUS answers calls as your receptionist (set up on the Mac).",
                   section: "Messaging", connected: false,
                   actionLabel: "Set up on your Mac"),
             Entry(id: "gmail", name: "Gmail",
-                  blurb: "Inbox cleanup and replies, archive never delete. One-time Gmail sign-in on your Mac.",
-                  section: "Productivity", connected: false,
+                  blurb: gmailConnected
+                    ? "Connected on your Mac core\(gmailAccounts.isEmpty ? "" : ": " + gmailAccounts.joined(separator: ", ")). Inbox cleanup and replies, archive never delete."
+                    : "Inbox cleanup and replies, archive never delete. One-time Gmail sign-in on your Mac.",
+                  section: "Productivity", connected: gmailConnected,
                   actionLabel: "Set up on your Mac"),
             Entry(id: "calendar", name: "Google Calendar",
                   blurb: "Scheduling and bookings. Not wired yet.",
@@ -1587,8 +1605,6 @@ struct ConnectorsRoomView: View {
 
     var body: some View {
         Section {
-            TextField("Search connectors", text: $query)
-                .autocorrectionDisabled()
             Picker("", selection: $filter) {
                 Text("Available").tag("Available")
                 Text("Connected").tag("Connected")
@@ -1597,6 +1613,17 @@ struct ConnectorsRoomView: View {
             .labelsHidden()
             Text("Traffic through a connector passes Agent-Shield by default.")
                 .font(.caption).foregroundColor(.secondary)
+        }
+        .task {
+            guard !statusLoaded, coreConfigured, tokenStored else { return }
+            statusLoaded = true
+            if let status = try? await GUSClient.shared.status() {
+                gmailConnected = status.settings?.connectors?.gmail.connected ?? false
+                gmailAccounts = (status.settings?.connectors?.gmail.accounts ?? [])
+                    .map { $0.email.isEmpty ? $0.label : $0.email }
+                telegramConnected = status.settings?.connectors?.telegramConfigured
+                    ?? status.settings?.telegramConfigured ?? false
+            }
         }
         if visible.isEmpty {
             Section {

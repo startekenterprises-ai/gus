@@ -348,7 +348,7 @@ export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "endeavor-board",
     title: "Board — Endeavor board & intake",
-    tip: "Board is a main destination on Mac and iPhone: glance first (blockers, waiting on you), Full board and Intake open full-size and stay until you go back. Watch shows board basics on its status page.",
+    tip: "Endeavor board is a main destination on Mac and iPhone: stats banner (P1, waiting, overdue, done, revenue) with full/minimize/hide, glance next, full web board and Intake embedded full-size with back/reload/open-in-browser. On Mac it can pop to the side panel; clicking another rail item moves away. Show/hide always lives in Settings (Mac General, iPhone Settings) so off never strands you. Watch shows Endeavor board basics on its status page.",
     body:
       "Connect with your personal Portal token (Mac Board section, iPhone Board tab). It lives in that device's Keychain or vault — never in the app, never shown back. No token means a connect screen and no board data; the server scopes every row to your credential. Google sign-in replaces the pasted token once the server wires it.\n\n" +
       "The glance is home: Blockers & decisions and Waiting on you, due-sorted, with Claim/Release writes that return the server's Shield/audit receipt. Full board and Intake portal open full-size inside GUS — on the iPhone they push inside the Board tab and stay until you tap Back (no popup that vanishes), with a reload button and Open in browser as the secondary escape. The embedded web views keep their login session between visits.\n\n" +

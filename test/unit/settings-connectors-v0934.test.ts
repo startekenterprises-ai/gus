@@ -43,8 +43,9 @@ test("Mac: Muse-shaped sections exist and are shelved", () => {
 });
 
 test("Connectors: search, Available/Connected, sections, honest states", () => {
+  assert.match(macConnectors, /Search connectors/);
+  assert.match(ios, /Search in \\\(title\)…/);
   for (const src of [macConnectors, ios]) {
-    assert.match(src, /Search connectors/);
     assert.match(src, /"Available"/);
     assert.match(src, /"Connected"/);
     for (const section of ["Featured", "Productivity", "Messaging", "AI agents"]) {
@@ -93,10 +94,10 @@ test("honest wallet/secure-store/browser copy, no fake surfaces", () => {
   assert.match(ios, /GUS holds no card and no balance/);
 });
 
-test("version 0.100.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.6"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.6"'));
+test("version 0.100.7 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.7"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.7"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.7;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.7"').length - 1, 2);
 });

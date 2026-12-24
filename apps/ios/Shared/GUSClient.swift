@@ -55,6 +55,25 @@ struct IdentityLoginResult: Decodable {
 struct PanelStatus: Decodable {
     let version: String
     let killed: Bool
+    /// v0.100.7: device-safe connector presence from
+    /// /api/status (labels only, no secrets).
+    let settings: Settings?
+    struct Settings: Decodable {
+        let telegramConfigured: Bool?
+        let connectors: Connectors?
+        struct Connectors: Decodable {
+            let gmail: Gmail
+            let telegramConfigured: Bool?
+            struct Gmail: Decodable {
+                let connected: Bool
+                let accounts: [Account]
+                struct Account: Decodable {
+                    let label: String
+                    let email: String
+                }
+            }
+        }
+    }
 }
 
 struct PanelJob: Decodable, Identifiable {

@@ -977,6 +977,22 @@ const panelBackend: PanelBackend = {
             const vc = loadVoiceConfig(stateDir);
             return { enabled: vc.enabled, configured: voiceConfigured(vc) };
           })(),
+          // v0.100.7: device-safe connector presence (labels
+          // only) so iPhone Connectors shows real Gmail state
+          // instead of hardcoded "Set up on your Mac".
+          connectors: (() => {
+            const data = gmailAccounts.load();
+            const accounts = data.accounts
+              .filter((a) => vault.has(a.vaultName))
+              .map((a) => ({ label: a.label, email: a.email ?? "" }));
+            return {
+              gmail: {
+                connected: accounts.length > 0 || vault.has(GMAIL_OAUTH_SECRET),
+                accounts,
+              },
+              telegramConfigured: names.includes("telegram-bot"),
+            };
+          })(),
         };
       })(),
       governorMode: loadGovernorMode(stateDir),

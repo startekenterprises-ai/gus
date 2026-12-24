@@ -73,11 +73,11 @@ test("brain menu rows say less", () => {
   assert.ok(!brain.includes("— in use"));
 });
 
-test("version 0.100.6 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.6"'));
+test("version 0.100.7 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.7"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.6"'));
+    .includes('GUS_VERSION = "0.100.7"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.6;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.7;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.7"').length - 1, 2);
 });

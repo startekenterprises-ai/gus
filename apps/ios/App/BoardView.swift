@@ -51,6 +51,12 @@ struct BoardRow: Decodable, Identifiable {
     let todo_owner: String?
     let due_date: String?
     let parent_id: Int?
+    let revenuePotential: Double?
+    let revenueActual: Double?
+    var isDone: Bool {
+        let s = (status ?? "").lowercased()
+        return s.contains("done") || s.contains("complete") || s == "closed"
+    }
     var isBlockerish: Bool {
         title.uppercased().hasPrefix("BLOCKER:") || title.uppercased().hasPrefix("DECISION:")
     }
@@ -65,6 +71,8 @@ struct BoardRow: Decodable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, title, name, status, priority, owners
         case next_todo, todo_owner, due_date, parent_id
+        case revenue_potential, revenuePotential, revenue
+        case revenue_actual, revenueActual
     }
 
     init(from decoder: Decoder) throws {
@@ -87,6 +95,21 @@ struct BoardRow: Decodable, Identifiable {
         todo_owner = Self.flexString(c, .todo_owner)
         due_date = Self.flexString(c, .due_date)
         parent_id = Self.flexInt(c, .parent_id)
+        revenuePotential = Self.flexDouble(c, .revenue_potential)
+            ?? Self.flexDouble(c, .revenuePotential)
+            ?? Self.flexDouble(c, .revenue)
+        revenueActual = Self.flexDouble(c, .revenue_actual)
+            ?? Self.flexDouble(c, .revenueActual)
+    }
+
+    private static func flexDouble(
+        _ c: KeyedDecodingContainer<CodingKeys>,
+        _ key: CodingKeys) -> Double? {
+        if let v = try? c.decode(Double.self, forKey: key) { return v }
+        if let s = try? c.decode(String.self, forKey: key) {
+            return Double(s.filter { $0.isNumber || $0 == "." || $0 == "-" })
+        }
+        return nil
     }
 
     private static func flexInt(
@@ -188,7 +211,14 @@ struct BoardClient {
     }
 
     func activeRows() async throws -> [BoardRow] {
-        let data = try await request("/endeavors?status=Active")
+        try await rows("/endeavors?status=Active")
+    }
+    func allRows() async throws -> [BoardRow] {
+        if let all = try? await rows("/endeavors"), !all.isEmpty { return all }
+        return try await activeRows()
+    }
+    private func rows(_ path: String) async throws -> [BoardRow] {
+        let data = try await request(path)
         if let wrapped = try? JSONDecoder().decode(BoardRowListResponse.self, from: data),
            let rows = wrapped.endeavors { return rows }
         let shape: String
@@ -223,6 +253,8 @@ struct BoardView: View {
     @State private var tokenDraft = ""
     @State private var path: [BoardDestination] = []
     @State private var connected = BoardSettings.isConnected
+    @State private var allRows: [BoardRow] = []
+    @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
 
     private var blockers: [BoardRow] {
         rows.filter { $0.isBlockerish || ($0.priority ?? 9) <= 1 }
@@ -241,7 +273,7 @@ struct BoardView: View {
                     glanceList
                 }
             }
-            .navigationTitle("Board")
+            .navigationTitle("Endeavor board")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if connected {
@@ -255,7 +287,7 @@ struct BoardView: View {
             .navigationDestination(for: BoardDestination.self) { dest in
                 switch dest {
                 case .portal:
-                    BoardWebPage(title: "Full board",
+                    BoardWebPage(title: "Endeavor board",
                                  urlString: BoardSettings.portalURL)
                 case .intake:
                     BoardWebPage(title: "Intake portal",
@@ -288,8 +320,62 @@ struct BoardView: View {
         }
     }
 
+    private var statsSource: [BoardRow] { allRows.isEmpty ? rows : allRows }
+    private var statCards: [(String, String)] {
+        let open = statsSource.filter { !$0.isDone }
+        let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
+        let today = fmt.string(from: Date())
+        func money(_ v: Double) -> String {
+            v == 0 ? "$0" : "$" + NumberFormatter.localizedString(
+                from: NSNumber(value: v), number: .decimal)
+        }
+        return [
+            ("\(open.filter { ($0.priority ?? 9) <= 1 }.count)", "P1 OPEN"),
+            ("\(open.filter { $0.isBlockerish }.count)", "WAITING / BLOCKED"),
+            ("\(open.filter { ($0.due_date ?? "9999") < today }.count)", "OVERDUE"),
+            ("\(statsSource.filter { $0.isDone }.count)", "DONE"),
+            (money(statsSource.compactMap { $0.revenuePotential }.reduce(0, +)), "REVENUE POTENTIAL"),
+            (money(statsSource.compactMap { $0.revenueActual }.reduce(0, +)), "REVENUE ACTUAL"),
+        ]
+    }
+
     private var glanceList: some View {
         List {
+            Section {
+                HStack {
+                    Text("Endeavor board · \(statsSource.count) rows")
+                        .font(.caption).fontWeight(.semibold)
+                    Spacer()
+                    Menu(statsBanner == "hidden" ? "Stats hidden"
+                         : statsBanner == "mini" ? "Stats: mini" : "Stats: full") {
+                        Button("Full") { statsBanner = "full" }
+                        Button("Minimize") { statsBanner = "mini" }
+                        Button("Hide") { statsBanner = "hidden" }
+                    }
+                    .font(.caption2)
+                }
+                if statsBanner == "mini" {
+                    Text(statCards.map { "\($0.0) \($0.1.lowercased())" }
+                        .joined(separator: " · "))
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else if statsBanner != "hidden" {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(statCards.enumerated()), id: \.offset) { _, card in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(card.0).font(.title3).fontWeight(.bold)
+                                    Text(card.1).font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(10)
+                                .frame(minWidth: 104, alignment: .leading)
+                                .background(RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color.primary.opacity(0.06)))
+                            }
+                        }
+                    }
+                }
+            }
             if let errorText {
                 Section { Text(errorText).foregroundStyle(.red).font(.footnote) }
             }
@@ -310,7 +396,7 @@ struct BoardView: View {
             }
             Section("Full views") {
                 NavigationLink(value: BoardDestination.portal) {
-                    Label("Full board", systemImage: "list.bullet.rectangle")
+                    Label("Full Endeavor board (web, full features)", systemImage: "list.bullet.rectangle")
                 }
                 NavigationLink(value: BoardDestination.intake) {
                     Label("Intake portal", systemImage: "tray.and.arrow.down")
@@ -324,7 +410,7 @@ struct BoardView: View {
                 }
             }
             Section {
-                Button("Disconnect board", role: .destructive) {
+                Button("Disconnect Endeavor board", role: .destructive) {
                     BoardSettings.token = ""
                     rows = []
                     path = []
@@ -363,6 +449,7 @@ struct BoardView: View {
         defer { loading = false }
         do {
             rows = try await BoardClient().activeRows()
+            allRows = (try? await BoardClient().allRows()) ?? rows
             errorText = nil
         } catch {
             errorText = error.localizedDescription

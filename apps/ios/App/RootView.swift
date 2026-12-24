@@ -147,7 +147,7 @@ struct RootView: View {
                     if boardEnabled {
                         BoardView()
                             .toolbar(.visible, for: .tabBar)
-                            .tabItem { Label("Board", systemImage: "list.bullet.rectangle") }
+                            .tabItem { Label("Endeavor board", systemImage: "list.bullet.rectangle") }
                             .tag(3)
                     }
                 }

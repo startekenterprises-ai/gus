@@ -1,5 +1,5 @@
 /**
- * v0.100.6 "Communications" (Glenn 2026-12-24, board row 19270):
+ * v0.100.7 "Communications" (Glenn 2026-12-24, board row 19270):
  * Gmail under Productivity gets a real setup pane — guided OAuth,
  * fields straight to vault, multi-account + default send-from,
  * per-account Once/Always/Never permissions, background sync,
@@ -23,13 +23,13 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.6 in every spot, build 83", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.6"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.6"'));
+test("version 0.100.7 in every spot, build 83", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.7"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.7"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.6;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 83;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.6"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.7;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 84;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.7"').length - 1, 2);
 });
 
 test("gmail row is a real setup flow, not a gray label", () => {
@@ -173,7 +173,7 @@ test("board decode tolerant: envelope, flexible fields, plain error", () => {
 
 test("Mac Board promoted to main rail section, full-size portals", () => {
   const root = read("hosts/mac-app/Sources/GusApp/RootView.swift");
-  assert.ok(root.includes('label: "Board"'));
+  assert.ok(root.includes('label: "Endeavor board"'));
   assert.ok(root.includes("model.section != .board")); // sidebar stands down
   const sidebar = read("hosts/mac-app/Sources/GusApp/SidebarView.swift");
   assert.ok(!sidebar.includes("BoardTabView()")); // not buried in 304pt rail

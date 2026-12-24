@@ -117,12 +117,12 @@ struct WatchRootView: View {
         if let state = snapshot.endeavorBoardState, state != "off" {
             VStack(alignment: .leading, spacing: 6) {
                 Divider()
-                Text("Board — \(snapshot.endeavorBlockerTotal) blockers · \(snapshot.endeavorWaitingTotal) waiting")
+                Text("Endeavor board — \(snapshot.endeavorBlockerTotal) blockers · \(snapshot.endeavorWaitingTotal) waiting")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 switch state {
                 case "notConnected":
-                    Text("Connect the board on your iPhone (Board tab) and basics will show here.")
+                    Text("Connect the Endeavor board on your iPhone (Endeavor board tab) and basics will show here.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 case "error":
@@ -154,7 +154,7 @@ struct WatchRootView: View {
                     }
                     if snapshot.endeavorBlockerTotal > snapshot.endeavorBlockers.count
                         || snapshot.endeavorWaitingTotal > snapshot.endeavorWaiting.count {
-                        Text("More on your iPhone — Board tab.")
+                        Text("More on your iPhone — Endeavor board tab.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

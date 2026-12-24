@@ -20,6 +20,9 @@ struct RootView: View {
     /// it is cheap — its load() fires from SettingsRootView's
     /// onAppear, not at app launch.
     @StateObject private var settingsModel = SettingsModel()
+    @AppStorage("gus.board.enabled") private var boardEnabled = true
+    @AppStorage("gus.board.placement") private var boardPlacement = "main"
+    @AppStorage("gus.board.sideVisible") private var boardSideVisible = true
 
     var body: some View {
         // v0.14.5: the launch gate stands in front of the main
@@ -127,7 +130,9 @@ struct RootView: View {
                                 // Full-width main pane (v0.100.4):
                                 // glance + embedded Portal/Intake
                                 // get the whole content column.
-                                BoardTabView(onDisable: { model.section = .chat })
+                                BoardTabView(
+                                    onDisable: { model.section = .chat },
+                                    onPopToSide: { model.section = .chat })
                             case .settings:
                                 // v0.93.6 (Glenn): Settings is a
                                 // popup over the app (Muse's
@@ -144,7 +149,15 @@ struct RootView: View {
                     // so the right sidebar stands down there.
                     if proxy.size.width >= 780 && model.section != .board {
                         Divider()
-                        SidebarView(model: model)
+                        if boardEnabled && boardPlacement == "side" && boardSideVisible {
+                            BoardTabView(
+                                onDisable: { model.section = .chat },
+                                compact: true,
+                                onExpandMain: { model.section = .board })
+                                .frame(width: 360)
+                        } else {
+                            SidebarView(model: model)
+                        }
                     }
                 }
                 if model.chatsPanelPresented {
@@ -445,6 +458,8 @@ struct RailView: View {
     /// Board & intake toggle (default ON; off in the Board
     /// pane itself = full back-out, rail entry gone).
     @AppStorage("gus.board.enabled") private var boardEnabled = true
+    @AppStorage("gus.board.placement") private var boardPlacement = "main"
+    @AppStorage("gus.board.sideVisible") private var boardSideVisible = true
     /// The rail entry currently wearing the hover bubble
     /// (its label), and the delayed-show work behind it —
     /// the bubble waits a beat so a pointer sweeping the
@@ -508,10 +523,18 @@ struct RailView: View {
                 model.section = .gateways
             }
             if boardEnabled {
-                railButton(symbol: "list.bullet.rectangle", label: "Board",
-                           help: "Board — your Endeavor board and intake portal, full-width. Connect with your personal Portal token; no token, no data.",
-                           selected: model.section == .board) {
-                    model.section = .board
+                railButton(symbol: "list.bullet.rectangle", label: "Endeavor board",
+                           help: "Endeavor board — full board and intake portal, full-width or popped to the side panel (Settings → General). Clicking any other rail item moves away; nothing traps you here. Connect with your personal Portal token; no token, no data.",
+                           selected: model.section == .board
+                               || (boardPlacement == "side" && boardSideVisible)) {
+                    if boardPlacement == "side" {
+                        boardSideVisible.toggle()
+                        if boardSideVisible && model.section == .board {
+                            model.section = .chat
+                        }
+                    } else {
+                        model.section = .board
+                    }
                 }
             }
             // v0.72.0: the Shield's own rail entry (the

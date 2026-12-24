@@ -92,10 +92,10 @@ test("help registry carries Self-Test & Demos in plain words", () => {
 });
 
 test("version is 0.95.1 everywhere it is pinned", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.6"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.6"'));
+  assert.ok(read("package.json").includes('"version": "0.100.7"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.7"'));
   const facts = read("site-facts.json");
-  assert.equal(facts.split('"0.100.6"').length - 1, 2);
+  assert.equal(facts.split('"0.100.7"').length - 1, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.6;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.7;").length - 1, 8);
 });
