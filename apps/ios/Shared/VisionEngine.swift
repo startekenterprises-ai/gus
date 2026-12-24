@@ -130,8 +130,8 @@ enum VisionError: Error {
 enum VisionSettings {
     static let defaultsKey = "gus.vision.onDevice"
     /// Auto-start Vision on voice calls (v0.94.20,
-    /// Glenn): one toggle, two doors (Settings and
-    /// the full-screen controls) — when on, Watching
+    /// Glenn; one home since v0.100.1 — Settings,
+    /// next to Start in a voice call) — when on, Watching
     /// starts itself the moment a call goes live, so
     /// GUS can see right away. Default OFF: the
     /// camera never opens on a call nobody asked it

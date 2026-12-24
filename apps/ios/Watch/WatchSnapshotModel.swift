@@ -155,6 +155,13 @@ extension WatchSnapshotModel: WCSessionDelegate {
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
+        if let call = message[WatchLink.phoneCallKey] as? [String: Any] {
+            var info: [AnyHashable: Any] = [:]
+            for (key, value) in call { info[key] = value }
+            NotificationCenter.default.post(
+                name: .gusWatchPhoneCall, object: nil, userInfo: info)
+            return
+        }
         guard let payload = message[WatchLink.replyKey] as? [String: Any]
         else { return }
         var info: [AnyHashable: Any] = [:]

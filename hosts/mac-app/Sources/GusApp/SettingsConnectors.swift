@@ -177,6 +177,13 @@ struct SettingsConnectorsView: View {
                         .fill(GusTheme.surface))
                 }
             }
+            // v0.100.1 (Glenn): app permissions beside
+            // Telegram/Gmail — Messages is a channel you
+            // hunt for under Communications, not under
+            // File system access. Same bindings, same
+            // persistence; UI moved only.
+            Divider()
+            AppPermissionsSection(model: model)
         }
     }
 }
@@ -602,14 +609,19 @@ struct SettingsFileSystemView: View {
             Button("Reveal policy.json in Finder") {
                 model.reveal(NSHomeDirectory() + "/.gus/state/policy.json")
             }
-            Divider()
-            AppPermissionsSection(model: model)
+            // v0.100.1 (Glenn): Mail/Messages/Notes app
+            // permissions moved to Connectors — they are
+            // communications channels, not folders. This
+            // pane is folders only.
+            Text("Mail, Messages, and Notes permissions live in Connectors now.")
+                .font(.caption).foregroundColor(.secondary)
+            Button("Open Connectors") { jumpToSection(.connectors) }
         }
     }
 }
 
-/// App permissions (v0.96.0), mirroring Muse's File system
-/// access > App permissions: Mail/Messages/Notes each Off,
+/// App permissions (v0.96.0; moved to Connectors
+/// v0.100.1, Glenn): Mail/Messages/Notes each Off,
 /// Read only, or Read and interact. Default Off. Enforced in
 /// the policy classifier; data paths not connected yet say so.
 struct AppPermissionsSection: View {

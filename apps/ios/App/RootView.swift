@@ -48,7 +48,7 @@ struct RootView: View {
     /// pick in the Personas tab can land in Chat, the same
     /// landing a sheet pick gives by dismissing.
     @State private var selectedTab = 0
-    /// v0.100.0: Board & intake tab toggle (default ON;
+    /// v0.100.1: Board & intake tab toggle (default ON;
     /// Settings → General flips it off = full back-out).
     @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.shield.enabled") private var shieldEnabled = true
@@ -141,7 +141,7 @@ struct RootView: View {
                     .toolbar(.visible, for: .tabBar)
                     .tabItem { Label("Personas", systemImage: "person.2") }
                     .tag(2)
-                    // v0.100.0: Board & intake — additive,
+                    // v0.100.1: Board & intake — additive,
                     // toggle-gated. Disconnected shows a
                     // connect state and no data.
                     if boardEnabled {

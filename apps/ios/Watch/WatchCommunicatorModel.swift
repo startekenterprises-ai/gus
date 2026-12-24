@@ -125,6 +125,12 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// Watch system voice when Kokoro was unavailable
     /// or too slow — never a silent substitution.
     @Published private(set) var voiceLabel: String?
+    /// Phone voice call live state (v0.100.1): set by
+    /// the iPhone over WatchConnectivity while its call
+    /// runs; the wrist auto-shows captions (wearable
+    /// badge). Cleared when the phone call ends.
+    @Published private(set) var phoneCallActive = false
+    @Published private(set) var phoneCaption = ""
     /// Speaking level 0…1 for the portrait's jaw pulse
     /// (v0.92.3): amplitude-driven, viseme-lite. True
     /// lip-sync needs a rigged model on the wrist,
@@ -218,6 +224,17 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         ) { [weak self] note in
             let info = note.userInfo ?? [:]
             Task { @MainActor in self?.handleReceivedFile(info) }
+        }
+        NotificationCenter.default.addObserver(
+            forName: .gusWatchPhoneCall, object: nil, queue: .main
+        ) { [weak self] note in
+            let info = note.userInfo ?? [:]
+            Task { @MainActor in
+                guard let self else { return }
+                self.phoneCallActive = info["active"] as? Bool ?? false
+                self.phoneCaption = info["caption"] as? String ?? ""
+                if !self.phoneCallActive { self.phoneCaption = "" }
+            }
         }
     }
 
@@ -842,6 +859,11 @@ extension Notification.Name {
     /// (v0.92.6); userInfo carries the reply payload.
     static let gusWatchReplyReceived =
         Notification.Name("gus.watch.replyReceived")
+    /// Phone voice-call state (v0.100.1); userInfo
+    /// carries active + caption. Posted by the
+    /// snapshot model, which owns the session delegate.
+    static let gusWatchPhoneCall =
+        Notification.Name("gus.watch.phoneCall")
 }
 
 extension WatchCommunicatorModel: AVAudioPlayerDelegate {

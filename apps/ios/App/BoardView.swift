@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Endeavor board + intake portal (v0.100.0) — additive and
+/// Endeavor board + intake portal (v0.100.1) — additive and
 /// toggle-gated (Settings → Board & intake, `gus.board.enabled`,
 /// default ON so Glenn sees it; flip it off and the tab is gone
 /// and GUS is exactly v0.99.1). Call/chat/brains never import

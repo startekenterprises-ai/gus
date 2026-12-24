@@ -29,7 +29,7 @@ import SwiftUI
 struct SidebarView: View {
     @ObservedObject var model: DesktopModel
     @State private var tab: Tab = .activity
-    /// v0.100.0: Board & intake toggle (default ON; off in
+    /// v0.100.1: Board & intake toggle (default ON; off in
     /// the Board tab itself = full back-out to v0.99.1).
     @AppStorage("gus.board.enabled") private var boardEnabled = true
 

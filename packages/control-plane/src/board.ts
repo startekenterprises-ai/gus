@@ -1,5 +1,5 @@
 /**
- * Endeavor board connector (v0.100.0) — GUS's hands on the
+ * Endeavor board connector (v0.100.1) — GUS's hands on the
  * StarTek Portal board + intake tenants, additive and
  * toggle-gated: nothing in call/chat/brains imports this, and
  * with no token connected every surface shows a connect state

@@ -85,6 +85,12 @@ extension WatchLink {
     /// (the transcript, so the wrist chat shows what
     /// the phone heard).
     static let replyKey = "gusWatchReply"
+    /// Phone -> Watch live call state (v0.100.1): the
+    /// iPhone voice call's active flag + current caption,
+    /// so opening GUS on the wrist mid-call shows
+    /// captions like a wearable badge. Payload:
+    /// ["active": Bool, "caption": String].
+    static let phoneCallKey = "gusWatchPhoneCall"
     static let avatarFileKind = "customAvatarPortrait"
     static let exchangeIDKey = "exchangeID"
     static let sequenceKey = "sequence"

@@ -1,5 +1,5 @@
 /**
- * v0.100.0 avatar light set (Glenn's low-priority asks):
+ * v0.100.1 avatar light set (Glenn's low-priority asks):
  *  - "Avatar only" renamed "Avatar full screen" in CallView
  *    (button, hint, accessibility); exit is "Show call
  *    screen". Internal names/keys unchanged.
@@ -127,12 +127,12 @@ test("roadmap: tabled avatar items recorded with effort", () => {
   assert.ok(roadmap.includes("Mac library parity check"));
 });
 
-test("version 0.100.0 in every spot, build 77", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.0"'));
+test("version 0.100.1 in every spot, build 78", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.1"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.0"'));
+    .includes('GUS_VERSION = "0.100.1"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.0;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 77;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.0"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.1;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 78;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.1"').length - 1, 2);
 });

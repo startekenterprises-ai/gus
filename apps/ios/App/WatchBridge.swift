@@ -73,6 +73,20 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         try? session.updateApplicationContext([WatchLink.contextKey: data])
     }
 
+    /// Phone voice-call state to the wrist (v0.100.1):
+    /// live message, best-effort — captions on the
+    /// Watch while the iPhone call runs. No Watch
+    /// reachable is a normal state, never an error.
+    func publishPhoneCall(active: Bool, caption: String) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable
+        else { return }
+        session.sendMessage(
+            [WatchLink.phoneCallKey: ["active": active, "caption": caption]],
+            replyHandler: nil, errorHandler: nil)
+    }
+
     /// Send one reply-audio sentence to the wrist
     /// (v0.92.3): a file transfer, queued and reliable,
     /// metadata carrying exchange + sequence so the

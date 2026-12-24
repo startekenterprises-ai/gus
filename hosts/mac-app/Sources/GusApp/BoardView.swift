@@ -2,7 +2,7 @@ import Security
 import SwiftUI
 import WebKit
 
-/// Endeavor board + intake portal (v0.100.0), Mac mirror of
+/// Endeavor board + intake portal (v0.100.1), Mac mirror of
 /// the iPhone Board tab — additive and toggle-gated
 /// (`gus.board.enabled`, default ON; the sidebar tab carries
 /// its own off switch, and off = exactly v0.99.1). Chat,

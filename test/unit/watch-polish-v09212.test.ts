@@ -105,18 +105,18 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
   const entry = HELP_ENTRIES.find((e) => e.id === "watch-communicator");
   assert.ok(entry);
   assert.match(entry!.tip, /Call, Chat, and Mute/);
-  assert.match(entry!.body, /the mic button is Mute/);
+  assert.match(entry!.body, /mic button is push-to-talk/);
   assert.match(entry!.body, /no app can force it bright/);
   assert.match(entry!.body, /dead-center/);
 });
 
-test("version 0.100.0 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.0"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.0/);
-  assert.equal((read("site-facts.json").match(/0\.100\.0/g) ?? []).length, 2);
+test("version 0.100.1 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.100\.1"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.1/);
+  assert.equal((read("site-facts.json").match(/0\.100\.1/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.0/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.1/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {

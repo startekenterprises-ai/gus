@@ -86,13 +86,46 @@ struct WatchCommunicatorView: View {
     private var screen: some View {
         ZStack(alignment: .bottom) {
             avatar
-            if !chromeHidden {
+            // Avatar-first, no text (v0.100.1, Glenn,
+            // Muse Watch shape): idle is portrait +
+            // three buttons only. Name/status return
+            // while a call runs or an error needs words.
+            if !chromeHidden, model.callActive || model.errorLine != nil {
                 nameScrim
+            }
+            if model.phoneCallActive, !model.callActive, !avatarOnly {
+                phoneCaptions
             }
             if !avatarOnly {
                 bottomChrome
             }
         }
+    }
+
+    /// Wearable-badge captions (v0.100.1): while the
+    /// iPhone voice call runs, opening GUS on the
+    /// wrist shows its live caption automatically.
+    private var phoneCaptions: some View {
+        VStack(spacing: 2) {
+            Text("On a call on iPhone")
+                .font(.caption2).fontWeight(.bold)
+                .foregroundStyle(.white)
+            if !model.phoneCaption.isEmpty {
+                Text(model.phoneCaption)
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 12)
+            .fill(Color.black.opacity(0.7)))
+        .padding(.horizontal, 6)
+        .padding(.bottom, 64)
+        .allowsHitTesting(false)
     }
 
     /// Name + status ride a top scrim, off the face
@@ -159,10 +192,6 @@ struct WatchCommunicatorView: View {
                     meterBar(bar)
                 }
             }
-            Text("Your iPhone turns this into words")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .shadow(color: .black.opacity(0.7), radius: 3)
         }
     }
 
@@ -185,8 +214,10 @@ struct WatchCommunicatorView: View {
 
     @ViewBuilder
     private var replyLine: some View {
+        // No reply text on the idle first screen
+        // (v0.100.1); captions while speaking only.
         if !hideMainText, let last = model.turns.last,
-           model.phase == .speaking || model.phase == .idle {
+           model.phase == .speaking {
             Text(last.replyText)
                 .font(.caption)
                 .lineLimit(3)
@@ -371,16 +402,27 @@ struct WatchCommunicatorView: View {
             roundButton(systemName: "bubble.left.fill", tint: .blue, label: "Chat") {
                 openChat()
             }
-            // Mute toggle (v0.92.12, Glenn): the mic
-            // button mutes instead of push-to-talk —
-            // slash + red + the Muted pill while muted,
-            // tap again to resume listening.
-            roundButton(
-                systemName: model.muted ? "mic.slash.fill" : "mic.fill",
-                tint: model.muted ? .red : .orange,
-                label: model.muted ? "Unmute" : "Mute"
-            ) {
-                model.toggleMute()
+            // Mic (v0.100.1, Glenn): idle it is
+            // push-to-talk — tap opens dictation /
+            // keyboard entry. In a call it stays the
+            // field-proved mute toggle (v0.92.12):
+            // slash + red + Muted pill, tap to resume.
+            if model.callActive {
+                roundButton(
+                    systemName: model.muted ? "mic.slash.fill" : "mic.fill",
+                    tint: model.muted ? .red : .orange,
+                    label: model.muted ? "Unmute" : "Mute"
+                ) {
+                    model.toggleMute()
+                }
+            } else {
+                roundButton(
+                    systemName: "mic.fill",
+                    tint: .orange,
+                    label: "Push to talk"
+                ) {
+                    openDictation()
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
@@ -675,6 +717,8 @@ struct WatchDisplayBoardView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
                 if let note = model.boardSessionNote {
                     Text(note)
                         .font(.caption2)
@@ -861,9 +905,26 @@ struct WatchSettingsView: View {
                 Text("Tap the avatar to see only the avatar — buttons and text go away; tap again to bring them back. Avatar only stays on keeps it that way until you tap; off, it returns on its own after a few seconds. Hide text on main screen keeps the avatar clear of words when no call is running. Double-tap or long-press the avatar or the display board to start a call. Call tones: two tones (1500 then 2200 Hz) when a call opens, one low tone (700 Hz) when it closes — same on iPhone and Mac. Keep showing holds the board front and full-contrast; watchOS still dims on its own schedule, and it uses more battery. To leave GUS, press the Digital Crown — watchOS doesn't let apps quit themselves, so there is no X to hunt for. Holding the Digital Crown is Siri's — Apple reserves it, so GUS can't use it. Start call on open begins a voice call the moment GUS opens — say \"open GUS\" to Siri on a chest-worn watch and the line is already open. During a call the crown turns the reply volume instead of paging; pages come back when the call ends. The board's Song mode shows the Apple Music track from your iPhone as text — turn it on in iPhone Settings → Watch face; iOS does not share other apps' music with GUS.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Version footer (v0.100.1, Glenn): so
+                // the wrist itself says which build it
+                // runs — no guessing after an update.
+                Text(Self.versionLine)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 6)
             }
             .padding(.horizontal, 4)
         }
+    }
+
+    private static var versionLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "GUS Watch v\(version) (\(build))"
     }
 }
 

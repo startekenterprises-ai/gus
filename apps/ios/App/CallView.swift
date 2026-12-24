@@ -181,7 +181,6 @@ struct CallView: View {
     /// in a scrollable panel, so nothing needs a
     /// trip back to the normal call screen.
     @State private var avatarOnlyControlsExpanded = false
-    @AppStorage("gus.vision.autoStartOnCall") private var autoVisionOnCall = false
     @AppStorage("gus.avatarOnly.captions") private var avatarOnlyCaptions = true
     @AppStorage("gus.avatarOnly.hintSeen") private var avatarOnlyHintSeen = false
     /// Edge-to-edge camera (v0.84.0): no avatar + Watching
@@ -612,6 +611,19 @@ struct CallView: View {
             // note lands, on the declined path), and the
             // overlay steps aside to the greeting, then
             // clears to the plain call screen.
+            // Watch captions badge (v0.100.1): the wrist
+            // auto-shows captions while this call runs.
+            .onChange(of: call.phase) { _, phase in
+                WatchBridge.shared.publishPhoneCall(
+                    active: phase == .live || phase == .connecting,
+                    caption: call.liveReplyText)
+            }
+            .onChange(of: call.liveReplyText) { _, caption in
+                if inCall {
+                    WatchBridge.shared.publishPhoneCall(
+                        active: true, caption: caption)
+                }
+            }
             .onChange(of: call.phase) { _, phase in
                 guard firstLaunch, phase == .live else { return }
                 FirstLaunch.markCompleted()
@@ -1058,12 +1070,11 @@ struct CallView: View {
                     watchQualityRow
                         .environment(\.colorScheme, .dark)
                 }
-                Toggle("Start Vision automatically on calls",
-                       isOn: $autoVisionOnCall)
-                    .font(.caption)
-                    .foregroundColor(.white)
-                    .accessibilityLabel("Start Vision automatically when a voice call starts, so GUS can see right away")
-                Text("On: Watching starts itself when a voice call goes live. The same toggle lives in Settings.")
+                // Auto-start Vision lives in ONE home now
+                // (v0.100.1, Glenn): Settings, next to
+                // Start in a voice call. No second toggle
+                // here to hunt between.
+                Text("Auto-start call + Watching: Settings → Start in a voice call / Start Vision automatically on calls.")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.7))
                     .frame(maxWidth: .infinity, alignment: .leading)

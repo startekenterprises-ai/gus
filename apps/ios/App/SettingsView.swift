@@ -384,6 +384,17 @@ struct SettingsView: View {
                     Text("On, opening GUS fresh starts a voice call right away, so GUS can say hello first. Coming back to the app later never re-starts a call.")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                    // v0.100.1 (Glenn): auto-start call and
+                    // auto-start Watching in ONE home,
+                    // side by side here — no second copy
+                    // in the call screen or Brain & Models.
+                    Toggle("Start Vision automatically on calls", isOn: $autoVisionOnCall)
+                        .onChange(of: autoVisionOnCall) { newValue in
+                            VisionSettings.autoStartOnCall = newValue
+                        }
+                    Text("On: Watching starts itself the moment a voice call goes live, so GUS can see right away. Off: Vision starts only when you tap it. Either way the camera runs only during the call, and frames aren't saved.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     // v0.41.0: the call's input mode —
                     // Claude's framing (Glenn's screenshots,
                     // 2026-11-27): hands free, or push to
@@ -964,16 +975,6 @@ struct SettingsView: View {
                     Text("On: a persona whose brain can see — Everyday vision, Smarter vision, or Smarter uncensored vision — looks at photos you attach in a chat, right here on this iPhone; the photo never leaves it. Off: attached photos get a note saying the brain can't see pictures.")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    // v0.94.20 (Glenn): auto-start Vision
-                    // on voice calls — one toggle, also in
-                    // the full-screen avatar controls.
-                    Toggle("Start Vision automatically on calls", isOn: $autoVisionOnCall)
-                        .onChange(of: autoVisionOnCall) { newValue in
-                            VisionSettings.autoStartOnCall = newValue
-                        }
-                    Text("On: Watching starts itself the moment a voice call goes live, so GUS can see right away. Off: Vision starts only when you tap it. Either way the camera runs only during the call, and frames aren't saved.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
                     // v0.66.0: the Vision quality pick,
                     // mirrored with the call screen's own
                     // control — one preference, two doors.
@@ -1088,7 +1089,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func accountSection(_ query: String) -> some View {
-                // v0.100.0: Board & intake toggle — the
+                // v0.100.1: Board & intake toggle — the
                 // back-out switch. Off hides the Board tab
                 // entirely; GUS is then exactly v0.99.1.
                 Section {
