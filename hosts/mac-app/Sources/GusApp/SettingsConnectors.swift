@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 
 /// v0.93.6 (Glenn): Settings in Muse's shape — Browser,
@@ -74,6 +75,119 @@ struct ConnectorRow: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+/// v0.100.6 (Glenn field): connector permission
+/// preflight. Adding Gmail (or any connector) is the
+/// moment to surface the Mac grants GUS needs for
+/// screen-driving work — Accessibility + Screen
+/// Recording — with the system popup and a deep link,
+/// instead of a task dying later on mac.observe.
+/// Honest scope, stated in the card: Gmail itself
+/// needs NO Mac permission (it runs through the Gmail
+/// connector, never the screen); these grants are for
+/// driving other apps. Status rechecks when the app
+/// becomes active again (returning from System
+/// Settings) and on demand.
+struct MacPermissionPreflight: View {
+    @State private var tick = 0
+    private var accessibilityGranted: Bool { AXIsProcessTrusted() }
+    private var screenGranted: Bool { CGPreflightScreenCaptureAccess() }
+    var allGranted: Bool { accessibilityGranted && screenGranted }
+
+    var body: some View {
+        let _ = tick // recheck dependency
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(allGranted
+                 ? "Mac permissions: Accessibility and Screen Recording granted ✓"
+                 : "Mac permissions GUS still needs")
+                .font(.headline)
+            Text("Gmail and the other connectors work without these — mail runs through the connector, never the screen. Accessibility and Screen Recording are for GUS driving other apps on this Mac. Granting now means a task never dies on a missing permission later.")
+                .font(.callout).foregroundColor(.secondary)
+            grantRow("Accessibility", granted: accessibilityGranted,
+                     detail: "See and drive other apps (press, type, scroll).") {
+                Self.promptAccessibility()
+            }
+            grantRow("Screen Recording", granted: screenGranted,
+                     detail: "Screenshots in observations. Optional, but asked for up front.") {
+                Self.promptScreenRecording()
+            }
+            if !accessibilityGranted {
+                // v0.100.6 (Glenn field): GUS already showed
+                // ON in Accessibility yet AXIsProcessTrusted
+                // was false — a stale TCC grant from a
+                // previous (ad-hoc-signed) build. Toggling
+                // does not fix that; remove/re-add does.
+                Text("Already ON in System Settings but still not granted here? That is a stale grant from a previous GUS build — untoggling/retoggling will not fix it. In Privacy & Security → Accessibility: select GUS, click the minus button to remove it, then click plus and re-add GUS.app. Then Re-check.")
+                    .font(.callout).foregroundColor(.orange)
+            }
+            Text("Identity asking: \(Bundle.main.bundleIdentifier ?? "unknown bundle id") · \(Bundle.main.bundleURL.path) · helper Contents/Helpers/GusMacHost (com.startekenterprises.gus.machost). The grant must name this GUS.app.")
+                .font(.caption).foregroundColor(.secondary)
+            HStack {
+                Spacer()
+                Button("Re-check") { tick += 1 }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(GusTheme.surface))
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification)) { _ in
+            tick += 1
+        }
+    }
+
+    private func grantRow(_ title: String, granted: Bool,
+                          detail: String,
+                          grant: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(title).fontWeight(.medium)
+                    Text(granted ? "✓ Granted" : "✗ Not granted")
+                        .foregroundColor(granted ? .green : .orange)
+                }
+                Text(detail).font(.caption).foregroundColor(.secondary)
+            }
+            Spacer()
+            if !granted {
+                Button("Grant…") { grant() }
+            }
+        }
+    }
+
+    /// Fire the system Accessibility popup (once per
+    /// app identity) and deep-link the exact pane.
+    static func promptAccessibility() {
+        let options = [kAXTrustedCheckOptionPrompt
+            .takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        openPane("com.apple.preference.security?Privacy_Accessibility")
+    }
+
+    static func promptScreenRecording() {
+        _ = CGRequestScreenCaptureAccess()
+        openPane("com.apple.preference.security?Privacy_ScreenCapture")
+    }
+
+    private static func openPane(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// Called when a connector setup opens (Gmail Set
+    /// up / Add an account): if a grant is missing, pop
+    /// the system prompt for it right then — Glenn's
+    /// "get this to pop-up when adding gmail/other
+    /// connectors" — instead of failing a task later.
+    static func promptIfMissing() {
+        if !AXIsProcessTrusted() {
+            promptAccessibility()
+        } else if !CGPreflightScreenCaptureAccess() {
+            promptScreenRecording()
+        }
     }
 }
 
@@ -201,6 +315,7 @@ struct SettingsConnectorsView: View {
             SettingsPaneTitle(text: "Connectors")
             Text("What GUS can reach, in one place. Connected means the connection really stands on this Mac; everything else says how it gets set up. Traffic through a connector passes Agent-Shield by default.")
                 .font(.callout).foregroundColor(.secondary)
+            MacPermissionPreflight()
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .foregroundColor(.secondary)
@@ -230,6 +345,7 @@ struct SettingsConnectorsView: View {
                     VStack(spacing: 0) {
                         ForEach(rows) { entry in
                             ConnectorRow(entry: entry, onGmailSetup: {
+                                MacPermissionPreflight.promptIfMissing()
                                 model.gmailShowSetup = true
                                 scrollToGmail(proxy)
                             })
@@ -950,12 +1066,16 @@ struct GmailSection: View {
                 Text("Gmail").font(.headline)
                 Spacer()
                 Button(model.gmailShowSetup ? "Hide setup" : "Add an account") {
+                    if !model.gmailShowSetup {
+                        MacPermissionPreflight.promptIfMissing()
+                    }
                     model.gmailShowSetup.toggle()
                     if model.gmailShowSetup { onSetupOpened?() }
                 }
             }
             accountsList
             if model.gmailShowSetup {
+                MacPermissionPreflight()
                 GmailSetupForm(model: model)
                     .id(SettingsConnectorsView.gmailSetupID)
             }

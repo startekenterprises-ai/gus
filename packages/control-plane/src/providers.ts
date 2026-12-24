@@ -286,7 +286,7 @@ To call a tool, reply with ONLY a JSON object in exactly this shape, and nothing
 When the task is done, or to answer a question, reply with plain text (no JSON). Plain text ends the task, so do not answer in plain text until the work is actually done.
 
 Available tools (args in braces):
-- mac.observe {} — look at the screen: returns the front app, its windows, and the visible controls. Call this before clicking or typing when you need the current state.
+- mac.observe {} — look at the screen: returns the front app, its windows, and the visible controls. Call this before clicking or typing when you need the current state. NOT for email/Gmail/drafts — those use gmail_* tools, never the screen.
 - mac.open_app {"app": "Calculator"} — open an application by name.
 - mac.focus_window {"app": "Calculator", "title": "optional window title"} — focus a window.
 - mac.click {"element": "a control label from mac.observe"} OR {"x": 120, "y": 340} — click a control or a point.
@@ -305,9 +305,21 @@ Available tools (args in braces):
 - imessage_recent {"handle": "+1...", "limit": 10} — read recent Messages with one handle on the Mac core (requires Messages permission Read or higher; may need Full Disk Access).
 - keep_awake {"action": "start", "minutes": 60, "jiggle": true} — keep the operator's Mac awake (no display sleep/lock) with an optional 1px mouse jiggle; action "stop" ends it, "status" reads it. Parks for operator approval; auto-stops; receipted.
 - type_text {"text": "..."} OR {"source": "clipboard"} — type text into the focused Mac app after a 3s countdown (paste where paste fails, e.g. VMware/KVM consoles). Parks for approval of the exact preview; secret-guarded; credential-looking text also needs "credentialConfirmed": true. Never type a password silently.
+- gmail_search {"query": "Jared resume", "maxResults": 10} — search the connected Gmail mailbox (Gmail API, no screen). Use for ANY email task.
+- gmail_list_drafts {"query": "Jared resume"} — list EXISTING Gmail drafts with their draftId, recipients, subject. Use FIRST when asked to find/send a draft.
+- gmail_send_draft {"draftId": "<from gmail_list_drafts>", "to": ["person@example.com"], "subject": "<draft subject>"} — send that existing draft. "to" must name the draft's exact recipients (approval names them; a mismatch refuses).
+- gmail_read {"messageId": "..."} — read one Gmail message by id.
+- gmail_send {"to": ["person@example.com"], "subject": "...", "body": "..."} — compose and send a NEW email.
+- gmail_reply {"messageId": "...", "body": "..."} — reply in an existing Gmail thread.
+- gmail_draft {"to": ["person@example.com"], "subject": "...", "body": "..."} — create a new draft (not sent).
+- gmail_label / gmail_archive / gmail_spam {"messageIds": ["..."]} — label/archive/spam exact messages.
+- gmail_delete {"messageIds": ["..."]} — trash exact messages (always prompts).
+- gmail_block_sender {"from": "person@example.com"} — block a sender.
+Optional on every gmail_* call: {"account": "<label or email>"} to pick a connected account; default send-from otherwise.
 - memory_propose {"category": "fact", "text": "...", "source": "where this came from, one line"} — propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.
 
 Rules:
+- EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools above. NEVER use mac.observe, mac.click, a browser, or Apple Mail for email — the screen path needs Accessibility permission and is the wrong tool when a connector exists. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. If gmail_* refuses (not connected / permission Never), report that plainly — do not fall back to the screen.
 - Some actions need the operator's approval. The system asks them automatically when your call requires it — never ask for permission in your text, and never describe an action as done until a TOOL_RESULT confirms it.
 - After each tool call you receive a TOOL_RESULT line with the outcome. Use it to decide the next step.
 - Keep final answers short and factual: say what you did and what the tool results showed.`;
@@ -327,7 +339,17 @@ function toolFloorClass(tool: string, args: Record<string, unknown>): ToolClass 
       return method === "GET" || method === "HEAD" ? "read" : "write";
     }
     case "imessage_send":
+    case "gmail_send":
+    case "gmail_send_draft":
+    case "gmail_reply":
       return "external-send";
+    case "gmail_search":
+    case "gmail_list_drafts":
+    case "gmail_read":
+    case "gmail_summarize":
+      return "read";
+    case "gmail_delete":
+      return "destructive";
     case "imessage_recent":
       return "read";
     case "github_publish_release":
@@ -433,7 +455,7 @@ export const NATIVE_TOOLS: {
   description: string;
   parameters: Record<string, unknown>;
 }[] = [
-  { tool: "mac.observe", description: "look at the screen: returns the front app, its windows, and the visible controls. Call this before clicking or typing when you need the current state.", parameters: objectSchema({}) },
+  { tool: "mac.observe", description: "look at the screen: returns the front app, its windows, and the visible controls. Call this before clicking or typing when you need the current state. NOT for email/Gmail/drafts — those use gmail_* tools, never the screen.", parameters: objectSchema({}) },
   { tool: "mac.open_app", description: "open an application by name.", parameters: objectSchema({ app: STR }, ["app"]) },
   { tool: "mac.focus_window", description: "focus a window by app name and optional window title.", parameters: objectSchema({ app: STR, title: STR }, ["app"]) },
   { tool: "mac.click", description: "click a control (by its label from mac.observe) or a point (x/y).", parameters: objectSchema({ element: STR, x: NUM, y: NUM }) },
@@ -452,6 +474,18 @@ export const NATIVE_TOOLS: {
   { tool: "imessage_recent", description: "read recent Messages with one handle on the Mac core (Messages permission Read or higher)", parameters: objectSchema({ handle: STR, limit: NUM }, ["handle"]) },
   { tool: "keep_awake", description: "keep the operator's Mac awake (no display sleep/lock) for N minutes with optional 1px mouse jiggle; action stop/status; parks for approval, auto-stops, receipted", parameters: objectSchema({ action: STR, minutes: NUM, jiggle: { type: "boolean" } }) },
   { tool: "type_text", description: "type text (or clipboard) into the focused Mac app after a 3s countdown — paste where paste fails (VMware/KVM consoles); parks for approval, secret-guarded, credential-looking text needs credentialConfirmed true", parameters: objectSchema({ text: STR, source: STR, credentialConfirmed: { type: "boolean" } }) },
+  { tool: "gmail_search", description: "search the connected Gmail mailbox via the Gmail API (no screen). Use for ANY email task — never mac.observe/browser/Apple Mail for email.", parameters: objectSchema({ query: STR, maxResults: NUM, account: STR }) },
+  { tool: "gmail_list_drafts", description: "list EXISTING Gmail drafts (draftId, recipients, subject). Use FIRST when asked to find or send a draft.", parameters: objectSchema({ query: STR, maxResults: NUM, account: STR }) },
+  { tool: "gmail_send_draft", description: "send an EXISTING Gmail draft by draftId from gmail_list_drafts. 'to' must name the draft's exact recipients; approval names them and a mismatch refuses. Never use the screen to send a draft.", parameters: objectSchema({ draftId: STR, to: { type: "array", items: STR }, subject: STR, account: STR }, ["draftId", "to"]) },
+  { tool: "gmail_read", description: "read one Gmail message by messageId (Shield-scanned).", parameters: objectSchema({ messageId: STR, account: STR }, ["messageId"]) },
+  { tool: "gmail_send", description: "compose and send a NEW email via Gmail. Approval names exact recipients.", parameters: objectSchema({ to: { type: "array", items: STR }, subject: STR, body: STR, account: STR }, ["to", "subject", "body"]) },
+  { tool: "gmail_reply", description: "reply in an existing Gmail thread by messageId.", parameters: objectSchema({ messageId: STR, body: STR, to: { type: "array", items: STR }, account: STR }, ["messageId", "body"]) },
+  { tool: "gmail_draft", description: "create a new Gmail draft (not sent).", parameters: objectSchema({ to: { type: "array", items: STR }, subject: STR, body: STR, account: STR }, ["to", "subject", "body"]) },
+  { tool: "gmail_label", description: "change labels on exact Gmail messageIds.", parameters: objectSchema({ messageIds: { type: "array", items: STR }, label: STR, account: STR }, ["messageIds"]) },
+  { tool: "gmail_archive", description: "archive exact Gmail messageIds.", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
+  { tool: "gmail_spam", description: "mark exact Gmail messageIds as spam.", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
+  { tool: "gmail_delete", description: "trash exact Gmail messageIds (always prompts).", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
+  { tool: "gmail_block_sender", description: "block a Gmail sender by address.", parameters: objectSchema({ from: STR, account: STR }, ["from"]) },
   { tool: "memory_propose", description: "propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.", parameters: objectSchema({ category: STR, text: STR, source: STR }, ["category", "text", "source"]) },
 ];
 
@@ -474,6 +508,7 @@ const NATIVE_TOOL_PREAMBLE = `You are GUS, a secure AI agent running on the oper
 When the task is done, or to answer a question, reply with plain text (no tool call). Plain text ends the task, so do not answer in plain text until the work is actually done.
 
 Rules:
+- EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools. NEVER use mac.observe, mac.click, a browser, or Apple Mail for email. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. If gmail_* refuses, report that plainly — do not fall back to the screen.
 - Some actions need the operator's approval. The system asks them automatically when your call requires it — never ask for permission in your text, and never describe an action as done until a tool result confirms it.
 - After each tool call you receive its result as a tool message. Use it to decide the next step.
 - Keep final answers short and factual: say what you did and what the tool results showed.`;

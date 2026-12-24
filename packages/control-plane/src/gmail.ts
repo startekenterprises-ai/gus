@@ -71,6 +71,12 @@ export interface GmailTransport {
   search(query: string, maxResults: number): Promise<GmailMessageSummary[]>;
   get(id: string): Promise<GmailMessage | null>;
   createDraft(msg: GmailOutgoing): Promise<{ draftId: string; messageId: string }>;
+  /** v0.100.6: existing drafts — list (optionally query-filtered),
+   *  fetch one by draft id, send one by draft id. The draft-send
+   *  path Glenn's Jared field failure needed. */
+  listDrafts(query: string, maxResults: number): Promise<{ draftId: string; message: GmailMessageSummary }[]>;
+  getDraft(draftId: string): Promise<GmailMessage | null>;
+  sendDraft(draftId: string): Promise<{ messageId: string; threadId: string }>;
   send(msg: GmailOutgoing): Promise<{ messageId: string; threadId: string }>;
   modify(id: string, addLabelIds: string[], removeLabelIds: string[]): Promise<void>;
   trash(id: string): Promise<void>;
@@ -89,6 +95,8 @@ export const GMAIL_TOOL_CLASSES: Record<string, ToolClass> = {
   gmail_read: "read",
   gmail_summarize: "read",
   gmail_draft: "write",
+  gmail_list_drafts: "read",
+  gmail_send_draft: "external-send",
   gmail_label: "write",
   gmail_archive: "write",
   gmail_spam: "write",
@@ -106,6 +114,7 @@ export function isGmailTool(tool: string): boolean {
 export function gmailActionClass(tool: string): string {
   switch (tool) {
     case "gmail_send":
+    case "gmail_send_draft":
       return "gmail-send";
     case "gmail_reply":
       return "gmail-reply";
@@ -224,6 +233,7 @@ export class GmailDirectory {
 
 interface MockRecord extends GmailMessage {
   draft?: boolean;
+  draftId?: string;
 }
 
 /**
@@ -281,7 +291,36 @@ export class MockGmailTransport implements GmailTransport {
       body: msg.body,
       draft: true,
     });
-    return { draftId: this.nextId("mockdraft"), messageId };
+    const draftId = this.nextId("mockdraft");
+    this.messages.get(messageId)!.draftId = draftId;
+    return { draftId, messageId };
+  }
+
+  async listDrafts(query: string, maxResults: number) {
+    const q = query.toLowerCase();
+    return [...this.messages.values()]
+      .filter((m) => m.draft && m.draftId)
+      .filter((m) => !q || m.subject.toLowerCase().includes(q)
+        || m.to.some((t) => t.includes(q)) || m.body.toLowerCase().includes(q)
+        || q.split(/\s+/).every((w) => !w || `${m.subject} ${m.to.join(" ")} ${m.body}`.toLowerCase().includes(w.replace(/^in:draft(s)?$/, ""))))
+      .slice(0, maxResults)
+      .map((m) => { const { body: _b, draft: _d, draftId, ...summary } = m;
+        return { draftId: draftId!, message: summary }; });
+  }
+
+  async getDraft(draftId: string): Promise<GmailMessage | null> {
+    const m = [...this.messages.values()].find((x) => x.draft && x.draftId === draftId);
+    if (!m) return null;
+    const { draft: _d, draftId: _id, ...msg } = m;
+    return { ...msg };
+  }
+
+  async sendDraft(draftId: string): Promise<{ messageId: string; threadId: string }> {
+    const m = [...this.messages.values()].find((x) => x.draft && x.draftId === draftId);
+    if (!m) throw new Error(`no draft ${draftId}`);
+    this.sent.push({ to: m.to, subject: m.subject, body: m.body, threadId: m.threadId });
+    m.draft = false; m.draftId = undefined; m.labelIds = ["SENT"];
+    return { messageId: m.id, threadId: m.threadId };
   }
 
   async send(msg: GmailOutgoing): Promise<{ messageId: string; threadId: string }> {
@@ -553,6 +592,33 @@ export class HttpGmailTransport implements GmailTransport {
     return { draftId: d.id, messageId: d.message.id };
   }
 
+  async listDrafts(query: string, maxResults: number) {
+    const list = await this.api<{ drafts?: { id: string; message: { id: string } }[] }>(
+      `drafts?q=${encodeURIComponent(query)}&maxResults=${maxResults}`);
+    const out: { draftId: string; message: GmailMessageSummary }[] = [];
+    for (const ref of list.drafts ?? []) {
+      const m = await this.api<ApiMessage>(`messages/${ref.message.id}?format=metadata`);
+      const { body: _body, ...summary } = toMessage(m);
+      out.push({ draftId: ref.id, message: summary });
+    }
+    return out;
+  }
+
+  async getDraft(draftId: string): Promise<GmailMessage | null> {
+    try {
+      const d = await this.api<{ message: ApiMessage }>(`drafts/${encodeURIComponent(draftId)}?format=full`);
+      return toMessage(d.message);
+    } catch (e) {
+      if (e instanceof Error && e.message.includes("not found")) return null;
+      throw e;
+    }
+  }
+
+  async sendDraft(draftId: string): Promise<{ messageId: string; threadId: string }> {
+    const m = await this.api<{ id: string; threadId: string }>("drafts/send", "POST", { id: draftId });
+    return { messageId: m.id, threadId: m.threadId };
+  }
+
   async send(msg: GmailOutgoing): Promise<{ messageId: string; threadId: string }> {
     const m = await this.api<{ id: string; threadId: string }>("messages/send", "POST", {
       raw: base64UrlEncode(buildMime(msg)),
@@ -676,6 +742,10 @@ export class GmailService {
           return await this.read(jobId, tool, args);
         case "gmail_draft":
           return await this.draft(args);
+        case "gmail_list_drafts":
+          return await this.listDrafts(jobId, args);
+        case "gmail_send_draft":
+          return await this.sendDraft(args);
         case "gmail_send":
           return await this.send(args);
         case "gmail_reply":
@@ -823,6 +893,56 @@ export class GmailService {
       ok: true,
       summary: `draft created and verified (draft ${draftId}, message ${messageId}) to ${out.to.join(", ")} subject ${JSON.stringify(out.subject)} — not sent`,
     };
+  }
+
+  private async listDrafts(jobId: string, args: Record<string, unknown>): Promise<GmailOutcome> {
+    const query = String(args.query ?? "");
+    const max = Math.min(25, Math.max(1, Number(args.maxResults ?? 10) || 10));
+    const drafts = await this.transport.listDrafts(query, max);
+    const lines: string[] = [];
+    let withheld = 0;
+    for (const d of drafts) {
+      const scanned = await this.scanInbound(jobId,
+        `To: ${d.message.to.join(", ")}\nSubject: ${d.message.subject}\n${d.message.snippet}`);
+      if (!scanned) { withheld++; continue; }
+      lines.push(`draftId=${d.draftId} messageId=${d.message.id} to=${d.message.to.join(",")} ` +
+        `subject=${JSON.stringify(d.message.subject)} snippet=${JSON.stringify(d.message.snippet)}` +
+        (scanned.note ? ` (${scanned.note})` : ""));
+    }
+    return { ok: true, summary: `gmail_list_drafts ${JSON.stringify(query)}: ${lines.length} draft(s) shown` +
+      (withheld ? `; ${withheld} withheld by the Agent-Shield gate` : "") +
+      (lines.length ? `\n${lines.join("\n")}` : "") };
+  }
+
+  /** Send an EXISTING draft by id (v0.100.6). The call must name
+   *  the exact recipients (args.to) and they must match the draft's
+   *  own recipients — the approval the operator granted named
+   *  those people, so a draft addressed elsewhere refuses loudly
+   *  instead of sending under the wrong approval. Secret-guard
+   *  runs on the draft's real subject/body; outcome verified in
+   *  the mailbox (SENT) before success is reported. */
+  private async sendDraft(args: Record<string, unknown>): Promise<GmailOutcome> {
+    const draftId = String(args.draftId ?? "");
+    if (!draftId) return { ok: false, refused: true, summary: "gmail_send_draft failed loudly: no draftId named — list drafts with gmail_list_drafts first" };
+    const named = gmailRecipients(args);
+    if (named.length === 0) return { ok: false, refused: true, summary: "gmail_send_draft failed loudly: no recipients named (arg `to`) — a send must name exactly who receives it" };
+    const draft = await this.transport.getDraft(draftId);
+    if (!draft) return { ok: false, refused: true, summary: `gmail_send_draft failed loudly: no draft with id ${draftId} — nothing was sent` };
+    const actual = draft.to.map(normalizeAddress).sort();
+    if (JSON.stringify(actual) !== JSON.stringify([...named].sort())) {
+      return { ok: false, refused: true,
+        summary: `gmail_send_draft refused: draft ${draftId} is addressed to ${actual.join(", ") || "(nobody)"}, not the named ${named.join(", ")} — nothing was sent` };
+    }
+    const refusal = this.guardOutbound(draft.subject, draft.body);
+    if (refusal) return { ok: false, refused: true, summary: `gmail_send_draft ${refusal}` };
+    const { messageId, threadId } = await this.transport.sendDraft(draftId);
+    const check = await this.transport.get(messageId);
+    if (!check || !check.labelIds.includes("SENT")) {
+      return { ok: false, refused: true, summary: `gmail_send_draft failed loudly: the send was not verifiable — message ${messageId} is not in SENT` };
+    }
+    this.opts.directory.recordKnown(actual);
+    return { ok: true,
+      summary: `draft ${draftId} sent and verified (message ${messageId}, thread ${threadId}) to ${actual.join(", ")} subject ${JSON.stringify(draft.subject)} — receipt: existing Gmail draft sent via connector, no screen involved` };
   }
 
   private async send(args: Record<string, unknown>): Promise<GmailOutcome> {
@@ -1109,7 +1229,9 @@ export function gmailPermissionForTool(tool: string): GmailPermissionKey {
     case "gmail_read":
     case "gmail_summarize": return "accessEmails";
     case "gmail_draft": return "draftEmails";
+    case "gmail_list_drafts": return "readDrafts";
     case "gmail_send":
+    case "gmail_send_draft":
     case "gmail_reply": return "sendEmails";
     case "gmail_label":
     case "gmail_archive":

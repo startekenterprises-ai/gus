@@ -441,6 +441,7 @@ export class PolicyStore {
 
     switch (tool) {
       case "gmail_search":
+      case "gmail_list_drafts":
       case "gmail_read":
       case "gmail_summarize":
         return {
@@ -498,10 +499,14 @@ export class PolicyStore {
         );
       }
       case "gmail_send":
+      case "gmail_send_draft":
       case "gmail_reply": {
         const recipients = gmailRecipients(args);
-        if (tool === "gmail_send" && recipients.length === 0) {
-          return park("gmail_send names no recipients — a send approval must name exactly who receives it", "external-send");
+        if ((tool === "gmail_send" || tool === "gmail_send_draft") && recipients.length === 0) {
+          return park(`${tool} names no recipients — a send approval must name exactly who receives it`, "external-send");
+        }
+        if (tool === "gmail_send_draft" && !String(args.draftId ?? "")) {
+          return park("gmail_send_draft names no draftId — list drafts with gmail_list_drafts first", "external-send");
         }
         if (recipients.length > 0) {
           // Hard line: first-time external recipients always prompt.

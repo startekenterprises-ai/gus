@@ -136,6 +136,9 @@ class RecordingTransport implements GmailTransport {
     this.rec("createDraft", [m]);
     return this.inner.createDraft(m);
   }
+  async listDrafts(q: string, n: number) { return this.inner.listDrafts(q, n); }
+  async getDraft(id: string) { return this.inner.getDraft(id); }
+  async sendDraft(id: string) { return this.inner.sendDraft(id); }
   async send(m: GmailOutgoing) {
     this.rec("send", [m]);
     return this.inner.send(m);

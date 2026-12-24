@@ -138,7 +138,7 @@ enum HostError: Error, CustomStringConvertible {
 func requireAccessibility() throws {
     guard AXIsProcessTrusted() else {
         throw HostError.message(
-            "Accessibility permission is not granted to GUS — enable GUS in System Settings > Privacy & Security > Accessibility, then retry"
+            "Accessibility is not granted to this GUS build (AXIsProcessTrusted=false in GusMacHost). If GUS already shows ON in System Settings > Privacy & Security > Accessibility, the grant is stale from a previous build — toggling will not fix it: select GUS, click minus to remove it, click plus and re-add GUS.app, then retry"
         )
     }
 }

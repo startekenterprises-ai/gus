@@ -21,10 +21,10 @@ test("board picker presents from own row, never filtered section",()=>{
  for(const s of ["picker-open","picked-loading","picked-decoding","picked-saving","done"])
   assert.ok(w.includes(`boardImageBreadcrumb("${s}")`),s);
 });
-test("version 0.100.5 build 82",()=>{
- assert.ok(r("package.json").includes('"version": "0.100.5"'));
+test("version 0.100.6 build 83",()=>{
+ assert.ok(r("package.json").includes('"version": "0.100.6"'));
  const pbx=r("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal(pbx.split("MARKETING_VERSION = 0.100.5;").length-1,8);
- assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 82;").length-1,8);
- assert.equal(r("site-facts.json").split('"0.100.5"').length-1,2);
+ assert.equal(pbx.split("MARKETING_VERSION = 0.100.6;").length-1,8);
+ assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 83;").length-1,8);
+ assert.equal(r("site-facts.json").split('"0.100.6"').length-1,2);
 });

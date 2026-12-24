@@ -22,7 +22,8 @@
 #          whose third-party runtime deps are installed into its
 #          own payload directory by a scoped step below), the Nova
 #          policy template, and the launchd plist templates.
-#   4. Ad-hoc codesigns the bundle (codesign --sign -) and builds
+#   4. Codesigns the bundle (stable identity when available —
+#      ad-hoc breaks TCC grants every rebuild, v0.100.6) and builds
 #      dist/GUS-<version>.dmg with hdiutil (app + /Applications
 #      symlink, drag-to-install).
 #
@@ -252,8 +253,32 @@ cp "$REPO_DIR/docs/mac-policy-template.json" "$PAYLOAD/docs/mac-policy-template.
 cp "$REPO_DIR"/hosts/mac-resident/com.startekenterprises.gus.*.plist "$PAYLOAD/hosts/mac-resident/"
 
 # --- 4. sign + package -------------------------------------------------
-echo "build-dmg: ad-hoc codesigning GUS.app…"
-codesign --force --deep --sign - "$APP"
+# v0.100.6 (Glenn field): ad-hoc signing changes the CDHash on
+# EVERY rebuild, so macOS TCC (Accessibility/Screen Recording)
+# sees a new app each build — the toggle stays ON in System
+# Settings but AXIsProcessTrusted() is false (stale grant).
+# Prefer a STABLE identity: $GUS_CODESIGN_IDENTITY, else an
+# Apple Development identity already in the keychain (Glenn's
+# Xcode cert), else ad-hoc with a loud warning. A stable cert
+# gives a stable designated requirement, so grants survive
+# rebuilds. Helper signed explicitly with its own identifier
+# under the same identity, then the app (no --deep: nested
+# code must be signed inside-out).
+SIGN_ID="${GUS_CODESIGN_IDENTITY:-}"
+if [ -z "$SIGN_ID" ]; then
+  SIGN_ID=$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)
+fi
+if [ -n "$SIGN_ID" ]; then
+  echo "build-dmg: codesigning with stable identity: $SIGN_ID"
+else
+  SIGN_ID="-"
+  echo "build-dmg: WARNING ad-hoc signing — Accessibility/Screen Recording grants will go STALE on the next rebuild (toggle on, not trusted). Set GUS_CODESIGN_IDENTITY or add an Apple Development cert to fix for good."
+fi
+codesign --force --sign "$SIGN_ID" \
+  --identifier com.startekenterprises.gus.machost \
+  "$APP/Contents/Helpers/GusMacHost"
+codesign --force --sign "$SIGN_ID" "$APP"
 codesign --verify --verbose "$APP" || fail "codesign verification failed — the bundle is not signed; not packaging a broken app."
 
 mkdir -p "$OUT_DIR"

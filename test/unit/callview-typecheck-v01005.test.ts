@@ -1,5 +1,5 @@
 /**
- * v0.100.5: Glenn archive failed CallView.swift:613
+ * v0.100.6: Glenn archive failed CallView.swift:613
  * type-check timeout (0.100.3 log). Generic modifier
  * helpers replaced by AnyView-isolated single-modifier
  * functions; big sections type-erased. Pin only —
@@ -17,9 +17,9 @@ test("no generic Content modifier helpers remain", () => {
   assert.ok(s.includes("withWatchCaptionsPhase"));
   assert.ok(s.includes("private var callStage: AnyView"));
 });
-test("version 0.100.5 build 82", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.5"'));
+test("version 0.100.6 build 83", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.6"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.5;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 82;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.6;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 83;").length - 1, 8);
 });

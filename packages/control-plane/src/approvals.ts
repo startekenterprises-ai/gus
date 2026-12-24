@@ -161,6 +161,10 @@ export function describeAction(tool: string, args: Record<string, unknown>): str
       const to = gmailRecipients(args);
       return `Send email to ${to.join(", ") || "(no recipients named)"} — subject "${String(args.subject ?? "")}" (${String(args.body ?? "").length} chars)`;
     }
+    case "gmail_send_draft": {
+      const to = gmailRecipients(args);
+      return `Send existing Gmail draft ${String(args.draftId ?? "?")} to ${to.join(", ") || "(no recipients named)"} — subject "${String(args.subject ?? "(draft subject)")}" (the draft's real recipients are verified against this approval before anything sends)`;
+    }
     case "gmail_reply": {
       const to = gmailRecipients(args);
       return `Reply in Gmail thread of message ${String(args.messageId ?? "?")} to ${to.length ? to.join(", ") : "the original sender"} — subject "${String(args.subject ?? "(thread subject)")}" (${String(args.body ?? "").length} chars)`;
