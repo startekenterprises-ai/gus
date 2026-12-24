@@ -1,5 +1,5 @@
 /**
- * v0.100.4 "Communications" (Glenn 2026-12-24, board row 19270):
+ * v0.100.5 "Communications" (Glenn 2026-12-24, board row 19270):
  * Gmail under Productivity gets a real setup pane — guided OAuth,
  * fields straight to vault, multi-account + default send-from,
  * per-account Once/Always/Never permissions, background sync,
@@ -23,13 +23,13 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.4 in every spot, build 81", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.4"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.4"'));
+test("version 0.100.5 in every spot, build 82", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.5"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.5"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.4;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 81;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.4"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.5;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 82;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.5"').length - 1, 2);
 });
 
 test("gmail row is a real setup flow, not a gray label", () => {
@@ -146,10 +146,10 @@ test("CallView body split for Swift type-checker (archive fix)", () => {
   // are distinct sub-expressions so no single expression carries
   // the whole modifier chain (v0.100.1 archive timeout at :522).
   assert.ok(c.includes("NavigationStack {\n            callScreen\n        }"));
-  assert.ok(c.includes("private var callStage: some View"));
-  assert.ok(c.includes("private func callLifecycle<Content: View>"));
-  assert.ok(c.includes("private func callPresentationPartOne<Content: View>"));
-  assert.ok(c.includes("private func callPresentationPartTwo<Content: View>"));
+  assert.ok(c.includes("private var callStage: AnyView"));
+  assert.ok(c.includes("private func withAutoStart(_ c: AnyView)"));
+  assert.ok(c.includes("private func withVisionBrainAlert(_ c: AnyView)"));
+  assert.ok(c.includes("private func withShieldAlert(_ c: AnyView)"));
   // Captions publish observers survive the split.
   assert.ok(c.includes("WatchBridge.shared.publishPhoneCall("));
   assert.ok(c.includes(".onChange(of: call.liveReplyText)"));

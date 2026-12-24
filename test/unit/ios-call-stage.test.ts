@@ -27,7 +27,7 @@ const header = callView.slice(
   callView.indexOf("private var modeLineText")
 );
 const bar = callView.slice(
-  callView.indexOf("private var controlBar: some View"),
+  callView.indexOf("private var controlBar: AnyView"),
   callView.indexOf("private var inCallSection")
 );
 

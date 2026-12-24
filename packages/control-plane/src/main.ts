@@ -74,7 +74,7 @@ import {
   GMAIL_HARD_LINES, GMAIL_OAUTH_SECRET, defaultGmailPermissions,
   gmailAccountId, gmailCredentialHealth, gmailVaultNameFor, runGmailAdmin,
 } from "./gmail.js";
-import { GmailOAuthFlow, GMAIL_OAUTH_CLIENT_SECRET } from "./gmail-oauth.js";
+import { GmailOAuthFlow, GMAIL_OAUTH_CLIENT_SECRET, validateOAuthClientSecret } from "./gmail-oauth.js";
 import { cleanupBatchRecord, GmailCleanupManifestStore, runGmailCleanupAdmin } from "./gmail-cleanup.js";
 import { runGmailCleanupProposalsAdmin } from "./gmail-cleanup-proposals.js";
 import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmail-cleanup-scheduler.js";
@@ -1192,6 +1192,8 @@ const panelBackend: PanelBackend = {
     if (!input.clientId.trim() || !input.clientSecret.trim() || !input.refreshToken.trim()) {
       return { ok: false, detail: "All three fields are needed: client ID, client secret, and refresh token. Nothing was stored." };
     }
+    const badSecret = validateOAuthClientSecret(input.clientSecret);
+    if (badSecret) return { ok: false, detail: badSecret };
     const id = gmailAccountId(email || label);
     const vaultName = gmailVaultNameFor(id);
     try {
@@ -1220,6 +1222,8 @@ const panelBackend: PanelBackend = {
     if (!input.clientId.trim() || !input.clientSecret.trim()) {
       return { ok: false, detail: "Both the client ID and client secret are needed for the one-time Google setup. Nothing was stored." };
     }
+    const badClientSecret = validateOAuthClientSecret(input.clientSecret);
+    if (badClientSecret) return { ok: false, detail: badClientSecret };
     try {
       vault.add(GMAIL_OAUTH_CLIENT_SECRET, JSON.stringify({
         client_id: input.clientId.trim(), client_secret: input.clientSecret.trim(),
@@ -1234,11 +1238,19 @@ const panelBackend: PanelBackend = {
       try { return JSON.parse(v) as { client_id?: string; client_secret?: string }; }
       catch { return {}; }
     });
+    if (client?.client_secret) {
+      const storedBad = validateOAuthClientSecret(client.client_secret);
+      if (storedBad) return { ok: false, detail: storedBad.replace("Nothing was stored.", "Re-paste it under Advanced and Save, then Add an account again.") };
+    }
     if (!client?.client_id || !client?.client_secret) {
       return { ok: false, detail: "One-time Google setup first: create the StarTek OAuth client in Google Cloud (steps in Advanced below) and paste its ID/secret once. After that, Add an account is just the browser account chooser." };
     }
     const flow = new GmailOAuthFlow({
       clientId: client.client_id, clientSecret: client.client_secret,
+      onError: (detail) => {
+        appendFileSync(`${stateDir}/gmail-receipts.jsonl`,
+          JSON.stringify({ ts: Date.now(), kind: "gmail-account", action: "connect-browser-failed", detail }) + "\n");
+      },
       onConnected: async ({ refreshToken, email }) => {
         const id = gmailAccountId(email);
         const vaultName = gmailVaultNameFor(id);

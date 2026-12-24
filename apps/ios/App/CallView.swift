@@ -533,11 +533,29 @@ struct CallView: View {
         }
     }
 
-    private var callScreen: some View {
-        callPresentation(callLifecycle(callStage))
+    private var callScreen: AnyView {
+        var v: AnyView = callStage
+        v = withAutoStart(v)
+        v = withWatchCaptionsPhase(v)
+        v = withWatchCaptionsText(v)
+        v = withFirstLaunchHandover(v)
+        v = withFirstLaunchOverlay(v)
+        v = withVisionBrainAlert(v)
+        v = withPersonaSheet(v)
+        v = withMovesSheet(v)
+        v = withPinSheet(v)
+        v = withRouteSheet(v)
+        v = withVoiceSheet(v)
+        v = withCameraCover(v)
+        v = withPhotoSourceDialog(v)
+        v = withLibraryPicker(v)
+        v = withLibraryPickHandler(v)
+        v = withShieldAlert(v)
+        return v
     }
 
-    private var callStage: some View {
+    private var callStage: AnyView {
+        return AnyView(Group {
             // The top inset, owned (v0.52.1): the first
             // element's clearance is computed HERE from the
             // explicitly read safe-area inset — never left
@@ -607,190 +625,164 @@ struct CallView: View {
             // during a call the End control is the way out
             // and dismisses itself.
             .toolbar(.hidden, for: .navigationBar)
+            })
     }
 
-    private func callLifecycle<Content: View>(_ content: Content) -> some View {
-        content
-            // One tap means call (v0.30.0): the cover
-            // connects on appear when the door asked it to.
-            // didAutoStart keeps a later re-appear (the
-            // persona sheet closing, say) from re-dialing a
-            // call the operator already ended.
-            .onAppear {
-                if firstLaunch && !didAutoStart {
-                    didAutoStart = true
-                    runFirstLaunchWakeUp()
-                } else if autoStart && !didAutoStart {
-                    didAutoStart = true
-                    call.startCall()
-                }
+    // v0.100.5 archive fix: the v0.100.2 generic
+    // helpers (generic helpers)
+    // still failed Glenn's archive at line 613 —
+    // nesting huge opaque types through generics
+    // blows the type-checker. Every seam is now
+    // type-erased to AnyView and every modifier
+    // lives in its own function, so each expression
+    // type-checks alone. Same tree, same order.
+    private func withAutoStart(_ c: AnyView) -> AnyView {
+        AnyView(c.onAppear {
+            if firstLaunch && !didAutoStart {
+                didAutoStart = true
+                runFirstLaunchWakeUp()
+            } else if autoStart && !didAutoStart {
+                didAutoStart = true
+                call.startCall()
             }
-            // The wake-up's handover (v0.80.0): the moment
-            // the first-launch call is live, the moment has
-            // happened — the completion is marked (it never
-            // repeats), the look runs (or the vision-off
-            // note lands, on the declined path), and the
-            // overlay steps aside to the greeting, then
-            // clears to the plain call screen.
-            // Watch captions badge (v0.100.1): the wrist
-            // auto-shows captions while this call runs.
-            .onChange(of: call.phase) { _, phase in
+        })
+    }
+    private func withWatchCaptionsPhase(_ c: AnyView) -> AnyView {
+        AnyView(c.onChange(of: call.phase) { _, phase in
+            WatchBridge.shared.publishPhoneCall(
+                active: phase == .live || phase == .connecting,
+                caption: call.liveReplyText)
+        })
+    }
+    private func withWatchCaptionsText(_ c: AnyView) -> AnyView {
+        AnyView(c.onChange(of: call.liveReplyText) { _, caption in
+            if inCall {
                 WatchBridge.shared.publishPhoneCall(
-                    active: phase == .live || phase == .connecting,
-                    caption: call.liveReplyText)
+                    active: true, caption: caption)
             }
-            .onChange(of: call.liveReplyText) { _, caption in
-                if inCall {
-                    WatchBridge.shared.publishPhoneCall(
-                        active: true, caption: caption)
+        })
+    }
+    private func withFirstLaunchHandover(_ c: AnyView) -> AnyView {
+        AnyView(c.onChange(of: call.phase) { _, phase in
+            guard firstLaunch, phase == .live else { return }
+            FirstLaunch.markCompleted()
+            if firstLaunchVisionDenied {
+                call.noteFirstLaunchVisionOff()
+            } else {
+                call.runFirstLaunchLook()
+            }
+            firstLaunchStep = .greeting
+            Task {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                if firstLaunchStep == .greeting {
+                    firstLaunchStep = .callScreen
                 }
             }
-            .onChange(of: call.phase) { _, phase in
-                guard firstLaunch, phase == .live else { return }
-                FirstLaunch.markCompleted()
-                if firstLaunchVisionDenied {
-                    call.noteFirstLaunchVisionOff()
+        })
+    }
+    private func withFirstLaunchOverlay(_ c: AnyView) -> AnyView {
+        AnyView(c.overlay {
+            if firstLaunch && firstLaunchStep != .callScreen {
+                firstLaunchOverlay
+            }
+        })
+    }
+    private func withVisionBrainAlert(_ c: AnyView) -> AnyView {
+        AnyView(c.alert(
+            "This brain can't see",
+            isPresented: Binding(
+                get: { call.visionBrainOffer != nil },
+                set: { if !$0 { call.declineVisionBrainOffer() } }
+            ),
+            presenting: call.visionBrainOffer
+        ) { offer in
+            if offer.needsDownload {
+                Button("Download Everyday vision brain and start") {
+                    call.acceptVisionBrainOffer(keep: false)
+                }
+            } else {
+                Button("Switch to Vision for this call") {
+                    call.acceptVisionBrainOffer(keep: false)
+                }
+            }
+            Button("Keep Vision for this persona") {
+                call.acceptVisionBrainOffer(keep: true)
+            }
+            Button("Not now", role: .cancel) {
+                call.declineVisionBrainOffer()
+            }
+        } message: { offer in
+            Text(offer.needsDownload
+                ? "Watching needs the Everyday vision brain, which isn't on this iPhone yet. Download it once and Watching starts when it lands — no trip to Settings."
+                : "Switch to the Everyday vision brain and start Watching? Your current brain comes back when the call ends, unless you keep Everyday vision for this persona.")
+        })
+    }
+    private func withPersonaSheet(_ c: AnyView) -> AnyView {
+        AnyView(c.sheet(isPresented: $showPersonaPicker) {
+            PersonaPickerSheet()
+        })
+    }
+    private func withMovesSheet(_ c: AnyView) -> AnyView {
+        AnyView(c.sheet(isPresented: $showMovesSheet) {
+            MovesCheatSheet(showMovesButton: $showMovesButton) { action in
+                call.playAvatarAction(action)
+            }
+        })
+    }
+    private func withPinSheet(_ c: AnyView) -> AnyView {
+        AnyView(c.sheet(isPresented: $showPinSheet) { pinSheet })
+    }
+    private func withRouteSheet(_ c: AnyView) -> AnyView {
+        AnyView(c.sheet(isPresented: $showRouteDevices) { routeDevicesSheet })
+    }
+    private func withVoiceSheet(_ c: AnyView) -> AnyView {
+        AnyView(c.sheet(isPresented: $showVoiceSwitcher) { voiceSwitcherSheet })
+    }
+    private func withCameraCover(_ c: AnyView) -> AnyView {
+        AnyView(c.fullScreenCover(isPresented: $showCamera) {
+            CallCameraPicker { image in
+                showCamera = false
+                if let image,
+                   let raw = image.jpegData(compressionQuality: 0.9) {
+                    call.sendPhotoTurn(rawImageData: raw)
+                }
+            }
+            .ignoresSafeArea()
+        })
+    }
+    private func withPhotoSourceDialog(_ c: AnyView) -> AnyView {
+        AnyView(c.confirmationDialog("Analyze a photo", isPresented: $showPhotoSourceChoice) {
+            Button("Take photo") { openCamera() }
+            Button("Choose from library") { showLibraryPicker = true }
+            Button("Cancel", role: .cancel) {}
+        })
+    }
+    private func withLibraryPicker(_ c: AnyView) -> AnyView {
+        AnyView(c.photosPicker(isPresented: $showLibraryPicker, selection: $libraryPhotoItem, matching: .images))
+    }
+    private func withLibraryPickHandler(_ c: AnyView) -> AnyView {
+        AnyView(c.onChange(of: libraryPhotoItem) { _, newItem in
+            guard let newItem else { return }
+            libraryPhotoItem = nil
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                    call.sendPhotoTurn(rawImageData: data)
                 } else {
-                    call.runFirstLaunchLook()
-                }
-                firstLaunchStep = .greeting
-                Task {
-                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    if firstLaunchStep == .greeting {
-                        firstLaunchStep = .callScreen
-                    }
+                    call.notePhotoProblem("That photo couldn't be read from the library.")
                 }
             }
-            // The wake-up's card (v0.80.0): rides over the
-            // bottom of the call screen while the steps run
-            // — the face above it is already the waking
-            // Seed-san stage — and is gone at .callScreen.
-            .overlay {
-                if firstLaunch && firstLaunchStep != .callScreen {
-                    firstLaunchOverlay
-                }
-            }
+        })
     }
-
-    private func callPresentation<Content: View>(_ content: Content) -> some View {
-        callPresentationPartTwo(callPresentationPartOne(content))
-    }
-
-    private func callPresentationPartOne<Content: View>(_ content: Content) -> some View {
-        content
-            // Vision-brain gate (v0.86.0): the one-tap
-            // offer — borrow Vision for the session,
-            // keep it for this persona, download it
-            // inline, or decline and Watching stays off.
-            .alert(
-                "This brain can't see",
-                isPresented: Binding(
-                    get: { call.visionBrainOffer != nil },
-                    set: { if !$0 { call.declineVisionBrainOffer() } }
-                ),
-                presenting: call.visionBrainOffer
-            ) { offer in
-                if offer.needsDownload {
-                    Button("Download Everyday vision brain and start") {
-                        call.acceptVisionBrainOffer(keep: false)
-                    }
-                } else {
-                    Button("Switch to Vision for this call") {
-                        call.acceptVisionBrainOffer(keep: false)
-                    }
-                    Button("Keep Vision for this persona") {
-                        call.acceptVisionBrainOffer(keep: true)
-                    }
-                }
-                Button("Not now", role: .cancel) {
-                    call.declineVisionBrainOffer()
-                }
-            } message: { offer in
-                Text(offer.needsDownload
-                    ? "Watching needs the Everyday vision brain, which isn't on this iPhone yet. Download it once and Watching starts when it lands — no trip to Settings."
-                    : "Switch to the Everyday vision brain and start Watching? Your current brain comes back when the call ends, unless you keep Everyday vision for this persona.")
-            }
-            .sheet(isPresented: $showPersonaPicker) {
-                PersonaPickerSheet()
-            }
-            .sheet(isPresented: $showMovesSheet) {
-                MovesCheatSheet(showMovesButton: $showMovesButton) { action in
-                    call.playAvatarAction(action)
-                }
-            }
-            .sheet(isPresented: $showPinSheet) {
-                pinSheet
-            }
-            // The Speaker menu's devices door (v0.50.0):
-            // the system route picker on a sheet of its
-            // own (see routeDevicesSheet).
-            .sheet(isPresented: $showRouteDevices) {
-                routeDevicesSheet
-            }
-            // The mid-call voice switcher (v0.91.3): the
-            // catalog over the live call (see
-            // voiceSwitcherSheet).
-            .sheet(isPresented: $showVoiceSwitcher) {
-                voiceSwitcherSheet
-            }
-    }
-
-    private func callPresentationPartTwo<Content: View>(_ content: Content) -> some View {
-        content
-            // The in-call camera (v0.36.0): the SYSTEM
-            // camera, full-screen, one photo per presentation
-            // — the pragmatic v1 (no custom viewfinder, no
-            // streaming). What comes back goes straight to
-            // CallSession.sendPhotoTurn; a cancel is just a
-            // dismissal, nothing recorded.
-            .fullScreenCover(isPresented: $showCamera) {
-                CallCameraPicker { image in
-                    showCamera = false
-                    if let image,
-                       let raw = image.jpegData(compressionQuality: 0.9) {
-                        call.sendPhotoTurn(rawImageData: raw)
-                    }
-                }
-                .ignoresSafeArea()
-            }
-            // Analyze Photo's source choice (v0.62.0): the
-            // dock button asks first. Take photo runs the
-            // v0.36.0 camera gate unchanged; Choose from
-            // library opens the photo library — a picked
-            // photo joins the call through the very same
-            // sendPhotoTurn the camera's does, so both
-            // sources get the same transport, the same
-            // transcript entry, and the same answer.
-            .confirmationDialog("Analyze a photo", isPresented: $showPhotoSourceChoice) {
-                Button("Take photo") { openCamera() }
-                Button("Choose from library") { showLibraryPicker = true }
-                Button("Cancel", role: .cancel) {}
-            }
-            .photosPicker(isPresented: $showLibraryPicker, selection: $libraryPhotoItem, matching: .images)
-            .onChange(of: libraryPhotoItem) { _, newItem in
-                guard let newItem else { return }
-                libraryPhotoItem = nil
-                Task {
-                    if let data = try? await newItem.loadTransferable(type: Data.self) {
-                        call.sendPhotoTurn(rawImageData: data)
-                    } else {
-                        call.notePhotoProblem("That photo couldn't be read from the library.")
-                    }
-                }
-            }
-            // Shield quarantine (v0.15.7): a held turn waits
-            // here for the operator's one-time decision. Send
-            // anyway proceeds with THIS turn only — the scan's
-            // receipt already stands in the Shield log.
-            .alert("Shield held that", isPresented: Binding(
-                get: { call.pendingShieldQuarantine != nil },
-                set: { if !$0 { call.dropShieldQuarantine() } }
-            ), presenting: call.pendingShieldQuarantine) { _ in
-                Button("Send anyway") { call.overrideShieldQuarantine() }
-                Button("Drop it", role: .cancel) { call.dropShieldQuarantine() }
-            } message: { held in
-                Text("What you said matched \(held.ruleID) — Shield quarantined it before GUS heard it. The scan is recorded in Settings → Security → Shield log.")
-            }
+    private func withShieldAlert(_ c: AnyView) -> AnyView {
+        AnyView(c.alert("Shield held that", isPresented: Binding(
+            get: { call.pendingShieldQuarantine != nil },
+            set: { if !$0 { call.dropShieldQuarantine() } }
+        ), presenting: call.pendingShieldQuarantine) { _ in
+            Button("Send anyway") { call.overrideShieldQuarantine() }
+            Button("Drop it", role: .cancel) { call.dropShieldQuarantine() }
+        } message: { held in
+            Text("What you said matched \(held.ruleID) — Shield quarantined it before GUS heard it. The scan is recorded in Settings → Security → Shield log.")
+        })
     }
 
     // MARK: - Body sections (v0.40.1)
@@ -806,7 +798,8 @@ struct CallView: View {
     /// factored at its natural seams so each expression
     /// type-checks on its own. Code motion only: no view,
     /// modifier, binding, or conditional changed.
-    private func callContent(topClearance: CGFloat) -> some View {
+    private func callContent(topClearance: CGFloat) -> AnyView {
+        return AnyView(Group {
         // v0.84.0: the stack tightens when the control bar
         // is expanded or the camera is full-bleed — the
         // expanded bar's whole point is controls IN VIEW,
@@ -865,6 +858,7 @@ struct CallView: View {
 
             inCallSection
         }
+            })
     }
 
     /// The transcript minimized (v0.84.0): one slim row
@@ -905,7 +899,8 @@ struct CallView: View {
     /// hint rides the first times; single tap anywhere
     /// restores the full call screen, so controls are
     /// never stranded.
-    private var avatarOnlyStage: some View {
+    private var avatarOnlyStage: AnyView {
+        return AnyView(Group {
         GeometryReader { proxy in
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
@@ -994,6 +989,7 @@ struct CallView: View {
         }
         .accessibilityLabel("Avatar full screen — tap once to show controls, tap again to hide them")
         }
+            })
     }
 
     /// The avatar-only controls overlay (v0.94.9):
@@ -1116,8 +1112,8 @@ struct CallView: View {
         .frame(maxHeight: 300)
     }
 
-    @ViewBuilder
-    private var headerSection: some View {
+    private var headerSection: AnyView {
+        return AnyView(Group {
         // No avatar (v0.83.0): the camera maximizes to
         // the whole stage, Grok-shaped — flip/torch
         // circles float bottom-left over the picture,
@@ -1164,6 +1160,7 @@ struct CallView: View {
         } else {
             stageSection
         }
+            })
     }
 
     /// The full-stage camera (v0.83.0): the Watch
@@ -1224,7 +1221,8 @@ struct CallView: View {
     }
 
     @ViewBuilder
-    private var stageSection: some View {
+    private var stageSection: AnyView {
+        return AnyView(Group {
         // The stage (v0.81.0, Glenn's redesign): Gus is
         // the screen. Head-and-shoulders big by default,
         // a tap steps him back to full body (still big),
@@ -1311,6 +1309,7 @@ struct CallView: View {
                 eyeAdjustRow
             }
         }
+            })
     }
 
     private var stageHeight: CGFloat {
@@ -1745,7 +1744,8 @@ struct CallView: View {
         .accessibilityLabel("Call mode — tap to choose where the next call's brain lives")
     }
 
-    private var statusBlock: some View {
+    private var statusBlock: AnyView {
+        return AnyView(Group {
         // Who you're talking to (v0.32.0): the active
         // persona's name under the face, always on this
         // screen — a call is the one place the operator
@@ -1827,6 +1827,7 @@ struct CallView: View {
         .padding(.vertical, fullBleedCamera ? 8 : 0)
         .background(fullBleedCamera ? Color.black.opacity(0.45) : Color.clear)
         .cornerRadius(16)
+            })
     }
 
     private func statusNotice(_ notice: String) -> some View {
@@ -1853,7 +1854,8 @@ struct CallView: View {
     /// without those words on screen; otherwise it
     /// names the call's mode. A tap expands the full
     /// controls; another tap tucks them away.
-    private var controlBar: some View {
+    private var controlBar: AnyView {
+        return AnyView(Group {
         VStack(alignment: .leading, spacing: 8) {
             Button {
                 withAnimation(.easeOut(duration: 0.2)) {
@@ -1953,6 +1955,7 @@ struct CallView: View {
             ? Color.black.opacity(0.55)
             : Color.secondary.opacity(0.08))
         .cornerRadius(12)
+            })
     }
 
     /// Vision modes (v0.82.0): Look / Listen / Auto /
@@ -2117,7 +2120,8 @@ struct CallView: View {
     }
 
     @ViewBuilder
-    private var inCallSection: some View {
+    private var inCallSection: AnyView {
+        return AnyView(Group {
         if inCall {
             // The collapsible control bar (v0.81.0) sits
             // above the composer: one thin bar holding
@@ -2175,6 +2179,7 @@ struct CallView: View {
 
             startCallButton
         }
+            })
     }
 
     /// The hold-to-talk button (v0.41.0): a press-and-hold,
@@ -2244,7 +2249,8 @@ struct CallView: View {
     /// the header beneath it), the clearance holds there
     /// too: Mute and End stay reachable in Live Vision
     /// exactly where they are here.
-    private func topControlsRow(topClearance: CGFloat) -> some View {
+    private func topControlsRow(topClearance: CGFloat) -> AnyView {
+        return AnyView(Group {
         HStack(spacing: 4) {
             speakerControl
 
@@ -2324,6 +2330,7 @@ struct CallView: View {
             FloatingCapsuleBackground()
         }
         .padding(.top, topClearance)
+            })
     }
 
     /// Mid-call persona switch (v0.92.8): same write the
@@ -3120,7 +3127,8 @@ struct CallView: View {
     /// ScrollViewReader.scrollTo silently no-op — the
     /// anchor now always exists when scrollTranscript
     /// fires.
-    private var transcriptPanel: some View {
+    private var transcriptPanel: AnyView {
+        return AnyView(Group {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text("Transcript")
@@ -3248,6 +3256,7 @@ struct CallView: View {
             : Color.secondary.opacity(0.08))
         .cornerRadius(12)
         .clipped()
+            })
     }
 
     private static let transcriptBottomID = "transcript-bottom"
@@ -3391,7 +3400,8 @@ struct CallView: View {
     /// the core's server-side scan in Core mode) — and the
     /// reply is spoken as part of the call. The keyboard
     /// changes nothing about hearing; the mic stays live.
-    private var composer: some View {
+    private var composer: AnyView {
+        return AnyView(Group {
         HStack(alignment: .bottom, spacing: 8) {
             TextField("Type a message…", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
@@ -3412,6 +3422,7 @@ struct CallView: View {
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel("Send message")
         }
+            })
     }
 
     private func sendDraft() {
@@ -3767,7 +3778,8 @@ struct AvatarFaceView: View {
         }
     }
 
-    private var faceView: some View {
+    private var faceView: AnyView {
+        return AnyView(Group {
         GeometryReader { geo in
             let s = geo.size.width
             let rendered = s / face.cropSide
@@ -3874,6 +3886,7 @@ struct AvatarFaceView: View {
         }
         .frame(width: side, height: side)
         .clipShape(Circle())
+            })
     }
 
     /// What the mouth is reaching for at this instant

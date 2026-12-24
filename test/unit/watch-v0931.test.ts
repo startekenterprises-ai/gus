@@ -83,11 +83,11 @@ test("do-not-regress: board, taps, crown, tones, mute, icon", () => {
   }
 });
 
-test("version 0.100.4 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.4"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.4/);
-  assert.equal((read("site-facts.json").match(/0\.100\.4/g) ?? []).length, 2);
+test("version 0.100.5 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.100\.5"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.5/);
+  assert.equal((read("site-facts.json").match(/0\.100\.5/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.4;/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.5;/g) ?? []).length, 8);
 });

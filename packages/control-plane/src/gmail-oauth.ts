@@ -81,6 +81,44 @@ export function parseOAuthCallback(
   return { ok: true, code };
 }
 
+/** Guard the one-time paste (Glenn field test v0.100.4):
+ *  Google's console masks the secret with asterisks —
+ *  selecting that masked text copies the asterisks, not
+ *  the secret, and the connect then dies at token
+ *  exchange with invalid_client. Catch it before save.
+ *  Returns a plain-English refusal, or null if plausible. */
+export function validateOAuthClientSecret(secret: string): string | null {
+  const s = secret.trim();
+  if (/[*•·]/.test(s)) {
+    return "That secret contains asterisks — the masked text from Google's console was copied, not the secret itself. In Google Cloud Console → Credentials → your OAuth client, click the copy icon beside the client secret (do not select the asterisks), then paste again. Nothing was stored.";
+  }
+  if (s.length < 16) {
+    return "That client secret looks too short to be Google's (theirs run about 35 characters, usually starting GOCSPX-). Re-copy it with the copy icon beside the secret in Google Cloud Console → Credentials. Nothing was stored.";
+  }
+  if (/\s/.test(s)) {
+    return "That client secret contains spaces — part of the page may have been copied with it. Re-copy it with the copy icon beside the secret in Google Cloud Console → Credentials. Nothing was stored.";
+  }
+  return null;
+}
+
+/** Plain-English token-exchange failures. invalid_client
+ *  is the asterisk-secret case; name the exact fix. */
+export function describeTokenExchangeError(
+  status: number, error?: string, description?: string,
+): string {
+  if (error === "invalid_client") {
+    return "Google rejected the one-time OAuth client (invalid_client) — the client secret on file is wrong. Most likely the masked asterisks were copied instead of the secret. Fix: Google Cloud Console → Credentials → your OAuth client → click the copy icon beside the client secret, then paste it again under Advanced below and Save. Nothing was connected.";
+  }
+  if (error === "invalid_grant") {
+    return "Google rejected the sign-in code (invalid_grant) — it may have expired or already been used. Tap Add an account and approve again promptly. Nothing was connected.";
+  }
+  if (error === "redirect_uri_mismatch") {
+    return "Google rejected the redirect address (redirect_uri_mismatch). The OAuth client must be type \"Desktop app\" — a Web client will not accept GUS's local callback. Create a Desktop-app client in Google Cloud Console → Credentials and paste it under Advanced. Nothing was connected.";
+  }
+  const suffix = error ? `: ${error}${description ? ` — ${description}` : ""}` : "";
+  return `Google token exchange failed (${status}${suffix}). Nothing was connected — tap Add an account to try again.`;
+}
+
 export interface GmailOAuthExchange {
   refreshToken: string;
   email: string;
@@ -112,7 +150,8 @@ export async function exchangeGmailCode(input: {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body?.access_token) {
-    throw new Error(`Google token exchange failed (${res.status}${body?.error ? `: ${body.error}` : ""}). Nothing was stored.`);
+    throw new Error(describeTokenExchangeError(
+      res.status, body?.error, body?.error_description));
   }
   if (!body.refresh_token) {
     throw new Error("Google returned no refresh token, so GUS could not stay connected. Nothing was stored — remove GUS at myaccount.google.com/permissions, then connect again.");
@@ -150,7 +189,15 @@ export class GmailOAuthFlow {
     fetchImpl?: FetchLike;
     timeoutMs?: number;
     onConnected: (x: GmailOAuthExchange) => Promise<string>;
+    /** Receipt hook: every failure, plain detail, no secrets. */
+    onError?: (detail: string) => void;
   }) {}
+
+  private fail(detail: string): void {
+    this.state = "error";
+    this.detail = detail;
+    try { this.opts.onError?.(detail); } catch { /* receipt never blocks */ }
+  }
 
   async start(): Promise<string> {
     const { verifier, challenge } = pkcePair();
@@ -168,8 +215,7 @@ export class GmailOAuthFlow {
     this.redirectUri = `http://127.0.0.1:${port}/callback`;
     this.timer = setTimeout(() => {
       if (this.state === "pending") {
-        this.state = "error";
-        this.detail = "Timed out waiting for the browser sign-in. Nothing was connected — tap Add an account to try again.";
+        this.fail("Timed out waiting for the browser sign-in. Nothing was connected — tap Add an account to try again.");
       }
       this.close();
     }, this.opts.timeoutMs ?? 5 * 60_000);
@@ -193,7 +239,7 @@ export class GmailOAuthFlow {
     }
     const parsed = parseOAuthCallback(url, state);
     if (!parsed.ok) {
-      this.state = "error"; this.detail = parsed.detail; this.close();
+      this.fail(parsed.detail); this.close();
       res.writeHead(400, { "content-type": "text/html" });
       res.end(CALLBACK_PAGE("Not connected", "Return to GUS — it says what happened."));
       return;
@@ -210,8 +256,7 @@ export class GmailOAuthFlow {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(CALLBACK_PAGE("Connected", "That Gmail account is connected. You can close this tab and return to GUS."));
     } catch (e) {
-      this.state = "error";
-      this.detail = e instanceof Error ? e.message : String(e);
+      this.fail(e instanceof Error ? e.message : String(e));
       res.writeHead(502, { "content-type": "text/html" });
       res.end(CALLBACK_PAGE("Not connected", "Return to GUS — it says what happened."));
     } finally {

@@ -43,7 +43,7 @@ test("the mode line's declaration carries no stray attribute (the 0.74.0 archive
   // can compact and float over the full-bleed camera as
   // a unit) and carries no attribute at all.
   assert.ok(
-    callView.includes("\n    private var statusBlock: some View {"),
+    callView.includes("\n    private var statusBlock: AnyView {"),
     "statusBlock declares plainly, no attribute",
   );
   assert.ok(

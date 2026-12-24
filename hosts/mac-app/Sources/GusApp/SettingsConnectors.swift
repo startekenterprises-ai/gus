@@ -1185,19 +1185,38 @@ struct GmailSetupForm: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
+            if let gmailError = model.gmailConnectError {
+                Text(gmailError)
+                    .font(.callout)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.orange.opacity(0.12)))
+            }
             DisclosureGroup("Advanced — one-time OAuth client", isExpanded: $showAdvanced) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(clientConfigured
-                         ? "A StarTek OAuth client is on file in the vault. Pasting a new one replaces it (accounts already connected keep working until their next refresh)."
-                         : "Paste the Desktop-app OAuth client's ID and secret once. They go straight to the vault, are cleared from this form, and are never shown back.")
+                         ? "A StarTek OAuth client is on file in the vault. Pasting a new one replaces it (accounts already connected keep working until their next refresh). Use the copy icon beside the secret in Google's console — never select the masked asterisks; that copies the asterisks, not the secret."
+                         : "Paste the Desktop-app OAuth client's ID and secret once. They go straight to the vault, are cleared from this form, and are never shown back. Important: use the copy icon beside the secret in Google's console — never select the masked asterisks; that copies the asterisks, not the secret, and the connect will fail.")
                         .font(.caption).foregroundColor(.secondary)
                     SecureField("OAuth client ID", text: $model.gmailOAuthClientId)
                         .textFieldStyle(.roundedBorder)
                     SecureField("OAuth client secret", text: $model.gmailOAuthClientSecret)
                         .textFieldStyle(.roundedBorder)
+                    if model.gmailOAuthClientSecret.contains("*")
+                        || model.gmailOAuthClientSecret.contains("•") {
+                        Text("That looks like the masked asterisks from Google's console, not the secret. Click the copy icon beside the secret there and paste again.")
+                            .font(.caption).foregroundColor(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Button("Save one-time setup") { model.gmailSaveOAuthClient() }
                         .disabled(model.gmailOAuthClientId.isEmpty
-                            || model.gmailOAuthClientSecret.isEmpty)
+                            || model.gmailOAuthClientSecret.isEmpty
+                            || model.gmailOAuthClientSecret.contains("*")
+                            || model.gmailOAuthClientSecret.contains("•")
+                            || model.gmailOAuthClientSecret.count < 16)
                 }
                 .padding(.top, 6)
             }
@@ -1244,7 +1263,7 @@ struct GmailSetupForm: View {
             step(1, "console.cloud.google.com → create a project (any name, e.g. GUS Mail).")
             step(2, "APIs & Services → Library → enable the Gmail API.")
             step(3, "OAuth consent screen → External → fill the basics → Publish app (status: In production). If it stays in Testing, Google expires credentials after 7 days.")
-            step(4, "Credentials → Create credentials → OAuth client ID → Desktop app. Copy the client ID and client secret.")
+            step(4, "Credentials → Create credentials → OAuth client ID → Desktop app. Copy the client ID, and the client secret with the copy icon beside it — do not select the masked asterisks.")
             step(5, "Paste them under Advanced below and save. That is the whole one-time setup — every account after that is the browser chooser.")
         }
     }

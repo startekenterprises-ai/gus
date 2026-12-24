@@ -250,6 +250,10 @@ final class SettingsModel: ObservableObject {
     @Published var gmailOAuthClientId = ""
     @Published var gmailOAuthClientSecret = ""
     @Published var gmailConnecting = false
+    /// Last browser-connect failure, shown inside the Gmail
+    /// pane itself (the settings-footer notice was too easy
+    /// to miss — Glenn field test v0.100.4).
+    @Published var gmailConnectError: String?
     @Published var gmailDisconnectConfirmingId: String?
     // v0.97.1 Train Your GUS drafts (plain form, no terminal).
     @Published var trainUseCase = "general"
@@ -702,6 +706,7 @@ final class SettingsModel: ObservableObject {
     /// Google's account chooser, then poll until done.
     func gmailConnectInBrowser() {
         gmailConnecting = true
+        gmailConnectError = nil
         notice = "Opening your browser to Google's account chooser…"
         client.post("/api/gmail/oauth/start", jsonBody: [:]) { [weak self] result in
             DispatchQueue.main.async {
@@ -709,20 +714,41 @@ final class SettingsModel: ObservableObject {
                 switch result {
                 case .success(let r) where r.ok:
                     if let raw = r.authUrl, let url = URL(string: raw),
+                       url.scheme == "https",
+                       url.host == "accounts.google.com",
                        let flowId = r.flowId {
-                        NSWorkspace.shared.open(url)
+                        // Explicitly the default web browser for
+                        // an https Google URL — never a mail app
+                        // or provider chooser.
+                        let config = NSWorkspace.OpenConfiguration()
+                        config.activates = true
+                        NSWorkspace.shared.open(url, configuration: config) {
+                            [weak self] _, error in
+                            DispatchQueue.main.async {
+                                guard let self else { return }
+                                if let error {
+                                    self.gmailConnecting = false
+                                    self.gmailConnectError =
+                                        "Could not open your browser to Google: \(error.localizedDescription) Nothing was connected."
+                                    self.notice = self.gmailConnectError
+                                }
+                            }
+                        }
                         self.gmailPollOAuth(flowId: flowId, tries: 0)
                     } else {
                         self.gmailConnecting = false
-                        self.notice = "The core did not return a Google sign-in link. Nothing was connected."
+                        self.gmailConnectError = "The core did not return a Google sign-in link. Nothing was connected."
+                        self.notice = self.gmailConnectError
                     }
                 case .success(let r):
                     self.gmailConnecting = false
+                    self.gmailConnectError = r.detail
                     self.notice = r.detail
                     self.load()
                 case .failure(let e):
                     self.gmailConnecting = false
-                    self.notice = "Could not reach the panel: \(e.localizedDescription)"
+                    self.gmailConnectError = "Could not reach the panel: \(e.localizedDescription)"
+                    self.notice = self.gmailConnectError
                 }
             }
         }
@@ -731,7 +757,8 @@ final class SettingsModel: ObservableObject {
     private func gmailPollOAuth(flowId: String, tries: Int) {
         if tries > 150 {
             gmailConnecting = false
-            notice = "Timed out waiting for the browser sign-in. Nothing was connected — try Add an account again."
+            gmailConnectError = "Timed out waiting for the browser sign-in. Nothing was connected — try Add an account again."
+            notice = gmailConnectError
             load()
             return
         }
@@ -742,6 +769,7 @@ final class SettingsModel: ObservableObject {
                 if case .success(let r) = result, r.state != "pending" {
                     self.gmailConnecting = false
                     self.notice = r.detail
+                    self.gmailConnectError = r.ok ? nil : r.detail
                     if r.ok { self.gmailShowSetup = false }
                     self.load()
                     return

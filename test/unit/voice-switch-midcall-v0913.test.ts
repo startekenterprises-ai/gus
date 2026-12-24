@@ -71,7 +71,7 @@ test("iPhone: Voice button in the top capsule opens the catalog grouped by sourc
     "Voice sits before End in the capsule",
   );
   const bar = callView.slice(
-    callView.indexOf("private var controlBar: some View"),
+    callView.indexOf("private var controlBar: AnyView"),
     callView.indexOf("private var visionModeRow"),
   );
   assert.doesNotMatch(bar, /showVoiceSwitcher/, "not buried in the collapsible bar");

@@ -1,5 +1,5 @@
 /**
- * v0.100.4 Gmail browser connect (Glenn): Add an account
+ * v0.100.5 Gmail browser connect (Glenn): Add an account
  * pops the browser to Google's account chooser — OAuth
  * authorization-code + PKCE, loopback redirect, refresh
  * token exchanged server-side into the vault. One-time
@@ -12,8 +12,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
-  GmailOAuthFlow, exchangeGmailCode, gmailAuthUrl,
-  parseOAuthCallback, pkcePair,
+  GmailOAuthFlow, describeTokenExchangeError, exchangeGmailCode,
+  gmailAuthUrl, parseOAuthCallback, pkcePair,
+  validateOAuthClientSecret,
 } from "../../packages/control-plane/src/gmail-oauth.js";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -119,6 +120,54 @@ test("wiring pins: routes, vault client, chooser UI, fallback", () => {
   assert.ok(mac.includes("Advanced — one-time OAuth client"));
   assert.ok(mac.includes("Advanced — manual paste fallback"));
   const model = read("hosts/mac-app/Sources/GusApp/SettingsWindow.swift");
-  assert.ok(model.includes("NSWorkspace.shared.open(url)"));
+  assert.ok(model.includes("NSWorkspace.shared.open(url, configuration:"));
+  assert.ok(model.includes("accounts.google.com"));
+  assert.ok(model.includes("gmailConnectError"));
   assert.ok(model.includes("gmailPollOAuth"));
+});
+
+test("asterisk secret refused before save (Glenn field test)", () => {
+  const bad = validateOAuthClientSecret("****************wxyz");
+  assert.ok(bad && bad.includes("asterisks") && bad.includes("copy icon"));
+  assert.ok(validateOAuthClientSecret("short")!.includes("too short"));
+  assert.ok(validateOAuthClientSecret("has spaces in it here ok")!.includes("spaces"));
+  assert.equal(validateOAuthClientSecret("GOCSPX-0123456789abcdefghij"), null);
+});
+
+test("invalid_client surfaces exact fix, receipted via onError", async () => {
+  const detail = describeTokenExchangeError(401, "invalid_client");
+  assert.ok(detail.includes("invalid_client"));
+  assert.ok(detail.includes("copy icon"));
+  assert.ok(detail.includes("asterisks"));
+  const fetchImpl = async () => ({ ok: false, status: 401,
+    json: async () => ({ error: "invalid_client" }) });
+  await assert.rejects(exchangeGmailCode({
+    code: "c", verifier: "v", redirectUri: "http://127.0.0.1:1/callback",
+    clientId: "cid", clientSecret: "****", fetchImpl,
+  }), /copy icon/);
+  // Flow: failure detail kept on flow + onError receipt hook.
+  let receipted = "";
+  const flow = new GmailOAuthFlow({
+    clientId: "cid", clientSecret: "****", fetchImpl,
+    onConnected: async () => "never",
+    onError: (d) => { receipted = d; },
+  });
+  const u = new URL(await flow.start());
+  const cb = await fetch(
+    `${u.searchParams.get("redirect_uri")}?code=abc&state=${u.searchParams.get("state")}`);
+  assert.equal(cb.status, 502);
+  assert.equal(flow.state, "error");
+  assert.ok(flow.detail.includes("invalid_client"));
+  assert.equal(receipted, flow.detail);
+  assert.ok(!flow.detail.includes("****"));
+});
+
+test("wiring pins: validation + receipt + pane error + copy icon", () => {
+  const main = read("packages/control-plane/src/main.ts");
+  assert.ok(main.includes("validateOAuthClientSecret"));
+  assert.ok(main.includes("connect-browser-failed"));
+  const mac = read("hosts/mac-app/Sources/GusApp/SettingsConnectors.swift");
+  assert.ok(mac.includes("gmailConnectError"));
+  assert.ok(mac.includes("copy icon"));
+  assert.ok(mac.includes("masked asterisks"));
 });
