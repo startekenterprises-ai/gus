@@ -192,6 +192,47 @@ final class WatchSnapshotBuilder: ObservableObject {
             }
         }
 
+        // Endeavor board glance (v0.100.3): the phone
+        // fetches with its Keychain Portal token and
+        // the wrist renders titles/counts only — no
+        // token, no web portal on the Watch. Toggle
+        // off or no token publishes that state plainly;
+        // a failed fetch publishes "error", never a
+        // stale list dressed as live.
+        var endeavorState = "off"
+        var endeavorBlockers: [WatchBoardItem] = []
+        var endeavorBlockerTotal = 0
+        var endeavorWaiting: [WatchBoardItem] = []
+        var endeavorWaitingTotal = 0
+        let boardOn = UserDefaults.standard.object(
+            forKey: "gus.board.enabled") as? Bool ?? true
+        if boardOn {
+            if !BoardSettings.isConnected {
+                endeavorState = "notConnected"
+            } else if let rows = try? await BoardClient().activeRows() {
+                endeavorState = "ok"
+                let blockers = rows.filter {
+                    $0.isBlockerish || ($0.priority ?? 9) <= 1
+                }.sorted {
+                    ($0.due_date ?? "9999", $0.priority ?? 9)
+                        < ($1.due_date ?? "9999", $1.priority ?? 9)
+                }
+                let waiting = rows.filter {
+                    $0.todo_owner != nil && $0.isBlockerish
+                }
+                endeavorBlockerTotal = blockers.count
+                endeavorWaitingTotal = waiting.count
+                endeavorBlockers = blockers.prefix(WatchSnapshot.boardLimit).map {
+                    WatchBoardItem(id: $0.id, title: $0.title, dueDate: $0.due_date)
+                }
+                endeavorWaiting = waiting.prefix(WatchSnapshot.boardLimit).map {
+                    WatchBoardItem(id: $0.id, title: $0.title, dueDate: $0.due_date)
+                }
+            } else {
+                endeavorState = "error"
+            }
+        }
+
         let snapshot = WatchSnapshot(
             generatedAt: Date(),
             connectionLine: connectionLine,
@@ -226,7 +267,12 @@ final class WatchSnapshotBuilder: ObservableObject {
             boardFontSize: UserDefaults.standard.object(
                 forKey: "gus.watch.boardFontSize") as? Double ?? 36,
             boardFontWeight: UserDefaults.standard.string(
-                forKey: "gus.watch.boardFontWeight") ?? "bold")
+                forKey: "gus.watch.boardFontWeight") ?? "bold",
+            endeavorBoardState: endeavorState,
+            endeavorBlockers: endeavorBlockers,
+            endeavorBlockerTotal: endeavorBlockerTotal,
+            endeavorWaiting: endeavorWaiting,
+            endeavorWaitingTotal: endeavorWaitingTotal)
         WatchBridge.shared.publish(snapshot)
         // Imported-avatar portrait for the wrist
         // (v0.92.3): captured from the stage on this

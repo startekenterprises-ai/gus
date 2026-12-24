@@ -183,7 +183,7 @@ export interface PanelAppPermissionsData {
   mail: string; messages: string; notes: string; shareNewMessages: boolean;
 }
 
-/** v0.100.2 Gmail multi-account (Settings > Connectors >
+/** v0.100.3 Gmail multi-account (Settings > Connectors >
  *  Productivity). Presence + choices only — credential values
  *  never cross this contract; setup fields travel one way in. */
 export interface PanelGmailAccountData {
@@ -992,7 +992,7 @@ export interface PanelBackend {
   setShieldPolicy(policy: PanelShieldPolicyData): Promise<PanelActionResult>;
   /** v0.96.0: save Mail/Messages/Notes app permissions. */
   setAppPermissions?(perms: PanelAppPermissionsData): Promise<PanelActionResult>;
-  /** v0.100.2: Gmail accounts — list, add (fields straight to
+  /** v0.100.3: Gmail accounts — list, add (fields straight to
    *  vault), test, permissions, default, disconnect one/all. */
   gmailAccounts?(): PanelGmailAccountsData;
   gmailAddAccount?(input: { label: string; email: string; clientId: string;

@@ -34,7 +34,7 @@ struct ConnectorEntry: Identifiable {
 
 struct ConnectorRow: View {
     let entry: ConnectorEntry
-    /// v0.100.2: Gmail's setup lives in this pane (below the
+    /// v0.100.3: Gmail's setup lives in this pane (below the
     /// catalog), so its row button opens that section instead
     /// of jumping to another Settings section.
     var onGmailSetup: (() -> Void)? = nil
@@ -889,7 +889,7 @@ struct SettingsUtilitiesView: View {
     }
 }
 
-/// Gmail (v0.100.2, Glenn): the real setup pane behind the
+/// Gmail (v0.100.3, Glenn): the real setup pane behind the
 /// Productivity row — guided Google steps in plain words,
 /// fields that go straight to the vault (never shown back),
 /// multi-account with default send-from, per-account

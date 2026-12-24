@@ -981,7 +981,7 @@ export class PanelServer {
       });
       return json(result.ok ? 200 : 400, result);
     }
-    // v0.100.2 Gmail accounts (operator tier only — none of these
+    // v0.100.3 Gmail accounts (operator tier only — none of these
     // paths is on the device surface). Setup fields go straight
     // to the vault in the backend; nothing echoes a value back.
     if (method === "GET" && path === "/api/gmail/accounts") {

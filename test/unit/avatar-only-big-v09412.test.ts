@@ -12,9 +12,9 @@ test("glasses overlay opt-in on created avatars (v0.94.18), labels shrink",()=>{
  assert.ok(c.includes("eyeReflectionCustom")); assert.ok(c.includes("minimumScaleFactor(0.55)"));
  assert.ok(c.includes('eyeAutoActive ? "Auto \u2713" : "Auto"'));
 });
-test("version 0.100.2 in every spot",()=>{
- assert.ok(read("package.json").includes('"version": "0.100.2"'));
- assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.2"'));
- assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.2;").length-1,8);
- assert.equal(read("site-facts.json").split('"0.100.2"').length-1,2);
+test("version 0.100.3 in every spot",()=>{
+ assert.ok(read("package.json").includes('"version": "0.100.3"'));
+ assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.3"'));
+ assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.3;").length-1,8);
+ assert.equal(read("site-facts.json").split('"0.100.3"').length-1,2);
 });

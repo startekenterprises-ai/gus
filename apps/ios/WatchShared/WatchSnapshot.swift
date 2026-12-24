@@ -78,6 +78,16 @@ struct WatchHighlight: Codable, Identifiable, Sendable {
     var id: Int { seq }
 }
 
+/// One Endeavor board row, wrist-sized (v0.100.3):
+/// title and due date only — read-only basics. The
+/// Portal token never leaves the iPhone; the phone
+/// fetches with it and the wrist renders this.
+struct WatchBoardItem: Codable, Identifiable, Sendable {
+    let id: Int
+    let title: String
+    let dueDate: String?
+}
+
 struct WatchSnapshot: Codable, Sendable {
     /// When the phone built this snapshot.
     let generatedAt: Date
@@ -146,6 +156,19 @@ struct WatchSnapshot: Codable, Sendable {
     let boardFontFamily: String?
     let boardFontSize: Double?
     let boardFontWeight: String?
+    /// Endeavor board glance (v0.100.3, Glenn: Watch
+    /// should see board basics): top blockers/decisions
+    /// and waiting-on-you rows, computed on the iPhone
+    /// from the Portal with the phone's token — no
+    /// token, no web portal on the wrist. State is
+    /// "ok", "notConnected" (no token on phone),
+    /// "off" (Board toggle off), or "error" (fetch
+    /// failed this pass). Nil in older snapshots.
+    let endeavorBoardState: String?
+    let endeavorBlockers: [WatchBoardItem]
+    let endeavorBlockerTotal: Int
+    let endeavorWaiting: [WatchBoardItem]
+    let endeavorWaitingTotal: Int
 
     /// How many highlights ride a snapshot — a wrist shows
     /// a handful, not a history.
@@ -155,6 +178,9 @@ struct WatchSnapshot: Codable, Sendable {
     /// decisions, not a feed: five is a lot to make from a
     /// wrist, and the rest wait on the phone, counted above.
     static let approvalLimit = 5
+
+    /// How many board rows of each kind ride a snapshot.
+    static let boardLimit = 5
 }
 
 extension WatchSnapshot {
@@ -189,5 +215,10 @@ extension WatchSnapshot {
         boardFontFamily = try c.decodeIfPresent(String.self, forKey: .boardFontFamily)
         boardFontSize = try c.decodeIfPresent(Double.self, forKey: .boardFontSize)
         boardFontWeight = try c.decodeIfPresent(String.self, forKey: .boardFontWeight)
+        endeavorBoardState = try c.decodeIfPresent(String.self, forKey: .endeavorBoardState)
+        endeavorBlockers = try c.decodeIfPresent([WatchBoardItem].self, forKey: .endeavorBlockers) ?? []
+        endeavorBlockerTotal = try c.decodeIfPresent(Int.self, forKey: .endeavorBlockerTotal) ?? endeavorBlockers.count
+        endeavorWaiting = try c.decodeIfPresent([WatchBoardItem].self, forKey: .endeavorWaiting) ?? []
+        endeavorWaitingTotal = try c.decodeIfPresent(Int.self, forKey: .endeavorWaitingTotal) ?? endeavorWaiting.count
     }
 }

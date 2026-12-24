@@ -345,6 +345,15 @@ export const HELP_ENTRIES: HelpEntry[] = [
       "Gmail lives under Productivity in Connectors. Add an account walks the one-time Google side in plain words: create a Google Cloud project, enable the Gmail API, set the OAuth consent screen to External and publish it (In production — Testing expires the key after 7 days), create a Desktop-app OAuth client, and get a refresh token for the gmail.modify scope. The three values you paste go straight into the vault on this Mac, are cleared from the form, and are never shown back; Connect tests the credential against Google immediately and says plainly whether it worked. No credential on file means not connected and zero Gmail requests.\n\n" +
       "You can connect several accounts (say StarTek and Florida Housewares), pick the default send-from, and set permissions per account: Read (drafts, labels, filters, access, search), Write/delete (draft, send, unsubscribe, manage labels, mark read, import, move to/from trash), and a background-sync switch — each Once (ask every time), Always (proceed, still Shield-scanned and receipted), or Never (refuse). Hard lines no toggle switches off: deletes always prompt, bulk actions always prompt and name the exact messages, a first-time recipient always prompts, and every send is Shield-scanned with a receipt naming the account. Disconnect removes one account's vault credential; Disconnect all names every account first. Both are receipted.",
   },
+  {
+    id: "endeavor-board",
+    title: "Board — Endeavor board & intake",
+    tip: "Board is a main destination on Mac and iPhone: glance first (blockers, waiting on you), Full board and Intake open full-size and stay until you go back. Watch shows board basics on its status page.",
+    body:
+      "Connect with your personal Portal token (Mac Board section, iPhone Board tab). It lives in that device's Keychain or vault — never in the app, never shown back. No token means a connect screen and no board data; the server scopes every row to your credential. Google sign-in replaces the pasted token once the server wires it.\n\n" +
+      "The glance is home: Blockers & decisions and Waiting on you, due-sorted, with Claim/Release writes that return the server's Shield/audit receipt. Full board and Intake portal open full-size inside GUS — on the iPhone they push inside the Board tab and stay until you tap Back (no popup that vanishes), with a reload button and Open in browser as the secondary escape. The embedded web views keep their login session between visits.\n\n" +
+      "On the Watch, board basics ride the status page (swipe past the avatar, chat, and display board): blocker and waiting counts with the top titles and due dates, read-only. The iPhone fetches with its token and sends the wrist titles only — no token and no web portal on the Watch, and the avatar-first screen is untouched. Turning Board & intake off in Settings removes the tab/section everywhere and stops the Watch glance.",
+  },
 ];
 
 export const HELP_BY_ID: ReadonlyMap<string, HelpEntry> = new Map(

@@ -1,8 +1,12 @@
 import SwiftUI
 import WebKit
 
-/// Endeavor board + intake portal (v0.100.1) — additive and
+/// Endeavor board + intake portal (v0.100.3) — additive and
 /// toggle-gated (Settings → Board & intake, `gus.board.enabled`,
+/// Board is a proper navigation destination: the glance is
+/// home, Full board / Intake PUSH full-screen inside this
+/// tab and stay until explicit Back (Glenn field feedback:
+/// the old Done-sheet popups vanished).
 /// default ON so Glenn sees it; flip it off and the tab is gone
 /// and GUS is exactly v0.99.1). Call/chat/brains never import
 /// this file.
@@ -51,7 +55,7 @@ struct BoardRow: Decodable, Identifiable {
         title.uppercased().hasPrefix("BLOCKER:") || title.uppercased().hasPrefix("DECISION:")
     }
 
-    // Tolerant decode (v0.100.2, Glenn field error "data
+    // Tolerant decode (v0.100.3, Glenn field error "data
     // couldn't be read because it isn't in the correct
     // format" after pasting a fresh Portal token): the
     // Portal wraps rows in an ok/result envelope and
@@ -217,8 +221,7 @@ struct BoardView: View {
     @State private var errorText: String?
     @State private var receiptText: String?
     @State private var tokenDraft = ""
-    @State private var showPortal = false
-    @State private var showIntake = false
+    @State private var path: [BoardDestination] = []
     @State private var connected = BoardSettings.isConnected
 
     private var blockers: [BoardRow] {
@@ -230,7 +233,7 @@ struct BoardView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if !connected {
                     connectState
@@ -249,11 +252,15 @@ struct BoardView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showPortal) {
-                BoardWebSheet(title: "Portal", urlString: BoardSettings.portalURL)
-            }
-            .sheet(isPresented: $showIntake) {
-                BoardWebSheet(title: "Intake", urlString: BoardSettings.intakeURL)
+            .navigationDestination(for: BoardDestination.self) { dest in
+                switch dest {
+                case .portal:
+                    BoardWebPage(title: "Full board",
+                                 urlString: BoardSettings.portalURL)
+                case .intake:
+                    BoardWebPage(title: "Intake portal",
+                                 urlString: BoardSettings.intakeURL)
+                }
             }
             .task { if connected { await load() } }
         }
@@ -302,16 +309,25 @@ struct BoardView: View {
                 ForEach(waiting) { row in rowView(row) }
             }
             Section("Full views") {
-                Button("Open Portal (full board)") { showPortal = true }
-                Button("Open Intake portal") { showIntake = true }
+                NavigationLink(value: BoardDestination.portal) {
+                    Label("Full board", systemImage: "list.bullet.rectangle")
+                }
+                NavigationLink(value: BoardDestination.intake) {
+                    Label("Intake portal", systemImage: "tray.and.arrow.down")
+                }
                 if let url = URL(string: BoardSettings.portalURL) {
-                    Link("Open in browser instead", destination: url)
+                    Link(destination: url) {
+                        Label("Open in browser instead",
+                              systemImage: "safari")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Section {
                 Button("Disconnect board", role: .destructive) {
                     BoardSettings.token = ""
                     rows = []
+                    path = []
                     connected = false
                 }
             }
@@ -364,30 +380,56 @@ struct BoardView: View {
     }
 }
 
-/// Embedded portal/intake web view. Persistent data store, so
-/// the login session survives across visits; the browser link
-/// in the glance list is the fallback.
-struct BoardWebSheet: View {
+/// Pushed destinations inside the Board tab (v0.100.3).
+/// A push, not a sheet: the page stays put until the
+/// operator taps Back to the glance — nothing auto-dismisses.
+enum BoardDestination: Hashable {
+    case portal
+    case intake
+}
+
+/// Embedded portal/intake page, pushed full-screen in the
+/// Board tab. Persistent data store, so the login session
+/// survives across visits; Back returns to the glance,
+/// reload is explicit, browser is the secondary escape.
+struct BoardWebPage: View {
     let title: String
     let urlString: String
-    @Environment(\.dismiss) private var dismiss
+    @State private var reloadToken = 0
 
     var body: some View {
-        NavigationStack {
-            BoardWebView(urlString: urlString)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
+        BoardWebView(urlString: urlString, reloadToken: reloadToken)
+            .ignoresSafeArea(edges: .bottom)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { reloadToken += 1 } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("Reload")
+                }
+                if let url = URL(string: urlString) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { dismiss() }
+                        Link(destination: url) {
+                            Image(systemName: "safari")
+                        }
+                        .accessibilityLabel("Open in browser")
                     }
                 }
-        }
+            }
     }
 }
 
 struct BoardWebView: UIViewRepresentable {
     let urlString: String
+    var reloadToken: Int = 0
+
+    final class Coordinator {
+        var lastReloadToken = 0
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -402,5 +444,10 @@ struct BoardWebView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if reloadToken != context.coordinator.lastReloadToken {
+            context.coordinator.lastReloadToken = reloadToken
+            webView.reload()
+        }
+    }
 }

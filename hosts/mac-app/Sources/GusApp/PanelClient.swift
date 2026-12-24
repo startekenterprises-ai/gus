@@ -575,7 +575,7 @@ struct PanelHelpResponse: Decodable {
     var entries: [PanelHelpEntry]
 }
 
-/// v0.100.2 Gmail accounts (GET /api/gmail/accounts) — presence
+/// v0.100.3 Gmail accounts (GET /api/gmail/accounts) — presence
 /// and permission choices only; credential values never cross.
 struct PanelGmailAccounts: Decodable {
     var accounts: [Account]

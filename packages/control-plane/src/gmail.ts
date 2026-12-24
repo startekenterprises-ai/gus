@@ -434,7 +434,7 @@ export class HttpGmailTransport implements GmailTransport {
   constructor(
     private vault: VaultBroker,
     private http: GmailHttpFetch = defaultHttpFetch,
-    /** v0.100.2 multi-account: which vault entry this transport
+    /** v0.100.3 multi-account: which vault entry this transport
      *  speaks for. Default is the legacy single-account secret. */
     private secretName: string = GMAIL_OAUTH_SECRET,
   ) {}
@@ -624,7 +624,7 @@ export class GmailService {
       directory: GmailDirectory;
       shield?: GmailShieldScanner;
       vault?: VaultBroker;
-      /** v0.100.2 multi-account: registry + per-account transport
+      /** v0.100.3 multi-account: registry + per-account transport
        *  factory. Absent = the legacy single-account pack. */
       accounts?: GmailAccountStore;
       transportForAccount?: (account: GmailAccount) => GmailTransport;
@@ -632,7 +632,7 @@ export class GmailService {
   ) {}
 
   async execute(jobId: string, tool: string, args: Record<string, unknown>): Promise<GmailOutcome> {
-    // v0.100.2: pick the account first. No account and no legacy
+    // v0.100.3: pick the account first. No account and no legacy
     // credential = not connected, refused plainly, zero requests.
     // A "never" permission refuses here; "once"/"always" prompting
     // stays with the classifier/approval engine, and its hard
@@ -1053,10 +1053,10 @@ export async function runGmailAdmin(
   }
 }
 
-// ------------------------------------------------- multi-account (v0.100.2)
+// ------------------------------------------------- multi-account (v0.100.3)
 
 /**
- * v0.100.2 "Communications" (Glenn, board row 19270): Gmail setup
+ * v0.100.3 "Communications" (Glenn, board row 19270): Gmail setup
  * lives in Mac Settings > Connectors > Productivity, Muse-shaped:
  * multiple accounts, per-account permissions, per-account and
  * disconnect-all. Each account's OAuth material is its OWN vault

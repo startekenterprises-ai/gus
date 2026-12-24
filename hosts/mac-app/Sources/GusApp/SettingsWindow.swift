@@ -235,7 +235,7 @@ final class SettingsModel: ObservableObject {
     @Published var typeTextDraft = ""
     @Published var typeTextConfirming = false
     @Published var typeCredentialConfirmed = false
-    // v0.100.2 Gmail accounts (Connectors > Productivity).
+    // v0.100.3 Gmail accounts (Connectors > Productivity).
     // Setup drafts are cleared the moment they are sent to the
     // vault; they are never stored or shown back.
     @Published var gmail: PanelGmailAccounts?
@@ -666,7 +666,7 @@ final class SettingsModel: ObservableObject {
         ])
     }
 
-    // MARK: Gmail accounts (v0.100.2)
+    // MARK: Gmail accounts (v0.100.3)
 
     func gmailAddAccount() {
         let body: [String: Any] = [

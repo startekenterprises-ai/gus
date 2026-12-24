@@ -77,11 +77,11 @@ test("help names glasses, auto-align, persona pull-down", () => {
   assert.match(help, /Persona pull-down beside Voice/);
 });
 
-test("version 0.100.2 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.2"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.2/);
+test("version 0.100.3 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.100\.3"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.3/);
   const facts = read("site-facts.json");
-  assert.equal((facts.match(/0\.100\.2/g) ?? []).length, 2);
+  assert.equal((facts.match(/0\.100\.3/g) ?? []).length, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.2/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.3/g) ?? []).length, 8);
 });

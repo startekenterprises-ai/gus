@@ -63,6 +63,8 @@ struct WatchRootView: View {
                     approvalsSection(snapshot, now: now, stale: stale)
                 }
 
+                endeavorSection(snapshot, stale: stale)
+
                 Divider()
 
                 Text(snapshot.caughtTotal > 0
@@ -101,6 +103,74 @@ struct WatchRootView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2)
+        }
+    }
+
+    /// The Endeavor board glance (v0.100.3, Glenn):
+    /// blockers/decisions and waiting-on-you basics
+    /// on the status page — a swipe destination, the
+    /// avatar-first page untouched. Read-only: titles,
+    /// counts, due dates. No token, no web portal on
+    /// the wrist; the phone fetched this.
+    @ViewBuilder
+    private func endeavorSection(_ snapshot: WatchSnapshot, stale: Bool) -> some View {
+        if let state = snapshot.endeavorBoardState, state != "off" {
+            VStack(alignment: .leading, spacing: 6) {
+                Divider()
+                Text("Board — \(snapshot.endeavorBlockerTotal) blockers · \(snapshot.endeavorWaitingTotal) waiting")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                switch state {
+                case "notConnected":
+                    Text("Connect the board on your iPhone (Board tab) and basics will show here.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                case "error":
+                    Text("Couldn't reach the board this pass — open GUS on your iPhone to refresh.")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                default:
+                    if stale {
+                        Text("This list may be out of date — open GUS on your iPhone to refresh.")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+                    if snapshot.endeavorBlockers.isEmpty
+                        && snapshot.endeavorWaiting.isEmpty {
+                        Text("Nothing blocking, nothing waiting.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(snapshot.endeavorBlockers) { item in
+                        boardRow(item)
+                    }
+                    if snapshot.endeavorWaitingTotal > 0 {
+                        Text("Waiting on you")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        ForEach(snapshot.endeavorWaiting) { item in
+                            boardRow(item)
+                        }
+                    }
+                    if snapshot.endeavorBlockerTotal > snapshot.endeavorBlockers.count
+                        || snapshot.endeavorWaitingTotal > snapshot.endeavorWaiting.count {
+                        Text("More on your iPhone — Board tab.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func boardRow(_ item: WatchBoardItem) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(item.title).font(.footnote)
+            if let due = item.dueDate {
+                Text("Due \(due)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

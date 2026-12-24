@@ -1,5 +1,5 @@
 /**
- * v0.100.2 Endeavor board + intake portal in GUS.
+ * v0.100.3 Endeavor board + intake portal in GUS.
  * Pins: per-user token only (never baked in), no credential =
  * no data, named User-Agent, tenant never assumed client-side,
  * glance derivation, receipted writes, toggle-gated tabs on
@@ -16,13 +16,13 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.2 in every spot, build 79", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.2"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.2"'));
+test("version 0.100.3 in every spot, build 80", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.3"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.3"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.2;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 79;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.2"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.3;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 80;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.3"').length - 1, 2);
 });
 
 test("no credential = no data, no request", async () => {

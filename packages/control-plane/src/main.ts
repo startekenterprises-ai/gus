@@ -164,7 +164,7 @@ if (process.argv[2] === "vault-admin") {
 // blocked senders). Constructed before the gmail-admin branch so the
 // CLI can report/revoke against the same file the service maintains.
 const gmailDirectory = new GmailDirectory(`${stateDir}/gmail-directory.json`);
-// v0.100.2: named Gmail accounts registry (labels/permissions only,
+// v0.100.3: named Gmail accounts registry (labels/permissions only,
 // never secrets — each account's OAuth material is its own vault entry).
 const gmailAccounts = new GmailAccountStore(`${stateDir}/gmail-accounts.json`);
 
@@ -1162,7 +1162,7 @@ const panelBackend: PanelBackend = {
     console.log(`[app-permissions] mail=${clean.mail} messages=${clean.messages} notes=${clean.notes} shareNewMessages=${clean.shareNewMessages} (operator Settings change, receipted in policy.json)`);
     return { ok: true, detail: `App permissions saved — Mail: ${clean.mail}, Messages: ${clean.messages}, Notes: ${clean.notes}${clean.shareNewMessages ? ", new messages shared" : ""}. Live on the next action. Apps set to Off are blocked outright; Read only blocks sends and changes.` };
   },
-  // v0.100.2 Gmail accounts. Operator Settings surface: setup
+  // v0.100.3 Gmail accounts. Operator Settings surface: setup
   // fields go straight into the vault and are never echoed,
   // logged, or shown back. Disconnect removes that account's
   // vault entry and leaves a receipt line (names only).
