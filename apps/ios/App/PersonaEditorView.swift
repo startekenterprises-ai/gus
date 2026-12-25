@@ -18,7 +18,7 @@ enum PersonaEditorTarget: Identifiable {
 }
 
 /// The persona editor (v0.44.0) — one sheet, three jobs,
-/// reached from the Personas tab's "Make it yours" card.
+/// reached from the Personas picker (tap the avatar in Chat)'s "Make it yours" card.
 ///
 /// A STARTER's edit is its words only: the prompt field
 /// opens on the persona's effective words (its saved edit
@@ -26,14 +26,14 @@ enum PersonaEditorTarget: Identifiable {
 /// the edit as an override (PersonaPromptOverrides), and
 /// Reset to shipped removes it. The starter's name, face,
 /// and voice are its shipped identity and are not edited
-/// here — the voice has its own card on the Personas tab.
+/// here — the voice has its own card on the Personas picker (tap the avatar in Chat).
 /// Saving the shipped words verbatim IS a reset: no
 /// override is kept for text that changes nothing.
 ///
 /// A CREATED persona is edited whole: name, words, voice,
 /// and face. Its voice folds the way a starter's does —
 /// the record carries a base voice (set at creation) and
-/// the Personas tab's card overlays an assignment; the
+/// the Personas picker (tap the avatar in Chat)'s card overlays an assignment; the
 /// editor opens on the effective voice and Save folds the
 /// pick into the record and clears the overlay, so the
 /// voice heard after saving is the voice picked here.
@@ -208,7 +208,7 @@ struct PersonaEditorView: View {
                 }
             }
             Text(starter.hasPromptOverride
-                 ? "These are your saved words for \(starter.name). The shipped words are still underneath — Reset brings them back. The name, face, and voice stay \(starter.name)'s own; the voice is changed in the card on the Personas tab."
+                 ? "These are your saved words for \(starter.name). The shipped words are still underneath — Reset brings them back. The name, face, and voice stay \(starter.name)'s own; the voice is changed in the card on the Personas picker (tap the avatar in Chat)."
                  : "These are \(starter.name)'s shipped words. Saving makes them yours — your edit is what's used, and the shipped words stay underneath, one Reset away.")
                 .font(.caption)
                 .foregroundColor(.secondary)

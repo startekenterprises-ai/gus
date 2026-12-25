@@ -1,5 +1,5 @@
 /**
- * v0.100.13 (Glenn field, 2026-12-24): GUS found the Jared draft
+ * v0.100.14 (Glenn field, 2026-12-24): GUS found the Jared draft
  * but had no draft-edit tool, so the closing disclosure line
  * ("Sent by GUS, my AI agent employee assistant, on my behalf.")
  * could not be added and the draft sat unsent. Pins:
@@ -32,11 +32,11 @@ import { describeAction } from "../../packages/control-plane/src/approvals.js";
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const DISCLOSURE = "Sent by GUS, my AI agent employee assistant, on my behalf.";
 
-test("version 0.100.13 build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.13"'));
+test("version 0.100.14 build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.14"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.13;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 90;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.14;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 91;").length - 1, 8);
 });
 
 test("catalogs + guidance carry gmail_update_draft", () => {

@@ -3,7 +3,7 @@ import SwiftUI
 /// The persona picker (v0.30.0; redesigned v0.31.0) — one
 /// view, three hosts: the sheet behind the avatar tap
 /// (Chat's top-center face, the call screen's face) and the
-/// Personas tab. It reads and writes the SAME single source
+/// Personas picker (tap the avatar in Chat). It reads and writes the SAME single source
 /// of truth Settings uses — LocalBrain.personaStarters for
 /// the shelf and LocalBrain.customPrompt for the pick — so
 /// no prompt string exists in a second place, and a pick
@@ -550,7 +550,7 @@ struct PersonaPickerView: View {
         // raised the brain-download card kept the sheet
         // open, so personas whose brain wasn't on the
         // phone needed a Done tap the others didn't, and
-        // the Personas tab never landed anywhere. The
+        // the Personas picker (tap the avatar in Chat) never landed anywhere. The
         // download offer is not lost: it waits behind the
         // cell's ⓘ (pick-and-stay, stayForDetails), with
         // the voice and brain cards — and the persona
@@ -1390,7 +1390,7 @@ struct BrainChoiceRow: View {
 }
 
 /// One voice's row in a chooser list (v0.33.0) — Settings'
-/// voice lists and the Personas tab's voice card share it:
+/// voice lists and the Personas picker (tap the avatar in Chat)'s voice card share it:
 /// the name, a check when this voice is the current pick,
 /// and the audition button. Tapping the row CHOOSES the
 /// voice; the play button never chooses anything — hearing

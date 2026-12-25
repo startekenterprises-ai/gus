@@ -74,15 +74,15 @@ test("iPhone transcribes with its existing recognizer, then Shield route", () =>
 
 test("copy is honest: no live transcript claimed on the wrist", () => {
   assert.doesNotMatch(model, /partialTranscript/);
-  assert.ok(!view.includes("Your iPhone turns this into words")); // v0.100.13 no-text first screen
+  assert.ok(!view.includes("Your iPhone turns this into words")); // v0.100.14 no-text first screen
   const help = HELP_ENTRIES.find((e) => e.id === "watch-communicator");
   assert.ok(help);
   assert.match(help.body, /no live transcript on the wrist/);
   assert.doesNotMatch(help.body, /Call streams/);
 });
 
-test("version 0.100.13 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.13"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.13/);
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.13;/g) ?? []).length, 8);
+test("version 0.100.14 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.100\.14"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.14/);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.14;/g) ?? []).length, 8);
 });

@@ -194,12 +194,13 @@ test("call screen: Live Vision keeps Flip and Torch inside its own view", () => 
     "the call-state controls do NOT move into the vision view");
 });
 
-test("tabs: three roots — Chat, Shield in the center, Personas", () => {
+test("tabs: three roots — Chat, Endeavor board center, Shield right (v0.100.14)", () => {
   const chatAt = rootView.indexOf('Label("Chat", systemImage: "message")');
+  const boardAt = rootView.indexOf('Label("Endeavor board"');
   const shieldAt = rootView.indexOf('Label("Shield", systemImage: "shield")');
-  const personasAt = rootView.indexOf('Label("Personas", systemImage: "person.2")');
-  assert.ok(chatAt >= 0 && shieldAt > chatAt && personasAt > shieldAt,
-    "the tab order is Chat / Shield / Personas — Shield is the center tab");
+  assert.ok(chatAt >= 0 && boardAt > chatAt && shieldAt > boardAt,
+    "the tab order is Chat / Endeavor board / Shield");
+  assert.ok(!rootView.includes('Label("Personas"'), "Personas left the bar");
   assert.ok(!rootView.includes("ActivityView()"), "Activity is no longer a tab");
   assert.ok(!rootView.includes('Label("Activity"'), "no Activity tab item remains");
 });

@@ -297,7 +297,7 @@ struct AvatarLibrarySection: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("My avatars").font(.headline)
             if library.entries.isEmpty {
-                Text("Avatars you create or import are saved here, like downloaded brains — keep as many as you like, and give any persona its own in the Personas tab.")
+                Text("Avatars you create or import are saved here, like downloaded brains — keep as many as you like, and give any persona its own in the Personas picker (tap the avatar in Chat).")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

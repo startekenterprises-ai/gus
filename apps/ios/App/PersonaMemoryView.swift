@@ -4,7 +4,7 @@ import SwiftUI
 /// readable and curable: every line the persona carries,
 /// with add-by-typing, edit, forget-one, and forget-all.
 ///
-/// Reached from the Personas tab's memory card, which
+/// Reached from the Personas picker (tap the avatar in Chat)'s memory card, which
 /// names the bucket for whoever is picked (a starter,
 /// the unsettled Gus state, or Custom) — this page is
 /// keyed by that same persona id, so the page the

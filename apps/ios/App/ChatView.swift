@@ -99,7 +99,7 @@ struct ChatView: View {
     /// debate menus enumerate the whole shelf
     /// (LocalBrain.allPersonas), and this observation is
     /// what makes a persona created or deleted in the
-    /// Personas tab appear in — or leave — those menus
+    /// Personas picker (tap the avatar in Chat) appear in — or leave — those menus
     /// without waiting for some other redraw.
     @ObservedObject private var customPersonas = CustomPersonaStore.shared
     /// Incognito, observed (v0.34.0): the toggle, the

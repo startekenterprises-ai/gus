@@ -499,7 +499,7 @@ struct SettingsView: View {
                 } header: {
                     shelfHeader("General — persona starters", "person.2")
                 } footer: {
-                    Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, use the Personas tab or tap the avatar in Chat.")
+                    Text("Tap a starter to fill the prompt, then make the words your own — nothing here is locked or hidden. Empty settles back on Gus, the default assistant. A change lands with your next message or call — the brain reloads in this same app run; while the Gmail demo pitch above is on, it wins. To switch persona, voice, and face together in one tap, tap the avatar in Chat.")
                 }
                 .modifier(ShelfFilter(show: roomMatches(query, "general persona starters prompt")))
     }
@@ -626,7 +626,7 @@ struct SettingsView: View {
                     Text("Two tones (1500 then 2200 Hz) when a voice call opens, one low tone (700 Hz) when it closes — same on Watch and Mac.")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text("This is the default voice — GUS's own voice, and the fallback for a persona without a voice of its own. Each persona below carries its own voice and uses that instead; change a persona's voice inside the Personas tab, not here.")
+                    Text("This is the default voice — GUS's own voice, and the fallback for a persona without a voice of its own. Each persona below carries its own voice and uses that instead; change a persona's voice inside the Personas picker (tap the avatar in Chat), not here.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Text("Default now: \(kokoroVoice.displayName) · On-device Kokoro · this iPhone")
@@ -747,7 +747,7 @@ struct SettingsView: View {
                     // whether it is your pick or the
                     // shipped one. Read fresh from the
                     // assignment store on every render, so
-                    // a pick made in the Personas tab is
+                    // a pick made in the Personas picker (tap the avatar in Chat) is
                     // the pick listed here; nothing here
                     // changes any assignment.
                     DisclosureGroup("Personas with their own voice") {
@@ -759,7 +759,7 @@ struct SettingsView: View {
                                     .foregroundColor(.secondary)
                             }
                         }
-                        Text("Change any of these in the Personas tab — open the persona and use its voice card. A persona with no voice of its own would use the default above.")
+                        Text("Change any of these in the Personas picker (tap the avatar in Chat) — open the persona and use its voice card. A persona with no voice of its own would use the default above.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -925,7 +925,7 @@ struct SettingsView: View {
                 } header: {
                     shelfHeader("Voice", "waveform")
                 } footer: {
-                    Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas tab. The default voice sits in a pull-down; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
+                    Text("Kokoro is GUS's voice — on-device, running on this iPhone, preparing itself automatically when the app opens. There is no system voice and no external voice behind it; Studio Voice is a future external cloud opt-in, not set up yet, and until it is Kokoro speaks either way. The pick above is the default: GUS's own voice, and the fallback for a persona without a voice of its own. Personas with their own voice (listed above) use theirs — set those in the Personas picker (tap the avatar in Chat). The default voice sits in a pull-down; the full set is under All voices. The Hear button beside a voice speaks a few words in it, so you can choose by ear — a first listen may take a moment while that voice is fetched, and the line above the list says what it is doing. Speed sets how fast GUS talks — on calls and in these previews alike — and a change lands on the next sentence, even mid-call.")
                 }
                 .modifier(ShelfFilter(show: roomMatches(query, "voice kokoro avatar face tones speed call")))
     }
@@ -1170,7 +1170,7 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 } footer: {
-                    Text("Undoes the per-persona choices made in the Personas tab — each persona's voice, brain, and answer style — and nothing else.")
+                    Text("Undoes the per-persona choices made in the Personas picker (tap the avatar in Chat) — each persona's voice, brain, and answer style — and nothing else.")
                 }
                 .confirmationDialog(
                     "Restore all settings?",

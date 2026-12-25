@@ -45,11 +45,18 @@ struct RootView: View {
     /// ARE ShieldSettings' keys), run through the one
     /// derivation, so the badge, the hub's banner, and the
     /// scanner can never hold different truths.
-    /// The selected tab (v0.85.0): owned here so a persona
-    /// pick in the Personas tab can land in Chat, the same
-    /// landing a sheet pick gives by dismissing.
-    @AppStorage("gus.lastTab") private var lastTab = 0
-    @State private var selectedTab = 0
+    /// Bottom tabs by stable id (v0.100.14, Glenn): Chat |
+    /// Endeavor board (middle) | Shield (right). Personas
+    /// leaves the bar — it lives behind the avatar tap in
+    /// Chat / on the call screen and in Settings → Personas,
+    /// so nothing is lost. Restore is by id, never index:
+    /// reordering tabs can never land someone on the wrong
+    /// screen. The legacy integer key migrates once:
+    /// 0 Chat, 1 Shield, 2 Personas (gone → Chat), 3 Board.
+    enum RootTab: String { case chat, board, shield }
+    @AppStorage("gus.lastTabID") private var lastTabID = ""
+    @AppStorage("gus.lastTab") private var legacyLastTab = -1
+    @State private var selectedTab: RootTab = .chat
     /// v0.100.1: Board & intake tab toggle (default ON;
     /// Settings → General flips it off = full back-out).
     @AppStorage("gus.board.enabled") private var boardEnabled = true
@@ -122,7 +129,17 @@ struct RootView: View {
                     ChatView(session: session)
                         .toolbar(.visible, for: .tabBar)
                         .tabItem { Label("Chat", systemImage: "message") }
-                        .tag(0)
+                        .tag(RootTab.chat)
+                    // v0.100.14: Endeavor board takes the
+                    // MIDDLE slot; toggle-gated as before.
+                    // Disconnected shows a connect state
+                    // and no data.
+                    if boardEnabled {
+                        BoardView()
+                            .toolbar(.visible, for: .tabBar)
+                            .tabItem { Label("Endeavor board", systemImage: "list.bullet.rectangle") }
+                            .tag(RootTab.board)
+                    }
                     NavigationStack {
                         ShieldHubView()
                     }
@@ -132,30 +149,29 @@ struct RootView: View {
                     // on the tab, the full status inside.
                     .badge("D\(shieldStatus.level)")
                     .tabItem { Label("Shield", systemImage: "shield") }
-                    .tag(1)
-                    NavigationStack {
-                        // A plain tap lands in Chat (v0.85.0)
-                        // — the sheet hosts' landing, here.
-                        PersonaPickerView(onPick: { selectedTab = 0 })
-                            .navigationTitle("Personas")
-                            .navigationBarTitleDisplayMode(.inline)
-                    }
-                    .toolbar(.visible, for: .tabBar)
-                    .tabItem { Label("Personas", systemImage: "person.2") }
-                    .tag(2)
-                    // v0.100.1: Board & intake — additive,
-                    // toggle-gated. Disconnected shows a
-                    // connect state and no data.
-                    if boardEnabled {
-                        BoardView()
-                            .toolbar(.visible, for: .tabBar)
-                            .tabItem { Label("Endeavor board", systemImage: "list.bullet.rectangle") }
-                            .tag(3)
-                    }
+                    .tag(RootTab.shield)
                 }
                 .tabBarNeverMinimizes()
-                .onAppear { selectedTab = (lastTab == 3 && !boardEnabled) ? 0 : lastTab }
-                .onChange(of: selectedTab) { _, t in lastTab = t }
+                .onAppear {
+                    // Restore by stable id; migrate the
+                    // legacy index once (2 was Personas,
+                    // now gone → Chat; board off → Chat).
+                    var restored = RootTab(rawValue: lastTabID)
+                    if restored == nil {
+                        switch legacyLastTab {
+                        case 1: restored = .shield
+                        case 3: restored = .board
+                        default: restored = .chat
+                        }
+                    }
+                    if restored == .board && !boardEnabled { restored = .chat }
+                    selectedTab = restored ?? .chat
+                    lastTabID = selectedTab.rawValue
+                }
+                .onChange(of: selectedTab) { _, t in lastTabID = t.rawValue }
+                .onChange(of: boardEnabled) { _, enabled in
+                    if !enabled && selectedTab == .board { selectedTab = .chat }
+                }
                 // Kokoro prepares itself (Glenn, 2026-11-20 —
                 // no "Prepare voice" tap): warm-up starts the
                 // moment the signed-in shell opens, on the
