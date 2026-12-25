@@ -24,7 +24,7 @@ import WebKit
 /// Portal API, which Shield-scans and audit-logs them; the
 /// server receipt id is shown after each write.
 ///
-/// Phone is a MOBILE view (v0.100.12, Glenn): vertical
+/// Phone is a MOBILE view (v0.100.13, Glenn): vertical
 /// highlight cards tap-to-filter, row tap opens a detail
 /// sheet, and Claim/Release live ONLY inside that detail
 /// behind a confirmation naming the row — too powerful to
@@ -49,6 +49,153 @@ enum BoardSettings {
         set { UserDefaults.standard.set(newValue, forKey: "gus.board.intakeURL") }
     }
     static var isConnected: Bool { !token.trimmingCharacters(in: .whitespaces).isEmpty }
+}
+
+
+/// Excel-like board display options (v0.100.13, Glenn:
+/// row 1 notes made the row overly tall; the horizontal
+/// slider hides too fast). A host-gated user script styles
+/// ONLY the Portal host — sign-in pages on other hosts
+/// (Google/Cloudflare) never see it, and on the Portal it
+/// touches presentation only: wrap on/off, row height
+/// Compact (2 lines) / Normal (4) / Expanded with a
+/// per-cell more/less, an always-visible thick horizontal
+/// scrollbar plus fixed ◀ ▶ scroll buttons, and a sticky
+/// first column. Choices persist in Settings; changing
+/// them re-applies live without a reload.
+enum BoardDisplay {
+    static func script(host: String, wrap: Bool, rowHeight: String,
+                       scrollbar: Bool, sticky: Bool) -> String {
+        let cfg = "{host:'\(host)',wrap:\(wrap),rowHeight:'\(rowHeight)',"
+            + "scrollbar:\(scrollbar),sticky:\(sticky)}"
+        return "window.__gusBoardCfg=\(cfg);"
+            + "if(window.__gusBoardDisplay){window.__gusBoardDisplay(window.__gusBoardCfg);}"
+            + body
+    }
+
+    static func applyJS(wrap: Bool, rowHeight: String,
+                        scrollbar: Bool, sticky: Bool) -> String {
+        "window.__gusBoardDisplay&&window.__gusBoardDisplay("
+            + "{wrap:\(wrap),rowHeight:'\(rowHeight)',"
+            + "scrollbar:\(scrollbar),sticky:\(sticky)});"
+    }
+
+    private static let body = #"""
+    (function(){
+      if(window.__gusBoardInstalled)return;
+      window.__gusBoardInstalled=true;
+      var cfg=window.__gusBoardCfg||{};
+      function lines(){return cfg.rowHeight==='normal'?4:2;}
+      function apply(next){
+        if(next){for(var k in next)cfg[k]=next[k];}
+        if(cfg.host&&location.hostname!==cfg.host)return;
+        var h=document.documentElement;if(!h)return;
+        h.classList.toggle('gus-wrap-on',!!cfg.wrap);
+        h.classList.toggle('gus-wrap-off',!cfg.wrap);
+        h.classList.toggle('gus-rows-compact',cfg.rowHeight==='compact');
+        h.classList.toggle('gus-rows-normal',cfg.rowHeight==='normal');
+        h.classList.toggle('gus-rows-expanded',cfg.rowHeight==='expanded');
+        h.classList.toggle('gus-scrollbars',!!cfg.scrollbar);
+        h.classList.toggle('gus-sticky',!!cfg.sticky);
+        style();clamp();buttons();
+      }
+      window.__gusBoardDisplay=apply;
+      function style(){
+        if(document.getElementById('gus-board-style'))return;
+        var s=document.createElement('style');s.id='gus-board-style';
+        s.textContent=[
+        'html.gus-wrap-on td,html.gus-wrap-on th{white-space:normal!important;overflow-wrap:anywhere;word-break:break-word}',
+        'html.gus-wrap-off td,html.gus-wrap-off th{white-space:nowrap!important;max-width:340px;overflow:hidden;text-overflow:ellipsis}',
+        'html.gus-wrap-off .gus-clamp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.gus-clamp{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}',
+        'html.gus-rows-compact .gus-clamp{-webkit-line-clamp:2}',
+        'html.gus-rows-normal .gus-clamp{-webkit-line-clamp:4}',
+        'html.gus-rows-expanded .gus-clamp,html .gus-clamp.gus-open{-webkit-line-clamp:unset;display:block}',
+        '.gus-more{display:block;margin-top:2px;padding:0;border:0;background:none;color:#4da3ff;font:inherit;font-size:11px;cursor:pointer}',
+        'html.gus-scrollbars *{scrollbar-width:auto!important}',
+        'html.gus-scrollbars *::-webkit-scrollbar{height:14px!important;width:14px!important}',
+        'html.gus-scrollbars *::-webkit-scrollbar-thumb{background:rgba(140,140,140,.85);border-radius:7px;border:2px solid transparent;background-clip:padding-box}',
+        'html.gus-scrollbars *::-webkit-scrollbar-track{background:rgba(140,140,140,.25)}',
+        'html.gus-sticky table th:first-child,html.gus-sticky table td:first-child{position:sticky;left:0;z-index:2;background-color:color-mix(in srgb,Canvas 92%,transparent)}',
+        '#gus-scroll-btns{position:fixed;right:14px;bottom:54px;z-index:2147483000;display:flex;gap:6px}',
+        '#gus-scroll-btns button{width:40px;height:40px;border-radius:20px;border:1px solid rgba(140,140,140,.6);background:rgba(30,30,30,.82);color:#fff;font-size:17px;cursor:pointer}'
+        ].join('\n');
+        (document.head||document.documentElement).appendChild(s);
+      }
+      function clamp(){
+        if(cfg.rowHeight==='expanded')return;
+        var cells=document.querySelectorAll('table td,table th');
+        cells.forEach(function(cell){
+          if(cell.querySelector('button,input,select,textarea'))return;
+          var wrap=cell.querySelector(':scope > .gus-clamp');
+          if(!wrap){
+            if((cell.textContent||'').trim().length<60)return;
+            wrap=document.createElement('div');wrap.className='gus-clamp';
+            while(cell.firstChild)wrap.appendChild(cell.firstChild);
+            cell.appendChild(wrap);
+          }
+          var btn=cell.querySelector(':scope > .gus-more');
+          var clipped=wrap.scrollHeight>wrap.clientHeight+4;
+          if(clipped&&!btn){
+            btn=document.createElement('button');btn.className='gus-more';
+            btn.type='button';btn.textContent='more';
+            btn.addEventListener('click',function(ev){
+              ev.preventDefault();ev.stopPropagation();
+              var open=wrap.classList.toggle('gus-open');
+              btn.textContent=open?'less':'more';
+            });
+            cell.appendChild(btn);
+          }else if(!clipped&&btn&&!wrap.classList.contains('gus-open')){
+            btn.remove();
+          }
+        });
+      }
+      function widest(){
+        var best=document.scrollingElement,bestOver=0;
+        document.querySelectorAll('*').forEach(function(el){
+          var over=el.scrollWidth-el.clientWidth;
+          if(over>bestOver&&el.clientWidth>200){bestOver=over;best=el;}
+        });
+        return best;
+      }
+      function buttons(){
+        var box=document.getElementById('gus-scroll-btns');
+        var show=cfg.scrollbar&&document.querySelector('table');
+        if(!show){if(box)box.style.display='none';return;}
+        if(!box){
+          box=document.createElement('div');box.id='gus-scroll-btns';
+          [['◀',-420,'Scroll board left'],['▶',420,'Scroll board right']]
+          .forEach(function(spec){
+            var b=document.createElement('button');b.type='button';
+            b.textContent=spec[0];b.title=spec[2];
+            b.setAttribute('aria-label',spec[2]);
+            b.addEventListener('click',function(){
+              var el=widest();
+              if(el)el.scrollBy({left:spec[1],behavior:'smooth'});
+            });
+            box.appendChild(b);
+          });
+          document.body.appendChild(box);
+        }
+        box.style.display='flex';
+      }
+      var timer=null;
+      function schedule(){
+        if(timer)return;
+        timer=setTimeout(function(){timer=null;apply();},300);
+      }
+      function start(){
+        apply();
+        if(document.body){
+          new MutationObserver(schedule).observe(document.body,
+            {childList:true,subtree:true});
+        }
+      }
+      if(document.readyState==='loading'){
+        document.addEventListener('DOMContentLoaded',start);
+      }else{start();}
+    })();
+    """#
 }
 
 struct BoardRow: Decodable, Identifiable {
@@ -267,6 +414,7 @@ struct BoardView: View {
     @State private var filter: BoardFilter?
     @State private var selectedRow: BoardRow?
     @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
+    @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
 
     private var blockers: [BoardRow] {
         rows.filter { $0.isBlockerish || ($0.priority ?? 9) <= 1 }
@@ -276,7 +424,7 @@ struct BoardView: View {
         rows.filter { $0.todo_owner != nil && $0.isBlockerish }
     }
 
-    /// Rows behind the tapped highlight card (v0.100.12).
+    /// Rows behind the tapped highlight card (v0.100.13).
     private var filteredRows: [BoardRow] {
         guard let filter else { return [] }
         let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
@@ -401,7 +549,7 @@ struct BoardView: View {
                         .joined(separator: " · "))
                         .font(.caption2).foregroundStyle(.secondary)
                 } else if statsBanner != "hidden" {
-                    // Vertical highlight squares (v0.100.12):
+                    // Vertical highlight squares (v0.100.13):
                     // full-width, tap to filter the list below,
                     // tap again to clear.
                     VStack(spacing: 8) {
@@ -513,6 +661,8 @@ struct BoardView: View {
                     if let next = row.next_todo, !next.isEmpty {
                         Text(next).font(.footnote).foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
+                            .lineLimit(rowHeight == "compact" ? 2
+                                       : rowHeight == "normal" ? 4 : nil)
                     }
                     HStack(spacing: 8) {
                         if let due = row.due_date { Text("Due \(due)") }
@@ -556,7 +706,7 @@ struct BoardView: View {
     }
 }
 
-/// Highlight-card filters (v0.100.12): tapping a vertical
+/// Highlight-card filters (v0.100.13): tapping a vertical
 /// card filters the list to the rows behind that number.
 enum BoardFilter: String, Hashable {
     case p1, waiting, overdue, done, revenuePotential, revenueActual
@@ -574,7 +724,7 @@ enum BoardFilter: String, Hashable {
 
 enum BoardRowAction { case claim, release }
 
-/// Row detail sheet (v0.100.12): every field first, then
+/// Row detail sheet (v0.100.13): every field first, then
 /// Claim/Release — only here, each behind a confirmation
 /// naming the exact row (Glenn: too powerful from the list
 /// without seeing more details).
@@ -675,12 +825,18 @@ struct BoardWebPage: View {
     let urlString: String
     @State private var reloadToken = 0
     /// Mobile layout by default (mobile UA); Desktop site
-    /// is an explicit, remembered choice (v0.100.12).
+    /// is an explicit, remembered choice (v0.100.13).
     @AppStorage("gus.board.desktopSite") private var desktopSite = false
+    @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
+    @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
+    @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
+    @AppStorage("gus.board.stickyFirstColumn") private var stickyFirstColumn = true
 
     var body: some View {
         BoardWebView(urlString: urlString, reloadToken: reloadToken,
-                     desktopSite: desktopSite)
+                     desktopSite: desktopSite, wrapNotes: wrapNotes,
+                     rowHeight: rowHeight, alwaysScrollbar: alwaysScrollbar,
+                     stickyFirstColumn: stickyFirstColumn)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -695,6 +851,14 @@ struct BoardWebPage: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Toggle("Desktop site", isOn: $desktopSite)
+                        Toggle("Wrap notes", isOn: $wrapNotes)
+                        Picker("Row height", selection: $rowHeight) {
+                            Text("Compact").tag("compact")
+                            Text("Normal").tag("normal")
+                            Text("Expanded").tag("expanded")
+                        }
+                        Toggle("Always show scrollbar", isOn: $alwaysScrollbar)
+                        Toggle("Sticky first column", isOn: $stickyFirstColumn)
                         if let url = URL(string: urlString) {
                             Link(destination: url) {
                                 Label("Open in Safari", systemImage: "safari")
@@ -715,6 +879,14 @@ struct BoardWebView: UIViewRepresentable {
     let urlString: String
     var reloadToken: Int = 0
     var desktopSite: Bool = false
+    var wrapNotes: Bool = true
+    var rowHeight: String = "compact"
+    var alwaysScrollbar: Bool = true
+    var stickyFirstColumn: Bool = true
+
+    private var displayKey: String {
+        "\(wrapNotes)|\(rowHeight)|\(alwaysScrollbar)|\(stickyFirstColumn)"
+    }
 
     /// Mobile Safari UA by default so the Portal serves
     /// its mobile layout; desktop UA only on request.
@@ -730,18 +902,28 @@ struct BoardWebView: UIViewRepresentable {
     final class Coordinator {
         var lastReloadToken = 0
         var lastDesktopSite: Bool?
+        var lastDisplayKey = ""
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        // Host-gated display script (v0.100.13): Portal
+        // host only, presentation only, sign-in untouched.
+        let host = URL(string: BoardSettings.portalURL)?.host ?? ""
+        config.userContentController.addUserScript(WKUserScript(
+            source: BoardDisplay.script(
+                host: host, wrap: wrapNotes, rowHeight: rowHeight,
+                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn),
+            injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         config.defaultWebpagePreferences.preferredContentMode =
             desktopSite ? .desktop : .mobile
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = desktopSite
             ? Self.desktopUserAgent : Self.mobileUserAgent
         context.coordinator.lastDesktopSite = desktopSite
+        context.coordinator.lastDisplayKey = displayKey
         if let url = URL(string: urlString) {
             webView.load(URLRequest(url: url))
         }
@@ -749,6 +931,12 @@ struct BoardWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        if displayKey != context.coordinator.lastDisplayKey {
+            context.coordinator.lastDisplayKey = displayKey
+            webView.evaluateJavaScript(BoardDisplay.applyJS(
+                wrap: wrapNotes, rowHeight: rowHeight,
+                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn))
+        }
         if desktopSite != context.coordinator.lastDesktopSite {
             context.coordinator.lastDesktopSite = desktopSite
             webView.customUserAgent = desktopSite

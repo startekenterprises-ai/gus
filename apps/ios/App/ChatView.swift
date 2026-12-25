@@ -2419,7 +2419,7 @@ final class ChatModel: ObservableObject {
         let prompt = text.isEmpty
             ? "Describe what you see in this photo, briefly."
             : text
-        // v0.100.12: drop the kept text brain BEFORE
+        // v0.100.13: drop the kept text brain BEFORE
         // the vision pair loads (Watch already did;
         // chat didn't — two models resident beside the
         // avatar is the crash). Next text turn reloads.

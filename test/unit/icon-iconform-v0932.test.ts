@@ -71,9 +71,9 @@ test("Iconform font files decode to real TTFs with license + generator", () => {
     /Iconform/);
 });
 
-test("version 0.100.12 in every spot", () => {
-  assert.match(readFileSync(join(root, "package.json"), "utf8"), /"version": "0\.100\.12"/);
-  assert.match(readFileSync(join(root, "packages/shared/src/version.ts"), "utf8"), /0\.100\.12/);
+test("version 0.100.13 in every spot", () => {
+  assert.match(readFileSync(join(root, "package.json"), "utf8"), /"version": "0\.100\.13"/);
+  assert.match(readFileSync(join(root, "packages/shared/src/version.ts"), "utf8"), /0\.100\.13/);
   const pbx = readFileSync(join(root, "apps/ios/GUS.xcodeproj/project.pbxproj"), "utf8");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.12/g) || []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.13/g) || []).length, 8);
 });

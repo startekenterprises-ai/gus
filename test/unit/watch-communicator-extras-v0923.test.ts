@@ -92,11 +92,11 @@ test("watch usage string for mic only (v0.92.6: no Speech on watchOS)", () => {
   assert.equal((pbxproj.match(/INFOPLIST_KEY_NSSpeechRecognitionUsageDescription/g) ?? []).length, 0);
 });
 
-test("version 0.100.12 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.12"/);
-  assert.equal((read("site-facts.json").match(/0\.100\.12/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.12"/);
+test("version 0.100.13 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.100\.13"/);
+  assert.equal((read("site-facts.json").match(/0\.100\.13/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.13"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.12;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.13;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

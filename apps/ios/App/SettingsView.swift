@@ -20,6 +20,10 @@ struct SettingsView: View {
     /// a failed preview's words land under the voice list.
     @ObservedObject private var preview = VoicePreviewPlayer.shared
     @AppStorage("gus.board.enabled") private var boardEnabled = true
+    @AppStorage("gus.board.wrapNotes") private var boardWrapNotes = true
+    @AppStorage("gus.board.rowHeight") private var boardRowHeight = "compact"
+    @AppStorage("gus.board.alwaysScrollbar") private var boardAlwaysScrollbar = true
+    @AppStorage("gus.board.stickyFirstColumn") private var boardStickyFirstColumn = true
     /// v0.100.7 audit: Moves-button toggle lived only in the
     /// cheat sheet the button itself opens — off = no way back.
     @AppStorage("gus.avatar.showMovesButton") private var showMovesButton = true
@@ -946,7 +950,7 @@ struct SettingsView: View {
                     // the Hugging Face search for any model
                     // at all — lives one level down under
                     // Advanced — download other models.
-                    // One brain truth (v0.100.12): the
+                    // One brain truth (v0.100.13): the
                     // three facts, labeled the same as
                     // the call bar and the picker.
                     VStack(alignment: .leading, spacing: 4) {
@@ -1110,11 +1114,24 @@ struct SettingsView: View {
                 // entirely; GUS is then exactly v0.99.1.
                 Section {
                     Toggle("Show Endeavor board tab", isOn: $boardEnabled)
+                    if boardEnabled {
+                        Toggle("Wrap notes", isOn: $boardWrapNotes)
+                        Picker("Row height", selection: $boardRowHeight) {
+                            Text("Compact").tag("compact")
+                            Text("Normal").tag("normal")
+                            Text("Expanded").tag("expanded")
+                        }
+                        Toggle("Always show scrollbar", isOn: $boardAlwaysScrollbar)
+                        Toggle("Sticky first column", isOn: $boardStickyFirstColumn)
+                        Text("Compact clamps long notes to two lines (more/less in the cell) so one row can't stretch the board; the scrollbar stays visible with ◀ ▶ buttons in the embedded board.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                     Text("Your Endeavor board and intake portal inside GUS. Connect with your personal Portal token in the Endeavor board tab; this switch always lives here, so off never strands you. it lives in this iPhone's Keychain. Off = no Board tab, nothing else changes.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor show hide")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor show hide wrap notes row height scrollbar sticky column compact")))
                 Section {
                     Toggle("Show the Moves button on calls", isOn: $showMovesButton)
                 }

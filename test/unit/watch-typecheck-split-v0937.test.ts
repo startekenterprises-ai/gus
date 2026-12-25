@@ -67,10 +67,10 @@ test("iPhone connector/agent rows split out for the type checker", () => {
   assert.ok(settings.includes("struct GovernanceAgentRow: View")); // v0.95.1 governance row split
 });
 
-test("version 0.100.12 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.12"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.12"'));
+test("version 0.100.13 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.13"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.13"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.12;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.12"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.13;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.13"').length - 1, 2);
 });

@@ -25,4 +25,4 @@ test("codec bounded for huge/HEIC/pano shapes",()=>{
  assert.ok(w.includes("for quality in [0.75, 0.55, 0.35]"));
  assert.ok(!w.includes("UIImage(data: raw)"));
 });
-test("version 0.100.12",()=>{assert.ok(r("package.json").includes('"version": "0.100.12"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.12;").length-1,8);assert.equal(r("site-facts.json").split('"0.100.12"').length-1,2);});
+test("version 0.100.13",()=>{assert.ok(r("package.json").includes('"version": "0.100.13"'));assert.equal(r("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.13;").length-1,8);assert.equal(r("site-facts.json").split('"0.100.13"').length-1,2);});

@@ -28,6 +28,10 @@ struct SettingsGeneralView: View {
     @AppStorage("gus.board.statsBanner") private var boardStatsBanner = "full"
     @AppStorage("gus.board.highlightsState") private var boardHighlightsState = "expanded"
     @AppStorage("gus.board.highlightsAlwaysTop") private var boardHighlightsAlwaysTop = true
+    @AppStorage("gus.board.wrapNotes") private var boardWrapNotes = true
+    @AppStorage("gus.board.rowHeight") private var boardRowHeight = "compact"
+    @AppStorage("gus.board.alwaysScrollbar") private var boardAlwaysScrollbar = true
+    @AppStorage("gus.board.stickyFirstColumn") private var boardStickyFirstColumn = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -63,6 +67,18 @@ struct SettingsGeneralView: View {
                     Text("Minimized").tag("mini")
                     Text("Hidden").tag("hidden")
                 }
+                Text("Board display (Excel-like)").font(.headline)
+                Toggle("Wrap notes", isOn: $boardWrapNotes)
+                Picker("Row height", selection: $boardRowHeight) {
+                    Text("Compact (2 lines, more/less per cell)").tag("compact")
+                    Text("Normal (4 lines)").tag("normal")
+                    Text("Expanded (full notes)").tag("expanded")
+                }
+                Toggle("Always show horizontal scrollbar (with ◀ ▶ buttons)",
+                       isOn: $boardAlwaysScrollbar)
+                Toggle("Sticky first column", isOn: $boardStickyFirstColumn)
+                Text("Long notes no longer stretch a row: Compact clamps cells to two lines with a more/less in the cell. The scrollbar stays thick and visible instead of hiding, and the ◀ ▶ buttons scroll the board sideways. Applies to the embedded Portal board only; sign-in pages are untouched.")
+                    .font(.caption).foregroundColor(.secondary)
             }
             Divider()
             SettingsRailButtonsView()

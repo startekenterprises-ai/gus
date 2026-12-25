@@ -1,5 +1,5 @@
 /**
- * v0.100.12 iPhone board is a mobile view (Glenn field
+ * v0.100.13 iPhone board is a mobile view (Glenn field
  * direction): vertical highlight cards tap-to-filter, row
  * tap opens detail, Claim/Release only inside detail with
  * confirmation naming the row, prominent Safari full board,
@@ -15,13 +15,13 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 const board = () => read("apps/ios/App/BoardView.swift");
 
-test("version 0.100.12 build 89 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.12"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.12"'));
+test("version 0.100.13 build 90 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.13"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.13"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.12;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 89;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.12"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.13;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 90;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.13"').length - 1, 2);
 });
 
 test("vertical highlight cards tap to filter, tap again clears", () => {

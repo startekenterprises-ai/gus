@@ -118,11 +118,11 @@ test("avatar-only PiP tap resizes PiP only, avatar tap toggles controls", () => 
   assert.ok((call.match(/\.allowsHitTesting\(false\)/g) ?? []).length >= 2);
 });
 
-test("version 0.100.12 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.12"'));
+test("version 0.100.13 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.13"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.12"'));
+    .includes('GUS_VERSION = "0.100.13"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.12;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.12"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.13;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.13"').length - 1, 2);
 });

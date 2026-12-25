@@ -924,7 +924,7 @@ enum ActiveBrain {
         return resolved()
     }
 
-    /// ONE brain truth (v0.100.12, Glenn field: picker
+    /// ONE brain truth (v0.100.13, Glenn field: picker
     /// said Everyday checked, bottom bar said Smarter —
     /// same 4B, two names, two resolutions). Every
     /// surface reads these three and labels them the

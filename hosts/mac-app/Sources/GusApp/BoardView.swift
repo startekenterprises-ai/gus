@@ -58,6 +58,153 @@ enum MacBoardKeychain {
     }
 }
 
+
+/// Excel-like board display options (v0.100.13, Glenn:
+/// row 1 notes made the row overly tall; the horizontal
+/// slider hides too fast). A host-gated user script styles
+/// ONLY the Portal host — sign-in pages on other hosts
+/// (Google/Cloudflare) never see it, and on the Portal it
+/// touches presentation only: wrap on/off, row height
+/// Compact (2 lines) / Normal (4) / Expanded with a
+/// per-cell more/less, an always-visible thick horizontal
+/// scrollbar plus fixed ◀ ▶ scroll buttons, and a sticky
+/// first column. Choices persist in Settings; changing
+/// them re-applies live without a reload.
+enum MacBoardDisplay {
+    static func script(host: String, wrap: Bool, rowHeight: String,
+                       scrollbar: Bool, sticky: Bool) -> String {
+        let cfg = "{host:'\(host)',wrap:\(wrap),rowHeight:'\(rowHeight)',"
+            + "scrollbar:\(scrollbar),sticky:\(sticky)}"
+        return "window.__gusBoardCfg=\(cfg);"
+            + "if(window.__gusBoardDisplay){window.__gusBoardDisplay(window.__gusBoardCfg);}"
+            + body
+    }
+
+    static func applyJS(wrap: Bool, rowHeight: String,
+                        scrollbar: Bool, sticky: Bool) -> String {
+        "window.__gusBoardDisplay&&window.__gusBoardDisplay("
+            + "{wrap:\(wrap),rowHeight:'\(rowHeight)',"
+            + "scrollbar:\(scrollbar),sticky:\(sticky)});"
+    }
+
+    private static let body = #"""
+    (function(){
+      if(window.__gusBoardInstalled)return;
+      window.__gusBoardInstalled=true;
+      var cfg=window.__gusBoardCfg||{};
+      function lines(){return cfg.rowHeight==='normal'?4:2;}
+      function apply(next){
+        if(next){for(var k in next)cfg[k]=next[k];}
+        if(cfg.host&&location.hostname!==cfg.host)return;
+        var h=document.documentElement;if(!h)return;
+        h.classList.toggle('gus-wrap-on',!!cfg.wrap);
+        h.classList.toggle('gus-wrap-off',!cfg.wrap);
+        h.classList.toggle('gus-rows-compact',cfg.rowHeight==='compact');
+        h.classList.toggle('gus-rows-normal',cfg.rowHeight==='normal');
+        h.classList.toggle('gus-rows-expanded',cfg.rowHeight==='expanded');
+        h.classList.toggle('gus-scrollbars',!!cfg.scrollbar);
+        h.classList.toggle('gus-sticky',!!cfg.sticky);
+        style();clamp();buttons();
+      }
+      window.__gusBoardDisplay=apply;
+      function style(){
+        if(document.getElementById('gus-board-style'))return;
+        var s=document.createElement('style');s.id='gus-board-style';
+        s.textContent=[
+        'html.gus-wrap-on td,html.gus-wrap-on th{white-space:normal!important;overflow-wrap:anywhere;word-break:break-word}',
+        'html.gus-wrap-off td,html.gus-wrap-off th{white-space:nowrap!important;max-width:340px;overflow:hidden;text-overflow:ellipsis}',
+        'html.gus-wrap-off .gus-clamp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+        '.gus-clamp{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}',
+        'html.gus-rows-compact .gus-clamp{-webkit-line-clamp:2}',
+        'html.gus-rows-normal .gus-clamp{-webkit-line-clamp:4}',
+        'html.gus-rows-expanded .gus-clamp,html .gus-clamp.gus-open{-webkit-line-clamp:unset;display:block}',
+        '.gus-more{display:block;margin-top:2px;padding:0;border:0;background:none;color:#4da3ff;font:inherit;font-size:11px;cursor:pointer}',
+        'html.gus-scrollbars *{scrollbar-width:auto!important}',
+        'html.gus-scrollbars *::-webkit-scrollbar{height:14px!important;width:14px!important}',
+        'html.gus-scrollbars *::-webkit-scrollbar-thumb{background:rgba(140,140,140,.85);border-radius:7px;border:2px solid transparent;background-clip:padding-box}',
+        'html.gus-scrollbars *::-webkit-scrollbar-track{background:rgba(140,140,140,.25)}',
+        'html.gus-sticky table th:first-child,html.gus-sticky table td:first-child{position:sticky;left:0;z-index:2;background-color:color-mix(in srgb,Canvas 92%,transparent)}',
+        '#gus-scroll-btns{position:fixed;right:14px;bottom:54px;z-index:2147483000;display:flex;gap:6px}',
+        '#gus-scroll-btns button{width:40px;height:40px;border-radius:20px;border:1px solid rgba(140,140,140,.6);background:rgba(30,30,30,.82);color:#fff;font-size:17px;cursor:pointer}'
+        ].join('\n');
+        (document.head||document.documentElement).appendChild(s);
+      }
+      function clamp(){
+        if(cfg.rowHeight==='expanded')return;
+        var cells=document.querySelectorAll('table td,table th');
+        cells.forEach(function(cell){
+          if(cell.querySelector('button,input,select,textarea'))return;
+          var wrap=cell.querySelector(':scope > .gus-clamp');
+          if(!wrap){
+            if((cell.textContent||'').trim().length<60)return;
+            wrap=document.createElement('div');wrap.className='gus-clamp';
+            while(cell.firstChild)wrap.appendChild(cell.firstChild);
+            cell.appendChild(wrap);
+          }
+          var btn=cell.querySelector(':scope > .gus-more');
+          var clipped=wrap.scrollHeight>wrap.clientHeight+4;
+          if(clipped&&!btn){
+            btn=document.createElement('button');btn.className='gus-more';
+            btn.type='button';btn.textContent='more';
+            btn.addEventListener('click',function(ev){
+              ev.preventDefault();ev.stopPropagation();
+              var open=wrap.classList.toggle('gus-open');
+              btn.textContent=open?'less':'more';
+            });
+            cell.appendChild(btn);
+          }else if(!clipped&&btn&&!wrap.classList.contains('gus-open')){
+            btn.remove();
+          }
+        });
+      }
+      function widest(){
+        var best=document.scrollingElement,bestOver=0;
+        document.querySelectorAll('*').forEach(function(el){
+          var over=el.scrollWidth-el.clientWidth;
+          if(over>bestOver&&el.clientWidth>200){bestOver=over;best=el;}
+        });
+        return best;
+      }
+      function buttons(){
+        var box=document.getElementById('gus-scroll-btns');
+        var show=cfg.scrollbar&&document.querySelector('table');
+        if(!show){if(box)box.style.display='none';return;}
+        if(!box){
+          box=document.createElement('div');box.id='gus-scroll-btns';
+          [['◀',-420,'Scroll board left'],['▶',420,'Scroll board right']]
+          .forEach(function(spec){
+            var b=document.createElement('button');b.type='button';
+            b.textContent=spec[0];b.title=spec[2];
+            b.setAttribute('aria-label',spec[2]);
+            b.addEventListener('click',function(){
+              var el=widest();
+              if(el)el.scrollBy({left:spec[1],behavior:'smooth'});
+            });
+            box.appendChild(b);
+          });
+          document.body.appendChild(box);
+        }
+        box.style.display='flex';
+      }
+      var timer=null;
+      function schedule(){
+        if(timer)return;
+        timer=setTimeout(function(){timer=null;apply();},300);
+      }
+      function start(){
+        apply();
+        if(document.body){
+          new MutationObserver(schedule).observe(document.body,
+            {childList:true,subtree:true});
+        }
+      }
+      if(document.readyState==='loading'){
+        document.addEventListener('DOMContentLoaded',start);
+      }else{start();}
+    })();
+    """#
+}
+
 struct MacBoardRow: Decodable, Identifiable {
     let id: Int
     let title: String
@@ -352,6 +499,10 @@ struct BoardHighlightsStrip: View {
     @State private var errorText: String?
     @State private var connected = MacBoardSettings.isConnected
     @State private var reloadToken = 0
+    @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
+    @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
+    @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
+    @AppStorage("gus.board.stickyFirstColumn") private var stickyFirstColumn = true
 
     private var statsSource: [MacBoardRow] { allRows.isEmpty ? rows : allRows }
 
@@ -436,7 +587,10 @@ struct BoardHighlightsStrip: View {
         if state == "full" {
             VStack(spacing: 4) {
                 BoardPortalWebView(urlString: MacBoardSettings.portalURL,
-                                   reloadToken: reloadToken)
+                                   reloadToken: reloadToken,
+                                   wrapNotes: wrapNotes, rowHeight: rowHeight,
+                                   alwaysScrollbar: alwaysScrollbar,
+                                   stickyFirstColumn: stickyFirstColumn)
                     .frame(height: 440)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 HStack {
@@ -534,6 +688,10 @@ struct BoardTabView: View {
     @State private var tokenDraft = ""
     @State private var connected = MacBoardSettings.isConnected
     @State private var showConnect = false
+    @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
+    @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
+    @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
+    @AppStorage("gus.board.stickyFirstColumn") private var stickyFirstColumn = true
 
     private var blockers: [MacBoardRow] {
         rows.filter { $0.isBlockerish || ($0.priority ?? 9) <= 1 }
@@ -689,7 +847,10 @@ struct BoardTabView: View {
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 Divider()
             }
-            BoardPortalWebView(urlString: mainURL, reloadToken: reloadToken)
+            BoardPortalWebView(urlString: mainURL, reloadToken: reloadToken,
+                               wrapNotes: wrapNotes, rowHeight: rowHeight,
+                               alwaysScrollbar: alwaysScrollbar,
+                               stickyFirstColumn: stickyFirstColumn)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -780,6 +941,8 @@ struct BoardTabView: View {
                     Text(row.title).font(.subheadline).fontWeight(.medium)
                     if let next = row.next_todo, !next.isEmpty {
                         Text(next).font(.caption).foregroundColor(.secondary)
+                            .lineLimit(rowHeight == "compact" ? 2
+                                       : rowHeight == "normal" ? 4 : nil)
                     }
                     HStack(spacing: 8) {
                         if let due = row.due_date { Text("Due \(due)") }
@@ -827,17 +990,41 @@ struct BoardTabView: View {
 struct BoardPortalWebView: NSViewRepresentable {
     let urlString: String
     var reloadToken: Int = 0
+    var wrapNotes: Bool = true
+    var rowHeight: String = "compact"
+    var alwaysScrollbar: Bool = true
+    var stickyFirstColumn: Bool = true
+
+    private var displayKey: String {
+        "\(wrapNotes)|\(rowHeight)|\(alwaysScrollbar)|\(stickyFirstColumn)"
+    }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        // Display options ride a host-gated user script:
+        // Portal host only, presentation only, sign-in
+        // hosts untouched (v0.100.13).
+        let host = URL(string: MacBoardSettings.portalURL)?.host ?? ""
+        config.userContentController.addUserScript(WKUserScript(
+            source: MacBoardDisplay.script(
+                host: host, wrap: wrapNotes, rowHeight: rowHeight,
+                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn),
+            injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         let webView = WKWebView(frame: .zero, configuration: config)
         context.coordinator.loadedURL = urlString
+        context.coordinator.lastDisplayKey = displayKey
         load(webView)
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        if displayKey != context.coordinator.lastDisplayKey {
+            context.coordinator.lastDisplayKey = displayKey
+            webView.evaluateJavaScript(MacBoardDisplay.applyJS(
+                wrap: wrapNotes, rowHeight: rowHeight,
+                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn))
+        }
         if reloadToken != context.coordinator.lastReloadToken {
             context.coordinator.lastReloadToken = reloadToken
             webView.reload()
@@ -861,5 +1048,6 @@ struct BoardPortalWebView: NSViewRepresentable {
     final class Coordinator {
         var loadedURL: String?
         var lastReloadToken = 0
+        var lastDisplayKey = ""
     }
 }

@@ -47,7 +47,7 @@ namespace {
 // brain; 4,096 of context leaves the whole answer's room
 // several times over, and 256 answer tokens is a short
 // spoken-style reply, not an essay.
-constexpr int32_t kContextSize = 3072; // v0.100.12: vision beside avatar/voice/camera — smaller KV, same gist
+constexpr int32_t kContextSize = 3072; // v0.100.13: vision beside avatar/voice/camera — smaller KV, same gist
 constexpr int32_t kBatchSize = 256;
 constexpr int kMaxAnswerTokens = 192;
 constexpr int kThreads = 4;

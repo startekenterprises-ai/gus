@@ -664,7 +664,7 @@ enum PersonaAssignmentRestore {
 
 final class LocalBrain {
     /// The brain actually loaded in memory right now
-    /// (v0.100.12) — Running now's source of truth.
+    /// (v0.100.13) — Running now's source of truth.
     static var loadedEntryID: String?
     /// Which self-description the brain carries (v0.20.0).
     /// The DEFAULT is the general-purpose prompt below. The
