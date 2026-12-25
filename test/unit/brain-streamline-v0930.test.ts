@@ -110,12 +110,12 @@ test("streamline: persona pairings point at the new lineup", () => {
     'pairedBrainID: "brain-qwen3-vl-4b-instruct-abliterated-q4km"'));
 });
 
-test("version 0.100.14 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.14"'));
+test("version 0.100.15 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.15"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.14"'));
+    .includes('GUS_VERSION = "0.100.15"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.14;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.15;").length - 1, 8);
   const facts = read("site-facts.json");
-  assert.equal(facts.split('"0.100.14"').length - 1, 2);
+  assert.equal(facts.split('"0.100.15"').length - 1, 2);
 });

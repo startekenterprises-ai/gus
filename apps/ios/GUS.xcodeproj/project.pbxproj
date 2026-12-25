@@ -441,7 +441,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = NO;
 				CODE_SIGN_ENTITLEMENTS = GUS.entitlements;
@@ -451,7 +451,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -464,7 +464,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = NO;
 				CODE_SIGN_ENTITLEMENTS = GUS.entitlements;
@@ -474,7 +474,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -488,7 +488,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = GUSBroadcast.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BroadcastInfo.plist;
@@ -498,7 +498,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.broadcast;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -514,7 +514,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = GUSBroadcast.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = BroadcastInfo.plist;
@@ -524,7 +524,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.broadcast;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -541,7 +541,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = GUSWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WatchInfo.plist;
@@ -550,7 +550,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GUS listens on your Watch while a communicator call you started is running — that is the call.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.startekenterprises.gus;
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -567,7 +567,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = GUSWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = WatchInfo.plist;
@@ -576,7 +576,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GUS listens on your Watch while a communicator call you started is running — that is the call.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.startekenterprises.gus;
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -592,7 +592,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = GUSComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WatchComplicationsInfo.plist;
@@ -601,7 +601,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp.complications;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -618,7 +618,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = GUSComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 91;
+				CURRENT_PROJECT_VERSION = 92;
 				DEVELOPMENT_TEAM = XCRAH44MU2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WatchComplicationsInfo.plist;
@@ -627,7 +627,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.100.14;
+				MARKETING_VERSION = 0.100.15;
 				PRODUCT_BUNDLE_IDENTIFIER = com.startekenterprises.gus.watchapp.complications;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;

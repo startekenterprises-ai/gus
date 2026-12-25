@@ -61,23 +61,83 @@ enum BoardSettings {
 /// Compact (2 lines) / Normal (4) / Expanded with a
 /// per-cell more/less, an always-visible thick horizontal
 /// scrollbar plus fixed ◀ ▶ scroll buttons, and a sticky
-/// first column. Choices persist in Settings; changing
+/// first column. v0.100.15 (Glenn's Mac shot: columns
+/// squished to vertical letters): per-type minimum
+/// column widths, table-layout auto at max-content so
+/// the board scrolls sideways instead of squishing,
+/// Excel drag handles on header edges (double-click
+/// auto-fits), Compact/Readable/Wide presets and a
+/// reset — dragged widths persist in the web view's
+/// localStorage and in Settings. Choices persist in
+/// Settings; changing
 /// them re-applies live without a reload.
 enum BoardDisplay {
+    /// Column widths dragged in the page persist twice
+    /// (v0.100.15): localStorage in the web view AND this
+    /// settings copy (the page posts them over the
+    /// gusBoardWidths handler; only a bounded
+    /// string-to-number map is accepted and stored).
+    static let widthsKey = "gus.board.columnWidths"
+
+    static func savedWidthsJSON() -> String {
+        guard let raw = UserDefaults.standard.string(forKey: widthsKey),
+              let data = raw.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data))
+                as? [String: Any]
+        else { return "{}" }
+        return cleanWidthsJSON(obj)
+    }
+
+    @discardableResult
+    static func storeWidths(fromPosted text: String) -> Bool {
+        guard let data = text.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data))
+                as? [String: Any]
+        else { return false }
+        UserDefaults.standard.set(cleanWidthsJSON(obj), forKey: widthsKey)
+        return true
+    }
+
+    private static func cleanWidthsJSON(_ obj: [String: Any]) -> String {
+        var clean: [String: Int] = [:]
+        for (key, value) in obj {
+            if clean.count >= 64 { break }
+            guard key.count <= 80,
+                  let number = value as? NSNumber
+            else { continue }
+            let width = Int(number.int64Value)
+            if width >= 48 && width <= 900 { clean[key] = width }
+        }
+        guard let data = try? JSONSerialization.data(
+                withJSONObject: clean),
+              let text = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return text
+    }
+
     static func script(host: String, wrap: Bool, rowHeight: String,
-                       scrollbar: Bool, sticky: Bool) -> String {
+                       scrollbar: Bool, sticky: Bool,
+                       columnPreset: String = "readable",
+                       columnReset: String = "") -> String {
         let cfg = "{host:'\(host)',wrap:\(wrap),rowHeight:'\(rowHeight)',"
-            + "scrollbar:\(scrollbar),sticky:\(sticky)}"
+            + "scrollbar:\(scrollbar),sticky:\(sticky),"
+            + "columnPreset:'\(columnPreset)',"
+            + "columnReset:'\(columnReset)',"
+            + "savedWidths:\(savedWidthsJSON())}"
         return "window.__gusBoardCfg=\(cfg);"
             + "if(window.__gusBoardDisplay){window.__gusBoardDisplay(window.__gusBoardCfg);}"
             + body
     }
 
     static func applyJS(wrap: Bool, rowHeight: String,
-                        scrollbar: Bool, sticky: Bool) -> String {
+                        scrollbar: Bool, sticky: Bool,
+                        columnPreset: String = "readable",
+                        columnReset: String = "") -> String {
         "window.__gusBoardDisplay&&window.__gusBoardDisplay("
             + "{wrap:\(wrap),rowHeight:'\(rowHeight)',"
-            + "scrollbar:\(scrollbar),sticky:\(sticky)});"
+            + "scrollbar:\(scrollbar),sticky:\(sticky),"
+            + "columnPreset:'\(columnPreset)',"
+            + "columnReset:'\(columnReset)'});"
     }
 
     private static let body = #"""
@@ -85,11 +145,68 @@ enum BoardDisplay {
       if(window.__gusBoardInstalled)return;
       window.__gusBoardInstalled=true;
       var cfg=window.__gusBoardCfg||{};
+      var WIDTH_KEY='gus.board.columnWidths.v1';
+      var PRESET_KEY='gus.board.columnPreset.v1';
+      var RESET_KEY='gus.board.columnReset.v1';
+      var manual={};
+      var widthsLoaded=false;
+      function store(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+      function read(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+      function clampWidth(w){w=Math.round(Number(w)||0);return Math.max(48,Math.min(900,w));}
+      function cleanWidths(obj){
+        var out={},n=0;
+        if(!obj||typeof obj!=='object')return out;
+        for(var k in obj){
+          if(n>=64)break;
+          var w=Number(obj[k]);
+          if(isFinite(w)&&w>=48&&w<=900&&String(k).length<=80){out[String(k)]=clampWidth(w);n++;}
+        }
+        return out;
+      }
+      function loadWidths(){
+        if(widthsLoaded)return;
+        widthsLoaded=true;
+        manual=cleanWidths(cfg.savedWidths||{});
+        try{
+          var local=cleanWidths(JSON.parse(read(WIDTH_KEY)||'{}'));
+          for(var k in local)manual[k]=local[k];
+        }catch(e){}
+      }
+      function persistWidths(){
+        var text=JSON.stringify(manual);
+        store(WIDTH_KEY,text);
+        try{
+          if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.gusBoardWidths){
+            window.webkit.messageHandlers.gusBoardWidths.postMessage(text);
+          }
+        }catch(e){}
+      }
+      function resetWidths(){
+        manual={};
+        store(WIDTH_KEY,null);
+        persistWidths();
+        columns();
+      }
       function lines(){return cfg.rowHeight==='normal'?4:2;}
       function apply(next){
         if(next){for(var k in next)cfg[k]=next[k];}
         if(cfg.host&&location.hostname!==cfg.host)return;
         var h=document.documentElement;if(!h)return;
+        loadWidths();
+        var preset=cfg.columnPreset||'readable';
+        var lastPreset=read(PRESET_KEY);
+        if(lastPreset===null){store(PRESET_KEY,preset);}
+        else if(lastPreset!==preset){
+          store(PRESET_KEY,preset);
+          manual={};store(WIDTH_KEY,null);persistWidths();
+        }
+        var resetToken=String(cfg.columnReset||'');
+        var lastReset=read(RESET_KEY);
+        if(lastReset===null){store(RESET_KEY,resetToken);}
+        else if(resetToken&&lastReset!==resetToken){
+          store(RESET_KEY,resetToken);
+          manual={};store(WIDTH_KEY,null);persistWidths();
+        }
         h.classList.toggle('gus-wrap-on',!!cfg.wrap);
         h.classList.toggle('gus-wrap-off',!cfg.wrap);
         h.classList.toggle('gus-rows-compact',cfg.rowHeight==='compact');
@@ -97,7 +214,8 @@ enum BoardDisplay {
         h.classList.toggle('gus-rows-expanded',cfg.rowHeight==='expanded');
         h.classList.toggle('gus-scrollbars',!!cfg.scrollbar);
         h.classList.toggle('gus-sticky',!!cfg.sticky);
-        style();clamp();buttons();
+        h.classList.add('gus-cols');
+        style();clamp();columns();buttons();
       }
       window.__gusBoardDisplay=apply;
       function style(){
@@ -105,7 +223,7 @@ enum BoardDisplay {
         var s=document.createElement('style');s.id='gus-board-style';
         s.textContent=[
         'html.gus-wrap-on td,html.gus-wrap-on th{white-space:normal!important;overflow-wrap:anywhere;word-break:break-word}',
-        'html.gus-wrap-off td,html.gus-wrap-off th{white-space:nowrap!important;max-width:340px;overflow:hidden;text-overflow:ellipsis}',
+        'html.gus-wrap-off td,html.gus-wrap-off th{white-space:nowrap!important;max-width:none!important;overflow:hidden;text-overflow:ellipsis}',
         'html.gus-wrap-off .gus-clamp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
         '.gus-clamp{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}',
         'html.gus-rows-compact .gus-clamp{-webkit-line-clamp:2}',
@@ -117,6 +235,15 @@ enum BoardDisplay {
         'html.gus-scrollbars *::-webkit-scrollbar-thumb{background:rgba(140,140,140,.85);border-radius:7px;border:2px solid transparent;background-clip:padding-box}',
         'html.gus-scrollbars *::-webkit-scrollbar-track{background:rgba(140,140,140,.25)}',
         'html.gus-sticky table th:first-child,html.gus-sticky table td:first-child{position:sticky;left:0;z-index:2;background-color:color-mix(in srgb,Canvas 92%,transparent)}',
+        'html.gus-cols body{overflow-x:auto!important}',
+        '.gus-scroll-x{overflow-x:auto!important;max-width:100%!important;-webkit-overflow-scrolling:touch}',
+        'table.gus-board-table{table-layout:auto!important;width:max-content!important;min-width:100%!important}',
+        'table.gus-board-table th,table.gus-board-table td{max-width:none!important}',
+        'table.gus-board-table th.gus-col-head{position:relative}',
+        'html.gus-sticky table.gus-board-table th.gus-col-head:first-child{position:sticky}',
+        '.gus-resize-handle{position:absolute;right:-5px;top:0;width:10px;height:100%;min-height:24px;cursor:col-resize;touch-action:none;z-index:6}',
+        '.gus-resize-handle:hover{background:rgba(77,163,255,.45)}',
+        'table.gus-measuring td,table.gus-measuring th{white-space:nowrap!important}',
         '#gus-scroll-btns{position:fixed;right:14px;bottom:54px;z-index:2147483000;display:flex;gap:6px}',
         '#gus-scroll-btns button{width:40px;height:40px;border-radius:20px;border:1px solid rgba(140,140,140,.6);background:rgba(30,30,30,.82);color:#fff;font-size:17px;cursor:pointer}'
         ].join('\n');
@@ -150,6 +277,135 @@ enum BoardDisplay {
           }
         });
       }
+      function headerText(cell){
+        var text='';
+        cell.childNodes.forEach(function(node){
+          if(node.nodeType===3)text+=node.textContent+' ';
+          else if(node.nodeType===1&&!node.classList.contains('gus-resize-handle')&&!node.classList.contains('gus-more')){
+            text+=(node.textContent||'')+' ';
+          }
+        });
+        return text.replace(/\s+/g,' ').trim().toLowerCase();
+      }
+      function typeMin(name){
+        var base=160;
+        if(/(^|\b)(id|#|priority|p1)(\b|$)/.test(name))base=72;
+        else if(/status|state|stage/.test(name))base=120;
+        else if(/owner|assignee|waiting|assigned/.test(name))base=140;
+        else if(/due|date|deadline/.test(name))base=118;
+        else if(/revenue|money|amount|cost|price|\$/.test(name))base=140;
+        else if(/next|todo|action/.test(name))base=300;
+        else if(/note|description|detail|comment|blocker|decision/.test(name))base=360;
+        else if(/title|name|endeavor|task|subject/.test(name))base=280;
+        var preset=cfg.columnPreset||'readable';
+        var factor=preset==='compact'?0.78:(preset==='wide'?1.45:1);
+        return Math.round(base*factor);
+      }
+      function headerCells(table){
+        var rows=table.querySelectorAll('tr');
+        for(var i=0;i<rows.length;i++){
+          var ths=rows[i].querySelectorAll(':scope > th');
+          if(ths.length)return Array.prototype.slice.call(ths);
+        }
+        if(rows.length)return Array.prototype.slice.call(rows[0].children);
+        return [];
+      }
+      function columnKey(cell,index,seen){
+        var name=headerText(cell).slice(0,60);
+        var key=name||('col'+index);
+        if(seen[key])key=key+'#'+index;
+        seen[key]=true;
+        return key;
+      }
+      function setColumn(table,index,width){
+        var group=table.querySelector(':scope > colgroup.gus-colgroup');
+        if(group&&group.children[index]){
+          group.children[index].style.width=width+'px';
+          group.children[index].style.minWidth=width+'px';
+        }
+        var heads=headerCells(table);
+        if(heads[index]){
+          heads[index].style.width=width+'px';
+          heads[index].style.minWidth=width+'px';
+        }
+      }
+      function autoFit(table,index,key,name){
+        var floor=typeMin(name);
+        var best=floor;
+        table.classList.add('gus-measuring');
+        var rows=table.querySelectorAll('tr');
+        var count=Math.min(rows.length,200);
+        for(var i=0;i<count;i++){
+          var cell=rows[i].children[index];
+          if(!cell)continue;
+          var w=cell.scrollWidth+24;
+          if(w>best)best=w;
+        }
+        table.classList.remove('gus-measuring');
+        best=Math.max(floor,Math.min(560,best));
+        manual[key]=best;
+        setColumn(table,index,best);
+        persistWidths();
+      }
+      function addHandle(table,cell,index,key,name){
+        if(cell.querySelector(':scope > .gus-resize-handle'))return;
+        var handle=document.createElement('span');
+        handle.className='gus-resize-handle';
+        handle.title='Drag to resize column · double-click to auto-fit';
+        handle.setAttribute('aria-label','Resize column — drag, or double-click to auto-fit');
+        handle.addEventListener('pointerdown',function(ev){
+          ev.preventDefault();ev.stopPropagation();
+          var startX=ev.clientX;
+          var startW=cell.getBoundingClientRect().width;
+          function move(e2){
+            var w=clampWidth(startW+(e2.clientX-startX));
+            manual[key]=w;
+            setColumn(table,index,w);
+          }
+          function up(){
+            document.removeEventListener('pointermove',move,true);
+            document.removeEventListener('pointerup',up,true);
+            persistWidths();
+          }
+          document.addEventListener('pointermove',move,true);
+          document.addEventListener('pointerup',up,true);
+        });
+        handle.addEventListener('dblclick',function(ev){
+          ev.preventDefault();ev.stopPropagation();
+          autoFit(table,index,key,name);
+        });
+        handle.addEventListener('click',function(ev){
+          ev.preventDefault();ev.stopPropagation();
+        });
+        cell.appendChild(handle);
+      }
+      function columns(){
+        document.querySelectorAll('table').forEach(function(table){
+          var heads=headerCells(table);
+          if(heads.length<2)return;
+          table.classList.add('gus-board-table');
+          var parent=table.parentElement;
+          if(parent&&parent!==document.body)parent.classList.add('gus-scroll-x');
+          var group=table.querySelector(':scope > colgroup');
+          if(!group){
+            group=document.createElement('colgroup');
+            table.insertBefore(group,table.firstChild);
+          }
+          group.classList.add('gus-colgroup');
+          while(group.children.length<heads.length){
+            group.appendChild(document.createElement('col'));
+          }
+          var seen={};
+          heads.forEach(function(cell,index){
+            var name=headerText(cell);
+            var key=columnKey(cell,index,seen);
+            cell.classList.add('gus-col-head');
+            var width=manual[key]||typeMin(name);
+            setColumn(table,index,width);
+            addHandle(table,cell,index,key,name);
+          });
+        });
+      }
       function widest(){
         var best=document.scrollingElement,bestOver=0;
         document.querySelectorAll('*').forEach(function(el){
@@ -175,6 +431,11 @@ enum BoardDisplay {
             });
             box.appendChild(b);
           });
+          var reset=document.createElement('button');reset.type='button';
+          reset.textContent='↺';reset.title='Reset column widths';
+          reset.setAttribute('aria-label','Reset column widths');
+          reset.addEventListener('click',function(){resetWidths();});
+          box.appendChild(reset);
           document.body.appendChild(box);
         }
         box.style.display='flex';
@@ -831,12 +1092,15 @@ struct BoardWebPage: View {
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
     @AppStorage("gus.board.stickyFirstColumn") private var stickyFirstColumn = true
+    @AppStorage("gus.board.columnPreset") private var columnPreset = "readable"
+    @AppStorage("gus.board.columnReset") private var columnReset = ""
 
     var body: some View {
         BoardWebView(urlString: urlString, reloadToken: reloadToken,
                      desktopSite: desktopSite, wrapNotes: wrapNotes,
                      rowHeight: rowHeight, alwaysScrollbar: alwaysScrollbar,
-                     stickyFirstColumn: stickyFirstColumn)
+                     stickyFirstColumn: stickyFirstColumn,
+                     columnPreset: columnPreset, columnReset: columnReset)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -859,6 +1123,16 @@ struct BoardWebPage: View {
                         }
                         Toggle("Always show scrollbar", isOn: $alwaysScrollbar)
                         Toggle("Sticky first column", isOn: $stickyFirstColumn)
+                        Picker("Column widths", selection: $columnPreset) {
+                            Text("Compact").tag("compact")
+                            Text("Readable").tag("readable")
+                            Text("Wide").tag("wide")
+                        }
+                        Button("Reset column widths") {
+                            columnReset = "\(Date().timeIntervalSince1970)"
+                            UserDefaults.standard.removeObject(
+                                forKey: BoardDisplay.widthsKey)
+                        }
                         if let url = URL(string: urlString) {
                             Link(destination: url) {
                                 Label("Open in Safari", systemImage: "safari")
@@ -883,9 +1157,12 @@ struct BoardWebView: UIViewRepresentable {
     var rowHeight: String = "compact"
     var alwaysScrollbar: Bool = true
     var stickyFirstColumn: Bool = true
+    var columnPreset: String = "readable"
+    var columnReset: String = ""
 
     private var displayKey: String {
         "\(wrapNotes)|\(rowHeight)|\(alwaysScrollbar)|\(stickyFirstColumn)"
+            + "|\(columnPreset)|\(columnReset)"
     }
 
     /// Mobile Safari UA by default so the Portal serves
@@ -899,10 +1176,24 @@ struct BoardWebView: UIViewRepresentable {
         + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
         + "Version/18.0 Safari/605.1.15"
 
-    final class Coordinator {
+    final class Coordinator: NSObject, WKScriptMessageHandler {
         var lastReloadToken = 0
         var lastDesktopSite: Bool?
         var lastDisplayKey = ""
+
+        /// Dragged column widths posted by the page
+        /// (v0.100.15) land in Settings storage; the
+        /// display enum accepts only a bounded
+        /// string-to-number map, nothing else.
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            guard message.name == "gusBoardWidths",
+                  let text = message.body as? String
+            else { return }
+            BoardDisplay.storeWidths(fromPosted: text)
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -912,10 +1203,13 @@ struct BoardWebView: UIViewRepresentable {
         // Host-gated display script (v0.100.13): Portal
         // host only, presentation only, sign-in untouched.
         let host = URL(string: BoardSettings.portalURL)?.host ?? ""
+        config.userContentController.add(context.coordinator,
+                                         name: "gusBoardWidths")
         config.userContentController.addUserScript(WKUserScript(
             source: BoardDisplay.script(
                 host: host, wrap: wrapNotes, rowHeight: rowHeight,
-                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn),
+                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn,
+                columnPreset: columnPreset, columnReset: columnReset),
             injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         config.defaultWebpagePreferences.preferredContentMode =
             desktopSite ? .desktop : .mobile
@@ -935,7 +1229,8 @@ struct BoardWebView: UIViewRepresentable {
             context.coordinator.lastDisplayKey = displayKey
             webView.evaluateJavaScript(BoardDisplay.applyJS(
                 wrap: wrapNotes, rowHeight: rowHeight,
-                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn))
+                scrollbar: alwaysScrollbar, sticky: stickyFirstColumn,
+                columnPreset: columnPreset, columnReset: columnReset))
         }
         if desktopSite != context.coordinator.lastDesktopSite {
             context.coordinator.lastDesktopSite = desktopSite

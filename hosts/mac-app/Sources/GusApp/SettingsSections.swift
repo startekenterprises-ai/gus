@@ -32,6 +32,8 @@ struct SettingsGeneralView: View {
     @AppStorage("gus.board.rowHeight") private var boardRowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var boardAlwaysScrollbar = true
     @AppStorage("gus.board.stickyFirstColumn") private var boardStickyFirstColumn = true
+    @AppStorage("gus.board.columnPreset") private var boardColumnPreset = "readable"
+    @AppStorage("gus.board.columnReset") private var boardColumnReset = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -77,6 +79,18 @@ struct SettingsGeneralView: View {
                 Toggle("Always show horizontal scrollbar (with ◀ ▶ buttons)",
                        isOn: $boardAlwaysScrollbar)
                 Toggle("Sticky first column", isOn: $boardStickyFirstColumn)
+                Picker("Column widths", selection: $boardColumnPreset) {
+                    Text("Compact").tag("compact")
+                    Text("Readable").tag("readable")
+                    Text("Wide").tag("wide")
+                }
+                Button("Reset column widths") {
+                    boardColumnReset = "\(Date().timeIntervalSince1970)"
+                    UserDefaults.standard.removeObject(
+                        forKey: MacBoardDisplay.widthsKey)
+                }
+                Text("Columns keep a readable minimum width and the board scrolls sideways instead of squishing words into vertical letters. Drag a column header edge to resize it like Excel (double-click auto-fits); dragged widths are remembered. Picking a preset or resetting clears dragged widths.")
+                    .font(.caption).foregroundColor(.secondary)
                 Text("Long notes no longer stretch a row: Compact clamps cells to two lines with a more/less in the cell. The scrollbar stays thick and visible instead of hiding, and the ◀ ▶ buttons scroll the board sideways. Applies to the embedded Portal board only; sign-in pages are untouched.")
                     .font(.caption).foregroundColor(.secondary)
             }

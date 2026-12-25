@@ -24,6 +24,8 @@ struct SettingsView: View {
     @AppStorage("gus.board.rowHeight") private var boardRowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var boardAlwaysScrollbar = true
     @AppStorage("gus.board.stickyFirstColumn") private var boardStickyFirstColumn = true
+    @AppStorage("gus.board.columnPreset") private var boardColumnPreset = "readable"
+    @AppStorage("gus.board.columnReset") private var boardColumnReset = ""
     /// v0.100.7 audit: Moves-button toggle lived only in the
     /// cheat sheet the button itself opens — off = no way back.
     @AppStorage("gus.avatar.showMovesButton") private var showMovesButton = true
@@ -1123,6 +1125,16 @@ struct SettingsView: View {
                         }
                         Toggle("Always show scrollbar", isOn: $boardAlwaysScrollbar)
                         Toggle("Sticky first column", isOn: $boardStickyFirstColumn)
+                        Picker("Column widths", selection: $boardColumnPreset) {
+                            Text("Compact").tag("compact")
+                            Text("Readable").tag("readable")
+                            Text("Wide").tag("wide")
+                        }
+                        Button("Reset column widths") {
+                            boardColumnReset = "\(Date().timeIntervalSince1970)"
+                            UserDefaults.standard.removeObject(
+                                forKey: BoardDisplay.widthsKey)
+                        }
                         Text("Compact clamps long notes to two lines (more/less in the cell) so one row can't stretch the board; the scrollbar stays visible with ◀ ▶ buttons in the embedded board.")
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -1131,7 +1143,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
-                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor show hide wrap notes row height scrollbar sticky column compact")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general board intake portal endeavor show hide wrap notes row height scrollbar sticky column compact readable wide reset widths resize")))
                 Section {
                     Toggle("Show the Moves button on calls", isOn: $showMovesButton)
                 }

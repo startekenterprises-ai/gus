@@ -27,8 +27,12 @@ test("toggle exists, persisted, default off, eye icon beside Flip/Both/Torch", (
 test("PiP hides in reflection mode; no-avatar falls back untouched", () => {
   assert.match(callView, /eyeReflectionOn && call\.watchOn && !stageHidden/);
   assert.match(callView, /if call\.watchOn && !eyeReflectionActive \{\s*\n\s*cameraPiP/);
-  // Toggle itself is not offered with the avatar hidden.
-  assert.match(callView, /if !stageHidden \{\s*\n\s*watchMiniButton\(\s*\n\s*title: "Eye reflection"/);
+  // v0.100.15: the glasses button is ALWAYS offered —
+  // gating it on a shown avatar stranded the menu when
+  // glasses were invoked then the avatar hidden. The
+  // reflection itself still requires a shown avatar.
+  assert.match(callView, /watchMiniButton\(\s*\n\s*title: "Eye reflection"/);
+  assert.doesNotMatch(callView, /if !stageHidden \{\s*\n\s*watchMiniButton/);
 });
 
 test("two reflection circles, dragged as a pair, tap to resize", () => {

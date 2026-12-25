@@ -416,6 +416,14 @@ struct CallView: View {
     /// Eye toggle (v0.92.0): enabling switches to Face
     /// framing — pupils only read on a big face — and
     /// disabling restores the framing from before.
+    /// v0.100.15 (Glenn: glasses off left the menu
+    /// unrecoverable without a force quit): the toggle
+    /// ALWAYS (re)opens the menu that carries the
+    /// glasses switch and the Show avatar toggle —
+    /// the expanded full-screen popup in avatar-only,
+    /// the control bar otherwise — and turning glasses
+    /// on unhides a hidden avatar first, so no glasses
+    /// state can strand the operator outside the menu.
     private func toggleEyeReflection() {
         if eyeReflectionOn {
             if customOrLibraryAvatar { eyeReflectionCustom = false } else { eyeReflection = false }
@@ -425,7 +433,27 @@ struct CallView: View {
             framingBeforeEye = avatarFraming
             avatarFraming = "face"
             stageThumb = false
+            avatarHidden = false
             if customOrLibraryAvatar { eyeReflectionCustom = true } else { eyeReflection = true }
+        }
+        openGlassesMenu()
+    }
+
+    /// The one door back into the glasses/avatar menu
+    /// (v0.100.15): whichever surface is up, this puts
+    /// the popup/bar on screen with the glasses switch
+    /// and Show avatar toggle inside it. The floating
+    /// glasses button outside the popup and the eye
+    /// button in the camera row both call it, so the
+    /// menu is reachable from outside itself in every
+    /// state — glasses on or off, avatar shown or
+    /// hidden, full screen or not.
+    private func openGlassesMenu() {
+        if avatarOnly {
+            avatarOnlyControls = true
+            avatarOnlyControlsExpanded = true
+        } else {
+            controlBarExpanded = true
         }
     }
     /// Reflection only makes sense with eyes on stage:
@@ -982,6 +1010,23 @@ struct CallView: View {
             }
             .padding(.bottom, 36)
         }
+        .overlay(alignment: .topTrailing) {
+            // Outside-the-popup door (v0.100.15): this
+            // glasses button floats over the full screen
+            // whether the controls popup is up or not,
+            // and always reopens it expanded — glasses
+            // off can never strand the menu again. A
+            // hidden avatar also gets its Show pill here,
+            // outside the popup it might be hiding in.
+            VStack(alignment: .trailing, spacing: 8) {
+                avatarOnlyGlassesButton
+                if stageHidden {
+                    showAvatarPill
+                }
+            }
+            .padding(.top, 56)
+            .padding(.trailing, 14)
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             avatarOnlyControls.toggle()
@@ -990,6 +1035,51 @@ struct CallView: View {
         .accessibilityLabel("Avatar full screen — tap once to show controls, tap again to hide them")
         }
             })
+    }
+
+    /// The floating glasses button over avatar full
+    /// screen (v0.100.15): always visible, popup up or
+    /// down; one tap reopens the controls expanded to
+    /// the glasses switch + Show avatar toggle. It
+    /// never toggles glasses itself — opening the menu
+    /// is its whole job, so it cannot strand anyone.
+    private var avatarOnlyGlassesButton: some View {
+        Button {
+            openGlassesMenu()
+            avatarOnlyHintSeen = true
+        } label: {
+            Image(systemName: "eyeglasses")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(eyeReflectionOn
+                    ? Color.accentColor.opacity(0.85)
+                    : Color.black.opacity(0.55)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(eyeReflectionOn
+            ? "Glasses on — tap to open the glasses and avatar menu"
+            : "Glasses menu — tap to open glasses and avatar controls")
+    }
+
+    /// Show avatar toggle for the glasses popup
+    /// (v0.100.15, Glenn): after glasses are invoked
+    /// the avatar switch lives IN the popup beside the
+    /// glasses switch, not only in Settings or the
+    /// control bar. Showing him also un-thumbnails the
+    /// stage so he actually comes back big.
+    private var showAvatarToggle: some View {
+        Toggle("Show avatar", isOn: Binding(
+            get: { !avatarHidden },
+            set: { show in
+                avatarHidden = !show
+                if show { stageThumb = false }
+            }))
+            .font(.caption)
+            .foregroundColor(.white)
+            .lineLimit(1)
+            .accessibilityLabel("Show avatar — off hides him and the camera takes the stage; the Show avatar pill and the glasses button bring this menu back")
     }
 
     /// The avatar-only controls overlay (v0.94.9):
@@ -1090,6 +1180,14 @@ struct CallView: View {
                         watchControlsRow
                     }
                 }
+                // v0.100.15: the avatar switch rides the
+                // popup itself, shown whether glasses are
+                // on or off and whether Vision is running
+                // — turning glasses off keeps this menu
+                // open (toggleEyeReflection reopens it),
+                // so Show avatar is never stranded inside
+                // a menu that cannot come back.
+                showAvatarToggle
                 if eyeReflectionActive {
                     eyeAdjustRow
                         .environment(\.colorScheme, .dark)
@@ -2799,6 +2897,13 @@ struct CallView: View {
                             .onTapGesture { cycleStage() }
                             .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
                             .onLongPressGesture { showPersonaPicker = true }
+                            // v0.100.15: in avatar full screen
+                            // this clear layer must not eat
+                            // the tap that reopens the
+                            // controls — the stage's own tap
+                            // owns it there, so the menu
+                            // always comes back on one tap.
+                            .allowsHitTesting(!avatarOnly)
                     }
             } else {
                 // v0.81.0: the portrait face takes the
@@ -2818,6 +2923,13 @@ struct CallView: View {
                             .onTapGesture { cycleStage() }
                             .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
                             .onLongPressGesture { showPersonaPicker = true }
+                            // v0.100.15: in avatar full screen
+                            // this clear layer must not eat
+                            // the tap that reopens the
+                            // controls — the stage's own tap
+                            // owns it there, so the menu
+                            // always comes back on one tap.
+                            .allowsHitTesting(!avatarOnly)
                     }
             }
         }
@@ -2889,14 +3001,19 @@ struct CallView: View {
                 }
             }
 
-            if !stageHidden {
-                watchMiniButton(
-                    title: "Eye reflection",
-                    systemImage: "eye",
-                    filled: eyeReflectionOn
-                ) {
-                    toggleEyeReflection()
-                }
+            // v0.100.15: the glasses button is ALWAYS in
+            // this row — through v0.100.14 a hidden
+            // avatar removed it, so glasses invoked then
+            // avatar hidden left no glasses door at all.
+            // Tapping it toggles glasses and reopens the
+            // menu carrying Show avatar (and turning
+            // glasses on unhides the avatar first).
+            watchMiniButton(
+                title: "Eye reflection",
+                systemImage: "eye",
+                filled: eyeReflectionOn
+            ) {
+                toggleEyeReflection()
             }
 
             watchMiniButton(
