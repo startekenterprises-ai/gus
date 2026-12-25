@@ -184,6 +184,27 @@ struct RootView: View {
                 if model.chatsPanelPresented {
                     ChatsSlideOver(model: model)
                 }
+                // v0.100.16: the call popout — mini panel or
+                // edge tab floating over whatever section
+                // is up (the board included), docked to the
+                // chosen side. Full mode renders nothing
+                // here: the stage leads Chat as before. The
+                // overlay is only the panel's own bounds,
+                // so the board underneath keeps every
+                // other click.
+                if model.voiceInCall && model.callPopoutMode != .full {
+                    Group {
+                        if model.callPopoutMode == .mini {
+                            MacCallMiniPanel(model: model)
+                                .padding(14)
+                        } else {
+                            MacCallEdgeTab(model: model)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: model.callPopoutEdge.alignment)
+                    .zIndex(2)
+                }
                 // ⌘J / ⌘K (v0.75.0, the operator's
                 // direction): the rail's keyboard
                 // shortcuts — ⌘J jumps to Chat, ⌘K opens
@@ -335,6 +356,37 @@ struct TopBarView: View {
                 "Protection — DEFCON \(ProtectionStatus.current(status: $0).level) \(ProtectionStatus.current(status: $0).label). \(ProtectionStatus.current(status: $0).summary(status: $0)) One click to the whole posture (Settings → Protection)."
             } ?? "Protection — the whole posture on one screen: Governor enforcement, the Shield gate, budget, and the rest (Settings → Protection).")
             .accessibilityLabel("Protection status, opens Protection settings")
+            // v0.100.16: pop the live call out over the
+            // board (or tuck it back to the full stage).
+            // Only while a call runs; the button is also
+            // the always-visible way back from the edge
+            // tab, so hiding can never strand the call.
+            if model.voiceInCall {
+                Button {
+                    if model.callPopoutMode == .full {
+                        model.setCallPopoutMode(.mini, openBoard: true)
+                    } else {
+                        model.section = .chat
+                        model.setCallPopoutMode(.full)
+                    }
+                } label: {
+                    Label(model.callPopoutMode == .full
+                          ? "Board + call" : "Full call",
+                          systemImage: model.callPopoutMode == .full
+                          ? "rectangle.on.rectangle" : "arrow.up.left.and.arrow.down.right")
+                        .font(.callout)
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(GusTheme.surfaceMuted))
+                        .foregroundColor(.primary)
+                }
+                .buttonStyle(.plain)
+                .gusHandCursor()
+                .help(model.callPopoutMode == .full
+                      ? "See the Endeavor board during this call — the call shrinks to a movable mini panel over the board, with mute, end, board refresh, and Share screen on it. Drag it anywhere, dock or hide it to any side."
+                      : "Back to the full call stage in Chat")
+            }
             VoiceCallButton(model: model)
             Button {
                 model.invite()

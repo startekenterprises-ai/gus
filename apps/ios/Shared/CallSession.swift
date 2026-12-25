@@ -216,6 +216,17 @@ struct ShieldQuarantine {
 final class CallSession: NSObject, ObservableObject {
     enum Phase { case idle, connecting, live, ended }
 
+    /// The one live call (v0.100.16): the session outlives
+    /// the call screen now — minimizing to the board
+    /// dismisses the cover while the call keeps going,
+    /// and the mini bar over the tabs (RootView) observes
+    /// this same session. startCall() resets per-call
+    /// state, so one shared session serves call after
+    /// call; ending is always explicit (End on the call
+    /// screen or the mini bar), never a side effect of a
+    /// view going away.
+    static let shared = CallSession()
+
     /// Whether any call is live right now (v0.33.0): set
     /// where a call goes live (both transports) and cleared
     /// where one ends or fails. Its one consumer is the
@@ -417,6 +428,13 @@ final class CallSession: NSObject, ObservableObject {
     @Published private(set) var screenNotice: String?
     private var screenShareTask: Task<Void, Never>?
     private var screenShareArmed = false
+    /// v0.100.16: which board-snapshot revision the
+    /// on-device brain has already been handed. Local
+    /// turns carry the snapshot once per refresh (the
+    /// brain's history keeps it); Core calls carry it in
+    /// the persona context, which the core replaces
+    /// rather than accumulates.
+    private var boardContextSentRevision = -1
     private var screenPreviewModified: Date?
     /// The app left the foreground mid-watch: the capture
     /// session is stopped (the camera is off while the app
@@ -857,6 +875,7 @@ final class CallSession: NSObject, ObservableObject {
         dogLinesSpoken = 0
         dogLineRotation = 0
         visionBrainOffer = nil
+        boardContextSentRevision = -1
         lastSeq = 0
         playbackFailuresThisCall = 0
         callMode = CallMode.preferred
@@ -1329,15 +1348,35 @@ final class CallSession: NSObject, ObservableObject {
         // its own eyes in Core mode).
         let steering = visionMode.steeringInstruction(
             task: pinnedTask, latestObservation: nil)
-        let combined = [current.context, steering]
+        // v0.100.16: the board snapshot rides the same
+        // field, plainly labeled in its own text. The
+        // core caps the field at 16 KB and refuses an
+        // over-cap post whole — the snapshot stands down
+        // rather than taking the persona down with it.
+        var combined = [current.context, steering]
             .compactMap { $0 }
             .joined(separator: "\n\n")
+        if let board = BoardCallContextStore.shared.snapshotText {
+            let withBoard = combined.isEmpty
+                ? board : combined + "\n\n" + board
+            if withBoard.utf8.count <= 15_000 {
+                combined = withBoard
+            }
+        }
         guard !combined.isEmpty, combined != corePersonaContext else { return }
         let context = combined
         if let result = try? await client.voiceSessionContext(sessionId: id, personaContext: context),
            result.ok {
             corePersonaContext = context
         }
+    }
+
+    /// Board context landed (v0.100.16): push it into a
+    /// live Core call now instead of waiting for the next
+    /// poll beat. On-device calls pick it up on the next
+    /// turn (beginLocalAnswer, once per revision).
+    func boardContextRefreshed() {
+        Task { await syncCorePersonaContext() }
     }
 
     /// On-device connect: no core session, no network at all.
@@ -3974,14 +4013,29 @@ final class CallSession: NSObject, ObservableObject {
         // observation ride the brain's INPUT as a stage
         // direction; the transcript keeps the operator's
         // words exactly as spoken.
+        var stageDirections: [String] = []
+        // v0.100.16: a fresh board snapshot rides one
+        // turn's input as a labeled stage direction; the
+        // brain's history keeps it for the rest of the
+        // call, and a Refresh hands it the new one.
+        let boardStore = BoardCallContextStore.shared
+        if let board = boardStore.snapshotText,
+           boardStore.revision != boardContextSentRevision {
+            boardContextSentRevision = boardStore.revision
+            stageDirections.append(board)
+        }
         if let steering = visionMode.steeringInstruction(
             task: pinnedTask,
             latestObservation: watchOn ? latestWatchObservation : nil) {
-            beginLocalTurn(
-                input: steering + "\n\nThey said: " + text,
-                transcript: text)
-        } else {
+            stageDirections.append(steering)
+        }
+        if stageDirections.isEmpty {
             beginLocalTurn(input: text, transcript: text)
+        } else {
+            beginLocalTurn(
+                input: stageDirections.joined(separator: "\n\n")
+                    + "\n\nThey said: " + text,
+                transcript: text)
         }
     }
 

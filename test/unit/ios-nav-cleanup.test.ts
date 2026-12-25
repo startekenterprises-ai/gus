@@ -194,7 +194,7 @@ test("call screen: Live Vision keeps Flip and Torch inside its own view", () => 
     "the call-state controls do NOT move into the vision view");
 });
 
-test("tabs: three roots — Chat, Endeavor board center, Shield right (v0.100.15)", () => {
+test("tabs: three roots — Chat, Endeavor board center, Shield right (v0.100.16)", () => {
   const chatAt = rootView.indexOf('Label("Chat", systemImage: "message")');
   const boardAt = rootView.indexOf('Label("Endeavor board"');
   const shieldAt = rootView.indexOf('Label("Shield", systemImage: "shield")');

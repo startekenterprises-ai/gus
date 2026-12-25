@@ -112,7 +112,14 @@ struct CallView: View {
     @ObservedObject private var library = ModelLibrary.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @StateObject private var call = CallSession()
+    /// v0.100.16: the shared session — minimizing to the
+    /// board dismisses this cover while the call keeps
+    /// going under the mini bar; Expand re-presents this
+    /// screen on the same live session.
+    @ObservedObject private var call = CallSession.shared
+    @ObservedObject private var boardContext =
+        BoardCallContextStore.shared
+    @State private var showPhoneControls = false
     /// The persona pick, observed (v0.32.0): the name under
     /// the face and the face itself derive from LocalBrain
     /// at render time; this is what makes a mid-visit
@@ -579,6 +586,7 @@ struct CallView: View {
         v = withLibraryPicker(v)
         v = withLibraryPickHandler(v)
         v = withShieldAlert(v)
+        v = withPhoneControlsSheet(v)
         return v
     }
 
@@ -666,6 +674,10 @@ struct CallView: View {
     // type-checks alone. Same tree, same order.
     private func withAutoStart(_ c: AnyView) -> AnyView {
         AnyView(c.onAppear {
+            // v0.100.16: board snapshot into the call
+            // context from the start, so "what's waiting
+            // on me?" works in the first minute.
+            boardContext.refresh()
             if firstLaunch && !didAutoStart {
                 didAutoStart = true
                 runFirstLaunchWakeUp()
@@ -673,6 +685,15 @@ struct CallView: View {
                 didAutoStart = true
                 call.startCall()
             }
+        })
+    }
+    /// Phone-controls sheet (v0.100.16): presented from
+    /// the stable call-screen chain, never from the
+    /// conditional expanded control bar that holds its
+    /// button.
+    private func withPhoneControlsSheet(_ c: AnyView) -> AnyView {
+        AnyView(c.sheet(isPresented: $showPhoneControls) {
+            PhoneControlsView()
         })
     }
     private func withWatchCaptionsPhase(_ c: AnyView) -> AnyView {
@@ -860,6 +881,12 @@ struct CallView: View {
             // under the same clearance.
             if inCall {
                 topControlsRow(topClearance: topClearance)
+                // v0.100.16 (Glenn): see the board during
+                // the call — one slim pill, always in
+                // view while live. It dismisses this
+                // cover onto the board tab; the call
+                // keeps going under the movable mini bar.
+                seeBoardPill
             } else {
                 donePillRow(topClearance: topClearance)
             }
@@ -2039,6 +2066,7 @@ struct CallView: View {
                 // inside the bar with the call's other
                 // machinery, not a permanent row under
                 // the dock.
+                boardAndPhoneRows
                 screenShareSection
             }
         }
@@ -3129,6 +3157,88 @@ struct CallView: View {
         .accessibilityLabel("Your shared screen")
     }
 
+    /// See-board pill (v0.100.16): minimize the call
+    /// onto the Endeavor board. Refreshes the board
+    /// snapshot into the call context on the way, so
+    /// GUS can talk about what the operator is looking
+    /// at. The mini bar (RootView) carries mute/end/
+    /// expand over the board; nothing about the call
+    /// pauses.
+    private var seeBoardPill: some View {
+        Button {
+            boardContext.refresh()
+            NotificationCenter.default.post(
+                name: .gusShowBoardTab, object: nil)
+            dismiss()
+        } label: {
+            Label("See board — call keeps going",
+                  systemImage: "list.bullet.rectangle")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(
+                    Color.secondary.opacity(0.12)))
+                .foregroundColor(.primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("See the Endeavor board — the call keeps going in a mini bar over it")
+    }
+
+    /// Board context + phone controls rows for the
+    /// expanded control bar (v0.100.16): refresh the
+    /// snapshot GUS talks from, and the guided phone-
+    /// controls setup (open apps, Shortcuts, what a
+    /// sideload can and cannot do).
+    @ViewBuilder
+    private var boardAndPhoneRows: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Label("Endeavor board", systemImage: "list.bullet.rectangle")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                Spacer()
+                Button {
+                    boardContext.refresh()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .font(.caption)
+                }
+            }
+            Text(boardContext.note)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showPhoneControls = true
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.secondary.opacity(0.12))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: "iphone.gen3")
+                            .font(.title3)
+                            .foregroundColor(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Phone controls")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.primary)
+                        Text("Open apps and run Shortcuts from GUS — setup, limits, and Shield lockdown in plain words.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     /// The Share screen row (v0.45.0), under the control
     /// row. What it holds depends on the call:
     ///  - Core, not sharing: the SYSTEM broadcast picker.
@@ -3202,7 +3312,7 @@ struct CallView: View {
             return "GUS can see your screen now. Stop any time from the red indicator or Control Center."
         }
         if call.callMode == .onDevice {
-            return "Screen sharing needs Core mode — tap to hear why."
+            return "Live screen sharing needs Core mode (this brain can't see a stream). Guided alternative: screenshot the app (Side + Volume Up), then Analyze Photo below — GUS sees that one picture. Switch to Core in the mode row for live sharing."
         }
         return "Tap the button, then start the broadcast in the system's prompt — you start it there, every time."
     }

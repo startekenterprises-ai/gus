@@ -11,6 +11,15 @@ import SwiftUI
 /// install still meets the gate.
 struct RootView: View {
     @StateObject private var session = SessionModel()
+    /// v0.100.16: the live call, observed here so the mini
+    /// bar can float over the tabs (board included) while
+    /// the full call cover is down. The session is shared
+    /// (CallSession.shared) — minimizing dismisses the
+    /// cover, never the call.
+    @ObservedObject private var call = CallSession.shared
+    @State private var showExpandedCall = false
+    @AppStorage("gus.call.miniEdge") private var miniEdgeRaw =
+        CallMiniEdge.top.rawValue
     @StateObject private var watchBuilder = WatchSnapshotBuilder()
     @Environment(\.scenePhase) private var scenePhase
     @State private var showBrainSetup = false
@@ -152,6 +161,32 @@ struct RootView: View {
                     .tag(RootTab.shield)
                 }
                 .tabBarNeverMinimizes()
+                // v0.100.16: mini call bar over the tabs
+                // while a call is live and no call cover
+                // of this root's is up. Overlay alignment
+                // only — the bar takes its own hits and
+                // the board underneath keeps the rest.
+                // (Chat's own call cover is modal above
+                // this; minimizing it lands here.)
+                .overlay(
+                    alignment: (CallMiniEdge(rawValue: miniEdgeRaw)
+                                ?? .top).alignment
+                ) {
+                    if (call.phase == .live
+                        || call.phase == .connecting)
+                        && !showExpandedCall
+                        && !showStartCall && !showFirstLaunch {
+                        CallMiniBar {
+                            showExpandedCall = true
+                        }
+                    }
+                }
+                .fullScreenCover(isPresented: $showExpandedCall) {
+                    // Expand: the same session, no restart
+                    // (autoStart off; startCall would no-op
+                    // on a live call regardless).
+                    CallView(autoStart: false)
+                }
                 .onAppear {
                     // Restore by stable id; migrate the
                     // legacy index once (2 was Personas,
@@ -169,6 +204,10 @@ struct RootView: View {
                     lastTabID = selectedTab.rawValue
                 }
                 .onChange(of: selectedTab) { _, t in lastTabID = t.rawValue }
+                .onReceive(NotificationCenter.default.publisher(
+                    for: .gusShowBoardTab)) { _ in
+                    if boardEnabled { selectedTab = .board }
+                }
                 .onChange(of: boardEnabled) { _, enabled in
                     if !enabled && selectedTab == .board { selectedTab = .chat }
                 }

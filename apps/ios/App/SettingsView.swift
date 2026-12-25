@@ -1052,6 +1052,12 @@ struct SettingsView: View {
                         NavigationLink("Shield log") {
                             ShieldLogView()
                         }
+                        // v0.100.16: phone controls — guided
+                        // setup, open apps / run Shortcuts,
+                        // honest sideload limits, receipts.
+                        NavigationLink("Phone controls") {
+                            PhoneControlsView()
+                        }
                         HStack {
                             Text("Bundled rules")
                             Spacer()

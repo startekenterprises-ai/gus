@@ -977,6 +977,18 @@ final class PanelClient {
         ]), as: PanelActionResult.self, completion: completion)
     }
 
+    /// Screen sharing (v0.100.16 on the Mac; the route is
+    /// the iPhone's since v0.45.0): the app's word that the
+    /// operator started or stopped sharing this Mac's
+    /// screen with the call. Frames ride the watch-frame
+    /// route above as camera "screen"; this route carries
+    /// no image data. Turning it off drops the screen
+    /// frame the core holds.
+    func voiceSessionScreenShare(sessionId: String, on: Bool, completion: @escaping (Result<PanelActionResult, Error>) -> Void) {
+        perform(request(path: "/api/voice/session/screen-share", method: "POST", jsonBody: ["sessionId": sessionId, "on": on]),
+                as: PanelActionResult.self, completion: completion)
+    }
+
     // MARK: Voice tests (v0.9.9)
 
     /// Test Connection: probe the endpoint the Settings form

@@ -255,12 +255,41 @@ struct ChatView: View {
             // transcript, which made the call read as a
             // footnote to the chat; now the call is the
             // screen and the chat is its record.
-            if model.voiceInCall {
+            if model.voiceInCall && model.callPopoutMode == .full {
                 callStage
                 Divider()
                 callStatusStrip
                 Divider()
                 callControlBar
+                Divider()
+            } else if model.voiceInCall {
+                // v0.100.16: the call is popped out over
+                // the board (mini panel / edge tab in
+                // RootView) — Chat keeps the transcript
+                // and one slim row back to the full stage,
+                // never a second copy of the call controls.
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(model.screenSharing ? Color.red
+                              : model.voiceMuted ? Color.orange
+                              : Color.green)
+                        .frame(width: 8, height: 8)
+                    Text(model.screenSharing
+                         ? "On call — sharing this screen with GUS"
+                         : "On call — popped out over the board")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("Full call") {
+                        model.setCallPopoutMode(.full)
+                    }
+                    .controlSize(.small)
+                    .gusHandCursor()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(GusTheme.surfaceMuted)
                 Divider()
             }
             if model.voiceInCall && transcriptHidden {
@@ -1537,6 +1566,40 @@ struct ChatView: View {
                         .controlSize(.small)
                     Toggle("Hide transcript — stage takes the window", isOn: $transcriptHidden)
                         .controlSize(.small)
+                    // v0.100.16: board + screen in the
+                    // full call too — pop out over the
+                    // board, refresh the board context,
+                    // or share this screen, without
+                    // leaving the stage first.
+                    HStack(spacing: 8) {
+                        Button {
+                            model.setCallPopoutMode(.mini, openBoard: true)
+                        } label: {
+                            Label("Board + call", systemImage: "rectangle.on.rectangle")
+                        }
+                        Button {
+                            model.refreshBoardCallContext()
+                        } label: {
+                            Label("Refresh board context", systemImage: "arrow.clockwise")
+                        }
+                        if model.screenSharing {
+                            Button("Stop sharing screen") {
+                                model.stopScreenShare()
+                            }
+                        } else {
+                            Button {
+                                model.startScreenShare()
+                            } label: {
+                                Label("Share screen with GUS", systemImage: "eye")
+                            }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text(model.screenSharing
+                         ? "Sharing this Mac's screen with GUS — a snapshot every few seconds, in memory only. " + model.boardCallContextNote
+                         : model.boardCallContextNote)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text("Vision modes steer the Core brain on this Mac — a pinned task frames every turn until you unpin. With the camera on, Look and Listen watch through this Mac's camera; frames are snapshots in memory only, never saved, and the camera stops when the call ends.")
                         .font(.caption)
                         .foregroundColor(.secondary)

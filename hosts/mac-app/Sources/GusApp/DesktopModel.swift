@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ScreenCaptureKit
 import Foundation
 import Speech
 import UniformTypeIdentifiers
@@ -346,6 +347,40 @@ final class DesktopModel: ObservableObject {
     /// while it stands. Muted stops the ears only: GUS can
     /// still speak, the session stays open, the timers run.
     @Published var voiceMuted = false
+    /// v0.100.16 (Glenn: see the Endeavor board during a
+    /// voice call): where the call surface lives — full
+    /// stage in Chat (the old shape), a floating mini
+    /// panel over whatever section is up (board included),
+    /// or tucked to a screen edge as a slim tab. The call
+    /// itself never moves; only its furniture does. The
+    /// edge persists; the mode resets to full when a call
+    /// ends, so the next call opens the way calls always
+    /// have.
+    @Published var callPopoutMode: CallPopoutMode = .full
+    @Published var callPopoutEdge: CallPopoutEdge =
+        CallPopoutEdge(rawValue: UserDefaults.standard
+            .string(forKey: "gus.call.popoutEdge") ?? "") ?? .bottomTrailing
+    /// v0.100.16: the board snapshot riding the call
+    /// context (plainly labeled, timestamped, bounded —
+    /// CallPopout.swift builds it; the Portal token never
+    /// enters it). Nil until a refresh lands; the note is
+    /// the operator-facing line (counts + when, or why
+    /// not).
+    @Published private(set) var boardCallContext: String?
+    @Published private(set) var boardCallContextNote =
+        "Board context not loaded yet — Refresh pulls the current blockers and top rows into this call."
+    private var boardContextRefreshing = false
+    /// v0.100.16: screen sharing this Mac with the call —
+    /// explicit consent per call (the Share screen tap in
+    /// the mini panel / call bar), a visible indicator
+    /// while it runs, one bounded frame every few seconds
+    /// to the session's eyes (camera "screen", the
+    /// iPhone's route since v0.45.0), stopped by the Stop
+    /// button or by the call ending, always.
+    @Published private(set) var screenSharing = false
+    @Published private(set) var screenShareNotice: String?
+    private var screenShareTimer: Timer?
+    private var screenFrameInFlight = false
     private var voiceCaptureMuted = false
     /// v0.9.11: the echo gate — GUS must never hear HIMSELF.
     /// Capture has run without voice processing since 0.9.3, so
@@ -769,10 +804,20 @@ final class DesktopModel: ObservableObject {
     func composedPersonaContext() -> String? {
         let steering = visionMode.steeringInstruction(
             task: pinnedTask, latestObservation: nil)
-        let combined = [MacPersona.personaContext(for: personaPrompt), steering]
+        let base = [MacPersona.personaContext(for: personaPrompt), steering]
             .compactMap { $0 }
             .joined(separator: "\n\n")
-        return combined.isEmpty ? nil : combined
+        // v0.100.16: the board snapshot rides the same
+        // field, plainly labeled in its own text. The
+        // core caps the whole field at 16 KB and refuses
+        // an over-cap post whole — so the snapshot (the
+        // guest here) stands down rather than taking the
+        // persona down with it.
+        if let board = boardCallContext {
+            let combined = base.isEmpty ? board : base + "\n\n" + board
+            if combined.utf8.count <= 15_000 { return combined }
+        }
+        return base.isEmpty ? nil : base
     }
 
     /// Pick a persona — or General (nil). A pick is a
@@ -1007,6 +1052,157 @@ final class DesktopModel: ObservableObject {
                 if case .failure = result {
                     self.notice = "The change couldn't reach the live call — it applies from the next call instead."
                 }
+            }
+        }
+    }
+
+    // MARK: Call popout, board context, screen share (v0.100.16)
+
+    /// Move the call surface: full stage, floating mini
+    /// panel, or tucked to an edge. Popping out to mini
+    /// also brings the board up when it is enabled — that
+    /// is the point of the popout — unless the operator
+    /// is already looking at a section they chose; the
+    /// panel floats over any of them either way.
+    func setCallPopoutMode(_ mode: CallPopoutMode,
+                           openBoard: Bool = false) {
+        callPopoutMode = mode
+        if mode == .mini && openBoard
+            && UserDefaults.standard.object(forKey: "gus.board.enabled") as? Bool != false {
+            section = .board
+        }
+        if mode == .mini { refreshBoardCallContext() }
+    }
+
+    func setCallPopoutEdge(_ edge: CallPopoutEdge) {
+        callPopoutEdge = edge
+        UserDefaults.standard.set(edge.rawValue,
+                                  forKey: "gus.call.popoutEdge")
+    }
+
+    /// Pull the current board into the call context:
+    /// blockers/decisions waiting, then the top open rows
+    /// by priority — a bounded, timestamped snapshot, no
+    /// token, no secrets (the token stays in the Keychain
+    /// and only ever rides the Portal request itself).
+    /// Lands in the live call through the same persona-
+    /// context sync a persona switch uses.
+    func refreshBoardCallContext() {
+        guard !boardContextRefreshing else { return }
+        guard MacBoardSettings.isConnected else {
+            boardCallContext = nil
+            boardCallContextNote =
+                "Board not connected — paste your Portal token in the Endeavor board pane, then Refresh. The call runs without board context until then."
+            return
+        }
+        boardContextRefreshing = true
+        boardCallContextNote = "Refreshing board context…"
+        Task { [weak self] in
+            let rows = try? await MacBoardClient().allRows()
+            await MainActor.run {
+                guard let self else { return }
+                self.boardContextRefreshing = false
+                guard let rows else {
+                    self.boardCallContextNote =
+                        "Board refresh failed — the call keeps the last snapshot it had. Check the Portal token in the board pane."
+                    return
+                }
+                let snapshot = MacBoardCallContext.snapshot(from: rows)
+                self.boardCallContext = snapshot.text
+                self.boardCallContextNote = snapshot.note
+                self.syncVoiceSessionPersonaContext()
+            }
+        }
+    }
+
+    /// Start sharing this Mac's screen with the call.
+    /// The tap that calls this IS the consent — per call,
+    /// never remembered — and macOS Screen Recording is
+    /// the second gate: without the grant, the system
+    /// prompt and the exact Settings pane open instead
+    /// of a silent failure (the SettingsConnectors
+    /// convention). Frames: long edge at most 1280 px,
+    /// JPEG, at most ~900 KB, one every 5 s, one in
+    /// flight, never queued, never written to a file.
+    func startScreenShare() {
+        guard voiceInCall, let id = voiceSessionId,
+              !screenSharing else { return }
+        guard CGPreflightScreenCaptureAccess() else {
+            _ = CGRequestScreenCaptureAccess()
+            openSystemSettings(
+                pane: "com.apple.preference.security?Privacy_ScreenCapture")
+            screenShareNotice =
+                "Screen Recording isn't granted to GUS yet — grant it in the Settings pane that just opened, then tap Share screen again. Nothing was shared."
+            return
+        }
+        screenSharing = true
+        screenShareNotice =
+            "Sharing this Mac's screen with GUS — a snapshot every few seconds, in memory only. Stop any time."
+        client.voiceSessionScreenShare(sessionId: id, on: true) { _ in }
+        captureScreenFrame()
+        screenShareTimer = Timer.scheduledTimer(
+            withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.captureScreenFrame()
+        }
+    }
+
+    func stopScreenShare() {
+        screenShareTimer?.invalidate()
+        screenShareTimer = nil
+        guard screenSharing else { return }
+        screenSharing = false
+        screenShareNotice = "Screen sharing stopped — GUS no longer sees this Mac's screen."
+        if let id = voiceSessionId {
+            client.voiceSessionScreenShare(sessionId: id, on: false) { _ in }
+        }
+    }
+
+    /// One bounded screen frame to the session's eyes.
+    /// ScreenCaptureKit symbols are the GusMacHost
+    /// helper's own (Sources/GusMacHost/main.swift,
+    /// shipping since Phase 8): shareable content, a
+    /// display filter, a stream configuration, one
+    /// screenshot image. A frame that fails or lands
+    /// oversized is dropped whole — the next beat
+    /// supersedes it, and nothing queues behind a slow
+    /// capture (the v0.100.11 memory discipline).
+    private func captureScreenFrame() {
+        guard screenSharing, voiceInCall,
+              let id = voiceSessionId, !screenFrameInFlight
+        else { return }
+        screenFrameInFlight = true
+        Task { [weak self] in
+            var jpeg: Data?
+            if let content = try? await SCShareableContent
+                .excludingDesktopWindows(false, onScreenWindowsOnly: true),
+               let display = content.displays.first {
+                let filter = SCContentFilter(display: display,
+                                             excludingWindows: [])
+                let config = SCStreamConfiguration()
+                let longEdge = max(display.width, display.height)
+                let scale = longEdge > 1280
+                    ? 1280.0 / Double(longEdge) : 1.0
+                config.width = max(2, Int(Double(display.width) * scale))
+                config.height = max(2, Int(Double(display.height) * scale))
+                config.showsCursor = true
+                if let image = try? await SCScreenshotManager
+                    .captureImage(contentFilter: filter,
+                                  configuration: config) {
+                    let rep = NSBitmapImageRep(cgImage: image)
+                    jpeg = rep.representation(
+                        using: .jpeg,
+                        properties: [.compressionFactor: 0.5])
+                }
+            }
+            await MainActor.run {
+                guard let self else { return }
+                self.screenFrameInFlight = false
+                guard self.screenSharing, self.voiceInCall,
+                      let jpeg, jpeg.count <= 900_000 else { return }
+                self.client.voiceSessionWatchFrame(
+                    sessionId: id, camera: "screen",
+                    image: jpeg, hash: "",
+                    turnRefresh: false) { _ in }
             }
         }
     }
@@ -1528,6 +1724,12 @@ final class DesktopModel: ObservableObject {
                     self.voiceStashLock.unlock()
                     self.voiceInCall = true
                     self.notice = session.detail
+                    // v0.100.16: the board snapshot joins
+                    // the call context as soon as it lands
+                    // (the start post carried whatever was
+                    // already loaded; this refresh syncs
+                    // the current blockers in).
+                    self.refreshBoardCallContext()
                     self.voiceChunkTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
                         self?.voiceChunkTick()
                     }
@@ -2464,6 +2666,11 @@ final class DesktopModel: ObservableObject {
         // stands, so the core is told to drop the eyes
         // it holds.
         camera.turnOff()
+        // v0.100.16: screen sharing never outlives its
+        // call, and the popout returns to the full stage
+        // for the next one.
+        stopScreenShare()
+        callPopoutMode = .full
         if sendEnd, let id = voiceSessionId {
             client.endVoiceSession(sessionId: id) { _ in }
         }
