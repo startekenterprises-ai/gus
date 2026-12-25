@@ -162,7 +162,7 @@ struct RootView: View {
                 // offline gate too, so the voice is ready
                 // before the first call. warmUp() is idempotent.
                 .onAppear {
-                    // Vision crash safe-mode (v0.100.11):
+                    // Vision crash safe-mode (v0.100.12):
                     // a leftover look marker means the
                     // last look took the app down. Say so,
                     // turn Vision auto-start off so calls

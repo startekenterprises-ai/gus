@@ -946,7 +946,7 @@ struct SettingsView: View {
                     // the Hugging Face search for any model
                     // at all — lives one level down under
                     // Advanced — download other models.
-                    // One brain truth (v0.100.11): the
+                    // One brain truth (v0.100.12): the
                     // three facts, labeled the same as
                     // the call bar and the picker.
                     VStack(alignment: .leading, spacing: 4) {

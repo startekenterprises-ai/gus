@@ -1,5 +1,5 @@
 /**
- * v0.100.11 Board as a destination (Glenn field feedback):
+ * v0.100.12 Board as a destination (Glenn field feedback):
  * iOS Full board / Intake were Done-sheet popups that
  * vanished; now they PUSH full-screen inside the Board
  * tab and stay until explicit Back. Watch shows board
@@ -16,13 +16,13 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 const board = () => read("apps/ios/App/BoardView.swift");
 
-test("version 0.100.11 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.11"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.11"'));
+test("version 0.100.12 in every spot, build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.12"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.12"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.11;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 88;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.11"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.12;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 89;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.12"').length - 1, 2);
 });
 
 test("iOS board: push destinations, no vanishing sheet", () => {
@@ -43,7 +43,7 @@ test("iOS board page: full-screen, reload, browser secondary, persistent session
   assert.ok(s.includes('.toolbar(.hidden, for: .tabBar)'));
   assert.ok(s.includes("reloadToken += 1"));
   assert.ok(s.includes("webView.reload()"));
-  assert.ok(s.includes("Open in browser instead"));
+  assert.ok(s.includes("Open full board in Safari"));
   assert.ok(s.includes("config.websiteDataStore = .default()"));
   // glance stays home; disconnect clears the stack
   assert.ok(s.includes('Section("Blockers & decisions")'));

@@ -1,5 +1,5 @@
 /**
- * v0.100.11 Endeavor board + intake portal in GUS.
+ * v0.100.12 Endeavor board + intake portal in GUS.
  * Pins: per-user token only (never baked in), no credential =
  * no data, named User-Agent, tenant never assumed client-side,
  * glance derivation, receipted writes, toggle-gated tabs on
@@ -16,13 +16,13 @@ import {
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.11 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.11"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.11"'));
+test("version 0.100.12 in every spot, build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.12"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.12"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.11;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 88;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.11"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.12;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 89;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.12"').length - 1, 2);
 });
 
 test("no credential = no data, no request", async () => {
@@ -93,7 +93,7 @@ test("apps: toggle-gated Board tab, Keychain token, embedded portal", () => {
   const ios = read("apps/ios/App/BoardView.swift");
   assert.ok(ios.includes('Keychain.read("gus.board.token")'));
   assert.ok(ios.includes("WKWebView"));
-  assert.ok(ios.includes("Open in browser instead"));
+  assert.ok(ios.includes("Open full board in Safari"));
   assert.ok(ios.includes("Connect your Endeavor board"));
   const mac = read("hosts/mac-app/Sources/GusApp/BoardView.swift");
   assert.ok(mac.includes('MacBoardKeychain.read("gus.board.token")'));

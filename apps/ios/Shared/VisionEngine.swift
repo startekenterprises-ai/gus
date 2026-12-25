@@ -243,7 +243,7 @@ enum VisionRouting {
     /// Photo turns look through THIS entry's pair, so an
     /// uncensored-vision persona sees with its own brain,
     /// never a silent swap to Everyday.
-    /// v0.100.11 (Glenn field: frequent vision crashes):
+    /// v0.100.12 (Glenn field: frequent vision crashes):
     /// an 8B seeing brain is never the vision default
     /// while a smaller seeing brain is on the phone —
     /// vision loads a SECOND model beside avatar, voice
@@ -311,7 +311,7 @@ enum VisionRouting {
 enum VisionTrail {
     private static let lock = NSLock()
 
-    /// The entry actually looking (v0.100.11): the
+    /// The entry actually looking (v0.100.12): the
     /// trail used to hardcode the 2B id, so Glenn's
     /// log said 2b while a bigger brain did the work.
     static func note(_ stage: String, entryID: String? = nil) {
@@ -368,7 +368,7 @@ final class LlamaVisionEngine: VisionDescribing {
     static let maxLongEdge: CGFloat = 640
 
     /// One look at a time, refused plainly rather than
-    /// queued (v0.100.11): Watch ticks + Analyze Photo +
+    /// queued (v0.100.12): Watch ticks + Analyze Photo +
     /// chat photos used to pile onto the serial queue,
     /// each loading the pair again behind the last.
     private static let busyLock = NSLock()
@@ -382,7 +382,7 @@ final class LlamaVisionEngine: VisionDescribing {
         busyLock.lock(); busy = false; busyLock.unlock()
     }
 
-    /// Crash marker (v0.100.11): written before the C
+    /// Crash marker (v0.100.12): written before the C
     /// call, cleared after. A marker still standing at
     /// next launch means the last look took the app
     /// down — RootView says so plainly and Vision
@@ -416,7 +416,7 @@ final class LlamaVisionEngine: VisionDescribing {
             return .failure(.engine("GUS is already looking at something — one look at a time, so the phone doesn't run out of memory"))
         }
         defer { Self.releaseLook() }
-        // Memory preflight (v0.100.11): refuse in plain
+        // Memory preflight (v0.100.12): refuse in plain
         // words instead of being jetsam-killed mid-look.
         // The pair's files + context/KV headroom must fit
         // in what iOS says this app may still allocate.

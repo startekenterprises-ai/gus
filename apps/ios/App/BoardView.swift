@@ -23,6 +23,16 @@ import WebKit
 /// Writes (claim/release/post/add blocker) go through the
 /// Portal API, which Shield-scans and audit-logs them; the
 /// server receipt id is shown after each write.
+///
+/// Phone is a MOBILE view (v0.100.12, Glenn): vertical
+/// highlight cards tap-to-filter, row tap opens a detail
+/// sheet, and Claim/Release live ONLY inside that detail
+/// behind a confirmation naming the row — too powerful to
+/// fire from the list without seeing details. Full
+/// functionality is one prominent tap away in Safari;
+/// the embedded page defaults to a mobile user agent so
+/// the Portal serves its mobile layout, with a persisted
+/// Desktop site toggle. Mac keeps the full embedded board.
 enum BoardSettings {
     static var token: String {
         get { Keychain.read("gus.board.token") ?? "" }
@@ -254,6 +264,8 @@ struct BoardView: View {
     @State private var path: [BoardDestination] = []
     @State private var connected = BoardSettings.isConnected
     @State private var allRows: [BoardRow] = []
+    @State private var filter: BoardFilter?
+    @State private var selectedRow: BoardRow?
     @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
 
     private var blockers: [BoardRow] {
@@ -262,6 +274,29 @@ struct BoardView: View {
     }
     private var waiting: [BoardRow] {
         rows.filter { $0.todo_owner != nil && $0.isBlockerish }
+    }
+
+    /// Rows behind the tapped highlight card (v0.100.12).
+    private var filteredRows: [BoardRow] {
+        guard let filter else { return [] }
+        let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
+        let today = fmt.string(from: Date())
+        let open = statsSource.filter { !$0.isDone }
+        let picked: [BoardRow]
+        switch filter {
+        case .p1: picked = open.filter { ($0.priority ?? 9) <= 1 }
+        case .waiting: picked = open.filter { $0.isBlockerish }
+        case .overdue: picked = open.filter { ($0.due_date ?? "9999") < today }
+        case .done: picked = statsSource.filter { $0.isDone }
+        case .revenuePotential:
+            picked = statsSource.filter { ($0.revenuePotential ?? 0) > 0 }
+        case .revenueActual:
+            picked = statsSource.filter { ($0.revenueActual ?? 0) > 0 }
+        }
+        return picked.sorted {
+            ($0.priority ?? 9, $0.due_date ?? "9999", $0.title)
+                < ($1.priority ?? 9, $1.due_date ?? "9999", $1.title)
+        }
     }
 
     var body: some View {
@@ -294,6 +329,13 @@ struct BoardView: View {
                                  urlString: BoardSettings.intakeURL)
                 }
             }
+            .sheet(item: $selectedRow) { row in
+                BoardRowDetail(row: row) { action in
+                    await write(action == .claim ? "/claim_rows" : "/release_rows",
+                                ["ids": [row.id]],
+                                "\(action == .claim ? "Claimed" : "Released") #\(row.id)")
+                }
+            }
             .task { if connected { await load() } }
         }
     }
@@ -321,7 +363,7 @@ struct BoardView: View {
     }
 
     private var statsSource: [BoardRow] { allRows.isEmpty ? rows : allRows }
-    private var statCards: [(String, String)] {
+    private var statCards: [(BoardFilter, String, String)] {
         let open = statsSource.filter { !$0.isDone }
         let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
         let today = fmt.string(from: Date())
@@ -330,12 +372,12 @@ struct BoardView: View {
                 from: NSNumber(value: v), number: .decimal)
         }
         return [
-            ("\(open.filter { ($0.priority ?? 9) <= 1 }.count)", "P1 OPEN"),
-            ("\(open.filter { $0.isBlockerish }.count)", "WAITING / BLOCKED"),
-            ("\(open.filter { ($0.due_date ?? "9999") < today }.count)", "OVERDUE"),
-            ("\(statsSource.filter { $0.isDone }.count)", "DONE"),
-            (money(statsSource.compactMap { $0.revenuePotential }.reduce(0, +)), "REVENUE POTENTIAL"),
-            (money(statsSource.compactMap { $0.revenueActual }.reduce(0, +)), "REVENUE ACTUAL"),
+            (.p1, "\(open.filter { ($0.priority ?? 9) <= 1 }.count)", "P1 OPEN"),
+            (.waiting, "\(open.filter { $0.isBlockerish }.count)", "WAITING / BLOCKED"),
+            (.overdue, "\(open.filter { ($0.due_date ?? "9999") < today }.count)", "OVERDUE"),
+            (.done, "\(statsSource.filter { $0.isDone }.count)", "DONE"),
+            (.revenuePotential, money(statsSource.compactMap { $0.revenuePotential }.reduce(0, +)), "REVENUE POTENTIAL"),
+            (.revenueActual, money(statsSource.compactMap { $0.revenueActual }.reduce(0, +)), "REVENUE ACTUAL"),
         ]
     }
 
@@ -355,23 +397,42 @@ struct BoardView: View {
                     .font(.caption2)
                 }
                 if statsBanner == "mini" {
-                    Text(statCards.map { "\($0.0) \($0.1.lowercased())" }
+                    Text(statCards.map { "\($0.1) \($0.2.lowercased())" }
                         .joined(separator: " · "))
                         .font(.caption2).foregroundStyle(.secondary)
                 } else if statsBanner != "hidden" {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Array(statCards.enumerated()), id: \.offset) { _, card in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(card.0).font(.title3).fontWeight(.bold)
-                                    Text(card.1).font(.caption2)
-                                        .foregroundStyle(.secondary)
+                    // Vertical highlight squares (v0.100.12):
+                    // full-width, tap to filter the list below,
+                    // tap again to clear.
+                    VStack(spacing: 8) {
+                        ForEach(statCards, id: \.0) { card in
+                            Button {
+                                filter = filter == card.0 ? nil : card.0
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(card.1).font(.title3).fontWeight(.bold)
+                                        Text(card.2).font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: filter == card.0
+                                          ? "checkmark.circle.fill" : "chevron.right")
+                                        .foregroundStyle(filter == card.0
+                                                         ? Color.accentColor : .secondary)
                                 }
-                                .padding(10)
-                                .frame(minWidth: 104, alignment: .leading)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(RoundedRectangle(cornerRadius: 10)
-                                    .fill(Color.primary.opacity(0.06)))
+                                    .fill(Color.primary.opacity(
+                                        filter == card.0 ? 0.12 : 0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 10)
+                                    .stroke(filter == card.0
+                                            ? Color.accentColor : .clear,
+                                            lineWidth: 1.5))
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(card.2): \(card.1). Tap to filter.")
                         }
                     }
                 }
@@ -382,31 +443,52 @@ struct BoardView: View {
             if let receiptText {
                 Section { Text(receiptText).font(.footnote).foregroundStyle(.secondary) }
             }
-            Section("Blockers & decisions") {
-                if blockers.isEmpty && !loading {
-                    Text("Nothing blocking.").foregroundStyle(.secondary)
+            Section {
+                if let url = URL(string: BoardSettings.portalURL) {
+                    Link(destination: url) {
+                        Label("Open full board in Safari",
+                              systemImage: "safari")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Text("Full functionality lives in the cloud board. This phone view is highlights + details; a few actions work here.")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
-                ForEach(blockers) { row in rowView(row) }
             }
-            Section("Waiting on you") {
-                if waiting.isEmpty && !loading {
-                    Text("Nothing waiting.").foregroundStyle(.secondary)
+            if let filter {
+                Section {
+                    HStack {
+                        Text(filter.title).fontWeight(.semibold)
+                        Spacer()
+                        Button("Show all") { self.filter = nil }
+                            .font(.footnote)
+                    }
+                    if filteredRows.isEmpty && !loading {
+                        Text("Nothing here.").foregroundStyle(.secondary)
+                    }
+                    ForEach(filteredRows) { row in rowView(row) }
                 }
-                ForEach(waiting) { row in rowView(row) }
+            } else {
+                Section("Blockers & decisions") {
+                    if blockers.isEmpty && !loading {
+                        Text("Nothing blocking.").foregroundStyle(.secondary)
+                    }
+                    ForEach(blockers) { row in rowView(row) }
+                }
+                Section("Waiting on you") {
+                    if waiting.isEmpty && !loading {
+                        Text("Nothing waiting.").foregroundStyle(.secondary)
+                    }
+                    ForEach(waiting) { row in rowView(row) }
+                }
             }
             Section("Full views") {
                 NavigationLink(value: BoardDestination.portal) {
-                    Label("Full Endeavor board (web, full features)", systemImage: "list.bullet.rectangle")
+                    Label("Full Endeavor board (in app)", systemImage: "list.bullet.rectangle")
                 }
                 NavigationLink(value: BoardDestination.intake) {
                     Label("Intake portal", systemImage: "tray.and.arrow.down")
-                }
-                if let url = URL(string: BoardSettings.portalURL) {
-                    Link(destination: url) {
-                        Label("Open in browser instead",
-                              systemImage: "safari")
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
             Section {
@@ -422,26 +504,33 @@ struct BoardView: View {
     }
 
     private func rowView(_ row: BoardRow) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(row.title).font(.subheadline).fontWeight(.medium)
-            if let next = row.next_todo, !next.isEmpty {
-                Text(next).font(.footnote).foregroundStyle(.secondary)
+        Button { selectedRow = row } label: {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.title).font(.subheadline).fontWeight(.medium)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    if let next = row.next_todo, !next.isEmpty {
+                        Text(next).font(.footnote).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    HStack(spacing: 8) {
+                        if let due = row.due_date { Text("Due \(due)") }
+                        if let owner = row.todo_owner { Text("Waiting: \(owner)") }
+                        Text("#\(row.id)")
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            HStack(spacing: 8) {
-                if let due = row.due_date { Text("Due \(due)") }
-                if let owner = row.todo_owner { Text("Waiting: \(owner)") }
-                Text("#\(row.id)")
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            HStack(spacing: 12) {
-                Button("Claim") { Task { await write("/claim_rows", ["ids": [row.id]], "Claimed #\(row.id)") } }
-                Button("Release") { Task { await write("/release_rows", ["ids": [row.id]], "Released #\(row.id)") } }
-            }
-            .font(.footnote)
-            .buttonStyle(.borderless)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 2)
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens details. Claim and Release live inside.")
     }
 
     private func load() async {
@@ -467,6 +556,108 @@ struct BoardView: View {
     }
 }
 
+/// Highlight-card filters (v0.100.12): tapping a vertical
+/// card filters the list to the rows behind that number.
+enum BoardFilter: String, Hashable {
+    case p1, waiting, overdue, done, revenuePotential, revenueActual
+    var title: String {
+        switch self {
+        case .p1: return "P1 open"
+        case .waiting: return "Waiting / blocked"
+        case .overdue: return "Overdue"
+        case .done: return "Done"
+        case .revenuePotential: return "Revenue potential"
+        case .revenueActual: return "Revenue actual"
+        }
+    }
+}
+
+enum BoardRowAction { case claim, release }
+
+/// Row detail sheet (v0.100.12): every field first, then
+/// Claim/Release — only here, each behind a confirmation
+/// naming the exact row (Glenn: too powerful from the list
+/// without seeing more details).
+struct BoardRowDetail: View {
+    let row: BoardRow
+    let perform: (BoardRowAction) async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var pending: BoardRowAction?
+    @State private var working = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { Text(row.title).font(.headline) }
+                Section("Details") {
+                    detailRow("Status", row.status)
+                    detailRow("Priority", row.priority.map { "P\($0)" })
+                    detailRow("Owners", row.owners?.joined(separator: ", "))
+                    detailRow("Next todo", row.next_todo)
+                    detailRow("Todo owner / waiting on", row.todo_owner)
+                    detailRow("Due", row.due_date)
+                    detailRow("Parent", row.parent_id.map { "#\($0)" })
+                    detailRow("Revenue potential",
+                              row.revenuePotential.map { "$\(Int($0))" })
+                    detailRow("Revenue actual",
+                              row.revenueActual.map { "$\(Int($0))" })
+                    detailRow("Row", "#\(row.id)")
+                }
+                Section {
+                    Button("Claim this row") { pending = .claim }
+                    Button("Release this row") { pending = .release }
+                    if let url = URL(string: BoardSettings.portalURL) {
+                        Link(destination: url) {
+                            Label("Open full board in Safari",
+                                  systemImage: "safari")
+                        }
+                    }
+                } footer: {
+                    Text("Claim/Release ask first and name the row. Everything else — editing, filters, columns — is in the full board.")
+                }
+            }
+            .navigationTitle("Endeavor #\(row.id)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .confirmationDialog(
+                pending == .claim ? "Claim this row?" : "Release this row?",
+                isPresented: Binding(get: { pending != nil },
+                                     set: { if !$0 { pending = nil } }),
+                titleVisibility: .visible) {
+                if let action = pending {
+                    Button(action == .claim ? "Claim #\(row.id)" : "Release #\(row.id)") {
+                        pending = nil
+                        working = true
+                        Task {
+                            await perform(action)
+                            working = false
+                            dismiss()
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) { pending = nil }
+            } message: {
+                Text("\(row.title) (#\(row.id))")
+            }
+            .overlay { if working { ProgressView() } }
+        }
+    }
+
+    @ViewBuilder
+    private func detailRow(_ label: String, _ value: String?) -> some View {
+        if let value, !value.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                Text(value).font(.subheadline)
+            }
+        }
+    }
+}
+
 /// Pushed destinations inside the Board tab (v0.100.4).
 /// A push, not a sheet: the page stays put until the
 /// operator taps Back to the glance — nothing auto-dismisses.
@@ -483,9 +674,13 @@ struct BoardWebPage: View {
     let title: String
     let urlString: String
     @State private var reloadToken = 0
+    /// Mobile layout by default (mobile UA); Desktop site
+    /// is an explicit, remembered choice (v0.100.12).
+    @AppStorage("gus.board.desktopSite") private var desktopSite = false
 
     var body: some View {
-        BoardWebView(urlString: urlString, reloadToken: reloadToken)
+        BoardWebView(urlString: urlString, reloadToken: reloadToken,
+                     desktopSite: desktopSite)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -497,13 +692,20 @@ struct BoardWebPage: View {
                     }
                     .accessibilityLabel("Reload")
                 }
-                if let url = URL(string: urlString) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Link(destination: url) {
-                            Image(systemName: "safari")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("Desktop site", isOn: $desktopSite)
+                        if let url = URL(string: urlString) {
+                            Link(destination: url) {
+                                Label("Open in Safari", systemImage: "safari")
+                            }
                         }
-                        .accessibilityLabel("Open in browser")
+                    } label: {
+                        Image(systemName: desktopSite
+                              ? "desktopcomputer" : "iphone")
                     }
+                    .accessibilityLabel(desktopSite
+                        ? "Desktop site on" : "Mobile site")
                 }
             }
     }
@@ -512,26 +714,48 @@ struct BoardWebPage: View {
 struct BoardWebView: UIViewRepresentable {
     let urlString: String
     var reloadToken: Int = 0
+    var desktopSite: Bool = false
+
+    /// Mobile Safari UA by default so the Portal serves
+    /// its mobile layout; desktop UA only on request.
+    static let mobileUserAgent =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
+        + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+        + "Version/18.0 Mobile/15E148 Safari/604.1"
+    static let desktopUserAgent =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+        + "Version/18.0 Safari/605.1.15"
 
     final class Coordinator {
         var lastReloadToken = 0
+        var lastDesktopSite: Bool?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.defaultWebpagePreferences.preferredContentMode =
+            desktopSite ? .desktop : .mobile
         let webView = WKWebView(frame: .zero, configuration: config)
+        webView.customUserAgent = desktopSite
+            ? Self.desktopUserAgent : Self.mobileUserAgent
+        context.coordinator.lastDesktopSite = desktopSite
         if let url = URL(string: urlString) {
-            var req = URLRequest(url: url)
-            req.setValue("GUS-Board/1.0 (StarTek-Portal-Agent/1.0)",
-                         forHTTPHeaderField: "User-Agent")
-            webView.load(req)
+            webView.load(URLRequest(url: url))
         }
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        if desktopSite != context.coordinator.lastDesktopSite {
+            context.coordinator.lastDesktopSite = desktopSite
+            webView.customUserAgent = desktopSite
+                ? Self.desktopUserAgent : Self.mobileUserAgent
+            webView.reload()
+            return
+        }
         if reloadToken != context.coordinator.lastReloadToken {
             context.coordinator.lastReloadToken = reloadToken
             webView.reload()
