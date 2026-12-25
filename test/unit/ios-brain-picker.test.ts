@@ -127,7 +127,7 @@ test("one source of truth: a downloaded brain's card offers Use, never Download"
   );
   assert.ok(readyRegion.length > 0, "the card has a ready state");
   assert.ok(readyRegion.includes("Downloaded · on this iPhone"), "ready says downloaded, and where");
-  assert.ok(readyRegion.includes('Button("Use this brain")'), "ready offers Use");
+  assert.ok(readyRegion.includes('Button("Make default")'), "ready offers Use");
   assert.ok(
     readyRegion.includes("library.useBrain(entry)"),
     "Use is the library's activation, the only one",

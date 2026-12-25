@@ -238,7 +238,7 @@ final class WatchSnapshotBuilder: ObservableObject {
             connectionLine: connectionLine,
             coreReachable: coreReachable,
             statusLine: statusLine,
-            brainName: ActiveBrain.resolved()?.plainName,
+            brainName: ActiveBrain.displayName(ActiveBrain.nextTurnEntry()),
             caughtTotal: cache.caughtTotal,
             highlights: Array(cache.highlights.prefix(WatchSnapshot.highlightLimit)),
             pendingApprovals: pendingApprovals,

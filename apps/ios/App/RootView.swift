@@ -14,6 +14,7 @@ struct RootView: View {
     @StateObject private var watchBuilder = WatchSnapshotBuilder()
     @Environment(\.scenePhase) private var scenePhase
     @State private var showBrainSetup = false
+    @State private var showVisionCrashNotice = false
     /// v0.36.0: start-in-a-voice-call — the cover flag and
     /// its once-per-process latch. RootView's @State is born
     /// with the process, so the latch IS the cold-launch
@@ -161,6 +162,17 @@ struct RootView: View {
                 // offline gate too, so the voice is ready
                 // before the first call. warmUp() is idempotent.
                 .onAppear {
+                    // Vision crash safe-mode (v0.100.11):
+                    // a leftover look marker means the
+                    // last look took the app down. Say so,
+                    // turn Vision auto-start off so calls
+                    // don't crash-loop, clear the marker.
+                    if LlamaVisionEngine.leftoverCrashMarker() != nil {
+                        LlamaVisionEngine.clearCrashMarker()
+                        VisionSettings.autoStartOnCall = false
+                        VisionTrail.note("crash-marker-found")
+                        showVisionCrashNotice = true
+                    }
                     KokoroRuntime.shared.warmUp()
                     // Start in a voice call (v0.36.0): with
                     // the preference on, a COLD launch opens
@@ -218,6 +230,11 @@ struct RootView: View {
                         // with any brain never sees it.
                         showBrainSetup = true
                     }
+                }
+                .alert("Vision was interrupted", isPresented: $showVisionCrashNotice) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text("GUS closed during a Vision look last time, likely out of memory. Vision auto-start is off now so calls stay stable — you can turn it back on in Settings, and looks now check free memory before starting.")
                 }
                 .sheet(isPresented: $showBrainSetup) {
                     BrainSetupSheet()

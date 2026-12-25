@@ -82,7 +82,7 @@ test("lineup: 4B in Basics, 8B bigger + old brain under Advanced by stable id (v
 test("vision routing: projector pair decides, photo turns use the seeing brain in use", () => {
   assert.ok(swift.includes("var canSeePhotos: Bool { projector != nil }"));
   assert.ok(vision.includes("static func activeVisionEntry()"));
-  assert.ok(vision.includes("entry.canSeePhotos, ModelStore.isPresent(entry)"));
+  assert.ok(vision.includes("$0.canSeePhotos && ModelStore.isPresent($0)"));
   assert.ok(chat.includes("VisionRouting.activeVisionEntry() ?? GUSModelManifest.brainVision"),
     "chat photo turn looks through the active seeing pair");
   assert.ok(call.includes("activeBrain.canSeePhotos"),
@@ -97,11 +97,11 @@ test("arch evidence recorded honestly, no load claim", () => {
   assert.ok(swift.includes("field-test gate"));
 });
 
-test("version 0.100.10 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.10"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.10/);
-  assert.equal((read("site-facts.json").match(/0\.100\.10/g) ?? []).length, 2);
+test("version 0.100.11 in every spot", () => {
+  assert.match(read("package.json"), /"version": "0\.100\.11"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.11/);
+  assert.equal((read("site-facts.json").match(/0\.100\.11/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.10/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.11/g) ?? []).length, 8);
 });

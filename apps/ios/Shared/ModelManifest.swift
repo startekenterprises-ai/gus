@@ -924,6 +924,38 @@ enum ActiveBrain {
         return resolved()
     }
 
+    /// ONE brain truth (v0.100.11, Glenn field: picker
+    /// said Everyday checked, bottom bar said Smarter —
+    /// same 4B, two names, two resolutions). Every
+    /// surface reads these three and labels them the
+    /// same words: Running now (loaded in memory),
+    /// Next turn (this persona's pick), Default
+    /// (app-wide fallback). Display name is ALWAYS the
+    /// tier-aware one — plainName never reaches a screen.
+    static func displayName(_ entry: ModelDownloadEntry?) -> String {
+        entry.map { GUSModelManifest.displayNameOnThisDevice(for: $0) }
+            ?? "none downloaded"
+    }
+    static func nextTurnEntry() -> ModelDownloadEntry? {
+        resolved(forPersonaID: LocalBrain.activeStarter?.id)
+    }
+    static func defaultEntry() -> ModelDownloadEntry? { resolved() }
+    static func runningNowEntry() -> ModelDownloadEntry? {
+        if let id = LocalBrain.loadedEntryID,
+           let entry = GUSModelManifest.entry(id: id) { return entry }
+        return nextTurnEntry()
+    }
+    /// "Running now: Everyday vision" plus, only when
+    /// they differ, " · Next turn: Smarter vision".
+    static var runningNowLine: String {
+        let running = displayName(runningNowEntry())
+        let next = nextTurnEntry()
+        if let next, next.id != runningNowEntry()?.id {
+            return "Running now: \(running) · Next turn: \(displayName(next))"
+        }
+        return "Running now: \(running)"
+    }
+
     /// Any brain at all on this phone — the first-launch
     /// prompt shows exactly when this is false.
     static var anyPresent: Bool {

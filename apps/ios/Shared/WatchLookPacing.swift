@@ -147,8 +147,8 @@ enum WatchQuality: String, CaseIterable, Identifiable {
     var frameMaxLongEdge: CGFloat {
         switch self {
         case .quick: return 448
-        case .balanced: return 768
-        case .detailed: return 1024
+        case .balanced: return 640
+        case .detailed: return 768
         }
     }
 

@@ -243,16 +243,31 @@ enum VisionRouting {
     /// Photo turns look through THIS entry's pair, so an
     /// uncensored-vision persona sees with its own brain,
     /// never a silent swap to Everyday.
+    /// v0.100.11 (Glenn field: frequent vision crashes):
+    /// an 8B seeing brain is never the vision default
+    /// while a smaller seeing brain is on the phone —
+    /// vision loads a SECOND model beside avatar, voice
+    /// and camera, and the 8B pair is the memory cliff.
+    /// Explicitly assigning it still chats with it; eyes
+    /// borrow the smaller brain and say so in the trail.
+    static func isOversizedForVision(_ entry: ModelDownloadEntry) -> Bool {
+        entry.totalBytes > 3_500_000_000
+    }
+
     static func activeVisionEntry() -> ModelDownloadEntry? {
-        if let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
-           entry.canSeePhotos, ModelStore.isPresent(entry) {
-            return entry
+        let candidates = [
+            ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id),
+            ActiveBrain.resolved(),
+            ActiveBrain.bestVisionEntry(),
+        ].compactMap { $0 }.filter {
+            $0.canSeePhotos && ModelStore.isPresent($0)
         }
-        if let entry = ActiveBrain.resolved(),
-           entry.canSeePhotos, ModelStore.isPresent(entry) {
-            return entry
+        if let small = candidates.first(where: { !isOversizedForVision($0) }) {
+            return small
         }
-        return nil
+        // Only an 8B pair on the phone: it may look, but
+        // the engine's memory preflight decides first.
+        return candidates.first
     }
 
     static func unavailableReason() -> VisionUnavailable? {
@@ -296,7 +311,10 @@ enum VisionRouting {
 enum VisionTrail {
     private static let lock = NSLock()
 
-    static func note(_ stage: String) {
+    /// The entry actually looking (v0.100.11): the
+    /// trail used to hardcode the 2B id, so Glenn's
+    /// log said 2b while a bigger brain did the work.
+    static func note(_ stage: String, entryID: String? = nil) {
         lock.lock()
         defer { lock.unlock() }
         let url = ModelStore.directory.appendingPathComponent("vision-trail.txt")
@@ -306,7 +324,7 @@ enum VisionTrail {
            let size = attrs[.size] as? NSNumber, size.int64Value > 16 * 1024 {
             try? FileManager.default.removeItem(at: url)
         }
-        let line = "\(Int(Date().timeIntervalSince1970 * 1000)) \(GUSModelManifest.brainVision.id) \(stage)\n"
+        let line = "\(Int(Date().timeIntervalSince1970 * 1000)) \(entryID ?? GUSModelManifest.brainVision.id) \(stage)\n"
         if let handle = try? FileHandle(forWritingTo: url) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()
@@ -347,7 +365,38 @@ final class LlamaVisionEngine: VisionDescribing {
     /// this long edge before the C call (the chat's
     /// transport size is larger; vision wants small —
     /// fewer image tokens, less memory, same gist).
-    static let maxLongEdge: CGFloat = 768
+    static let maxLongEdge: CGFloat = 640
+
+    /// One look at a time, refused plainly rather than
+    /// queued (v0.100.11): Watch ticks + Analyze Photo +
+    /// chat photos used to pile onto the serial queue,
+    /// each loading the pair again behind the last.
+    private static let busyLock = NSLock()
+    private static var busy = false
+    private static func claimLook() -> Bool {
+        busyLock.lock(); defer { busyLock.unlock() }
+        if busy { return false }
+        busy = true; return true
+    }
+    private static func releaseLook() {
+        busyLock.lock(); busy = false; busyLock.unlock()
+    }
+
+    /// Crash marker (v0.100.11): written before the C
+    /// call, cleared after. A marker still standing at
+    /// next launch means the last look took the app
+    /// down — RootView says so plainly and Vision
+    /// auto-start stays off until the person re-enables
+    /// it, instead of crash-looping on every call.
+    static var crashMarkerURL: URL {
+        ModelStore.directory.appendingPathComponent("vision-look-in-progress.txt")
+    }
+    static func leftoverCrashMarker() -> String? {
+        try? String(contentsOf: crashMarkerURL, encoding: .utf8)
+    }
+    static func clearCrashMarker() {
+        try? FileManager.default.removeItem(at: crashMarkerURL)
+    }
 
     func describe(image: Data, prompt: String,
                   modelURL: URL, projectorURL: URL) async -> Result<String, VisionError> {
@@ -363,7 +412,27 @@ final class LlamaVisionEngine: VisionDescribing {
     func describe(image: Data, prompt: String,
                   modelURL: URL, projectorURL: URL,
                   maxLongEdge: CGFloat) async -> Result<String, VisionError> {
-        await withCheckedContinuation { continuation in
+        guard Self.claimLook() else {
+            return .failure(.engine("GUS is already looking at something — one look at a time, so the phone doesn't run out of memory"))
+        }
+        defer { Self.releaseLook() }
+        // Memory preflight (v0.100.11): refuse in plain
+        // words instead of being jetsam-killed mid-look.
+        // The pair's files + context/KV headroom must fit
+        // in what iOS says this app may still allocate.
+        let pairBytes = (try? FileManager.default.attributesOfItem(
+            atPath: modelURL.path)[.size] as? NSNumber)??.int64Value ?? 0
+        let projectorBytes = (try? FileManager.default.attributesOfItem(
+            atPath: projectorURL.path)[.size] as? NSNumber)??.int64Value ?? 0
+        let needed = UInt64(pairBytes + projectorBytes) + 900_000_000
+        let available = os_proc_available_memory()
+        if available > 0 && available < needed {
+            VisionTrail.note("refused-memory")
+            return .failure(.engine("there isn't enough free memory to look safely right now — end the call or close some apps, then try again"))
+        }
+        try? "look started \(Int(Date().timeIntervalSince1970))"
+            .write(to: Self.crashMarkerURL, atomically: true, encoding: .utf8)
+        let result = await withCheckedContinuation { continuation in
             let resumeOnce = ResumeOnce(continuation)
             Self.queue.async {
                 resumeOnce.resume(Self.perform(
@@ -376,6 +445,8 @@ final class LlamaVisionEngine: VisionDescribing {
                 resumeOnce.resume(.failure(.timedOut))
             }
         }
+        Self.clearCrashMarker()
+        return result
     }
 
     /// The blocking work, on the serial queue: downscale,
@@ -383,7 +454,7 @@ final class LlamaVisionEngine: VisionDescribing {
     private static func perform(image: Data, prompt: String,
                                 modelURL: URL, projectorURL: URL,
                                 maxLongEdge: CGFloat) -> Result<String, VisionError> {
-        guard let jpeg = downscaledJPEG(image, maxLongEdge: maxLongEdge) else {
+        guard let jpeg = downscaledJPEG(image, maxLongEdge: min(maxLongEdge, 640)) else {
             return .failure(.engine("that photo couldn't be read"))
         }
         var errorBuffer = [CChar](repeating: 0, count: 512)

@@ -819,8 +819,10 @@ struct PersonaPickerView: View {
                 }
             } label: {
                 HStack {
-                    Text(GUSModelManifest.entry(id: current)?.plainName
-                         ?? GUSModelManifest.brainVision.plainName)
+                    Text(ActiveBrain.displayName(GUSModelManifest.entry(id: current)))
+                    Text(PersonaBrainAssignment.brainID(forPersona: starter.id) != nil
+                         ? "Override" : "Default")
+                        .font(.caption).foregroundColor(.secondary)
                         .font(.callout)
                         .fontWeight(.semibold)
                     Spacer()

@@ -285,7 +285,7 @@ enum SelfTestChecks {
         }
         return SelfTestOutcome(
             status: .pass,
-            line: "\(name) runs on \(entry.plainName).",
+            line: "\(name) runs on \(ActiveBrain.displayName(entry)).",
             detail: "persona=\(persona?.id ?? "none") brain=\(entry.id)")
     }
 
@@ -331,7 +331,7 @@ enum SelfTestChecks {
         }
         let missing = GUSModelManifest.downloads.first { !ModelStore.isPresent($0) }
         let intendedName = missing?.plainName ?? "Sample brain (not downloaded)"
-        let receipt = "The \(intendedName) brain isn't downloaded, so GUS is using \(standIn.plainName) instead. Your saved brain choice is unchanged."
+        let receipt = "The \(intendedName) brain isn't downloaded, so GUS is using \(ActiveBrain.displayName(standIn)) instead. Your saved brain choice is unchanged."
         let untouched = ActiveBrain.selectedID == pickBefore
             && LocalBrain.customPrompt == promptBefore
         return SelfTestOutcome(
@@ -349,7 +349,7 @@ enum SelfTestChecks {
         }
         return SelfTestOutcome(
             status: .pass,
-            line: "Vision borrows \(entry.plainName), which is on this iPhone and can see.",
+            line: "Vision borrows \(ActiveBrain.displayName(entry)), which is on this iPhone and can see.",
             detail: "visionBrain=\(entry.id) canSeePhotos=\(entry.canSeePhotos)")
     }
 
@@ -457,7 +457,7 @@ enum SelfTestChecks {
         }
         return SelfTestOutcome(
             status: .pass,
-            line: "\(present.count) brain\(present.count == 1 ? "" : "s") on this iPhone (\(present.map(\.plainName).joined(separator: ", "))). \(String(format: "%.1f", freeGB)) GB free.",
+            line: "\(present.count) brain\(present.count == 1 ? "" : "s") on this iPhone (\(present.map { ActiveBrain.displayName($0) }.joined(separator: ", "))). \(String(format: "%.1f", freeGB)) GB free.",
             detail: "downloaded=\(present.map(\.id).joined(separator: ",")) freeBytes=\(free)")
     }
 }
@@ -633,7 +633,7 @@ struct DemoScenarioView: View {
     @ViewBuilder
     private var visionStage: some View {
         if let entry = ActiveBrain.bestVisionEntry() {
-            Label("Seeing brain ready: \(entry.plainName)", systemImage: "eye")
+            Label("Seeing brain ready: \(ActiveBrain.displayName(entry))", systemImage: "eye")
                 .foregroundColor(.green)
             Text("Open a call, turn on Watching, and the glasses carry the camera picture.")
                 .font(.callout)

@@ -333,7 +333,7 @@ test("engine isolation: one protocol, one C door, no traps", () => {
   assert.ok(visionEngine.includes('DispatchQueue(label: "gus.vision.serial")'),
     "all vision work serializes on one queue");
   assert.ok(visionEngine.includes("static let timeoutSeconds: UInt64 = 240"), "the watchdog is bounded");
-  assert.ok(visionEngine.includes("static let maxLongEdge: CGFloat = 768"), "the downscale cap");
+  assert.ok(visionEngine.includes("static let maxLongEdge: CGFloat = 640"), "the downscale cap");
   assert.ok(!visionEngine.includes("fatalError"), "no traps on the vision path");
   assert.ok(!visionEngine.includes("LocalBrain("), "the engine never constructs the text path");
   // The C door: two functions, reached through the existing bridging header.
@@ -367,7 +367,7 @@ test("routing: two doors to active, behind the switch and the pair (v0.60.0)", (
     visionEngine.indexOf("enum VisionTrail"),
   );
   assert.ok(routing.includes("VisionSettings.enabled"), "factor 1: the kill switch");
-  assert.ok(routing.includes("entry.canSeePhotos, ModelStore.isPresent(entry)"),
+  assert.ok(routing.includes("$0.canSeePhotos && ModelStore.isPresent($0)"),
     "factor 2: a seeing pair is fully on disk (v0.92.10: any projector brain)");
   // The two doors, persona first, then the app-wide pick
   // the Settings library's "Use this brain" writes — the
@@ -515,9 +515,9 @@ test("vision trail: every stage leaves a breadcrumb (v0.60.0)", () => {
   assert.ok(chatView.includes('VisionTrail.note("routed")'), "a routing is crumbed");
   assert.ok(chatView.includes("VisionTrail.note(reason.trailStage)"),
     "a refusal crumbs the reason's stage");
-  assert.ok(chatView.includes('VisionTrail.note("engine-start")'),
+  assert.ok(chatView.includes('VisionTrail.note("engine-start", entryID: entry.id)'),
     "the engine call is crumbed before it runs");
-  assert.ok(chatView.includes('VisionTrail.note("engine-answered")'),
+  assert.ok(chatView.includes('VisionTrail.note("engine-answered", entryID: entry.id)'),
     "an answer is crumbed");
   assert.ok(chatView.includes('VisionTrail.note("failed-pair")'),
     "a mid-send pair loss is crumbed");
@@ -827,7 +827,7 @@ test("switch accept: borrows the app-wide pick and hands it back (v0.61.0)", () 
     accept.indexOf("pickID: ActiveBrain.selectedID") <
       accept.indexOf("ActiveBrain.select(ActiveBrain.bestVisionEntry()"),
     "remembered before it moves");
-  assert.ok(accept.includes("brainName: ActiveBrain.resolved()?.plainName"),
+  assert.ok(accept.includes("brainName: ActiveBrain.displayName(ActiveBrain.nextTurnEntry())"),
     "the brain it returns to is named from the standing resolution");
   assert.ok(accept.includes("$0.visionSwitchOffer = false"), "the offer stands down");
   assert.ok(accept.includes("$0.photoNote = nil"),
@@ -862,7 +862,7 @@ test("switch accept: borrows the app-wide pick and hands it back (v0.61.0)", () 
   assert.equal(turn.split("finishVisionSwitch(exchangeID: exchangeID, switchBack: switchBack").length - 1, 2,
     "the restore runs at both exits — guard failure and finalize");
   assert.ok(
-    turn.indexOf("finishVisionSwitch") < turn.indexOf('VisionTrail.note("engine-start")'),
+    turn.indexOf("finishVisionSwitch") < turn.indexOf('VisionTrail.note("engine-start", entryID: entry.id)'),
     "the guard's restore stands before the engine ever starts");
   // The ordinary routed path owes nothing: the debt
   // defaults to nil and the finish is a no-op without it.

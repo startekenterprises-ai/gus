@@ -2343,7 +2343,7 @@ final class ChatModel: ObservableObject {
         }
         let back = VisionSwitchBack(
             pickID: ActiveBrain.selectedID,
-            brainName: ActiveBrain.resolved()?.plainName ?? GUSModelManifest.brain.plainName)
+            brainName: ActiveBrain.displayName(ActiveBrain.nextTurnEntry()))
         ActiveBrain.select(ActiveBrain.bestVisionEntry() ?? GUSModelManifest.brainVision)
         VisionTrail.note("switched")
         VisionTrail.note("routed")
@@ -2419,8 +2419,13 @@ final class ChatModel: ObservableObject {
         let prompt = text.isEmpty
             ? "Describe what you see in this photo, briefly."
             : text
+        // v0.100.11: drop the kept text brain BEFORE
+        // the vision pair loads (Watch already did;
+        // chat didn't — two models resident beside the
+        // avatar is the crash). Next text turn reloads.
+        brain = nil
         let engine: VisionDescribing = LlamaVisionEngine()
-        VisionTrail.note("engine-start")
+        VisionTrail.note("engine-start", entryID: entry.id)
         let result = await engine.describe(
             image: photo, prompt: prompt,
             modelURL: ModelStore.fileURL(for: entry),
@@ -2429,7 +2434,7 @@ final class ChatModel: ObservableObject {
         let looked: Bool
         switch result {
         case .success(let answer):
-            VisionTrail.note("engine-answered")
+            VisionTrail.note("engine-answered", entryID: entry.id)
             looked = true
             reply = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         case .failure(let error):

@@ -74,7 +74,7 @@ struct BrainRowView: View {
                         .foregroundColor(.secondary)
                 }
                 if isActive {
-                    Text("In use now")
+                    Text("Default")
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundColor(.accentColor)
@@ -135,7 +135,7 @@ struct BrainRowView: View {
                         .foregroundColor(.secondary)
                     Spacer()
                     if !isActive {
-                        Button("Use this brain") { library.useBrain(entry) }
+                        Button("Make default") { library.useBrain(entry) }
                     }
                 }
                 if entry.id == GUSModelManifest.brainVision.id {
@@ -314,7 +314,8 @@ struct BrainPullDown: View {
 
     var body: some View {
         Menu {
-            Section("Brain — next turn") {
+            Section("Next turn — for \(LocalBrain.activeStarter?.name ?? "GUS")") {
+                Text(ActiveBrain.runningNowLine).font(.caption)
                 ForEach(GUSModelManifest.basicsEntriesOnThisDevice, id: \.id) { entry in
                     brainItem(entry)
                 }
@@ -352,7 +353,7 @@ struct BrainPullDown: View {
             }
         }
         .accessibilityLabel(
-            "Brain — now \(current.map { GUSModelManifest.displayNameOnThisDevice(for: $0) } ?? "none downloaded"). Tap to switch brain; it loads on the next turn.")
+            "\(ActiveBrain.runningNowLine). Tap to switch brain; it loads on the next turn.")
     }
 
     @ViewBuilder

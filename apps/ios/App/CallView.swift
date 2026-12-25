@@ -1687,8 +1687,7 @@ struct CallView: View {
     private var modeLineText: String {
         switch call.callMode {
         case .onDevice:
-            let brain = ActiveBrain.resolved()?.plainName ?? GUSModelManifest.brain.plainName
-            return "On-device — \(brain) · brain and voice on this iPhone."
+            return "On-device · \(ActiveBrain.runningNowLine)"
         case .core:
             return "Core — Muse Spark on your Mac · this iPhone is the face and voice."
         }

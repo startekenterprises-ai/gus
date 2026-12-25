@@ -2256,7 +2256,7 @@ final class CallSession: NSObject, ObservableObject {
                 qualityPrompt: quality.observationPrompt,
                 task: pinnedTask)
         localBrain = nil
-        VisionTrail.note("watch-engine-start")
+        VisionTrail.note("watch-engine-start", entryID: entry.id)
         Task { [weak self] in
             var engine: VisionDescribing? = LlamaVisionEngine()
             let result = await engine!.describe(
@@ -2281,7 +2281,7 @@ final class CallSession: NSObject, ObservableObject {
                 duration: Date().timeIntervalSince(started))
             switch result {
             case .success(let answer):
-                VisionTrail.note("watch-engine-answered")
+                VisionTrail.note("watch-engine-answered", entryID: entry.id)
                 // v0.82.0: stored before the held-turn
                 // check below — a question held behind
                 // this very look is exactly the turn the

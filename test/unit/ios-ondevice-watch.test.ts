@@ -143,8 +143,8 @@ test("the swap: the conversation brain is dropped BEFORE the pair loads; the loo
   assert.match(look, /prompt: lookPrompt/);
   assert.match(look, /maxLongEdge: quality\.frameMaxLongEdge/);
   // Trail crumbs distinguish a Watch look from a chat one.
-  assert.match(look, /VisionTrail\.note\("watch-engine-start"\)/);
-  assert.match(look, /VisionTrail\.note\("watch-engine-answered"\)/);
+  assert.match(look, /VisionTrail\.note\("watch-engine-start", entryID: entry\.id\)/);
+  assert.match(look, /VisionTrail\.note\("watch-engine-answered", entryID: entry\.id\)/);
 });
 
 test("turns spoken mid-look are held, never dropped — and outrank the observation", () => {

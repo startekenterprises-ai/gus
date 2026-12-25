@@ -663,6 +663,9 @@ enum PersonaAssignmentRestore {
 }
 
 final class LocalBrain {
+    /// The brain actually loaded in memory right now
+    /// (v0.100.11) — Running now's source of truth.
+    static var loadedEntryID: String?
     /// Which self-description the brain carries (v0.20.0).
     /// The DEFAULT is the general-purpose prompt below. The
     /// email pitch was this brain's only prompt through
@@ -1356,6 +1359,10 @@ final class LocalBrain {
             maxTokenCount: 4096
         ) else { return nil }
         self.bot = bot
+        Self.loadedEntryID = GUSModelManifest.downloads
+            .first { ModelStore.fileURL(for: $0) == modelURL }?.id
+            ?? CustomBrainStore.shared.entries
+            .first { ModelStore.fileURL(for: $0) == modelURL }?.id
         self.modelURL = modelURL
         self.systemPrompt = systemPrompt
         self.generationPersonaID = generationPersonaID
@@ -1427,7 +1434,7 @@ final class LocalBrain {
                     let why = ModelStore.isPresent(intended)
                         ? "wouldn't load just now"
                         : "isn't downloaded"
-                    receipt = "The \(intended.plainName) brain \(why), so GUS is using \(entry.plainName) instead. Your saved brain choice is unchanged."
+                    receipt = "The \(ActiveBrain.displayName(intended)) brain \(why), so GUS is using \(ActiveBrain.displayName(entry)) instead. Your saved brain choice is unchanged."
                 }
                 return (brain, entry, receipt)
             }

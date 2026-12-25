@@ -68,16 +68,16 @@ test("top-bar labels shrink, never truncate", () => {
 });
 
 test("brain menu rows say less", () => {
-  assert.ok(brain.includes('Section("Brain — next turn")'));
+  assert.ok(brain.includes('Next turn — for'));
   assert.ok(!brain.includes("download in Settings → Brain"));
   assert.ok(!brain.includes("— in use"));
 });
 
-test("version 0.100.10 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.10"'));
+test("version 0.100.11 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.11"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.10"'));
+    .includes('GUS_VERSION = "0.100.11"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.10;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.10"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.11;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.11"').length - 1, 2);
 });

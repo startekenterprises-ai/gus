@@ -59,11 +59,11 @@ test("the mode line's declaration carries no stray attribute (the 0.74.0 archive
 test("the mode line names the running brain, both modes", () => {
   assert.ok(callView.includes("private var modeLineText: String"), "the mode line is one computed text");
   assert.ok(
-    callView.includes("ActiveBrain.resolved()?.plainName ?? GUSModelManifest.brain.plainName"),
+    callView.includes("ActiveBrain.runningNowLine"),
     "on-device names the resolved brain — the same name Chat shows before the call",
   );
   assert.ok(
-    callView.includes('"On-device — \\(brain) · brain and voice on this iPhone."'),
+    callView.includes('"On-device · \\(ActiveBrain.runningNowLine)"'),
     "the on-device line carries the brain's name",
   );
   assert.ok(

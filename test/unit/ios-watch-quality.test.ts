@@ -53,13 +53,13 @@ test("the setting: three tiers, persisted under gus.watch.quality, Balanced the 
   assert.match(qualityEnum, /case \.detailed: return "Detailed"/);
 });
 
-test("lever 1 — frame size: Quick 448, Balanced 768 (the shipped cap), Detailed 1024", () => {
+test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.11 crash caps)", () => {
   assert.match(qualityEnum, /case \.quick: return 448/);
-  assert.match(qualityEnum, /case \.balanced: return 768/);
-  assert.match(qualityEnum, /case \.detailed: return 1024/);
+  assert.match(qualityEnum, /case \.balanced: return 640/);
+  assert.match(qualityEnum, /case \.detailed: return 768/);
   // Balanced's cap IS the engine's standard cap — the
   // standard look cannot drift from the tier.
-  assert.match(visionEngine, /static let maxLongEdge: CGFloat = 768/);
+  assert.match(visionEngine, /static let maxLongEdge: CGFloat = 640/);
 });
 
 test("lever 2 — the ask: Quick a phrase, Balanced the shipped prompt verbatim, Detailed a few sentences", () => {

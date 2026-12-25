@@ -152,7 +152,7 @@ test("cards: state, size, and in-use-by on every brain card", () => {
     "the card names the personas who think with this brain");
   assert.ok(brainViews.includes("$0.assignedBrainID == entry.id"),
     "in-use-by reads the same assignment resolution the call uses");
-  assert.ok(brainViews.includes('Text("In use now")'));
+  assert.ok(brainViews.includes('Text("Default")'));
 });
 
 test("advanced: older brains, on-device inventory, and any-model search preserved", () => {

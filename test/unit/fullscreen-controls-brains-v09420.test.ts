@@ -38,7 +38,7 @@ test("camera PiP hides while glasses carry the picture in full screen", () => {
 test("auto-start Vision: one toggle, two doors, starts at live", () => {
   assert.ok(vision.includes('"gus.vision.autoStartOnCall"'));
   assert.ok(settings.includes('Toggle("Start Vision automatically on calls"'));
-  // v0.100.10: ONE home — Settings only, no call-screen copy.
+  // v0.100.11: ONE home — Settings only, no call-screen copy.
   assert.ok(!call.includes('Toggle("Start Vision automatically on calls"'));
   assert.ok(session.includes("maybeAutoStartVision()"));
   assert.ok(session.includes("!dogSessionActive"));
@@ -55,11 +55,11 @@ test("three recommended brains, all vision; Smartest in Advanced", () => {
   assert.ok(!mac.includes('basicsCard(name: "Smartest (text only)"'));
 });
 
-test("version 0.100.10 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.10"'));
+test("version 0.100.11 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.11"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.10"'));
+    .includes('GUS_VERSION = "0.100.11"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.10;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.10"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.11;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.11"').length - 1, 2);
 });

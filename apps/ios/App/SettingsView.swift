@@ -946,6 +946,19 @@ struct SettingsView: View {
                     // the Hugging Face search for any model
                     // at all — lives one level down under
                     // Advanced — download other models.
+                    // One brain truth (v0.100.11): the
+                    // three facts, labeled the same as
+                    // the call bar and the picker.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ActiveBrain.runningNowLine)
+                            .font(.callout).fontWeight(.semibold)
+                        Text("Next turn for \(LocalBrain.activeStarter?.name ?? "GUS"): \(ActiveBrain.displayName(ActiveBrain.nextTurnEntry()))\(LocalBrain.activeStarter.flatMap { PersonaBrainAssignment.brainID(forPersona: $0.id) } != nil ? " (persona override)" : " (default)")")
+                            .font(.caption).foregroundColor(.secondary)
+                        Text("Default brain (personas without an override): \(ActiveBrain.displayName(ActiveBrain.defaultEntry()))")
+                            .font(.caption).foregroundColor(.secondary)
+                        Text("Switching in a call or chat changes this persona's brain for the next turn. Make default below changes the fallback for everyone else.")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
                     Text("Recommended — all three can see")
                         .font(.headline)
                     // v0.94.4: tier lineup — Pro Max-class
@@ -1405,7 +1418,7 @@ struct AboutSection: View {
             HStack {
                 Text("Brain")
                 Spacer()
-                Text(ActiveBrain.resolved()?.plainName ?? "None downloaded")
+                Text(ActiveBrain.displayName(ActiveBrain.nextTurnEntry()))
                     .foregroundColor(.secondary)
             }
             if !voiceLogLines.isEmpty {
