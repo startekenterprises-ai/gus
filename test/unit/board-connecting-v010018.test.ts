@@ -32,3 +32,12 @@ test("board top collapsible slim bar persisted",()=>{
   assert.ok(s.includes("Collapse board header"),f);
  }
 });
+test("board top drag-resize + hint, card filter kept",()=>{
+ for(const f of ["hosts/mac-app/Sources/GusApp/BoardView.swift","apps/ios/App/BoardView.swift"]){
+  const s=read(f);
+  assert.ok(s.includes("gus.board.topHeight"),f);
+  assert.ok(s.includes("gus-top-grip"),f);
+  assert.ok(s.includes("Cards filter"),f);
+  assert.ok(s.includes("drag edge to resize"),f);
+ }
+});

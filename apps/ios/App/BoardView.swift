@@ -423,7 +423,31 @@ enum BoardDisplay {
             store('gus.board.topCollapsed',now?'0':'1');
             topBar();
           });
-          bar.appendChild(label);bar.appendChild(btn);
+          var hint=document.createElement('span');hint.id='gus-top-hint';hint.textContent='Cards filter \u00B7 \u25B2 collapse \u00B7 drag edge to resize';
+          hint.style.cssText='font:400 11px system-ui;opacity:.75';
+          var grip=document.createElement('div');grip.id='gus-top-grip';
+          grip.title='Drag to resize board header height';
+          grip.setAttribute('aria-label','Drag to resize board header height');
+          grip.style.cssText='position:absolute;left:0;right:0;bottom:-4px;height:9px;cursor:ns-resize;touch-action:none';
+          grip.addEventListener('pointerdown',function(ev){
+            ev.preventDefault();ev.stopPropagation();
+            var startY=ev.clientY;
+            var startH=Number(read('gus.board.topHeight')||0)||0;
+            var tops=document.querySelectorAll('.gus-top-region');
+            var base=startH||Array.prototype.reduce.call(tops,function(a,el){return a+el.getBoundingClientRect().height;},0);
+            function move(e2){
+              var h=Math.max(0,Math.min(600,Math.round(base+(e2.clientY-startY))));
+              store('gus.board.topHeight',String(h));
+              if(h<=8){store('gus.board.topCollapsed','1');}
+              else{store('gus.board.topCollapsed','0');}
+              topBar();
+            }
+            function up(){document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',up,true);}
+            document.addEventListener('pointermove',move,true);
+            document.addEventListener('pointerup',up,true);
+          });
+          bar.style.position='sticky';
+          bar.appendChild(label);bar.appendChild(hint);bar.appendChild(btn);bar.appendChild(grip);
           document.body.insertBefore(bar,document.body.firstChild);
         }
         collapsed=read('gus.board.topCollapsed')==='1';
@@ -441,7 +465,11 @@ enum BoardDisplay {
           var sib=node.previousElementSibling;
           while(sib){
             if(sib.id!=='gus-top-bar'&&sib.id!=='gus-scroll-btns'){
+              sib.classList.add('gus-top-region');
               sib.classList.toggle('gus-top-hidden',collapsed);
+              var cap=Number(read('gus.board.topHeight')||0);
+              if(!collapsed&&cap>8){sib.style.maxHeight=cap+'px';sib.style.overflowY='auto';}
+              else{sib.style.maxHeight='';sib.style.overflowY='';}
             }
             sib=sib.previousElementSibling;
           }
