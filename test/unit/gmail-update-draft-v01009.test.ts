@@ -33,10 +33,10 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const DISCLOSURE = "Sent by GUS, my AI agent employee assistant, on my behalf.";
 
 test("version 0.100.21 build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.23"'));
+  assert.ok(read("package.json").includes('"version": "0.100.24"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.23;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 100;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.24;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 101;").length - 1, 8);
 });
 
 test("catalogs + guidance carry gmail_update_draft", () => {

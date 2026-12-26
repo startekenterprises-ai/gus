@@ -654,7 +654,12 @@ struct WatchDisplayBoardView: View {
     }
 
     private var board: some View {
-        VStack(spacing: 6) {
+        // v0.100.24 (Glenn screenshot): the board VStack
+        // overflowed — mode pills (Name/Message/…) pushed
+        // off the top, Keep-showing toggle collided with
+        // the page dots. Compact spacing, center yields,
+        // trailing room for the dots; pills stay visible.
+        VStack(spacing: 3) {
             // Mode pills (v0.92.20, Glenn): slideable
             // pill buttons at the top — NOT arrows.
             // The row scrolls horizontally, every label
@@ -700,24 +705,23 @@ struct WatchDisplayBoardView: View {
                     .minimumScaleFactor(0.7)
             }
 
-            Spacer()
             if mode == .image {
                 boardImage
             } else {
                 boardCenterText
             }
-            Spacer()
 
             // Keep-showing (v0.92.12): the jewelry case.
             // Honest copy — watchOS owns brightness.
-            VStack(spacing: 2) {
+            VStack(spacing: 1) {
                 Toggle("Keep showing", isOn: $model.boardAlwaysOn)
-                    .font(.caption2)
-                Text("Keeps the board front and full-contrast. watchOS still dims the screen on its own schedule — no app can force it bright. Uses more battery.")
+                    .font(.caption)
+                Text("Board stays front/full-contrast. watchOS still dims. Uses more battery.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
                 if let note = model.boardSessionNote {
                     Text(note)
@@ -736,6 +740,8 @@ struct WatchDisplayBoardView: View {
                 .controlSize(.small)
             }
         }
+        .padding(.leading, 4)
+        .padding(.trailing, 14)
         .sheet(isPresented: $editing) {
             VStack(spacing: 8) {
                 Text(mode.rawValue)
@@ -768,7 +774,9 @@ struct WatchDisplayBoardView: View {
         Text(boardText)
             .font(boardFont)
             .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.4)
+            .lineLimit(3)
+            .minimumScaleFactor(0.35)
+            .frame(maxWidth: .infinity, maxHeight: 92)
             .padding(.horizontal, 4)
             .foregroundStyle(boardForeground)
             .opacity(boardOpacity)
