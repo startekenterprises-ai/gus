@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-// v0.100.20 (Glenn field report): iPhone call menus split —
+// v0.100.21 (Glenn field report): iPhone call menus split —
 // vision menu had Look/Listen/Auto/Pin, no Quick/Balanced/
 // Detailed; Show-avatar menu had quality, no vision modes.
 // One unified component in both views, same order/labels.

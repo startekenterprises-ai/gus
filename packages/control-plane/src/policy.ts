@@ -836,7 +836,7 @@ export class PolicyStore {
     // board-internal, Shield-scanned + audit-receipted server-side,
     // allow in alpha loop mode (no external send/spend/delete).
     if (isBoardTool(tool)) {
-      const read = tool === "board_me" || tool === "board_list" || tool === "dispatch_list";
+      const read = tool === "board_me" || tool === "board_list" || tool === "board_loop_graph" || tool === "board_token_burn" || tool === "dispatch_list";
       return { action: "allow", effectiveClass: read ? "read" : "write",
         reason: read ? "board read — server-scoped to credential" : "board write — Shield-scanned, receipted, no external send" };
     }

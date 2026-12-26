@@ -1,5 +1,5 @@
 /**
- * v0.100.20 (Glenn field 2026-12-24): jump-to-latest missing on
+ * v0.100.21 (Glenn field 2026-12-24): jump-to-latest missing on
  * iPhone, silent ~2min then "Meta returned no text", version
  * buried, last tab not restored. Pins + mocked empty-text.
  */
@@ -15,13 +15,13 @@ import {
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-test("version 0.100.20 build 87 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.20"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.20"'));
+test("version 0.100.21 build 87 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.21"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.21"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.20;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 97;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.20"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.21;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 98;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.21"').length - 1, 2);
 });
 
 function provider(transport: ProviderTransport) {

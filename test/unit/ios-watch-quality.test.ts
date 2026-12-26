@@ -53,7 +53,7 @@ test("the setting: three tiers, persisted under gus.watch.quality, Balanced the 
   assert.match(qualityEnum, /case \.detailed: return "Detailed"/);
 });
 
-test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.20 crash caps)", () => {
+test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.21 crash caps)", () => {
   assert.match(qualityEnum, /case \.quick: return 448/);
   assert.match(qualityEnum, /case \.balanced: return 640/);
   assert.match(qualityEnum, /case \.detailed: return 768/);
@@ -171,7 +171,7 @@ test("the control lives where the user is: the call screen's Watch rows and a Se
   // on-device calls only (Core-mode Watch is untouched),
   // writing the one persisted preference.
   assert.match(callView, /private var watchQualityRow: some View/);
-  assert.match(callView, /private var unifiedCallControlsMenu: some View \{[\s\S]*?visionModeRow[\s\S]*?watchQualityRow/); // v0.100.20 unified menu, quality no longer gated
+  assert.match(callView, /private var unifiedCallControlsMenu: some View \{[\s\S]*?visionModeRow[\s\S]*?watchQualityRow/); // v0.100.21 unified menu, quality no longer gated
   const row = callView.slice(callView.indexOf("private var watchQualityRow"));
   assert.match(row, /Picker\("Look quality", selection: Binding\(/);
   assert.match(row, /get: \{ WatchQuality\.current \}/);

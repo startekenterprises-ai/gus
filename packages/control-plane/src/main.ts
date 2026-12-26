@@ -539,7 +539,7 @@ if (!existsSync(`${stateDir}/defcon.json`)) {
   writeDefcon(stateDir, DEFAULT_DEFCON, "v0.100.20-default");
   applyShieldPreset(stateDir, "open", "defcon5-default");
 }
-const boardService = new BoardService(boardClient);
+const boardService = new BoardService(boardClient, stateDir);
 const comm = new CommServer(socketPath, governor, jobs, {
   onRuntimeHello: () => host.onRuntimeHello(),
   onModelIssued: (jobId, text) => host.onModelIssued(jobId, text),

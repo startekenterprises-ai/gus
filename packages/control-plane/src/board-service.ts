@@ -11,12 +11,14 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { BoardClient, BoardNotConnected } from "./board.js";
 import {
-  advanceLoop, decideAllowance, eligibleForAccelerator, loadDefcon,
-  makeReceipt, rowFingerprint, type LoopState,
+  advanceLoop, aggregateTokenBurn, assessTokenBurn, buildLoopGraph,
+  decideAllowance, deriveLoopPlan, eligibleForAccelerator, loadDefcon,
+  loopDue, makeReceipt, renderLoopGraphText, renderTokenBurnText,
+  rowFingerprint, type LoopState,
 } from "./defcon.js";
 
 export const BOARD_TOOLS = [
-  "board_me", "board_list", "board_claim", "board_release", "board_post_update", "board_add_todo",
+  "board_me", "board_list", "board_claim", "board_release", "board_post_update", "board_add_todo", "board_loop_graph", "board_token_burn",
   "dispatch_list", "dispatch_ack", "dispatch_reply", "dispatch_done",
 ] as const;
 export const isBoardTool = (t: string) => (BOARD_TOOLS as readonly string[]).includes(t);
@@ -24,7 +26,7 @@ export const isBoardTool = (t: string) => (BOARD_TOOLS as readonly string[]).inc
 export interface BoardOutcome { ok: boolean; summary: string; refused?: boolean }
 
 export class BoardService {
-  constructor(private client: BoardClient) {}
+  constructor(private client: BoardClient, private stateDir = ".") {}
   async execute(_jobId: string, tool: string, args: Record<string, unknown>): Promise<BoardOutcome> {
     try {
       switch (tool) {
@@ -49,6 +51,20 @@ export class BoardService {
           if (!id || !text) return { ok: false, summary: "board_post_update refused: name id and text" };
           const rc = await this.client.postUpdate(id, text);
           return { ok: true, summary: `board_post_update #${id} posted. Shield=${rc.shieldVerdict ?? "?"} receipt=${rc.serverReceiptId ?? "?"}` };
+        }
+        case "board_loop_graph": {
+          const rows = await this.client.listRows({ status: String(args.status ?? "Active") });
+          const cfg = loadDefcon(this.stateDir);
+          return { ok: true, summary: renderLoopGraphText(buildLoopGraph(rows, cfg.defcon_level, cfg)) };
+        }
+        case "board_token_burn": {
+          let receipts: Array<Record<string, unknown>> = [];
+          try {
+            receipts = readFileSync(`${this.stateDir}/accelerator-receipts.jsonl`, "utf8")
+              .trim().split("\n").filter(Boolean).slice(-2000)
+              .map((l) => JSON.parse(l) as Record<string, unknown>);
+          } catch { /* no receipts yet */ }
+          return { ok: true, summary: renderTokenBurnText(aggregateTokenBurn(receipts as never)) };
         }
         case "dispatch_list": {
           const items = await this.client.listDispatch();
@@ -138,40 +154,106 @@ export function startDispatchPoller(opts: {
         state.seen.push(String(id));
         log(`dispatch ${id} acked+replied${HARMLESS.test(text) ? "+done (harmless status)" : " (left open for work)"}`);
       }
-      // v0.100.20 accelerator loop: DEFCON 5 directed rows are
-      // claimed, marked in-progress on the board, receipted with
-      // round counter; no-change fingerprint stops after 3 rounds.
-      // Completion/next-owner handoff is the brain's board_add_todo
-      // step — the loop never fakes finished work.
+      // v0.100.21 loops: ALL endeavors loop default ON,
+      // lightweight. P1 daily recurring; others weekly/event
+      // (change or due-soon fires early); BLOCKER/DECISION and
+      // hard-exception rows are approval-gated (check+receipt,
+      // no action). Board writes only for GUS/directed rows;
+      // every other row gets a cheap $0 receipt-only check, so
+      // looping everything never spams the board. Caps:
+      // max_steps_per_round, loop_max_rounds, no-change stop
+      // after 3, kill switch. Receipts carry loop_mode,
+      // cadence, next_loop_at, outcome (incl. no-change).
       const defcon = loadDefcon(opts.stateDir);
-      if (defcon.accelerator_enabled && !defcon.kill_switch) {
-        const rows = await opts.client.listRows({ status: "Active" });
+      if (defcon.accelerator_enabled && defcon.loop_default_on && !defcon.kill_switch) {
+        const rows = (await opts.client.listRows({ status: "Active" }))
+          .sort((a, b) => (a.priority ?? 9) - (b.priority ?? 9) || a.id - b.id);
         const loops: Record<string, LoopState> =
           ((state as unknown as Record<string, unknown>).loops as Record<string, LoopState>) ?? {};
         let steps = 0;
         for (const row of rows) {
           if (steps >= defcon.max_steps_per_round) break;
-          if (!eligibleForAccelerator(row, defcon.defcon_level)) continue;
-          const loop = advanceLoop(loops[String(row.id)], rowFingerprint(row));
-          loops[String(row.id)] = loop;
-          if (loop.stopped) { log(`accelerator #${row.id} stopped: no-change/cap round ${loop.round}`); continue; }
-          const decision = decideAllowance({ level: defcon.defcon_level, action: "board", boardToggle: true });
-          if (decision.shield_state !== "auto") continue;
+          const plan = deriveLoopPlan(row as never, defcon.defcon_level, defcon);
+          const prev = loops[String(row.id)];
+          const due = loopDue(row as never, plan, prev);
+          if (!due.due) {
+            if (!prev && plan.enabled && plan.mode === "event")
+              loops[String(row.id)] = { round: 0, fingerprint: rowFingerprint(row),
+                unchanged: 0, stopped: false, next_due_at: due.next_due_at };
+            continue;
+          }
           steps++;
-          if (row.claimed_by !== "GUS") await opts.client.claim([row.id]);
-          await opts.client.postUpdate(row.id,
-            `GUS in-progress (DEFCON ${defcon.defcon_level}, round ${loop.round}): ${row.next_todo ?? row.title}`);
+          const loop = advanceLoop(prev, rowFingerprint(row), defcon.loop_max_rounds);
+          loop.last_run_at = new Date().toISOString();
+          loop.next_due_at = due.next_due_at;
+          if (loop.stopped) loop.stopped_receipted = true;
+          loops[String(row.id)] = loop;
+          const gated = plan.mode === "approval-gated" || plan.shield_state === "never";
+          const decision = decideAllowance({ level: defcon.defcon_level,
+            action: "board", boardToggle: plan.may_write });
+          let note = gated
+            ? "approval-gated loop check; action waits for operator tap (hard gate)"
+            : plan.may_write && decision.shield_state === "auto"
+              ? "claimed + in-progress posted; completion via board_add_todo handoff"
+              : "loop check receipt only (not GUS-directed; no board write)";
+          if (loop.stopped) note = "loop stopped: no-change x3 or round cap; change re-arms";
+          else if (loop.unchanged > 0) note += `; no-change round ${loop.unchanged}/3`;
+          if (!gated && !loop.stopped && plan.may_write && decision.shield_state === "auto") {
+            if (row.claimed_by !== "GUS" && !row.claimed_by) await opts.client.claim([row.id]);
+            if (!row.claimed_by || row.claimed_by === "GUS")
+              await opts.client.postUpdate(row.id,
+                `GUS in-progress (DEFCON ${defcon.defcon_level}, loop ${plan.mode} round ${loop.round}): ${row.next_todo ?? row.title}`);
+          }
+          // Token monitoring: deterministic check first ($0, no
+          // model); model only on actionable rounds (brain work
+          // receipts its own usage). Assess today's burn for
+          // this endeavor; cap breach pauses + taps Glenn.
+          let tokensToday = 0, costToday = 0;
+          try {
+            const today = new Date().toISOString().slice(0, 10);
+            for (const l of readFileSync(`${opts.stateDir}/accelerator-receipts.jsonl`, "utf8").split("\n")) {
+              if (!l.trim()) continue;
+              const r = JSON.parse(l) as Record<string, unknown>;
+              if (r.endeavor_id === row.id && String(r.at ?? "").startsWith(today)) {
+                tokensToday += (Number(r.tokens_in) || 0) + (Number(r.tokens_out) || 0);
+                costToday += Number(r.cost_usd) || 0;
+              }
+            }
+          } catch { /* first receipt */ }
+          const actionable = !gated && !loop.stopped && loop.unchanged === 0;
+          const burn = assessTokenBurn({ tokensToday, costTodayUsd: costToday,
+            unchanged: loop.unchanged, progress: actionable, cfg: defcon });
+          if (burn.action === "tap-glenn-cap-breach" || burn.action === "pause") {
+            loop.next_due_at = new Date(Date.now()
+              + plan.cadence_minutes * burn.cadence_multiplier * 60000).toISOString();
+            loops[String(row.id)] = loop;
+            note = burn.reason;
+            log(`loop #${row.id} token ${burn.action}: ${burn.reason}`);
+          } else if (burn.cadence_multiplier > 1) {
+            loop.next_due_at = new Date(Date.now()
+              + plan.cadence_minutes * burn.cadence_multiplier * 60000).toISOString();
+            loops[String(row.id)] = loop;
+            note += `; token ROI: ${burn.reason}`;
+          }
           const receipt = makeReceipt({
-            endeavor_id: row.id, action_class: "board-accelerator",
+            endeavor_id: row.id,
+            action_class: gated ? "loop-approval-gated" : "loop-check",
             direction_ref: decision.authorization, defcon_level: defcon.defcon_level,
-            shield_state: decision.shield_state, loop_round: loop.round,
+            shield_state: gated ? "never" : decision.shield_state,
+            loop_round: loop.round, loop_mode: plan.mode,
+            loop_cadence_minutes: plan.cadence_minutes,
+            next_loop_at: loop.next_due_at ?? due.next_due_at, loop_outcome: due.outcome,
             nudge_cadence_minutes: defcon.nudge_cadence_minutes,
             next_nudge_at: new Date(Date.now() + defcon.nudge_cadence_minutes * 60000).toISOString(),
-            next_owner_proposal: row.todo_owner ?? null,
-            note: "claimed + in-progress posted; completion via board_add_todo handoff",
+            next_owner_proposal: row.todo_owner ?? null, note,
+            model: null, tokens_in: 0, tokens_out: 0, cost_usd: 0,
+            free_tier: true, token_action: burn.action,
+            round_outcome: burn.action === "tap-glenn-cap-breach" ? "paused-cap"
+              : gated ? "gated" : loop.stopped ? "stopped"
+              : loop.unchanged > 0 ? "no-change" : "actionable",
           });
           try { appendFileSync(`${opts.stateDir}/accelerator-receipts.jsonl`, JSON.stringify(receipt) + "\n"); } catch { /* log below */ }
-          log(`accelerator #${row.id} round ${loop.round} claimed+in-progress receipted`);
+          log(`loop #${row.id} ${plan.mode} round ${loop.round} ${due.outcome}${loop.stopped ? " stopped" : ""} receipted`);
         }
         (state as unknown as Record<string, unknown>).loops = loops;
       }

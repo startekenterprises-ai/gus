@@ -60,6 +60,10 @@ export interface BoardRow {
   shield_verdict?: string | null;
   last_scan_at?: string | null;
   loop_round?: number;
+  /** v0.100.21 loop fields; absent = loop default ON. */
+  loop_enabled?: boolean;
+  loop_mode?: string;
+  loop_cadence_minutes?: number;
 }
 
 export interface BoardWriteReceipt {

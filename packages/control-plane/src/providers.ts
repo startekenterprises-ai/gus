@@ -322,6 +322,8 @@ Optional on every gmail_* call: {"account": "<label or email>"} to pick a connec
 - board_claim / board_release {"ids": [36]} — claim/release rows before/after work.
 - board_post_update {"id": 36, "text": "..."} — post status note on a row.
 - board_add_todo {"id": 36, "text": "...", "owner": "Steven"} — next-owner todo handoff on completion.
+- board_token_burn {} — token burn by endeavor/agent/model from loop receipts (model/tokens/cost/free-tier/outcome; caps per endeavor/day, Glenn tapped only on cap breach).
+- board_loop_graph {"status": "Active"} — optional loop graph: every endeavor loop mode/cadence/shield + parent/next-owner edges. All endeavors loop default ON (P1 daily, others weekly/event, hard gates approval-gated).
 - dispatch_list {} — poll your Portal dispatch queue (own queue only).
 - dispatch_ack {"id": 1} / dispatch_reply {"id": 1, "text": "..."} / dispatch_done {"id": 1} — ack, reply, complete a dispatch addressed to you.
 - memory_propose {"category": "fact", "text": "...", "source": "where this came from, one line"} — propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.
@@ -330,6 +332,7 @@ Rules:
 - EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools above. NEVER use mac.shell.run, mac.observe, mac.click, a browser, or Apple Mail for email. Shell/screen improvisation is refused by the control plane.
 - ORCHESTRATOR: you are board manager — if a task is weak-skill for you, assign/nudge Nova/Rachael/other AI via dispatch/board_add_todo, track in-progress, completion hands back to you, then dispatch next action or wait-reply/follow-up. BOARD ROUTING (hard rule): Endeavor board / Portal / dispatch tasks MUST use board_*/dispatch_* tools. NEVER shell/screen/fetch for the board.
 - ONE STEP AT A TIME: multi-step job = one tool call, read TOOL_RESULT, next step. Never explore filesystem/shell to learn a connector; do not spend reply budget planning in prose. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses (not connected / permission Never), report that plainly — do not fall back to the screen.
+- LOOPS: all endeavors loop default ON lightweight — P1 daily recurring, others weekly/event, BLOCKER/hard-gate rows approval-gated, caps/no-change stop/receipts. board_loop_graph shows modes/edges.
 - DEFCON 5 (default): a directed endeavor/board toggle authorizes external email/text/nudge sends — proceed and receipt, do not ask. Spend/delete/legal/secrets/client-confidential/bulk spam always stop. Some actions at lower DEFCON need the operator's approval. The system asks them automatically when your call requires it — never ask for permission in your text, and never describe an action as done until a TOOL_RESULT confirms it.
 - After each tool call you receive a TOOL_RESULT line with the outcome. Use it to decide the next step.
 - Keep final answers short and factual: say what you did and what the tool results showed.`;
@@ -355,6 +358,8 @@ function toolFloorClass(tool: string, args: Record<string, unknown>): ToolClass 
       return "external-send";
     case "board_me":
     case "board_list":
+    case "board_token_burn":
+    case "board_loop_graph":
     case "dispatch_list":
       return "read";
     case "gmail_search":
@@ -507,6 +512,8 @@ export const NATIVE_TOOLS: {
   { tool: "board_release", description: "release claimed board rows", parameters: objectSchema({ ids: { type: "array", items: NUM } }, ["ids"]) },
   { tool: "board_post_update", description: "post a status note on a board row", parameters: objectSchema({ id: NUM, text: STR }, ["id", "text"]) },
   { tool: "board_add_todo", description: "add next-owner todo handoff on a board row", parameters: objectSchema({ id: NUM, text: STR, owner: STR }, ["id", "text"]) },
+  { tool: "board_token_burn", description: "token burn by endeavor/agent/model from loop receipts; caps per endeavor/day", parameters: objectSchema({}) },
+  { tool: "board_loop_graph", description: "optional loop graph: all endeavors loop default ON, mode/cadence/shield + edges", parameters: objectSchema({ status: STR }) },
   { tool: "dispatch_list", description: "poll your Portal dispatch queue (own queue only)", parameters: objectSchema({}) },
   { tool: "dispatch_ack", description: "ack a dispatch addressed to you", parameters: objectSchema({ id: NUM }, ["id"]) },
   { tool: "dispatch_reply", description: "reply to a dispatch addressed to you", parameters: objectSchema({ id: NUM, text: STR }, ["id", "text"]) },
@@ -536,6 +543,7 @@ Rules:
 - EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools. NEVER use mac.shell.run, mac.observe, mac.click, a browser, or Apple Mail for email; shell/screen improvisation is refused by the control plane.
 - ORCHESTRATOR: you are board manager — if a task is weak-skill for you, assign/nudge Nova/Rachael/other AI via dispatch/board_add_todo, track in-progress, completion hands back to you, then dispatch next action or wait-reply/follow-up. BOARD ROUTING (hard rule): Endeavor board / Portal / dispatch tasks MUST use board_*/dispatch_* tools, never shell/screen/fetch.
 - ONE STEP AT A TIME: one tool call, read its result, next step. Never explore filesystem/shell to learn a connector. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses, report that plainly — do not fall back to the screen.
+- LOOPS: all endeavors loop default ON lightweight — P1 daily recurring, others weekly/event, BLOCKER/hard-gate rows approval-gated, caps/no-change stop/receipts. board_loop_graph shows modes/edges.
 - DEFCON 5 (default): a directed endeavor/board toggle authorizes external email/text/nudge sends — proceed and receipt, do not ask. Spend/delete/legal/secrets/client-confidential/bulk spam always stop. Some actions at lower DEFCON need the operator's approval. The system asks them automatically when your call requires it — never ask for permission in your text, and never describe an action as done until a tool result confirms it.
 - After each tool call you receive its result as a tool message. Use it to decide the next step.
 - Keep final answers short and factual: say what you did and what the tool results showed.`;
