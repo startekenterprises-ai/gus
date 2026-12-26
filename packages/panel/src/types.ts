@@ -1008,6 +1008,8 @@ export interface PanelBackend {
   /** v0.100.4: Gmail accounts — list, add (fields straight to
    *  vault), test, permissions, default, disconnect one/all. */
   gmailAccounts?(): PanelGmailAccountsData;
+  gmailSignature?(): { enabled: boolean; text: string; url: string };
+  setGmailSignature?(input: { enabled: boolean; text: string; url: string }): Promise<PanelActionResult>;
   gmailAddAccount?(input: { label: string; email: string; clientId: string;
     clientSecret: string; refreshToken: string; makeDefault: boolean }): Promise<PanelActionResult>;
   gmailTestAccount?(id: string): Promise<PanelActionResult>;

@@ -73,6 +73,7 @@ import {
   GmailAccountStore, GmailDirectory, GmailService, HttpGmailTransport,
   GMAIL_HARD_LINES, GMAIL_OAUTH_SECRET, defaultGmailPermissions,
   gmailAccountId, gmailCredentialHealth, gmailVaultNameFor, runGmailAdmin,
+  loadGmailSignature, writeGmailSignature,
 } from "./gmail.js";
 import { GmailOAuthFlow, GMAIL_OAUTH_CLIENT_SECRET, validateOAuthClientSecret } from "./gmail-oauth.js";
 import { cleanupBatchRecord, GmailCleanupManifestStore, runGmailCleanupAdmin } from "./gmail-cleanup.js";
@@ -366,6 +367,7 @@ const gmail = new GmailService(new HttpGmailTransport(vault), {
   directory: gmailDirectory,
   shield: shieldGate,
   vault,
+  signature: () => loadGmailSignature(`${stateDir}/gmail-signature.json`),
   accounts: gmailAccounts,
   transportForAccount: (account) => new HttpGmailTransport(vault, undefined, account.vaultName),
 });
@@ -1212,6 +1214,13 @@ const panelBackend: PanelBackend = {
   // fields go straight into the vault and are never echoed,
   // logged, or shown back. Disconnect removes that account's
   // vault entry and leaves a receipt line (names only).
+  gmailSignature: () => loadGmailSignature(`${stateDir}/gmail-signature.json`),
+  setGmailSignature: async (input) => {
+    const clean = writeGmailSignature(`${stateDir}/gmail-signature.json`, input);
+    return { ok: true, detail: clean.enabled
+      ? `Sent-by-GUS signature ON: ${clean.text} ${clean.url} — added on directed sends, never bulk over 20.`
+      : "Sent-by-GUS signature OFF." };
+  },
   gmailAccounts: () => {
     const data = gmailAccounts.load();
     return {

@@ -984,6 +984,17 @@ export class PanelServer {
     // v0.100.4 Gmail accounts (operator tier only — none of these
     // paths is on the device surface). Setup fields go straight
     // to the vault in the backend; nothing echoes a value back.
+    if (method === "GET" && path === "/api/gmail/signature") {
+      if (!this.backend.gmailSignature) return json(501, { ok: false, detail: "Gmail signature isn't wired in this deployment." });
+      return json(200, this.backend.gmailSignature());
+    }
+    if (method === "POST" && path === "/api/gmail/signature") {
+      const body = await this.readJson(req);
+      if (!this.backend.setGmailSignature) return json(501, { ok: false, detail: "Gmail signature isn't wired in this deployment." });
+      const result = await this.backend.setGmailSignature({
+        enabled: body.enabled !== false, text: String(body.text ?? ""), url: String(body.url ?? "") });
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "GET" && path === "/api/gmail/accounts") {
       if (!this.backend.gmailAccounts) return json(501, { ok: false, detail: "Gmail accounts aren't wired in this deployment." });
       return json(200, this.backend.gmailAccounts());

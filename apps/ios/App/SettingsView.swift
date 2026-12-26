@@ -1130,7 +1130,7 @@ struct SettingsView: View {
                         Text("2 Zero-trust").tag(2)
                         Text("1 Locked").tag(1)
                     }
-                    Text("DEFCON 5: directed endeavors and board toggles authorize GUS to act and send, receipted as GUS. Spend/delete/legal/secrets/client data/bulk spam always stop. All endeavors loop by default: P1 daily, others weekly/event, hard gates approval-gated, receipted.")
+                    Text("DEFCON 5: directed endeavors and board toggles authorize GUS to act and send, receipted as GUS. Spend/delete/legal/secrets/client data/bulk spam always stop. All endeavors loop by default: P1 daily, others weekly/event, hard gates approval-gated, receipted. Sent-by-GUS signature links to startekenterprises.com/gus; edit it in Mac Settings > Connectors > Gmail.")
                         .font(.caption).foregroundColor(.secondary)
                     if boardEnabled {
                         Toggle("Wrap notes", isOn: $boardWrapNotes)

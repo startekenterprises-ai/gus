@@ -38,6 +38,38 @@ import type { VaultBroker } from "@gus/vault";
 
 // ------------------------------------------------------------------ types
 
+export interface GmailSignatureConfig { enabled: boolean; text: string; url: string; }
+export const DEFAULT_GMAIL_SIGNATURE: GmailSignatureConfig = {
+  enabled: true,
+  text: "Sent by GUS, my AI agent employee assistant, on my behalf. Learn more / get GUS:",
+  url: "https://startekenterprises.com/gus",
+};
+export function gmailSignatureLine(cfg: GmailSignatureConfig = DEFAULT_GMAIL_SIGNATURE): string {
+  return `${cfg.text.trim()} ${cfg.url.trim()}`.trim();
+}
+export function loadGmailSignature(path: string): GmailSignatureConfig {
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf8")) as Partial<GmailSignatureConfig>;
+    return {
+      enabled: raw.enabled !== false,
+      text: typeof raw.text === "string" && raw.text.trim() ? raw.text.trim() : DEFAULT_GMAIL_SIGNATURE.text,
+      url: typeof raw.url === "string" && /^https:\/\//.test(raw.url) ? raw.url.trim() : DEFAULT_GMAIL_SIGNATURE.url,
+    };
+  } catch { return { ...DEFAULT_GMAIL_SIGNATURE }; }
+}
+export function writeGmailSignature(path: string, cfg: GmailSignatureConfig): GmailSignatureConfig {
+  const clean = { enabled: cfg.enabled !== false, text: cfg.text.trim() || DEFAULT_GMAIL_SIGNATURE.text,
+    url: /^https:\/\//.test(cfg.url.trim()) ? cfg.url.trim() : DEFAULT_GMAIL_SIGNATURE.url };
+  writeFileSync(path, JSON.stringify(clean, null, 2) + "\n", { mode: 0o600 }); chmodSync(path, 0o600);
+  return clean;
+}
+export function withGmailSignature(body: string, cfg: GmailSignatureConfig, recipientCount = 1): string {
+  if (!cfg.enabled || recipientCount > 20) return body;
+  const line = gmailSignatureLine(cfg);
+  if (body.includes(line) || body.includes(cfg.url)) return body;
+  return `${body.trimEnd()}\n\n${line}\n`;
+}
+
 export interface GmailMessageSummary {
   id: string;
   threadId: string;
@@ -263,7 +295,8 @@ export function appendToRawMessage(raw: string, appendText: string): string {
   if (headEnd < 0) throw new Error("raw message has no header/body separator");
   const headers = raw.slice(0, headEnd);
   const body = raw.slice(headEnd + sep.length);
-  const esc = appendText.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = appendText.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/(https:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
   let touched = 0;
   const editPart = (head: string, partBody: string): string => {
     const ctype = /^content-type:\s*([^;\r\n]+)(.*)$/im.exec(head);
@@ -858,6 +891,7 @@ export class GmailService {
       vault?: VaultBroker;
       /** v0.100.4 multi-account: registry + per-account transport
        *  factory. Absent = the legacy single-account pack. */
+      signature?: GmailSignatureConfig | (() => GmailSignatureConfig);
       accounts?: GmailAccountStore;
       transportForAccount?: (account: GmailAccount) => GmailTransport;
     },
@@ -894,7 +928,7 @@ export class GmailService {
         }
         const inner = new GmailService(
           this.opts.transportForAccount?.(account) ?? this.transport,
-          { directory: this.opts.directory, shield: this.opts.shield, vault: this.opts.vault });
+          { directory: this.opts.directory, shield: this.opts.shield, vault: this.opts.vault, signature: this.opts.signature });
         const r = await inner.execute(jobId, tool, args);
         return { ...r, summary: `[Gmail account: ${account.label}${account.email ? ` <${account.email}>` : ""}] ${r.summary}` };
       }
@@ -1036,6 +1070,14 @@ export class GmailService {
     return null;
   }
 
+  private signature(): GmailSignatureConfig {
+    const s = this.opts.signature;
+    return (typeof s === "function" ? s() : s) ?? { ...DEFAULT_GMAIL_SIGNATURE, enabled: false };
+  }
+  private signed(out: GmailOutgoing): GmailOutgoing {
+    return { ...out, body: withGmailSignature(out.body, this.signature(), out.to.length + (out.cc?.length ?? 0) + (out.bcc?.length ?? 0)) };
+  }
+
   private outgoingFrom(args: Record<string, unknown>): GmailOutgoing | string {
     const to = gmailRecipients(args);
     if (to.length === 0) return "no recipients named (arg `to`)";
@@ -1048,7 +1090,8 @@ export class GmailService {
   }
 
   private async draft(args: Record<string, unknown>): Promise<GmailOutcome> {
-    const out = this.outgoingFrom(args);
+    const rawOut = this.outgoingFrom(args);
+    const out = typeof rawOut === "string" ? rawOut : this.signed(rawOut);
     if (typeof out === "string") return { ok: false, refused: true, summary: `gmail_draft failed loudly: ${out}` };
     const refusal = this.guardOutbound(out.subject, out.body);
     if (refusal) return { ok: false, refused: true, summary: `gmail_draft ${refusal.replace("nothing was sent", "no draft was created")}` };
@@ -1101,6 +1144,19 @@ export class GmailService {
       return { ok: false, refused: true,
         summary: `gmail_send_draft refused: draft ${draftId} is addressed to ${actual.join(", ") || "(nobody)"}, not the named ${named.join(", ")} — nothing was sent` };
     }
+    const sig = this.signature();
+    if (sig.enabled && actual.length <= 20 && !draft.body.includes(sig.url)) {
+      try {
+        if (draft.attachments?.length || draft.hasHtml) await this.transport.appendDraftRaw(draftId, gmailSignatureLine(sig));
+        else await this.transport.updateDraft(draftId, { to: draft.to, cc: draft.cc, bcc: draft.bcc,
+          subject: draft.subject, body: withGmailSignature(draft.body, sig, actual.length), threadId: draft.threadId });
+        const edited = await this.transport.getDraft(draftId);
+        if (!edited?.body.includes(sig.url)) throw new Error("signature append could not be verified");
+        draft.body = edited.body;
+      } catch (e) {
+        return { ok: false, refused: true, summary: `gmail_send_draft refused: could not add the sent-by-GUS signature safely (${e instanceof Error ? e.message : String(e)}) — nothing was sent` };
+      }
+    }
     const refusal = this.guardOutbound(draft.subject, draft.body);
     if (refusal) return { ok: false, refused: true, summary: `gmail_send_draft ${refusal}` };
     const { messageId, threadId } = await this.transport.sendDraft(draftId);
@@ -1127,7 +1183,9 @@ export class GmailService {
   private async updateDraft(jobId: string, args: Record<string, unknown>): Promise<GmailOutcome> {
     const draftId = String(args.draftId ?? "");
     if (!draftId) return { ok: false, refused: true, summary: "gmail_update_draft failed loudly: no draftId named — list drafts with gmail_list_drafts first" };
-    const appendText = typeof args.appendText === "string" ? args.appendText : undefined;
+    let appendText = typeof args.appendText === "string" ? args.appendText : undefined;
+    if (appendText && /sent by gus/i.test(appendText) && this.signature().enabled)
+      appendText = gmailSignatureLine(this.signature());
     const replaceBody = typeof args.body === "string" ? args.body : undefined;
     const newSubject = typeof args.subject === "string" ? args.subject : undefined;
     if (appendText !== undefined && replaceBody !== undefined) {
@@ -1194,7 +1252,8 @@ export class GmailService {
   }
 
   private async send(args: Record<string, unknown>): Promise<GmailOutcome> {
-    const out = this.outgoingFrom(args);
+    const rawOut = this.outgoingFrom(args);
+    const out = typeof rawOut === "string" ? rawOut : this.signed(rawOut);
     if (typeof out === "string") return { ok: false, refused: true, summary: `gmail_send failed loudly: ${out}` };
     const refusal = this.guardOutbound(out.subject, out.body);
     if (refusal) return { ok: false, refused: true, summary: `gmail_send ${refusal}` };
@@ -1216,7 +1275,7 @@ export class GmailService {
     const original = await this.transport.get(originalId);
     if (!original) return { ok: false, refused: true, summary: `gmail_reply failed loudly: no message with id ${originalId}` };
     const to = gmailRecipients(args);
-    const out: GmailOutgoing = {
+    const out: GmailOutgoing = this.signed({
       to: to.length > 0 ? to : [original.from],
       subject:
         typeof args.subject === "string" && args.subject
@@ -1226,7 +1285,7 @@ export class GmailService {
             : `Re: ${original.subject}`,
       body: String(args.body ?? ""),
       threadId: original.threadId,
-    };
+    });
     const refusal = this.guardOutbound(out.subject, out.body);
     if (refusal) return { ok: false, refused: true, summary: `gmail_reply ${refusal}` };
     const { messageId, threadId } = await this.transport.send(out);

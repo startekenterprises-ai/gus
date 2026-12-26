@@ -616,6 +616,12 @@ struct PanelGmailAccounts: Decodable {
     }
 }
 
+struct PanelGmailSignature: Decodable {
+    var enabled: Bool
+    var text: String
+    var url: String
+}
+
 /// The settings detail (GET /api/settings-detail, v0.8): what the
 /// status summary only counts — the Mac jail's contents and the
 /// named delegates. Read-only in this release.

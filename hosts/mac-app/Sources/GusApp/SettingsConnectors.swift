@@ -1074,6 +1074,14 @@ struct GmailSection: View {
                 }
             }
             accountsList
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("Sent-by-GUS signature with signup link", isOn: $model.gmailSignatureEnabled)
+                TextField("Signature text", text: $model.gmailSignatureText)
+                TextField("Signup link", text: $model.gmailSignatureUrl)
+                Button("Save signature") { model.gmailSaveSignature() }
+                Text("Added by default on directed sends and replies, plain and HTML. Never on bulk mail over 20 recipients.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
             if model.gmailShowSetup {
                 MacPermissionPreflight()
                 GmailSetupForm(model: model)

@@ -239,6 +239,9 @@ final class SettingsModel: ObservableObject {
     // Setup drafts are cleared the moment they are sent to the
     // vault; they are never stored or shown back.
     @Published var gmail: PanelGmailAccounts?
+    @Published var gmailSignatureEnabled = true
+    @Published var gmailSignatureText = "Sent by GUS, my AI agent employee assistant, on my behalf. Learn more / get GUS:"
+    @Published var gmailSignatureUrl = "https://startekenterprises.com/gus"
     @Published var gmailLabel = ""
     @Published var gmailEmail = ""
     @Published var gmailClientId = ""
@@ -460,6 +463,15 @@ final class SettingsModel: ObservableObject {
                 }
             }
         }
+        client.get("/api/gmail/signature", as: PanelGmailSignature.self) { [weak self] result in
+            DispatchQueue.main.async {
+                if case .success(let s) = result {
+                    self?.gmailSignatureEnabled = s.enabled
+                    self?.gmailSignatureText = s.text
+                    self?.gmailSignatureUrl = s.url
+                }
+            }
+        }
         client.get("/api/gmail/accounts", as: PanelGmailAccounts.self) { [weak self] result in
             DispatchQueue.main.async {
                 if case .success(let g) = result { self?.gmail = g }
@@ -674,6 +686,14 @@ final class SettingsModel: ObservableObject {
     }
 
     // MARK: Gmail accounts (v0.100.4)
+
+    func gmailSaveSignature() {
+        act("/api/gmail/signature", body: [
+            "enabled": gmailSignatureEnabled,
+            "text": gmailSignatureText.trimmingCharacters(in: .whitespacesAndNewlines),
+            "url": gmailSignatureUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+        ])
+    }
 
     func gmailAddAccount() {
         let body: [String: Any] = [
