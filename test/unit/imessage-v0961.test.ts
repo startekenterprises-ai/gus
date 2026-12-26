@@ -98,9 +98,9 @@ test("surfaces pin connected status, test send, receipts, demo line", () => {
   assert.ok(!/Andrew|Kleinman/.test(read("packages/control-plane/src/imessage.ts")));
 });
 
-test("version 0.100.17", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.17"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.17"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.17"').length - 1, 2);
+test("version 0.100.18", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.18"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.18"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.18;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.18"').length - 1, 2);
 });

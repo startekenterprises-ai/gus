@@ -1,5 +1,5 @@
 /**
- * v0.100.17 "findable" (Glenn 2026-12-24): Watch avatar-first
+ * v0.100.18 "findable" (Glenn 2026-12-24): Watch avatar-first
  * no-text screen, mic push-to-talk (mute preserved in-call),
  * phone-call captions auto-show on wrist, Watch version
  * footer, Keep-showing text wraps; Mac app permissions in
@@ -14,11 +14,11 @@ import { readFileSync } from "node:fs";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.17 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.17"'));
+test("version 0.100.18 in every spot, build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.18"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 94;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.18;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 95;").length - 1, 8);
 });
 
 test("watch first screen: avatar + 3 buttons, no idle text", () => {

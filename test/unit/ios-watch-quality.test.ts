@@ -53,7 +53,7 @@ test("the setting: three tiers, persisted under gus.watch.quality, Balanced the 
   assert.match(qualityEnum, /case \.detailed: return "Detailed"/);
 });
 
-test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.17 crash caps)", () => {
+test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.18 crash caps)", () => {
   assert.match(qualityEnum, /case \.quick: return 448/);
   assert.match(qualityEnum, /case \.balanced: return 640/);
   assert.match(qualityEnum, /case \.detailed: return 768/);

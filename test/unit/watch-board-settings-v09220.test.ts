@@ -72,10 +72,10 @@ test("Settings: search top, version pinned, X not Save, rooms (v0.93.8)", () => 
   assert.equal((settings.match(/GUS v\\\(bundleVersion\)/g) ?? []).length, 1);
 });
 
-test("version 0.100.17 in every spot", () => {
+test("version 0.100.18 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.100\.17/, p);
+    assert.match(read(p), /0\.100\.18/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.17;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.18;/g) ?? []).length, 8);
 });

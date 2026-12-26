@@ -215,7 +215,7 @@ enum BoardDisplay {
         h.classList.toggle('gus-scrollbars',!!cfg.scrollbar);
         h.classList.toggle('gus-sticky',!!cfg.sticky);
         h.classList.add('gus-cols');
-        style();clamp();columns();buttons();
+        style();clamp();columns();buttons();topBar();
       }
       window.__gusBoardDisplay=apply;
       function style(){
@@ -244,6 +244,9 @@ enum BoardDisplay {
         '.gus-resize-handle{position:absolute;right:-5px;top:0;width:10px;height:100%;min-height:24px;cursor:col-resize;touch-action:none;z-index:6}',
         '.gus-resize-handle:hover{background:rgba(77,163,255,.45)}',
         'table.gus-measuring td,table.gus-measuring th{white-space:nowrap!important}',
+        '#gus-top-bar{position:sticky;top:0;z-index:2147483001;display:flex;align-items:center;gap:10px;padding:6px 12px;background:rgba(20,24,38,.96);color:#fff;font:600 13px system-ui}',
+        '#gus-top-bar button{margin-left:auto;width:34px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;cursor:pointer;font-size:15px}',
+        '.gus-top-hidden{display:none!important}',
         '#gus-scroll-btns{position:fixed;right:14px;bottom:54px;z-index:2147483000;display:flex;gap:6px}',
         '#gus-scroll-btns button{width:40px;height:40px;border-radius:20px;border:1px solid rgba(140,140,140,.6);background:rgba(30,30,30,.82);color:#fff;font-size:17px;cursor:pointer}'
         ].join('\n');
@@ -405,6 +408,45 @@ enum BoardDisplay {
             addHandle(table,cell,index,key,name);
           });
         });
+      }
+      function topBar(){
+        var table=document.querySelector('table');
+        if(!table||!document.body)return;
+        var bar=document.getElementById('gus-top-bar');
+        var collapsed=read('gus.board.topCollapsed')==='1';
+        if(!bar){
+          bar=document.createElement('div');bar.id='gus-top-bar';
+          var label=document.createElement('span');label.id='gus-top-label';
+          var btn=document.createElement('button');btn.type='button';btn.id='gus-top-toggle';
+          btn.addEventListener('click',function(){
+            var now=read('gus.board.topCollapsed')==='1';
+            store('gus.board.topCollapsed',now?'0':'1');
+            topBar();
+          });
+          bar.appendChild(label);bar.appendChild(btn);
+          document.body.insertBefore(bar,document.body.firstChild);
+        }
+        collapsed=read('gus.board.topCollapsed')==='1';
+        var rows=Math.max(0,document.querySelectorAll('table tr').length-1);
+        var labelEl=document.getElementById('gus-top-label');
+        if(labelEl)labelEl.textContent='Endeavor board · '+rows+' rows';
+        var btnEl=document.getElementById('gus-top-toggle');
+        if(btnEl){btnEl.textContent=collapsed?'\u25BC':'\u25B2';btnEl.title=collapsed?'Expand board header':'Collapse board header';btnEl.setAttribute('aria-label',btnEl.title);btnEl.setAttribute('aria-expanded',String(!collapsed));}
+        // Everything above the board table (ops cards,
+        // search, views, columns, reparent header) is the
+        // collapsible top: walk ancestors of the table and
+        // mark preceding siblings, presentation only.
+        var node=table;
+        while(node&&node!==document.body){
+          var sib=node.previousElementSibling;
+          while(sib){
+            if(sib.id!=='gus-top-bar'&&sib.id!=='gus-scroll-btns'){
+              sib.classList.toggle('gus-top-hidden',collapsed);
+            }
+            sib=sib.previousElementSibling;
+          }
+          node=node.parentElement;
+        }
       }
       function widest(){
         var best=document.scrollingElement,bestOver=0;
@@ -1149,7 +1191,90 @@ struct BoardWebPage: View {
     }
 }
 
-struct BoardWebView: UIViewRepresentable {
+
+/// Board connecting state (v0.100.18, Glenn screenshot
+/// 2026-12-25 23:32): first launch/login showed a dark
+/// blank Portal landing page during the connect delay.
+/// Pure SwiftUI overlay — NO WebGL/canvas (Glenn's Mac is
+/// OpenCore Legacy Patcher; WebKit WebGL is broken there,
+/// Firefox only). Fades out when board content loads;
+/// stalls past ~15s get Retry + Open in Safari, and the
+/// sign-in page is always reachable via "Show page".
+enum BoardLoadState: Equatable {
+    case connecting
+    case ready
+    case stalled
+}
+
+struct BoardConnectingOverlay: View {
+    let state: BoardLoadState
+    let urlString: String
+    var onRetry: () -> Void
+    var onShowPage: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var spin = false
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.04, green: 0.06, blue: 0.11)
+                .ignoresSafeArea()
+            VStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.15), lineWidth: 3)
+                        .frame(width: 72, height: 72)
+                    Circle()
+                        .trim(from: 0, to: 0.72)
+                        .stroke(Color(red: 0.85, green: 0.72, blue: 0.42),
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .frame(width: 72, height: 72)
+                        .rotationEffect(.degrees(spin ? 360 : 0))
+                    Image(systemName: "list.bullet.rectangle")
+                        .font(.system(size: 28))
+                        .foregroundColor(.white)
+                        .scaleEffect(pulse ? 1.08 : 0.96)
+                }
+                Text(state == .stalled
+                     ? "Still connecting to Endeavor board…"
+                     : "Connecting to Endeavor board…")
+                    .font(.headline).foregroundColor(.white)
+                Text(state == .stalled
+                     ? "The board is taking a while. Retry, open it in your browser, or show the sign-in page."
+                     : "Signing in and loading your endeavors.")
+                    .font(.caption).foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
+                HStack(spacing: 12) {
+                    if state == .stalled {
+                        Button("Retry") { onRetry() }
+                            .buttonStyle(.borderedProminent)
+                        if let url = URL(string: urlString) {
+                            Link("Open in Safari", destination: url)
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                    Button("Show page") { onShowPage() }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .padding(24)
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.1).repeatForever(autoreverses: false)) {
+                spin = true
+            }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Connecting to Endeavor board")
+    }
+}
+
+struct BoardWebView: View {
     let urlString: String
     var reloadToken: Int = 0
     var desktopSite: Bool = false
@@ -1159,6 +1284,58 @@ struct BoardWebView: UIViewRepresentable {
     var stickyFirstColumn: Bool = true
     var columnPreset: String = "readable"
     var columnReset: String = ""
+    @State private var loadState: BoardLoadState = .connecting
+    @State private var attempt = 0
+    @State private var dismissed = false
+
+    var body: some View {
+        ZStack {
+            BoardWebViewRepresentable(
+                urlString: urlString,
+                reloadToken: reloadToken + attempt * 100000,
+                desktopSite: desktopSite, wrapNotes: wrapNotes,
+                rowHeight: rowHeight, alwaysScrollbar: alwaysScrollbar,
+                stickyFirstColumn: stickyFirstColumn,
+                columnPreset: columnPreset, columnReset: columnReset,
+                onLoadState: { loadState = $0 })
+            if loadState != .ready && !dismissed {
+                BoardConnectingOverlay(
+                    state: loadState, urlString: urlString,
+                    onRetry: {
+                        dismissed = false
+                        loadState = .connecting
+                        attempt += 1
+                    },
+                    onShowPage: { dismissed = true })
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.35), value: loadState)
+        .animation(.easeOut(duration: 0.35), value: dismissed)
+        .task(id: attempt) {
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if !Task.isCancelled && loadState == .connecting {
+                loadState = .stalled
+            }
+        }
+        .onChange(of: urlString) { _ in
+            dismissed = false
+            loadState = .connecting
+        }
+    }
+}
+
+struct BoardWebViewRepresentable: UIViewRepresentable {
+    let urlString: String
+    var reloadToken: Int = 0
+    var desktopSite: Bool = false
+    var wrapNotes: Bool = true
+    var rowHeight: String = "compact"
+    var alwaysScrollbar: Bool = true
+    var stickyFirstColumn: Bool = true
+    var columnPreset: String = "readable"
+    var columnReset: String = ""
+    var onLoadState: (BoardLoadState) -> Void = { _ in }
 
     private var displayKey: String {
         "\(wrapNotes)|\(rowHeight)|\(alwaysScrollbar)|\(stickyFirstColumn)"
@@ -1176,7 +1353,9 @@ struct BoardWebView: UIViewRepresentable {
         + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
         + "Version/18.0 Safari/605.1.15"
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        var onLoadState: (BoardLoadState) -> Void = { _ in }
+        var boardReady = false
         var lastReloadToken = 0
         var lastDesktopSite: Bool?
         var lastDisplayKey = ""
@@ -1194,6 +1373,48 @@ struct BoardWebView: UIViewRepresentable {
             else { return }
             BoardDisplay.storeWidths(fromPosted: text)
         }
+
+        func webView(_ webView: WKWebView,
+                     didStartProvisionalNavigation navigation: WKNavigation!) {
+            if !boardReady {
+                DispatchQueue.main.async { self.onLoadState(.connecting) }
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // The Portal landing page ("Phase 1 — open the
+            // endeavors board") is not board content: keep
+            // the connecting overlay (Show page reaches the
+            // sign-in link) until a table/board loads.
+            webView.evaluateJavaScript(
+                "(document.body?document.body.innerText.slice(0,4000):'') + '|' + document.querySelectorAll('table').length"
+            ) { [weak self] result, _ in
+                guard let self else { return }
+                let text = (result as? String) ?? ""
+                let landing = text.contains("StarTek Portal Phase 1")
+                    && text.hasSuffix("|0")
+                if !landing {
+                    self.boardReady = true
+                    DispatchQueue.main.async { self.onLoadState(.ready) }
+                }
+            }
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFail navigation: WKNavigation!, withError error: Error) {
+            if !boardReady {
+                DispatchQueue.main.async { self.onLoadState(.stalled) }
+            }
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            if !boardReady {
+                DispatchQueue.main.async { self.onLoadState(.stalled) }
+            }
+        }
+
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1214,6 +1435,8 @@ struct BoardWebView: UIViewRepresentable {
         config.defaultWebpagePreferences.preferredContentMode =
             desktopSite ? .desktop : .mobile
         let webView = WKWebView(frame: .zero, configuration: config)
+        context.coordinator.onLoadState = onLoadState
+        webView.navigationDelegate = context.coordinator
         webView.customUserAgent = desktopSite
             ? Self.desktopUserAgent : Self.mobileUserAgent
         context.coordinator.lastDesktopSite = desktopSite
@@ -1225,6 +1448,7 @@ struct BoardWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.onLoadState = onLoadState
         if displayKey != context.coordinator.lastDisplayKey {
             context.coordinator.lastDisplayKey = displayKey
             webView.evaluateJavaScript(BoardDisplay.applyJS(
