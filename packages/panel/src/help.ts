@@ -250,10 +250,10 @@ export const HELP_ENTRIES: HelpEntry[] = [
   {
     id: "shield-defcon",
     title: "Shield & DEFCON — protection on the device",
-    tip: "The Shield scans chats and calls before they reach the brain and writes a signed receipt for what it decides. The DEFCON number is the glanceable version of the posture: 5 STEADY at Strict down to 1 DARK with the Shield off — on the phone, Standard reads 4 WATCH and Permissive 2 DEGRADED.",
+    tip: "The Shield scans chats and calls before they reach the brain and writes a signed receipt for what it decides. The DEFCON number is the glanceable version of the posture: ONE number everywhere: 5 OPEN (directed work proceeds, receipted) down to 1 LOCKED. Shield health is words, not a second number.",
     body:
       "Agent Shield is the scanner inside GUS: on the phone it runs on-device, checking turns both ways — what you say before the brain hears it, what the brain answers before you do — and every decision lands in the Shield tab with its signed receipt. Three postures set how tight it is. Strict fails closed: it stops anything suspicious, and anything it can't evaluate. Standard stops known injections and holds suspicious turns for your OK. Permissive logs everything and stops nothing — watching only, for troubleshooting.\n\n" +
-      "The DEFCON number reads that posture at a glance, computed from the device's own settings, never another device's state: 5 STEADY (Strict), 4 WATCH (Standard), 2 DEGRADED (Permissive), 1 DARK (Shield off — nothing scanned, no receipts written). Level 3, STRAIN, exists on the Mac's scale for the state where jobs may proceed unscanned while its scanner is unreachable; the phone's scanner is in-process, so on the phone it is simply there or off. The Shield tab on either surface shows the level, the posture controls, and the activity behind it.",
+      "The DEFCON number reads that posture at a glance, computed from the device's own settings, never another device's state: 5 OPEN, 4 GUARDED, 3 FIRM PILOT, 2 ZERO-TRUST, 1 LOCKED — how much GUS may do without a tap. Spend/delete/legal/secrets/client-confidential/bulk spam always stop. The Shield tab on either surface shows the level, the posture controls, and the activity behind it.",
   },
   {
     id: "local-models",

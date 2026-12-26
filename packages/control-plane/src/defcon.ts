@@ -29,6 +29,40 @@ export const DEFCON_LABELS: Record<DefconLevel, string> = {
 };
 export const defconPreset = (l: DefconLevel) =>
   l === 5 ? "open" : l >= 3 ? "balanced" : "locked";
+/** v0.100.22 ONE DEFCON number. The number answers ONE
+ * question everywhere (Mac/iOS/Watch/board): how much may
+ * GUS do without a tap? 5 Open -> 1 Locked. Shield health
+ * is WORDS (scanning / watch-only / off), never a second
+ * number — the old protection scale inverted this (open
+ * allowance read "DEFCON 2 DEGRADED"), which confused
+ * everyone. Governor mode is derived from the number. */
+export const DEFCON_NAMES: Record<DefconLevel,string> = {
+  5:"OPEN",4:"GUARDED",3:"FIRM PILOT",2:"ZERO-TRUST",1:"LOCKED"};
+export interface UnifiedDefcon {
+  level: DefconLevel; configured_level: DefconLevel; name: string;
+  shield_state: ShieldState; shield_health: string; reason: string;
+  allowed: string; restricted: string; governor_mode: string;
+}
+export function unifiedDefcon(cfg: DefconConfig, h: {
+  killed?: boolean; shieldProvisioned?: boolean; governorMode?: string;
+  shieldRequired?: boolean; onUnavailable?: string;
+} = {}): UnifiedDefcon {
+  const configured = cfg.defcon_level;
+  let level: DefconLevel = configured; let reason = cfg.defcon_reason;
+  let health = "Shield scanning, receipts on";
+  if (h.killed || cfg.kill_switch) { level = 1; reason = "Kill switch on — GUS stopped"; health = "Shield off — GUS stopped"; }
+  else if (h.shieldProvisioned === false) { level = 1; reason = "No Shield scanner provisioned — auto-action locked until it is"; health = "Shield not provisioned"; }
+  else if (configured === 5) health = "Shield scanning + receipts; Governor records let-throughs (by design at DEFCON 5, not a fault)";
+  else if (h.shieldRequired === false) health = "Shield scanning; gate not required — a job may proceed unscanned if scanner unreachable";
+  else if (h.onUnavailable !== "closed") health = "Shield scanning; unreachable scanner fails open, flagged";
+  const allowed = level===5 ? "Directed/board-toggle work + external email/text/nudge sends, receipted as GUS"
+    : level===4 ? "Internal work auto" : level===3 ? "Learned rules auto" : "Nothing auto";
+  return { level, configured_level: configured, name: DEFCON_NAMES[level],
+    shield_state: level===5?"auto":level===1?"never":"ask", shield_health: health,
+    reason, allowed,
+    restricted: "Always stop: spend, delete, legal, secrets, client-confidential, bulk spam",
+    governor_mode: h.governorMode ?? (level===5?"permissive":"enforcing") };
+}
 
 export interface DefconConfig {
   defcon_level: DefconLevel;

@@ -18,7 +18,7 @@ import Foundation
 /// The iPhone mapping (ShieldSettings: enabled + posture):
 ///   Shield off        → 1 DARK     — nothing is scanned,
 ///                                    no receipts are written.
-///   Permissive        → 2 DEGRADED — scans run and are
+///   Permissive        → 2 ZERO-TRUST — scans run and are
 ///                                    logged, but every
 ///                                    verdict downgrades to
 ///                                    warn-and-log: the
@@ -27,7 +27,7 @@ import Foundation
 ///                                    word for word.
 ///   Standard          → 4 WATCH    — all protections active
 ///                                    at the normal strictness.
-///   Strict            → 5 STEADY   — full protection, fail
+///   Strict            → 5 OPEN   — full protection, fail
 ///                                    closed: the strictest
 ///                                    setting the device has.
 /// Level 3 (STRAIN — protection on but intermittently
@@ -51,22 +51,22 @@ public enum ShieldProtectionStatus: Int, CaseIterable, Sendable {
     /// The page's one-word name for the level.
     public var label: String {
         switch self {
-        case .steady: return "STEADY"
-        case .watch: return "WATCH"
-        case .strain: return "STRAIN"
-        case .degraded: return "DEGRADED"
-        case .dark: return "DARK"
+        case .steady: return "OPEN"
+        case .watch: return "GUARDED"
+        case .strain: return "FIRM PILOT"
+        case .degraded: return "ZERO-TRUST"
+        case .dark: return "LOCKED"
         }
     }
 
     /// The page's gloss for the level.
     public var gloss: String {
         switch self {
-        case .steady: return "Calm"
-        case .watch: return "Watchful"
-        case .strain: return "Strained"
-        case .degraded: return "Impaired"
-        case .dark: return "Down"
+        case .steady: return "GUS acts on directed work, receipted"
+        case .watch: return "Internal auto, external asks"
+        case .strain: return "Learned rules auto, rest asks"
+        case .degraded: return "Everything asks"
+        case .dark: return "Auto-action off"
         }
     }
 
@@ -87,10 +87,13 @@ public enum ShieldProtectionStatus: Int, CaseIterable, Sendable {
     /// disagree with each other or with the scanner.
     public static func current(enabled: Bool, posture: ShieldPosture) -> ShieldProtectionStatus {
         guard enabled else { return .dark }
+        // v0.100.22 ONE DEFCON number = autonomy, same as
+        // Mac/board: permissive is DEFCON 5 OPEN (by
+        // design, receipted), strict is 2 ZERO-TRUST.
         switch posture {
-        case .permissive: return .degraded
+        case .permissive: return .steady
         case .standard: return .watch
-        case .strict: return .steady
+        case .strict: return .degraded
         }
     }
 

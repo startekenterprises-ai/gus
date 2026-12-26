@@ -152,7 +152,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .train: return "train training teach examples dataset export fine tune finetune unsloth own your intelligence model learn"
         case .shield: return "agent-shield gate scan scanner required fail closed fail open provision"
         case .caps: return "spend caps budget money limit cost dollars per task per day per month"
-        case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy"
+        case .governor: return "governor delegation approve approvals mode permissive enforcing delegate policy defcon allowance accelerator loop board toggle autonomy approval fatigue open guarded locked shield"
         case .telegram: return "telegram bot token botfather message approvals communications connector channel"
         case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours communications connector channel"
         case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker auto hang up hangup silence battery keep call open timeout idle"

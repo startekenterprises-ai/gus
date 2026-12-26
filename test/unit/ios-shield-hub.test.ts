@@ -72,11 +72,11 @@ const macRoot = read("hosts/mac-app/Sources/GusApp/RootView.swift");
  *  appear in BOTH platform definitions. */
 const LEVEL_TABLE: Array<[string, string, string]> = [
   // label, gloss, color hex
-  ["STEADY", "Calm", "#137333"],
-  ["WATCH", "Watchful", "#6a9a00"],
-  ["STRAIN", "Strained", "#b06000"],
-  ["DEGRADED", "Impaired", "#c2410c"],
-  ["DARK", "Down", "#d93025"],
+  ["OPEN", "GUS acts on directed work, receipted", "#137333"],
+  ["GUARDED", "Internal auto, external asks", "#6a9a00"],
+  ["FIRM PILOT", "Learned rules auto, rest asks", "#b06000"],
+  ["ZERO-TRUST", "Everything asks", "#c2410c"],
+  ["LOCKED", "Auto-action off", "#d93025"],
 ];
 
 test("defcon: the page's level table, identical on both platforms", () => {
@@ -99,16 +99,15 @@ test("defcon: the page's level table, identical on both platforms", () => {
 
 test("defcon: the iPhone mapping from its own Shield settings", () => {
   assert.ok(iosStatus.includes("guard enabled else { return .dark }"));
-  assert.ok(iosStatus.includes("case .permissive: return .degraded"));
+  assert.ok(iosStatus.includes("case .permissive: return .steady"));
   assert.ok(iosStatus.includes("case .standard: return .watch"));
-  assert.ok(iosStatus.includes("case .strict: return .steady"));
+  assert.ok(iosStatus.includes("case .strict: return .degraded"));
 });
 
 test("defcon: the Mac mapping from its own panel status", () => {
   assert.ok(macStatus.includes("if s.killed || !s.shield.provisioned { return .dark }"));
-  assert.ok(macStatus.includes('if s.governorMode == "permissive" { return .degraded }'));
-  assert.ok(macStatus.includes("if !s.shield.required { return .strain }"));
-  assert.ok(macStatus.includes('if s.shield.onUnavailable != "closed" { return .watch }'));
+  assert.ok(macStatus.includes('if s.governorMode == "permissive" { return .steady }'));
+  assert.ok(macStatus.includes("s.defcon"));
   assert.ok(macStatus.includes("return .steady"));
 });
 

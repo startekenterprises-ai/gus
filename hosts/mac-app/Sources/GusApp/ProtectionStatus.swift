@@ -22,7 +22,7 @@ import SwiftUI
 ///     — the page's own meaning: the scanner core is not
 ///     answering; don't trust verdicts. (A stopped GUS is
 ///     dark by the same logic: nothing runs, nothing scans.)
-///   Governor permissive                      → 2 DEGRADED
+///   Governor permissive                      → 2 ZERO-TRUST
 ///     — verdicts are recorded, not enforced: scans
 ///     continue, guards are turned down.
 ///   Gate not required                        → 3 STRAIN
@@ -32,7 +32,7 @@ import SwiftUI
 ///     — all protections active; the one relaxation is
 ///     that an unreachable scanner fails open (flagged,
 ///     no receipt) instead of closed.
-///   Enforcing + required + fail-closed       → 5 STEADY
+///   Enforcing + required + fail-closed       → 5 OPEN
 ///     — full protection, the strictest this Mac has.
 /// The iPhone reaches 1, 2, 4, 5 from its own settings
 /// (its scanner is in-process, so nothing flickers and 3
@@ -51,22 +51,22 @@ enum ProtectionStatus: Int, CaseIterable {
     /// The page's one-word name for the level.
     var label: String {
         switch self {
-        case .steady: return "STEADY"
-        case .watch: return "WATCH"
-        case .strain: return "STRAIN"
-        case .degraded: return "DEGRADED"
-        case .dark: return "DARK"
+        case .steady: return "OPEN"
+        case .watch: return "GUARDED"
+        case .strain: return "FIRM PILOT"
+        case .degraded: return "ZERO-TRUST"
+        case .dark: return "LOCKED"
         }
     }
 
     /// The page's gloss for the level.
     var gloss: String {
         switch self {
-        case .steady: return "Calm"
-        case .watch: return "Watchful"
-        case .strain: return "Strained"
-        case .degraded: return "Impaired"
-        case .dark: return "Down"
+        case .steady: return "GUS acts on directed work, receipted"
+        case .watch: return "Internal auto, external asks"
+        case .strain: return "Learned rules auto, rest asks"
+        case .degraded: return "Everything asks"
+        case .dark: return "Auto-action off"
         }
     }
 
@@ -88,11 +88,14 @@ enum ProtectionStatus: Int, CaseIterable {
     /// The status for this Mac, from its panel status — the
     /// one derivation the main screen's badge reads.
     static func current(status s: PanelStatus) -> ProtectionStatus {
+        // v0.100.22 ONE number: the control plane's unified
+        // DEFCON (autonomy). Fallback derives the same way:
+        // permissive governor = DEFCON 5 OPEN by design,
+        // never "2 ZERO-TRUST" again.
+        if let d = s.defcon { return ProtectionStatus(rawValue: d.level) ?? .dark }
         if s.killed || !s.shield.provisioned { return .dark }
-        if s.governorMode == "permissive" { return .degraded }
-        if !s.shield.required { return .strain }
-        if s.shield.onUnavailable != "closed" { return .watch }
-        return .steady
+        if s.governorMode == "permissive" { return .steady }
+        return .watch
     }
 
     /// What the level means on THIS Mac, in plain words —
@@ -101,13 +104,13 @@ enum ProtectionStatus: Int, CaseIterable {
     func summary(status s: PanelStatus) -> String {
         switch self {
         case .steady:
-            return "Full protection on this Mac — the Governor enforces, the Shield gate is required, and an unreachable scanner fails closed."
+            return "DEFCON 5 OPEN — directed/board-toggle work and external sends proceed, GUS approves as GUS, Shield scans and every action is receipted. Governor records let-throughs by design."
         case .watch:
             return "Protection on this Mac — the Governor enforces and the gate is required; if the scanner is unreachable, jobs fail open, flagged, with no receipt."
         case .strain:
             return "Protection is on, but the Shield gate is not required — a job may proceed unscanned while the scanner is unreachable."
         case .degraded:
-            return "The Governor is permissive on this Mac — Shield verdicts are recorded, not enforced."
+            return "DEFCON 2 ZERO-TRUST — everything asks before GUS acts."
         case .dark:
             if s.killed {
                 return "The kill switch is on — GUS is stopped. Nothing runs, and nothing is scanned."

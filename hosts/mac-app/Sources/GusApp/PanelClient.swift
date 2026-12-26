@@ -25,6 +25,20 @@ struct PanelStatus: Decodable, Equatable {
     var spendTodayUsd: Double
     var spendMonthUsd: Double
     var governorMode: String
+    /// v0.100.22: the ONE DEFCON number (how much GUS may
+    /// do without a tap). Optional for older control planes.
+    var defcon: Defcon?
+    struct Defcon: Decodable, Equatable {
+        var level: Int
+        var configured_level: Int
+        var name: String
+        var shield_state: String
+        var shield_health: String
+        var reason: String
+        var allowed: String
+        var restricted: String
+        var governor_mode: String
+    }
     /// v0.14.6: the budget profile in force. Optional: a
     /// control plane older than the profile omits it, and the
     /// Protection home treats nil as "standard".

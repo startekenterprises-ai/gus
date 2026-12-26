@@ -127,6 +127,10 @@ const HARMLESS = /\b(status|pickup|pick up|hello|ping|ack|check[- ]?in|one[- ]li
 export function startDispatchPoller(opts: {
   stateDir: string; client: BoardClient; version: string;
   sendIMessage?: (handle: string, text: string) => Promise<{ ok: boolean; summary: string }>;
+  /** v0.100.22 autonomy: start a real GUS brain job for a
+   * dispatch / GUS-owned board task — no human typing or
+   * clicking Send. Returns job id. */
+  executeTask?: (prompt: string, conversationId: string) => string;
   log?: (text: string) => void;
 }): { stop: () => void; tick: () => Promise<void> } {
   const log = opts.log ?? (() => {});
@@ -151,6 +155,18 @@ export function startDispatchPoller(opts: {
         await opts.client.dispatchAck(id);
         await opts.client.dispatchReply(id, `GUS online (v${opts.version}), picked up dispatch ${id}.`);
         if (HARMLESS.test(text)) await opts.client.dispatchDone(id);
+        else if (opts.executeTask) {
+          // Autonomous execution: dispatch IS the direction.
+          // GUS works it with tools, receipts, handback —
+          // nobody types into GUS or clicks Send for him.
+          const jobId = opts.executeTask(
+            `Board dispatch ${id} assigned to you (GUS). Work it autonomously now with your tools (gmail_*/board_*/dispatch_* as needed; never shell improvisation for email/board). Task: ${text}\n` +
+            `Claim/post in-progress on the endeavor row if named, do the work, verify (e.g. Sent for email), then dispatch_reply + dispatch_done with the receipt, and board_add_todo for the next owner. ` +
+            `DEFCON allowance: directed work proceeds receipted as GUS; spend/delete/legal/secrets/client-confidential/bulk spam stop and ask.`,
+            `dispatch:${id}`);
+          await opts.client.dispatchReply(id, `GUS working dispatch ${id} autonomously (job ${jobId}); receipt + handback to follow.`);
+          log(`dispatch ${id} autonomous job ${jobId} started`);
+        }
         state.seen.push(String(id));
         log(`dispatch ${id} acked+replied${HARMLESS.test(text) ? "+done (harmless status)" : " (left open for work)"}`);
       }
@@ -235,6 +251,22 @@ export function startDispatchPoller(opts: {
             loops[String(row.id)] = loop;
             note += `; token ROI: ${burn.reason}`;
           }
+          const executedRows: Record<string,string> =
+            ((state as unknown as Record<string, unknown>).executedRows as Record<string,string>) ?? {};
+          if (!gated && !loop.stopped && plan.may_write && decision.shield_state === "auto"
+              && opts.executeTask && row.next_todo
+              && executedRows[String(row.id)] !== rowFingerprint(row)) {
+            executedRows[String(row.id)] = rowFingerprint(row);
+            const jobId = opts.executeTask(
+              `Endeavor #${row.id} "${row.title}" is yours (GUS) on the board. Next todo: ${row.next_todo}\n` +
+              `Work it autonomously now with your tools (gmail_*/board_*/dispatch_* as needed). Post in-progress, do + verify the work, ` +
+              `receipt on the row, board_add_todo next owner / wait-for-reply. If a skill is weak, dispatch/nudge Nova/Rachael/other AI and track handback. ` +
+              `Hard stops: spend/delete/legal/secrets/client-confidential/bulk spam.`,
+              `board:${row.id}`);
+            note += `; autonomous job ${jobId} started (no human Send click)`;
+            log(`loop #${row.id} autonomous job ${jobId} started`);
+          }
+          (state as unknown as Record<string, unknown>).executedRows = executedRows;
           const receipt = makeReceipt({
             endeavor_id: row.id,
             action_class: gated ? "loop-approval-gated" : "loop-check",

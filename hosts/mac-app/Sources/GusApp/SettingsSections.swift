@@ -572,7 +572,7 @@ struct SettingsGovernorView: View {
                 Image(systemName: "shield.fill")
                 Text("DEFCON allowance").font(.headline)
             }
-            Text("5 Open alpha: board toggle/directed endeavor authorizes work and external email/text/nudge sends — GUS approves as GUS, receipted, no click-approve fatigue. 4 Guarded, 3 Firm pilot, 2 Production zero-trust, 1 Locked. Spend/delete/legal/secrets/client-confidential/bulk spam always stop. All endeavors loop by default, lightweight: P1 daily, others weekly/event, hard-gate rows approval-gated, caps and no-change stop, every loop receipted; graph view via board_loop_graph. The rail DEFCON readout is protection posture (permissive = 2 DEGRADED: verdicts recorded, not enforced) — allowance DEFCON 5 is why it reads that way, not a fault.")
+            Text("5 Open alpha: board toggle/directed endeavor authorizes work and external email/text/nudge sends — GUS approves as GUS, receipted, no click-approve fatigue. 4 Guarded, 3 Firm pilot, 2 Production zero-trust, 1 Locked. Spend/delete/legal/secrets/client-confidential/bulk spam always stop. All endeavors loop by default, lightweight: P1 daily, others weekly/event, hard-gate rows approval-gated, caps and no-change stop, every loop receipted; graph view via board_loop_graph. ONE DEFCON number everywhere (rail, board, iPhone, Watch): how much GUS may do without a tap. Shield health is words, not a second number.")
                 .font(.callout).foregroundColor(.secondary)
             HStack {
                 ForEach([5, 4, 3, 2, 1], id: \.self) { level in

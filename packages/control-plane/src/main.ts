@@ -132,7 +132,7 @@ import {
   applyShieldPreset, decideActionClass, learnApprovalChoice, loadApprovalPolicy,
   type ShieldPreset,
 } from "./approval-policy.js";
-import { DEFAULT_DEFCON, defconPreset, loadDefcon, writeDefcon, type DefconLevel } from "./defcon.js";
+import { DEFAULT_DEFCON, defconPreset, loadDefcon, unifiedDefcon, writeDefcon, type DefconLevel } from "./defcon.js";
 import { DeviceRegistry } from "./devices.js";
 import { IdentityService } from "./identity.js";
 import { MemoryWriteService } from "./memory-write.js";
@@ -1018,6 +1018,11 @@ const panelBackend: PanelBackend = {
         };
       })(),
       governorMode: loadGovernorMode(stateDir),
+      // v0.100.22: the ONE DEFCON number every surface reads.
+      defcon: unifiedDefcon(loadDefcon(stateDir), {
+        killed: governor.isKilled(), shieldProvisioned: shieldGate.provisioned(),
+        governorMode: loadGovernorMode(stateDir),
+        shieldRequired: sp.required, onUnavailable: sp.onUnavailable }),
       budgetProfile: governor.budgetProfile(),
       permissiveToday: (() => {
         const dayStart = new Date();
@@ -2261,6 +2266,7 @@ startHeartbeat();
 // blocker nudges (config-gated, rate-limited, receipted).
 startDispatchPoller({
   stateDir, client: boardClient, version: GUS_VERSION,
+  executeTask: (prompt, conversationId) => host.runSystemJob(conversationId, prompt, "task"),
   sendIMessage: (handle, text) => imessage.execute("board-nudge", "imessage_send", { handle, text }),
   log: (text) => appendPollerLog(stateDir, text),
 });
