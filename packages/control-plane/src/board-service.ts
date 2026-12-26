@@ -10,9 +10,13 @@
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { BoardClient, BoardNotConnected } from "./board.js";
+import {
+  advanceLoop, decideAllowance, eligibleForAccelerator, loadDefcon,
+  makeReceipt, rowFingerprint, type LoopState,
+} from "./defcon.js";
 
 export const BOARD_TOOLS = [
-  "board_me", "board_list", "board_claim", "board_release", "board_post_update",
+  "board_me", "board_list", "board_claim", "board_release", "board_post_update", "board_add_todo",
   "dispatch_list", "dispatch_ack", "dispatch_reply", "dispatch_done",
 ] as const;
 export const isBoardTool = (t: string) => (BOARD_TOOLS as readonly string[]).includes(t);
@@ -62,11 +66,18 @@ export class BoardService {
           const out = await this.client.dispatchReply(id, text);
           return { ok: true, summary: `dispatch_reply ${id}: ${JSON.stringify(out?.result ?? out).slice(0, 500)}` };
         }
+        case "board_add_todo": {
+          const id = Number(args.id); const text = String(args.text ?? "");
+          const owner = args.owner ? String(args.owner) : undefined;
+          if (!id || !text) return { ok: false, summary: "board_add_todo refused: name id and text" };
+          const rc = await this.client.addTodo(id, text, owner);
+          return { ok: true, summary: `board_add_todo #${id} next-owner=${owner ?? "-"} posted. Shield=${rc.shieldVerdict ?? "?"} receipt=${rc.serverReceiptId ?? "?"}` };
+        }
         default: return { ok: false, refused: true, summary: `unknown board tool "${tool}"` };
       }
     } catch (e) {
       if (e instanceof BoardNotConnected)
-        return { ok: false, summary: "board not connected: paste your Portal token (Endeavor board pane / vault startek-portal-token), then retry. Nothing was sent." };
+        return { ok: false, summary: "board tools not connected: highlights/full board use the app sign-in, but board_*/dispatch_* tools need the Portal token in the Mac vault (startek-portal-token). One-tap fix: Settings → Endeavor board → reconnect/paste Portal token for GUS tools, then retry. Nothing was sent; dispatch stays queued." };
       return { ok: false, summary: `${tool} failed loudly: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
@@ -86,8 +97,9 @@ export function loadNudgeConfig(stateDir: string): NudgeConfig {
   try {
     const raw = JSON.parse(readFileSync(`${stateDir}/board-nudges.json`, "utf8"));
     return {
-      enabled: raw.enabled === true, handle: String(raw.handle ?? ""),
-      allowance: raw.allowance === "always-owner" ? "always-owner" : "ask",
+      // DEFCON 5 easy-enable: handle present = on unless explicitly off.
+      enabled: raw.enabled !== false && !!raw.handle, handle: String(raw.handle ?? ""),
+      allowance: raw.allowance === "ask" ? "ask" : "always-owner",
       minIntervalMinutes: Math.max(30, Number(raw.minIntervalMinutes) || 240),
       maxPerDay: Math.max(1, Math.min(10, Number(raw.maxPerDay) || 3)),
     };
@@ -126,6 +138,43 @@ export function startDispatchPoller(opts: {
         state.seen.push(String(id));
         log(`dispatch ${id} acked+replied${HARMLESS.test(text) ? "+done (harmless status)" : " (left open for work)"}`);
       }
+      // v0.100.20 accelerator loop: DEFCON 5 directed rows are
+      // claimed, marked in-progress on the board, receipted with
+      // round counter; no-change fingerprint stops after 3 rounds.
+      // Completion/next-owner handoff is the brain's board_add_todo
+      // step — the loop never fakes finished work.
+      const defcon = loadDefcon(opts.stateDir);
+      if (defcon.accelerator_enabled && !defcon.kill_switch) {
+        const rows = await opts.client.listRows({ status: "Active" });
+        const loops: Record<string, LoopState> =
+          ((state as unknown as Record<string, unknown>).loops as Record<string, LoopState>) ?? {};
+        let steps = 0;
+        for (const row of rows) {
+          if (steps >= defcon.max_steps_per_round) break;
+          if (!eligibleForAccelerator(row, defcon.defcon_level)) continue;
+          const loop = advanceLoop(loops[String(row.id)], rowFingerprint(row));
+          loops[String(row.id)] = loop;
+          if (loop.stopped) { log(`accelerator #${row.id} stopped: no-change/cap round ${loop.round}`); continue; }
+          const decision = decideAllowance({ level: defcon.defcon_level, action: "board", boardToggle: true });
+          if (decision.shield_state !== "auto") continue;
+          steps++;
+          if (row.claimed_by !== "GUS") await opts.client.claim([row.id]);
+          await opts.client.postUpdate(row.id,
+            `GUS in-progress (DEFCON ${defcon.defcon_level}, round ${loop.round}): ${row.next_todo ?? row.title}`);
+          const receipt = makeReceipt({
+            endeavor_id: row.id, action_class: "board-accelerator",
+            direction_ref: decision.authorization, defcon_level: defcon.defcon_level,
+            shield_state: decision.shield_state, loop_round: loop.round,
+            nudge_cadence_minutes: defcon.nudge_cadence_minutes,
+            next_nudge_at: new Date(Date.now() + defcon.nudge_cadence_minutes * 60000).toISOString(),
+            next_owner_proposal: row.todo_owner ?? null,
+            note: "claimed + in-progress posted; completion via board_add_todo handoff",
+          });
+          try { appendFileSync(`${opts.stateDir}/accelerator-receipts.jsonl`, JSON.stringify(receipt) + "\n"); } catch { /* log below */ }
+          log(`accelerator #${row.id} round ${loop.round} claimed+in-progress receipted`);
+        }
+        (state as unknown as Record<string, unknown>).loops = loops;
+      }
       // iMessage nudges for BLOCKER/DECISION rows waiting on Steven.
       const cfg = loadNudgeConfig(opts.stateDir);
       if (cfg.enabled && cfg.handle && cfg.allowance === "always-owner" && opts.sendIMessage) {
@@ -137,9 +186,10 @@ export function startDispatchPoller(opts: {
           const waiting = rows.filter((r) => /^(BLOCKER|DECISION):/i.test(r.title) &&
             (r.todo_owner === "Steven" || (r.owners ?? []).includes("Steven")));
           if (waiting.length) {
-            const top = waiting.slice(0, 3).map((r) => `#${r.id} ${r.title}`).join("; ");
+            const top = waiting.slice(0, 3).map((r) =>
+              `Endeavor #${r.id} ${r.title} | owner ${r.todo_owner ?? "Steven"} | action: ${r.next_todo ?? "decide"} | receipt row #${r.id} | next owner after you: GUS`).join("\n");
             const r = await opts.sendIMessage(cfg.handle,
-              `GUS nudge: ${waiting.length} BLOCKER/DECISION row(s) waiting on you. Top: ${top}. Board: portal.startekenterprises.com`);
+              `GUS nudge (recurring until done/blocked): ${waiting.length} item(s) need your tap — everything else GUS handles under DEFCON allowance.\n${top}\nBoard: portal.startekenterprises.com`);
             log(`nudge ${r.ok ? "sent" : "failed"}: ${r.summary}`);
             if (r.ok) { state.lastNudgeAt = now; state.nudgesToday.push(today); }
           }

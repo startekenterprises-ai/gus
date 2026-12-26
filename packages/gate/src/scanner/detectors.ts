@@ -124,6 +124,8 @@ export function scanLeakOffsets(
       const val = m[1] ?? m[0];
       if (SECRET_ALLOWLIST.has(val)) continue;
       if (luhn && !luhnOk(val)) continue;
+      // v0.100.20: draft/message/thread IDs are digit runs, not cards.
+      if (name === "credit_card" && /(?:draft|message|thread|endeavor|dispatch)[ _-]?id\b[^0-9]{0,24}$/i.test(text.slice(Math.max(0,(m.index??0)-64), m.index??0))) continue;
       const start = m.index ?? 0;
       // Epoch-millisecond timestamps are metadata, not cards.
       if (luhn && isEpochMillisValue(text, start, val)) continue;

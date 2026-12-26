@@ -47,7 +47,7 @@ struct SettingsGeneralView: View {
                 .foregroundColor(.secondary)
             Divider()
             Toggle("Show Endeavor board", isOn: $boardEnabled)
-            Text("Your Endeavor board and intake portal inside GUS. The main pane is the full Portal board embedded (filters, views, columns, buttons, bottom tabs); the glance is the side-panel summary beside Chat. This switch always lives here in Settings → General, so turning the board off never strands you without a way back.")
+            Text("Your Endeavor board and intake portal inside GUS. The main pane is the full Portal board embedded (filters, views, columns, buttons, bottom tabs); the glance is the side-panel summary beside Chat. This switch always lives here in Settings → General, so turning the board off never strands you without a way back. Note: highlights/full board sign-in and GUS board tools are separate — if tools say not connected while highlights load, reconnect the Portal token for GUS tools here; dispatch stays queued until then.")
                 .font(.caption).foregroundColor(.secondary)
             if boardEnabled {
                 Picker("Endeavor board placement", selection: $boardPlacement) {
@@ -567,6 +567,18 @@ struct SettingsGovernorView: View {
             // v0.98.0 Shield lock-down presets: one tap each.
             // Open = permissive + receipts; Balanced = enforcing +
             // learned always/never; Locked = enforcing, asks all.
+            // v0.100.20 DEFCON posture: 5 open alpha default.
+            HStack(spacing: 6) {
+                Image(systemName: "shield.fill")
+                Text("DEFCON allowance").font(.headline)
+            }
+            Text("5 Open alpha: board toggle/directed endeavor authorizes work and external email/text/nudge sends — GUS approves as GUS, receipted, no click-approve fatigue. 4 Guarded, 3 Firm pilot, 2 Production zero-trust, 1 Locked. Spend/delete/legal/secrets/client-confidential/bulk spam always stop. The rail DEFCON readout is protection posture (permissive = 2 DEGRADED: verdicts recorded, not enforced) — allowance DEFCON 5 is why it reads that way, not a fault.")
+                .font(.callout).foregroundColor(.secondary)
+            HStack {
+                ForEach([5, 4, 3, 2, 1], id: \.self) { level in
+                    Button("DEFCON \(level)") { model.setShieldPreset("defcon\(level)") }
+                }
+            }
             Text("Shield lock-down").font(.headline)
             Text("Open: GUS acts without click-approve fatigue — Shield still scans, caps and the kill switch still bind, every action receipted. Balanced: your learned always/never rules apply, the rest asks once. Locked: everything asks.")
                 .font(.callout).foregroundColor(.secondary)

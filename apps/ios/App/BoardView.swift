@@ -746,6 +746,7 @@ struct BoardView: View {
     @State private var selectedRow: BoardRow?
     @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
+    @AppStorage("gus.defcon.level") private var defconLevel = 5
 
     private var blockers: [BoardRow] {
         rows.filter { $0.isBlockerish || ($0.priority ?? 9) <= 1 }
@@ -791,6 +792,13 @@ struct BoardView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if connected {
+                    ToolbarItem(placement: .topBarLeading) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "shield.fill")
+                            Text("\(defconLevel)").font(.headline)
+                        }
+                        .accessibilityLabel("DEFCON \(defconLevel)")
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { Task { await load() } } label: {
                             Image(systemName: "arrow.clockwise")
@@ -1160,6 +1168,7 @@ struct BoardWebPage: View {
     @AppStorage("gus.board.desktopSite") private var desktopSite = false
     @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
+    @AppStorage("gus.defcon.level") private var defconLevel = 5
     @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
     @AppStorage("gus.board.stickyFirstColumn") private var stickyFirstColumn = true
     @AppStorage("gus.board.columnPreset") private var columnPreset = "readable"

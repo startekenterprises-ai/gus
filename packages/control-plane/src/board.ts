@@ -54,6 +54,12 @@ export interface BoardRow {
   due_date?: string | null;
   parent_id?: number | null;
   claimed_by?: string | null;
+  /** Portal DEFCON preview fields; absent until Portal ships them. */
+  auto_action?: boolean;
+  shield_state?: string;
+  shield_verdict?: string | null;
+  last_scan_at?: string | null;
+  loop_round?: number;
 }
 
 export interface BoardWriteReceipt {
@@ -177,6 +183,12 @@ export class BoardClient {
 
   async postUpdate(id: number, text: string): Promise<BoardWriteReceipt> {
     return this.receipt("post_update", [id], await this.call("POST", "/post_update", { id, text }));
+  }
+
+  /** Next-owner todo handoff (accelerator completion step). */
+  async addTodo(id: number, text: string, owner?: string): Promise<BoardWriteReceipt> {
+    return this.receipt("add_todo", [id],
+      await this.call("POST", "/add_todo", { id, text, ...(owner ? { owner } : {}) }));
   }
 
   /** Add a BLOCKER or DECISION child row under a parent endeavor. */

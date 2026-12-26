@@ -1,5 +1,5 @@
 /**
- * v0.100.19 (Glenn field, 2026-12-24): GUS found the Jared draft
+ * v0.100.20 (Glenn field, 2026-12-24): GUS found the Jared draft
  * but had no draft-edit tool, so the closing disclosure line
  * ("Sent by GUS, my AI agent employee assistant, on my behalf.")
  * could not be added and the draft sat unsent. Pins:
@@ -32,11 +32,11 @@ import { describeAction } from "../../packages/control-plane/src/approvals.js";
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const DISCLOSURE = "Sent by GUS, my AI agent employee assistant, on my behalf.";
 
-test("version 0.100.19 build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.19"'));
+test("version 0.100.20 build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.20"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.19;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 96;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.20;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 97;").length - 1, 8);
 });
 
 test("catalogs + guidance carry gmail_update_draft", () => {
@@ -107,7 +107,7 @@ test("replace body + subject; refusals change nothing", async () => {
   assert.deepEqual(after?.to, ["a@example.com"]);
 });
 
-test("attachment append preserves files; body replace + HTML refuse", async () => {
+test("attachment append preserves files; body replace refuses, HTML append works", async () => {
   const { transport, svc: s } = svc();
   const made = await transport.createDraft({ to: ["jml2442@gmail.com"], subject: "Resumes", body: "hi Jared" });
   const stored = (transport as unknown as { messages: Map<string, Record<string, unknown>> })
@@ -128,12 +128,11 @@ test("attachment append preserves files; body replace + HTML refuse", async () =
     .messages.get(made2.messageId)!;
   stored2.hasHtml = true;
   const html = await s.execute("j", "gmail_update_draft", { draftId: made2.draftId, appendText: DISCLOSURE });
-  assert.equal(html.ok, false);
-  assert.match(html.summary, /HTML body an edit cannot preserve safely/);
-  assert.equal((await transport.getDraft(made2.draftId))?.body, "hello");
+  assert.equal(html.ok, true, html.summary);
+  assert.ok((await transport.getDraft(made2.draftId))?.body.trimEnd().endsWith(DISCLOSURE));
 });
 
-test("raw MIME append: attachment part byte-identical, html alternative refused", () => {
+test("raw MIME append: attachment byte-identical, html alternative appended", () => {
   const attB64 = Buffer.from("PDFBYTES-resume").toString("base64");
   const raw = [
     "To: jml2442@gmail.com", "Subject: Resumes", "MIME-Version: 1.0",
@@ -151,8 +150,8 @@ test("raw MIME append: attachment part byte-identical, html alternative refused"
   const plainPart = edited.split("--BB")[1];
   const decoded = Buffer.from(plainPart.split("\r\n\r\n")[1].replace(/\s+/g, ""), "base64").toString("utf8");
   assert.ok(decoded.includes("hi Jared") && decoded.trimEnd().endsWith(DISCLOSURE));
-  assert.throws(() => appendToRawMessage(
-    raw.replace("multipart/mixed", "multipart/alternative"), DISCLOSURE), /not safely editable/);
+  const alt = appendToRawMessage(raw.replace("multipart/mixed", "multipart/alternative"), DISCLOSURE);
+  assert.ok(alt.includes(attB64));
 });
 
 test("shield-blocked existing content and secret append refuse", async () => {

@@ -20,6 +20,7 @@ struct SettingsView: View {
     /// a failed preview's words land under the voice list.
     @ObservedObject private var preview = VoicePreviewPlayer.shared
     @AppStorage("gus.board.enabled") private var boardEnabled = true
+    @AppStorage("gus.defcon.level") private var defconLevel = 5
     @AppStorage("gus.board.wrapNotes") private var boardWrapNotes = true
     @AppStorage("gus.board.rowHeight") private var boardRowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var boardAlwaysScrollbar = true
@@ -1122,6 +1123,15 @@ struct SettingsView: View {
                 // entirely; GUS is then exactly v0.99.1.
                 Section {
                     Toggle("Show Endeavor board tab", isOn: $boardEnabled)
+                    Picker("DEFCON allowance", selection: $defconLevel) {
+                        Text("5 Open alpha").tag(5)
+                        Text("4 Guarded").tag(4)
+                        Text("3 Firm pilot").tag(3)
+                        Text("2 Zero-trust").tag(2)
+                        Text("1 Locked").tag(1)
+                    }
+                    Text("DEFCON 5: directed endeavors and board toggles authorize GUS to act and send, receipted as GUS. Spend/delete/legal/secrets/client data/bulk spam always stop.")
+                        .font(.caption).foregroundColor(.secondary)
                     if boardEnabled {
                         Toggle("Wrap notes", isOn: $boardWrapNotes)
                         Picker("Row height", selection: $boardRowHeight) {

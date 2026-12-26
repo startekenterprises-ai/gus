@@ -132,6 +132,7 @@ import {
   applyShieldPreset, decideActionClass, learnApprovalChoice, loadApprovalPolicy,
   type ShieldPreset,
 } from "./approval-policy.js";
+import { DEFAULT_DEFCON, defconPreset, loadDefcon, writeDefcon, type DefconLevel } from "./defcon.js";
 import { DeviceRegistry } from "./devices.js";
 import { IdentityService } from "./identity.js";
 import { MemoryWriteService } from "./memory-write.js";
@@ -532,6 +533,12 @@ const boardClient = new BoardClient(
   () => { try { const t = vault.withSecret(BOARD_VAULT_NAME, (v) => v); return t ? { kind: "token" as const, token: t } : null; } catch { return null; } },
   { onReceipt: (r) => appendFileSync(`${stateDir}/board-receipts.jsonl`, JSON.stringify(r) + "\n") },
 );
+// v0.100.20 DEFCON migration: no defcon.json = DEFCON 5 open
+// alpha default (Glenn), applied once; later flips respected.
+if (!existsSync(`${stateDir}/defcon.json`)) {
+  writeDefcon(stateDir, DEFAULT_DEFCON, "v0.100.20-default");
+  applyShieldPreset(stateDir, "open", "defcon5-default");
+}
 const boardService = new BoardService(boardClient);
 const comm = new CommServer(socketPath, governor, jobs, {
   onRuntimeHello: () => host.onRuntimeHello(),
@@ -1378,6 +1385,13 @@ const panelBackend: PanelBackend = {
   trainingExport: async () => training.exportDataset(),
   trainingBuild: async (input) => training.build(input),
   setShieldPreset: async (preset) => {
+    const defconMatch = /^defcon([1-5])$/.exec(preset);
+    if (defconMatch) {
+      const level = Number(defconMatch[1]) as DefconLevel;
+      const cfg = writeDefcon(stateDir, { ...loadDefcon(stateDir), defcon_level: level }, "panel");
+      const { governorMode } = applyShieldPreset(stateDir, defconPreset(level), "panel");
+      return { ok: true, detail: `DEFCON ${level} set (Governor: ${governorMode}, accelerator ${cfg.accelerator_enabled && !cfg.kill_switch ? "on" : "off"}). Board toggle/directed endeavor = authorization at DEFCON 5; spend/delete/legal/secrets/client-confidential/bulk spam always stop.` };
+    }
     if (preset !== "open" && preset !== "balanced" && preset !== "locked") {
       return { ok: false, detail: `Unknown preset "${preset}" — expected open, balanced, or locked. Nothing changed.` };
     }
