@@ -1,4 +1,4 @@
-/** v0.100.18 loop/accelerate: tool-routing force, secret-guard
+/** v0.100.19 loop/accelerate: tool-routing force, secret-guard
  * redact-and-continue, board/dispatch tools + polling, iMessage
  * nudges config, reply budget. Synthetic only, no external sends. */
 import { test } from "node:test";
@@ -12,11 +12,11 @@ import { DEFAULT_MAX_TOKENS } from "../../packages/control-plane/src/providers.j
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.18 build 94", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.18"'));
+test("version 0.100.19 build 94", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.19"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.18;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 95;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.19;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 96;").length - 1, 8);
 });
 
 test("secret-guard egress redacts and continues, class shown, value gone", () => {

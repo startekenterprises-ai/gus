@@ -447,7 +447,7 @@ test("tab bar: pinned visible on every root, minimize refused", () => {
   // Activity folded into the Shield hub, Shield took the
   // center slot (the nav pins live in
   // ios-nav-cleanup.test.ts).
-  assert.equal(assertions.length, 3, "one visibility assertion per tab root (v0.100.18: Chat/Board/Shield)");
+  assert.equal(assertions.length, 3, "one visibility assertion per tab root (v0.100.19: Chat/Board/Shield)");
   assert.ok(rootView.includes("tabBarMinimizeBehavior(.never)"));
   assert.ok(rootView.includes("if #available(iOS 26.0, *)"));
 });

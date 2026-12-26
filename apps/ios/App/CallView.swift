@@ -117,6 +117,7 @@ struct CallView: View {
     /// going under the mini bar; Expand re-presents this
     /// screen on the same live session.
     @ObservedObject private var call = CallSession.shared
+    @ObservedObject private var kokoro = KokoroRuntime.shared
     @ObservedObject private var boardContext =
         BoardCallContextStore.shared
     @State private var showPhoneControls = false
@@ -547,7 +548,17 @@ struct CallView: View {
         case .live:
             switch call.corePhase {
             case "listening": return "Listening…"
-            case "thinking": return "Thinking…"
+            case "thinking":
+                // v0.100.19: never indefinite Thinking
+                // while the voice loads — say what's
+                // happening and that app voice carries.
+                if kokoro.state == .warming {
+                    return "Voice loading — app voice meanwhile…"
+                }
+                if case .failed = kokoro.state {
+                    return "Kokoro didn't start — app voice carries this call."
+                }
+                return "Thinking…"
             case "speaking": return "GUS is speaking — just talk over him to interrupt."
             default: return "On call."
             }
@@ -954,13 +965,27 @@ struct CallView: View {
     /// hint rides the first times; single tap anywhere
     /// restores the full call screen, so controls are
     /// never stranded.
+    /// Avatar-fullscreen framing scale (v0.100.19,
+    /// Glenn's shot): Upper body selected but the face
+    /// filled/crop­ped the screen — the stage passed
+    /// height*0.96 for EVERY framing. Face is the
+    /// closeup; Upper steps back so head+torso fit;
+    /// Full steps back further (its stage is tall).
+    private var avatarOnlyFramingScale: CGFloat {
+        switch avatarFraming {
+        case "face": return 0.72
+        case "full": return 0.50
+        default: return 0.58
+        }
+    }
+
     private var avatarOnlyStage: AnyView {
         return AnyView(Group {
         GeometryReader { proxy in
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
             // v0.94.12: ~6 inches tall on Pro Max — avatar fills whole screen, centered.
-            personaFaceButton(side: proxy.size.height * 0.96, fullBleed: true)
+            personaFaceButton(side: proxy.size.height * avatarOnlyFramingScale, fullBleed: true)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
             // v0.94.20 (Glenn): with the glasses/eyeball
@@ -1146,7 +1171,7 @@ struct CallView: View {
                     avatarOnlyControlsExpanded.toggle()
                 } label: {
                     Label(avatarOnlyControlsExpanded
-                            ? "Fewer controls" : "All controls",
+                            ? "Fewer" : "All",
                           systemImage: avatarOnlyControlsExpanded
                             ? "chevron.down" : "chevron.up")
                         .font(.caption).fontWeight(.semibold)
@@ -1196,7 +1221,7 @@ struct CallView: View {
         ScrollView {
             VStack(spacing: 10) {
                 HStack(spacing: 12) {
-                    Toggle("Glasses / eyeballs",
+                    Toggle("Glasses",
                            isOn: Binding(
                             get: { eyeReflectionOn },
                             set: { _ in toggleEyeReflection() }))
@@ -1215,12 +1240,18 @@ struct CallView: View {
                 // so Show avatar is never stranded inside
                 // a menu that cannot come back.
                 showAvatarToggle
+                // Unified call-controls menu (v0.100.19,
+                // Glenn): the SAME Look/Listen/Auto/Pin +
+                // Quick/Balanced/Detailed menu the normal
+                // call screen's control bar carries, same
+                // order and labels — through v0.100.18
+                // this avatar menu had quality but no
+                // vision modes, and the call bar could
+                // hide quality. One menu, both views.
+                unifiedCallControlsMenu
+                    .environment(\.colorScheme, .dark)
                 if eyeReflectionActive {
                     eyeAdjustRow
-                        .environment(\.colorScheme, .dark)
-                }
-                if call.watchOn {
-                    watchQualityRow
                         .environment(\.colorScheme, .dark)
                 }
                 // Auto-start Vision lives in ONE home now
@@ -2036,15 +2067,18 @@ struct CallView: View {
                 // both segmented rows are in view
                 // without scrolling.
                 modeMenu
-                visionModeRow
+                // Unified call-controls menu (v0.100.19,
+                // Glenn): Look/Listen/Auto/Pin AND
+                // Quick/Balanced/Detailed together, always
+                // — through v0.100.18 quality hid unless
+                // Watching on-device, so the vision menu
+                // showed modes with no quality pick. The
+                // avatar-fullscreen menu carries this
+                // exact component, same order/labels.
+                unifiedCallControlsMenu
                 if call.dogSessionActive
                     || LocalBrain.activeStarter?.id == DogCompanion.personaID {
                     dogCadenceRow
-                }
-                if call.watchOn {
-                    if call.callMode == .onDevice {
-                        watchQualityRow
-                    }
                 }
                 // No-avatar (v0.83.0): the same switch
                 // Settings → Voice carries, here where
@@ -2081,6 +2115,29 @@ struct CallView: View {
             : Color.secondary.opacity(0.08))
         .cornerRadius(12)
             })
+    }
+
+    /// THE unified call-controls menu (v0.100.19,
+    /// Glenn's uniformity call): Look/Listen/Auto/Pin
+    /// a task, then Quick/Balanced/Detailed, in that
+    /// order with those labels, in BOTH the normal
+    /// call screen's expanded control bar and the
+    /// avatar-fullscreen (Show avatar) expanded menu.
+    /// One component, one state (call.visionMode +
+    /// WatchQuality.current), so a pick in either view
+    /// is the pick in both. Compact by design — two
+    /// segmented rows, one-line captions — so the
+    /// expanded menu fits the phone without burying
+    /// Flip/Torch (which float on the camera, outside
+    /// this menu, and never move). Quality shows even
+    /// before Watching starts or in Core mode: it is
+    /// the standing pick for the next on-device look,
+    /// and hiding it is what split the menus.
+    private var unifiedCallControlsMenu: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            visionModeRow
+            watchQualityRow
+        }
     }
 
     /// Vision modes (v0.82.0): Look / Listen / Auto /
@@ -2123,10 +2180,14 @@ struct CallView: View {
                         .font(.caption2)
                 }
             } else {
-                Text("Look narrates what GUS sees. Listen answers about it. Auto lets GUS pick — quiet while you talk, speaks up in a real silence. Pin a task and GUS stays on it.")
+                // One line (v0.100.19): the unified menu
+                // must fit expanded on the phone; the
+                // long blurb pushed quality below fold.
+                Text("Look narrates · Listen answers · Auto picks · Pin stays on a task.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
     }
@@ -3077,10 +3138,13 @@ struct CallView: View {
                 }
             }
             .pickerStyle(.segmented)
-            Text("How carefully GUS looks: Quick is faster, less detail; Detailed is slower, takes in more.")
+            Text(call.callMode == .onDevice
+                ? "How carefully GUS looks: Quick faster, Detailed more detail."
+                : "Look quality for on-device looks: Quick faster, Detailed more detail.")
                 .font(.caption2)
                 .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 

@@ -279,6 +279,17 @@ final class KokoroRuntime: ObservableObject {
     func warmUp() {
         if state == .ready || warmTask != nil { return }
         state = .warming
+        // v0.100.19 watchdog: warm-up that never lands
+        // must say so (failed + app-voice fallback),
+        // not spin as indefinite Thinking. A later
+        // warmUp() retries from .failed.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 45_000_000_000)
+            guard let self, self.state == .warming else { return }
+            self.state = .failed("Kokoro took too long to get ready — app voice carries this call; it retries next call.")
+            self.warmTask?.cancel()
+            self.warmTask = nil
+        }
         warmTask = Task { [weak self] in
             guard let self else { return }
             let manager = KokoroAneManager()
@@ -364,7 +375,7 @@ final class KokoroRuntime: ObservableObject {
     /// reached .ready, and this one never did.
     private func awaitReady() async throws {
         if state == .idle { warmUp() }
-        let deadline = Date().addingTimeInterval(180)
+        let deadline = Date().addingTimeInterval(45) // v0.100.19: 180s read as indefinite Thinking
         while true {
             switch state {
             case .ready:
@@ -379,7 +390,7 @@ final class KokoroRuntime: ObservableObject {
             if Task.isCancelled { throw CancellationError() }
             if Date() > deadline {
                 throw NSError(domain: "GUS.Kokoro", code: 3, userInfo: [
-                    NSLocalizedDescriptionKey: "Kokoro took too long to get ready.",
+                    NSLocalizedDescriptionKey: "Kokoro took too long to get ready — app voice carries this call; it retries next call.",
                 ])
             }
             try? await Task.sleep(nanoseconds: 200_000_000)

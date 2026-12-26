@@ -104,7 +104,7 @@ test("expanded bar keeps Quick/Balanced/Detailed and their description in view",
   assert.match(callView, /watchQualityRow/);
   assert.match(
     callView,
-    /How carefully GUS looks: Quick is faster, less detail; Detailed is slower, takes in more\./,
+    /How carefully GUS looks: Quick faster, Detailed more detail\./,
   );
 });
 

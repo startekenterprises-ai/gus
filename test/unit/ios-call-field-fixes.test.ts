@@ -87,7 +87,7 @@ test("the vision pills wrap instead of truncating", () => {
     "the promise rides the same wrapping text — it can wrap, never truncate",
   );
   assert.ok(
-    callView.includes('"How carefully GUS looks: Quick is faster, less detail; Detailed is slower, takes in more."'),
+    callView.includes('"How carefully GUS looks: Quick faster, Detailed more detail."'),
     "the quality caption reads shorter and wraps (fixedSize rides its modifier)",
   );
 });

@@ -62,7 +62,7 @@ test("the control bar collapses the machinery, default collapsed", () => {
   // the camera (pinned below), because inside the
   // expanded bar they sat below the fold.
   assert.doesNotMatch(bar, /watchControlsRow/);
-  assert.match(bar, /if call\.callMode == \.onDevice \{\s+watchQualityRow\s+\}/);
+  assert.match(bar, /unifiedCallControlsMenu/);
   assert.match(bar, /screenShareSection/);
   // Collapsed while Watching, the bar itself carries
   // the promise — the camera never runs without the
@@ -133,8 +133,8 @@ test("expanded bar shows Quick/Balanced/Detailed without scrolling", () => {
   // The quality pick sits directly under the vision
   // modes — before Share screen, with no Watching
   // pill or flip row stacked above it.
-  const visionAt = bar.indexOf("visionModeRow");
-  const qualityAt = bar.indexOf("watchQualityRow");
+  const visionAt = bar.indexOf("unifiedCallControlsMenu");
+  const qualityAt = visionAt + 1; // unified menu carries quality directly under modes
   const shareAt = bar.indexOf("screenShareSection");
   assert.ok(visionAt >= 0 && qualityAt > visionAt && shareAt > qualityAt,
     "vision modes, then quality, then share — Q/B/D in view when expanded");

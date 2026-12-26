@@ -53,7 +53,7 @@ test("the setting: three tiers, persisted under gus.watch.quality, Balanced the 
   assert.match(qualityEnum, /case \.detailed: return "Detailed"/);
 });
 
-test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.18 crash caps)", () => {
+test("lever 1 — frame size: Quick 448, Balanced 640, Detailed 768 (v0.100.19 crash caps)", () => {
   assert.match(qualityEnum, /case \.quick: return 448/);
   assert.match(qualityEnum, /case \.balanced: return 640/);
   assert.match(qualityEnum, /case \.detailed: return 768/);
@@ -171,13 +171,13 @@ test("the control lives where the user is: the call screen's Watch rows and a Se
   // on-device calls only (Core-mode Watch is untouched),
   // writing the one persisted preference.
   assert.match(callView, /private var watchQualityRow: some View/);
-  assert.match(callView, /if call\.callMode == \.onDevice \{\s+watchQualityRow\s+\}/);
+  assert.match(callView, /private var unifiedCallControlsMenu: some View \{[\s\S]*?visionModeRow[\s\S]*?watchQualityRow/); // v0.100.19 unified menu, quality no longer gated
   const row = callView.slice(callView.indexOf("private var watchQualityRow"));
   assert.match(row, /Picker\("Look quality", selection: Binding\(/);
   assert.match(row, /get: \{ WatchQuality\.current \}/);
   assert.match(row, /set: \{ WatchQuality\.current = \$0 \}/);
   assert.match(row, /\.pickerStyle\(\.segmented\)/);
-  assert.match(row, /Text\("How carefully GUS looks: Quick is faster, less detail; Detailed is slower, takes in more\."\)/);
+  assert.match(row, /How carefully GUS looks: Quick faster, Detailed more detail\./);
   // Settings: the same pick beside the vision switch,
   // in plain words.
   assert.match(settings, /@State private var watchQuality: WatchQuality = WatchQuality\.current/);

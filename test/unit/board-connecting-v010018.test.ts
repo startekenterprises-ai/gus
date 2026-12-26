@@ -16,13 +16,13 @@ test("board connecting overlay Mac+iOS, no WebGL",()=>{
   assert.ok(s.includes("accessibilityReduceMotion"),f);
  }
 });
-test("version 0.100.18 build 95",()=>{
- assert.ok(read("package.json").includes('"version": "0.100.18"'));
- assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.18"'));
+test("version 0.100.19 build 95",()=>{
+ assert.ok(read("package.json").includes('"version": "0.100.19"'));
+ assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.19"'));
  const pbx=read("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal(pbx.split("MARKETING_VERSION = 0.100.18;").length-1,8);
- assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 95;").length-1,8);
- assert.equal(read("site-facts.json").split('"0.100.18"').length-1,2);
+ assert.equal(pbx.split("MARKETING_VERSION = 0.100.19;").length-1,8);
+ assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 96;").length-1,8);
+ assert.equal(read("site-facts.json").split('"0.100.19"').length-1,2);
 });
 test("board top collapsible slim bar persisted",()=>{
  for(const f of ["hosts/mac-app/Sources/GusApp/BoardView.swift","apps/ios/App/BoardView.swift"]){

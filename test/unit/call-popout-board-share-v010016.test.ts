@@ -1,5 +1,5 @@
 /**
- * v0.100.18 (Glenn): see the Endeavor board during a
+ * v0.100.19 (Glenn): see the Endeavor board during a
  * voice call on Mac + iPhone — movable/dockable/
  * hideable call popout (any side), board snapshot in
  * the call context with Refresh, screen share so GUS
@@ -26,14 +26,14 @@ const iosCall = () => read("apps/ios/App/CallView.swift");
 const iosSession = () => read("apps/ios/Shared/CallSession.swift");
 const iosPhone = () => read("apps/ios/App/PhoneControlsView.swift");
 
-test("version 0.100.18 build 93 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.18"'));
+test("version 0.100.19 build 93 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.19"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.18"'));
+    .includes('GUS_VERSION = "0.100.19"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.18;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 95;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.18"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.19;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 96;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.19"').length - 1, 2);
 });
 
 test("Mac popout: mini over board, dock/hide any side, expand back", () => {

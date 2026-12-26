@@ -36,7 +36,7 @@ test("Auto is a mode: case, name, picker order, mirrored", () => {
     "allCases order is look/listen/auto/pinned");
   assert.match(callView, /ForEach\(VisionMode\.allCases\)/);
   assert.ok(callView.includes(
-    "Auto lets GUS pick — quiet while you talk, speaks up in a real silence."),
+    "Auto picks"),
     "call screen caption names Auto in plain words");
 });
 

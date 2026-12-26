@@ -1,5 +1,5 @@
 /**
- * v0.100.18 iOS bottom tabs (Glenn): Chat | Endeavor board
+ * v0.100.19 iOS bottom tabs (Glenn): Chat | Endeavor board
  * (middle) | Shield (right). Personas leaves the bar — it
  * lives behind the avatar tap in Chat / call screen and in
  * Settings → Personas. Last-tab restore by stable id, with
@@ -14,13 +14,13 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 const root = () => read("apps/ios/App/RootView.swift");
 
-test("version 0.100.18 build 93 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.18"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.18"'));
+test("version 0.100.19 build 93 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.19"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.19"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.18;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 95;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.18"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.19;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 96;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.19"').length - 1, 2);
 });
 
 test("tab order Chat, Endeavor board middle, Shield right; no Personas tab", () => {

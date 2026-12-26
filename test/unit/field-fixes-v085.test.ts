@@ -144,7 +144,7 @@ test("a plain persona tap always switches and lands in Chat; ⓘ stays with the 
   assert.ok(picker.includes('"info.circle.fill"'), "the details affordance is visible");
   assert.ok(
     !rootView.includes('Label("Personas"'),
-    "v0.100.18: Personas leaves the tab bar (avatar sheet lands in Chat)",
+    "v0.100.19: Personas leaves the tab bar (avatar sheet lands in Chat)",
   );
   assert.ok(rootView.includes("TabView(selection: $selectedTab)"), "the tab selection is owned");
 });
