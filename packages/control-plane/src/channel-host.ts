@@ -15,6 +15,7 @@ import type {
   JobKind,
 } from "@gus/shared";
 import {
+  egressRedacted,
   guardEvent,
   screenText,
   TASK_GUARD_EXHAUSTED_NOTE_PREFIX,
@@ -345,11 +346,10 @@ export class ChannelHost {
   ): Promise<void> {
     const adapter = this.adapters.find((a) => a.name === adapterName) ?? this.adapters[0];
     if (!adapter) return;
-    const screened = screenText(text);
-    const out = screened.clean
-      ? text
-      : "[message withheld by secret-guard: it contained what looked like a secret]";
-    if (!screened.clean) this.logEvent("guard.jsonl", guardEvent("egress", screened));
+    // v0.100.17: redact-and-continue — class named, value never sent/logged.
+    const eg = egressRedacted(text);
+    const out = eg.text;
+    if (!eg.result.clean) this.logEvent("guard.jsonl", guardEvent("egress", eg.result));
     try {
       await adapter.send({ conversationId, text: out, buttons, ...(jobStats ? { jobStats } : {}) });
     } catch (e) {
@@ -1374,11 +1374,9 @@ export class ChannelHost {
     // for this job — record it, so a pre-reply refusal notice that
     // somehow fires afterwards can never become a second one.
     this.terminalDeliveries.add(jobId);
-    const screened = screenText(text);
-    if (!screened.clean) this.logEvent("guard.jsonl", guardEvent("egress", screened));
-    const outText = screened.clean
-      ? text
-      : "[A reply was withheld by secret-guard: it contained what looked like a secret.]";
+    const eg = egressRedacted(text);
+    if (!eg.result.clean) this.logEvent("guard.jsonl", guardEvent("egress", eg.result));
+    const outText = eg.text;
 
     // v0.14.3: a task job whose guard exhausted settles on its own
     // terms too. It produced model output but did NO work, so

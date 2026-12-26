@@ -73,7 +73,7 @@ export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
   model: "stub-v0",
 };
 
-export const DEFAULT_MAX_TOKENS = 1024;
+export const DEFAULT_MAX_TOKENS = 4096; // v0.100.17: reasoning models burned 1024 thinking, reply died finish_reason=length
 
 /** Suggested starter models per class (onboarding pre-fills these;
  *  the operator can change them — config is theirs). */
@@ -317,10 +317,18 @@ Available tools (args in braces):
 - gmail_delete {"messageIds": ["..."]} — trash exact messages (always prompts).
 - gmail_block_sender {"from": "person@example.com"} — block a sender.
 Optional on every gmail_* call: {"account": "<label or email>"} to pick a connected account; default send-from otherwise.
+- board_me {} — Endeavor board identity: actor, role, scopes. Use FIRST for board/dispatch jobs.
+- board_list {"status": "Active"} — list Endeavor board rows.
+- board_claim / board_release {"ids": [36]} — claim/release rows before/after work.
+- board_post_update {"id": 36, "text": "..."} — post status note on a row.
+- dispatch_list {} — poll your Portal dispatch queue (own queue only).
+- dispatch_ack {"id": 1} / dispatch_reply {"id": 1, "text": "..."} / dispatch_done {"id": 1} — ack, reply, complete a dispatch addressed to you.
 - memory_propose {"category": "fact", "text": "...", "source": "where this came from, one line"} — propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.
 
 Rules:
-- EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools above. NEVER use mac.observe, mac.click, a browser, or Apple Mail for email — the screen path needs Accessibility permission and is the wrong tool when a connector exists. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses (not connected / permission Never), report that plainly — do not fall back to the screen.
+- EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools above. NEVER use mac.shell.run, mac.observe, mac.click, a browser, or Apple Mail for email. Shell/screen improvisation is refused by the control plane.
+- BOARD ROUTING (hard rule): Endeavor board / Portal / dispatch tasks MUST use board_*/dispatch_* tools. NEVER shell/screen/fetch for the board.
+- ONE STEP AT A TIME: multi-step job = one tool call, read TOOL_RESULT, next step. Never explore filesystem/shell to learn a connector; do not spend reply budget planning in prose. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses (not connected / permission Never), report that plainly — do not fall back to the screen.
 - Some actions need the operator's approval. The system asks them automatically when your call requires it — never ask for permission in your text, and never describe an action as done until a TOOL_RESULT confirms it.
 - After each tool call you receive a TOOL_RESULT line with the outcome. Use it to decide the next step.
 - Keep final answers short and factual: say what you did and what the tool results showed.`;
@@ -344,6 +352,10 @@ function toolFloorClass(tool: string, args: Record<string, unknown>): ToolClass 
     case "gmail_send_draft":
     case "gmail_reply":
       return "external-send";
+    case "board_me":
+    case "board_list":
+    case "dispatch_list":
+      return "read";
     case "gmail_search":
     case "gmail_list_drafts":
     case "gmail_read":
@@ -488,6 +500,15 @@ export const NATIVE_TOOLS: {
   { tool: "gmail_spam", description: "mark exact Gmail messageIds as spam.", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
   { tool: "gmail_delete", description: "trash exact Gmail messageIds (always prompts).", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
   { tool: "gmail_block_sender", description: "block a Gmail sender by address.", parameters: objectSchema({ from: STR, account: STR }, ["from"]) },
+  { tool: "board_me", description: "Endeavor board identity (actor, role, scopes). Use FIRST for board/dispatch jobs; never shell/screen for the board.", parameters: objectSchema({}) },
+  { tool: "board_list", description: "list Endeavor board rows", parameters: objectSchema({ status: STR }) },
+  { tool: "board_claim", description: "claim board rows before working them", parameters: objectSchema({ ids: { type: "array", items: NUM } }, ["ids"]) },
+  { tool: "board_release", description: "release claimed board rows", parameters: objectSchema({ ids: { type: "array", items: NUM } }, ["ids"]) },
+  { tool: "board_post_update", description: "post a status note on a board row", parameters: objectSchema({ id: NUM, text: STR }, ["id", "text"]) },
+  { tool: "dispatch_list", description: "poll your Portal dispatch queue (own queue only)", parameters: objectSchema({}) },
+  { tool: "dispatch_ack", description: "ack a dispatch addressed to you", parameters: objectSchema({ id: NUM }, ["id"]) },
+  { tool: "dispatch_reply", description: "reply to a dispatch addressed to you", parameters: objectSchema({ id: NUM, text: STR }, ["id", "text"]) },
+  { tool: "dispatch_done", description: "mark a dispatch done", parameters: objectSchema({ id: NUM }, ["id"]) },
   { tool: "memory_propose", description: "propose a durable memory for the operator's curated context (category: fact, decision, preference, identity, or project). It ONLY records a candidate: the operator reviews candidates and promotes the ones that become memory — a proposal is never memory by itself. Never put secrets or credentials in a proposal. At most 3 proposals per job.", parameters: objectSchema({ category: STR, text: STR, source: STR }, ["category", "text", "source"]) },
 ];
 
@@ -510,7 +531,9 @@ const NATIVE_TOOL_PREAMBLE = `You are GUS, a secure AI agent running on the oper
 When the task is done, or to answer a question, reply with plain text (no tool call). Plain text ends the task, so do not answer in plain text until the work is actually done.
 
 Rules:
-- EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools. NEVER use mac.observe, mac.click, a browser, or Apple Mail for email. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses, report that plainly — do not fall back to the screen.
+- EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools. NEVER use mac.shell.run, mac.observe, mac.click, a browser, or Apple Mail for email; shell/screen improvisation is refused by the control plane.
+- BOARD ROUTING (hard rule): Endeavor board / Portal / dispatch tasks MUST use board_*/dispatch_* tools, never shell/screen/fetch.
+- ONE STEP AT A TIME: one tool call, read its result, next step. Never explore filesystem/shell to learn a connector. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses, report that plainly — do not fall back to the screen.
 - Some actions need the operator's approval. The system asks them automatically when your call requires it — never ask for permission in your text, and never describe an action as done until a tool result confirms it.
 - After each tool call you receive its result as a tool message. Use it to decide the next step.
 - Keep final answers short and factual: say what you did and what the tool results showed.`;
@@ -816,7 +839,7 @@ export class AnthropicProvider extends RemoteProvider {
     let inReported = true;
     let outReported = true;
     let text = "";
-    while (attempts < 2) {
+    while (attempts < 3) {
       attempts++;
       const res = await this.callWithKey(
         "anthropic",
@@ -907,7 +930,7 @@ export class AnthropicProvider extends RemoteProvider {
     let inReported = true;
     let outReported = true;
     let reply: ProviderReply | undefined;
-    while (attempts < 2) {
+    while (attempts < 3) {
       attempts++;
       const res = await this.callWithKey(
         "anthropic",
@@ -1053,14 +1076,14 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
     let outReported = true;
     let text = "";
     let finishReason = "";
-    while (attempts < 2) {
+    while (attempts < 3) {
       attempts++;
       // v0.100.8: an identical retry after a reasoning model
       // burned the whole budget thinking (finish_reason=length,
       // content empty) fails identically — field: Meta Spark,
       // ~2min silent then "returned no text". Retry ONCE with
       // 4x budget so the answer itself fits.
-      const budget = (opts?.maxTokensOut ?? this.maxTokensOut) * (attempts > 1 ? 4 : 1);
+      const budget = (opts?.maxTokensOut ?? this.maxTokensOut) * (attempts === 2 ? 4 : attempts > 2 ? 8 : 1);
       const res = await this.callWithKey(this.keyName, this.keyRequired, "authorization", `${this.base}/chat/completions`, {
         model: this.model,
         max_tokens: budget,
@@ -1190,9 +1213,9 @@ export class OpenAiCompatibleProvider extends RemoteProvider {
     let outReported = true;
     let reply: ProviderReply | undefined;
     let finishReason = "";
-    while (attempts < 2) {
+    while (attempts < 3) {
       attempts++;
-      const budget = (opts?.maxTokensOut ?? this.maxTokensOut) * (attempts > 1 ? 4 : 1);
+      const budget = (opts?.maxTokensOut ?? this.maxTokensOut) * (attempts === 2 ? 4 : attempts > 2 ? 8 : 1);
       const res = await this.callWithKey(this.keyName, this.keyRequired, "authorization", `${this.base}/chat/completions`, {
         model: this.model,
         max_tokens: budget,

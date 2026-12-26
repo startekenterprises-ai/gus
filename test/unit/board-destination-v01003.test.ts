@@ -1,5 +1,5 @@
 /**
- * v0.100.16 Board as a destination (Glenn field feedback):
+ * v0.100.17 Board as a destination (Glenn field feedback):
  * iOS Full board / Intake were Done-sheet popups that
  * vanished; now they PUSH full-screen inside the Board
  * tab and stay until explicit Back. Watch shows board
@@ -16,13 +16,13 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 const board = () => read("apps/ios/App/BoardView.swift");
 
-test("version 0.100.16 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.16"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.16"'));
+test("version 0.100.17 in every spot, build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.17"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.17"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.16;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 93;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.16"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 94;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.17"').length - 1, 2);
 });
 
 test("iOS board: push destinations, no vanishing sheet", () => {

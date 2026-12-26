@@ -461,7 +461,7 @@ test("providers (v0.9.11): an empty reply is retried ONCE — empty-then-text su
     transport: emptyTransport,
   });
   await assert.rejects(() => empty.complete("hi"), /OpenAI \(gpt-5-mini\) returned no text/);
-  assert.equal(emptyCalls, 2, "one retry, then the named failure");
+  assert.equal(emptyCalls, 3, "two escalating retries, then the named failure");
 
   // Anthropic: the same seam — empty-then-text succeeds with
   // usage summed, empty-empty throws its named error.

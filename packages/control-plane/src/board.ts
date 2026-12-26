@@ -203,6 +203,24 @@ export class BoardClient {
     const id = Number(out?.result?.id ?? out?.id);
     return { id, receipt: this.receipt("add_endeavor", [id], out) };
   }
+  // ---- v0.100.17 dispatch inbox (Portal Agent Inbox, row 36) ----
+  async listDispatch(): Promise<any[]> {
+    const out = await this.call("GET", "/dispatch");
+    const items = out?.result?.items ?? out?.items ?? out?.result ?? out?.dispatch ?? out;
+    return Array.isArray(items) ? items : [];
+  }
+  async dispatchAck(id: number | string): Promise<any> {
+    const out = await this.call("POST", "/dispatch_ack", { id });
+    this.receipt("dispatch_ack", [Number(id) || 0], out); return out;
+  }
+  async dispatchReply(id: number | string, text: string): Promise<any> {
+    const out = await this.call("POST", "/dispatch_reply", { id, text });
+    this.receipt("dispatch_reply", [Number(id) || 0], out); return out;
+  }
+  async dispatchDone(id: number | string): Promise<any> {
+    const out = await this.call("POST", "/dispatch_done", { id });
+    this.receipt("dispatch_done", [Number(id) || 0], out); return out;
+  }
 }
 
 const BLOCKERISH = /^(BLOCKER|DECISION):/i;

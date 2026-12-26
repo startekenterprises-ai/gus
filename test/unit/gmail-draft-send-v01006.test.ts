@@ -30,11 +30,11 @@ import { describeAction } from "../../packages/control-plane/src/approvals.js";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-test("version 0.100.16 build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.16"'));
+test("version 0.100.17 build 87", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.17"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.16;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 93;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 94;").length - 1, 8);
 });
 
 test("brain catalogs carry gmail tools + hard email routing", () => {
@@ -46,7 +46,7 @@ test("brain catalogs carry gmail tools + hard email routing", () => {
   }
   const providers = read("packages/control-plane/src/providers.ts");
   assert.ok(providers.includes("EMAIL ROUTING (hard rule)"));
-  assert.ok(providers.includes("NEVER use mac.observe"));
+  assert.ok(providers.includes("NEVER use mac.shell.run, mac.observe"));
   assert.ok(providers.includes("gmail_list_drafts first, then gmail_send_draft"));
   // text protocol lists them too
   assert.ok(providers.includes('- gmail_send_draft {"draftId"'));

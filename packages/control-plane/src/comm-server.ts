@@ -27,6 +27,8 @@ import { isGmailTool } from "./gmail.js";
 import { isGitHubTool } from "./github.js";
 import { isMacTool } from "./mac.js";
 import { isIMessageTool } from "./imessage.js";
+import { isBoardTool } from "./board-service.js";
+import { detectIntents, routingViolation, type RoutingIntent } from "./tool-routing.js";
 import { isUtilityTool } from "./utilities.js";
 import type { GovernorMode } from "./governor-mode.js";
 import {
@@ -194,6 +196,9 @@ export interface IMessageGate {
   execute(jobId: string, tool: string, args: Record<string, unknown>, approvalId?: string): Promise<{ ok: boolean; summary: string; refused?: boolean }>;
 }
 
+export interface BoardGate {
+  execute(jobId: string, tool: string, args: Record<string, unknown>): Promise<{ ok: boolean; summary: string; refused?: boolean }>;
+}
 export interface GitHubGate {
   execute(
     jobId: string,
@@ -330,12 +335,16 @@ export class CommServer {
     private approvalDecisionFn?: (
       actionClass: string,
     ) => { decision: PolicyDecision; reason: string },
+    /** v0.100.17 board/dispatch executor; absent = plain refusal. */
+    private boardGate?: BoardGate,
   ) {}
 
   /** v0.13.0: memory_propose attempts per job (the rate limit
    *  above). Counted here, dropped at job_final — the durable
    *  record is candidates.jsonl itself. */
   private memoryProposals = new Map<string, number>();
+  /** v0.100.17: per-job routing intents from first prompt. */
+  private jobIntents = new Map<string, RoutingIntent[]>();
 
   /** v0.10: per-job context-pack assembly state — the profile chosen
    *  at the job's first primary call and how many primary calls the
@@ -957,6 +966,7 @@ export class CommServer {
           break;
         }
         const prompt = injected.prompt;
+        if (!this.jobIntents.has(req.jobId)) this.jobIntents.set(req.jobId, detectIntents(req.prompt));
         const provider = this.providerFactory?.();
         if (!provider || provider.kind === "stub") {
           // The stub provider is deterministic, so the exact tokens of
@@ -1144,6 +1154,16 @@ export class CommServer {
         break;
       }
       case "tool_call": {
+        // v0.100.17 hard tool-routing: email/board jobs may not
+        // improvise via shell/screen/fetch. Non-terminal correction
+        // result so the brain retries with gmail_*/board_* tools.
+        const violation = routingViolation(req.tool, this.jobIntents.get(req.jobId) ?? []);
+        if (violation) {
+          this.hooks.logRuntime("warn", `tool-routing refused ${req.tool} for job ${req.jobId}`);
+          this.send({ t: "tool_result", reqId: req.reqId, status: "authorized",
+            result: { ok: false, summary: violation } });
+          break;
+        }
         // --- Phase 4: the Shield gate scans the call's arguments
         // BEFORE anything else (spec §1.7, choke point 1:
         // scan-before-act). A block is terminal and receipted with
@@ -1535,6 +1555,17 @@ export class CommServer {
             status: "authorized",
             result: r,
           });
+          break;
+        }
+        // --- v0.100.17: board_*/dispatch_* execute HERE.
+        if (isBoardTool(req.tool)) {
+          if (!this.boardGate) {
+            this.send({ t: "tool_result", reqId: req.reqId, status: "authorized",
+              result: { ok: false, summary: "board pack not configured — paste Portal token first" } });
+            break;
+          }
+          const r = await this.boardGate.execute(req.jobId, req.tool, req.args);
+          this.send({ t: "tool_result", reqId: req.reqId, status: "authorized", result: r });
           break;
         }
         // --- v0.13.0 (Memory Slice B): memory_propose executes

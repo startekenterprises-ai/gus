@@ -1,5 +1,5 @@
 /**
- * v0.100.16 (Glenn screenshots 2026-12-24): Endeavor board
+ * v0.100.17 (Glenn screenshots 2026-12-24): Endeavor board
  * main pane defaults to the embedded FULL Portal board (the
  * glance is the side-panel summary, pop beside Chat, expand
  * back); top highlights strip below the chat header (stats
@@ -26,15 +26,15 @@ const sections = () =>
   read("hosts/mac-app/Sources/GusApp/SettingsSections.swift");
 const upgrade = () => read("hosts/mac-app/Sources/GusApp/SelfUpgrade.swift");
 
-test("version 0.100.16 build 87 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.16"'));
+test("version 0.100.17 build 87 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.17"'));
   assert.ok(
-    read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.16"'),
+    read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.17"'),
   );
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.16;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 93;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.16"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 94;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.17"').length - 1, 2);
 });
 
 test("board main pane defaults to full Portal web view, glance is side panel", () => {

@@ -60,6 +60,7 @@ import {
   isGmailTool,
   normalizeAddress,
 } from "./gmail.js";
+import { isBoardTool } from "./board-service.js";
 import {
   classifyShellCommand,
   isMacTool,
@@ -829,6 +830,15 @@ export class PolicyStore {
           ? "keep-awake changes this Mac's sleep/lock behavior — operator approval required"
           : "type_text types into the focused Mac app (paste where paste fails) — operator approval of the exact preview required",
       };
+    }
+
+    // 2d3. v0.100.17 board/dispatch: reads allow; writes are
+    // board-internal, Shield-scanned + audit-receipted server-side,
+    // allow in alpha loop mode (no external send/spend/delete).
+    if (isBoardTool(tool)) {
+      const read = tool === "board_me" || tool === "board_list" || tool === "dispatch_list";
+      return { action: "allow", effectiveClass: read ? "read" : "write",
+        reason: read ? "board read — server-scoped to credential" : "board write — Shield-scanned, receipted, no external send" };
     }
 
     // 2e. v0.13.0 (Memory Slice B): memory_propose is allowed by

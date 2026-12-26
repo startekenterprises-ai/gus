@@ -1,5 +1,5 @@
 /**
- * v0.100.16: (1) Mac embedded Endeavor board columns no
+ * v0.100.17: (1) Mac embedded Endeavor board columns no
  * longer squish to vertical letters — per-type minimum
  * widths, table-layout auto at max-content with
  * horizontal scroll, Excel drag handles on header edges
@@ -25,14 +25,14 @@ const mac = () => read("hosts/mac-app/Sources/GusApp/BoardView.swift");
 const ios = () => read("apps/ios/App/BoardView.swift");
 const call = () => read("apps/ios/App/CallView.swift");
 
-test("version 0.100.16 build 93 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.16"'));
+test("version 0.100.17 build 93 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.17"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.16"'));
+    .includes('GUS_VERSION = "0.100.17"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.16;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 93;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.16"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 94;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.17"').length - 1, 2);
 });
 
 test("columns: min widths per type, max-content, sideways scroll", () => {

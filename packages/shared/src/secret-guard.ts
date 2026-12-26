@@ -57,6 +57,24 @@ export function screenText(text: string): ScreenResult {
   return { clean: false, findings, redacted: out };
 }
 
+/**
+ * v0.100.17 egress redact-and-continue: a reply that trips the
+ * guard is delivered with the secret span(s) redacted and the
+ * pattern CLASS named — never withheld whole (field bug: Jared
+ * reply vanished, operator learned nothing). Class only, never
+ * the value. Ingress refusal is unchanged.
+ */
+export function egressRedacted(text: string): { text: string; classes: string[]; result: ScreenResult } {
+  const result = screenText(text);
+  const classes = [...new Set(result.findings.map((f) => f.patternClass))];
+  if (result.clean) return { text, classes, result };
+  return {
+    text: `${result.redacted}\n\n[secret-guard: redacted ${classes.join(", ")} pattern(s) above — the rest of this reply is intact; the secret value was not sent or logged.]`,
+    classes,
+    result,
+  };
+}
+
 /** The only shape of a secret-guard event that may be written to a log. */
 export interface SecretGuardEvent {
   kind: "secret_guard_refusal";

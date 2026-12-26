@@ -81,6 +81,8 @@ import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmai
 import { GitHubPublishService } from "./github.js";
 import { MacService } from "./mac.js";
 import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
+import { BoardClient, BOARD_VAULT_NAME } from "./board.js";
+import { BoardService, startDispatchPoller, appendPollerLog } from "./board-service.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
 import { TrainingVault } from "@gus/training";
 import { TrainingService } from "./training-service.js";
@@ -525,6 +527,12 @@ approvals.onExpire = (req) => {
   if (req.jobId.startsWith("fd-")) return;
   host.handleApprovalExpired(req);
 };
+// v0.100.17 board/dispatch: token from vault only, receipts to file.
+const boardClient = new BoardClient(
+  () => { try { const t = vault.withSecret(BOARD_VAULT_NAME, (v) => v); return t ? { kind: "token" as const, token: t } : null; } catch { return null; } },
+  { onReceipt: (r) => appendFileSync(`${stateDir}/board-receipts.jsonl`, JSON.stringify(r) + "\n") },
+);
+const boardService = new BoardService(boardClient);
 const comm = new CommServer(socketPath, governor, jobs, {
   onRuntimeHello: () => host.onRuntimeHello(),
   onModelIssued: (jobId, text) => host.onModelIssued(jobId, text),
@@ -566,7 +574,7 @@ const comm = new CommServer(socketPath, governor, jobs, {
         }
       : { ok: false, summary: r.detail };
   },
-}, imessage, utilities, (actionClass) => decideActionClass(stateDir, actionClass));
+}, imessage, utilities, (actionClass) => decideActionClass(stateDir, actionClass), boardService);
 host.attachComm(comm);
 host.bindMemoryCommands(memoryWrite);
 
@@ -2235,6 +2243,13 @@ void updater.bootReconcile(GUS_VERSION);
 // heartbeat. OFF unless the operator opted in (GUS_HEARTBEAT=1 with a
 // counter URL); the payload is { version, mode } and nothing else.
 startHeartbeat();
+// v0.100.17 dispatch polling (60s active, idle backoff) + iMessage
+// blocker nudges (config-gated, rate-limited, receipted).
+startDispatchPoller({
+  stateDir, client: boardClient, version: GUS_VERSION,
+  sendIMessage: (handle, text) => imessage.execute("board-nudge", "imessage_send", { handle, text }),
+  log: (text) => appendPollerLog(stateDir, text),
+});
 // Gmail cleanup chunk 3: the overnight scheduler. DEFAULT OFF —
 // its config file ships absent (disabled) and every tick re-reads
 // it, so `gmail-admin cleanup schedule enable` arms it without a

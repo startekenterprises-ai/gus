@@ -1,5 +1,5 @@
 /**
- * v0.100.16 Excel-like board display (Glenn: row 1 notes
+ * v0.100.17 Excel-like board display (Glenn: row 1 notes
  * made the row overly tall; horizontal slider hides too
  * fast). Host-gated user script in the embedded Portal
  * (Mac+iOS): wrap on/off, row height Compact/Normal/
@@ -17,13 +17,13 @@ const read = (p: string) => readFileSync(p, "utf8");
 const mac = () => read("hosts/mac-app/Sources/GusApp/BoardView.swift");
 const ios = () => read("apps/ios/App/BoardView.swift");
 
-test("version 0.100.16 build 90 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.16"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.16"'));
+test("version 0.100.17 build 90 in every spot", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.17"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.17"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.16;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 93;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.16"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.17;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 94;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.17"').length - 1, 2);
 });
 
 test("host-gated display script on Mac and iOS, login untouched", () => {
