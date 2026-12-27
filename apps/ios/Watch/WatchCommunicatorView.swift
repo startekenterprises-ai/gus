@@ -571,6 +571,7 @@ struct WatchDisplayBoardView: View {
     /// return. Works in every mode (Name / Msg / Caps).
     @State private var fullScreen = false
     @State private var editing = false
+    @State private var keepInfo = false
     /// Wrist-down dimmed state (v0.92.12): with
     /// keep-showing on, the board holds full contrast
     /// through the dim instead of fading with it.
@@ -654,7 +655,7 @@ struct WatchDisplayBoardView: View {
     }
 
     private var board: some View {
-        // v0.100.24 (Glenn screenshot): the board VStack
+        // v0.100.25 (Glenn screenshot): the board VStack
         // overflowed — mode pills (Name/Message/…) pushed
         // off the top, Keep-showing toggle collided with
         // the page dots. Compact spacing, center yields,
@@ -713,16 +714,19 @@ struct WatchDisplayBoardView: View {
 
             // Keep-showing (v0.92.12): the jewelry case.
             // Honest copy — watchOS owns brightness.
+            // v0.100.25 (Glenn): details behind ⓘ tap —
+            // helper text dominated, pills vanished.
             VStack(spacing: 1) {
-                Toggle("Keep showing", isOn: $model.boardAlwaysOn)
-                    .font(.caption)
-                Text("Board stays front/full-contrast. watchOS still dims. Uses more battery.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 4) {
+                    Toggle("Keep showing", isOn: $model.boardAlwaysOn)
+                        .font(.caption)
+                    Button { keepInfo = true } label: {
+                        Image(systemName: "info.circle")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("About Keep showing")
+                }
                 if let note = model.boardSessionNote {
                     Text(note)
                         .font(.caption2)
@@ -760,6 +764,16 @@ struct WatchDisplayBoardView: View {
                 }
             }
         }
+        .sheet(isPresented: $keepInfo) {
+            VStack(spacing: 6) {
+                Text("Keep showing").font(.headline)
+                Text("Keeps the board front and full-contrast. watchOS still dims the screen on its own schedule — no app can force it bright. Uses more battery.")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                Button("Done") { keepInfo = false }
+            }
+            .padding(.horizontal, 6)
+        }
     }
 
     /// Single tap, delayed so double-tap-to-call wins.
@@ -776,7 +790,7 @@ struct WatchDisplayBoardView: View {
             .multilineTextAlignment(.center)
             .lineLimit(3)
             .minimumScaleFactor(0.35)
-            .frame(maxWidth: .infinity, maxHeight: 92)
+            .frame(maxWidth: .infinity, maxHeight: 76)
             .padding(.horizontal, 4)
             .foregroundStyle(boardForeground)
             .opacity(boardOpacity)

@@ -31,7 +31,7 @@ test("display board keep-showing: toggle persisted, default off, honest battery 
   assert.match(view, /Toggle\("Keep showing", isOn: \$model\.boardAlwaysOn\)/);
   assert.match(
     view,
-    /watchOS still dims\. Uses more battery\./,
+    /watchOS still dims the screen on its own schedule.*Uses more battery\./s,
     "the toggle names the watchOS limit and the battery cost");
   assert.match(model, /@Published var boardAlwaysOn: Bool/);
   assert.match(model, /WatchLink\.boardAlwaysOnDefaultsKey/);
@@ -111,12 +111,12 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.24"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.24/);
-  assert.equal((read("site-facts.json").match(/0\.100\.24/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.25"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.25/);
+  assert.equal((read("site-facts.json").match(/0\.100\.25/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.24/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.25/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
