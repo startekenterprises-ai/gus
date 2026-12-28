@@ -15,15 +15,19 @@
  * dying. Security unchanged: correct tools still classify, park,
  * Shield-scan and receipt exactly as before.
  */
-export type RoutingIntent = "email" | "board";
+export type RoutingIntent = "email" | "board" | "microsoft";
 
 const EMAIL_RE = /\b(e-?mail|gmail|inbox|drafts?|send (?:it|the|a|an|my)|reply to)\b/i;
 const BOARD_RE = /\b(endeavor board|portal|dispatch|board row|row \d+|blocker|decision row|nudg\w+)\b/i;
+// v0.100.26: Microsoft stack intent routes to the Microsoft
+// pack tools, never shell/screen/browser improvisation.
+const MICROSOFT_RE = /\b(microsoft|onedrive|sharepoint|outlook|copilot)\b/i;
 
 export function detectIntents(prompt: string): RoutingIntent[] {
   const out: RoutingIntent[] = [];
   if (EMAIL_RE.test(prompt)) out.push("email");
   if (BOARD_RE.test(prompt)) out.push("board");
+  if (MICROSOFT_RE.test(prompt)) out.push("microsoft");
   return out;
 }
 
@@ -37,11 +41,17 @@ const IMPROVISE_TOOLS = new Set([
  *  the job's intents, else null. */
 export function routingViolation(tool: string, intents: RoutingIntent[]): string | null {
   if (!intents.length || !IMPROVISE_TOOLS.has(tool)) return null;
-  const right = intents.includes("email") && intents.includes("board")
-    ? "gmail_* for the email steps and board_*/dispatch_* for the board steps"
-    : intents.includes("email")
-      ? "gmail_* tools (gmail_list_drafts first for an existing draft, gmail_update_draft to edit, gmail_send_draft/gmail_send to send)"
-      : "board_*/dispatch_* tools (board_me, board_list, dispatch_list, dispatch_ack, dispatch_reply, dispatch_done)";
+  const parts: string[] = [];
+  if (intents.includes("microsoft")) {
+    parts.push("microsoft_status/onedrive_*/sharepoint_*/outlook_* tools (microsoft_status first, onedrive_list/sharepoint_list_sites to find files, outlook_search/outlook_send for Outlook mail)");
+  }
+  if (intents.includes("email") && !intents.includes("microsoft")) {
+    parts.push("gmail_* tools (gmail_list_drafts first for an existing draft, gmail_update_draft to edit, gmail_send_draft/gmail_send to send)");
+  }
+  if (intents.includes("board")) {
+    parts.push("board_*/dispatch_* tools (board_me, board_list, dispatch_list, dispatch_ack, dispatch_reply, dispatch_done)");
+  }
+  const right = parts.join(" and ");
   return (
     `tool-routing: "${tool}" is refused for this job — it is about ${intents.join(" + ")}, ` +
     `so act ONLY through ${right}. Never shell/screen/browser improvisation for these intents. ` +

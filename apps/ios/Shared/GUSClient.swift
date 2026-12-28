@@ -65,7 +65,15 @@ struct PanelStatus: Decodable {
         struct Activity: Decodable { let note: String; let at: Double; let startedAt: Double }
         struct Connectors: Decodable {
             let gmail: Gmail
+            /// v0.100.26: Microsoft presence (optional so an
+            /// older core still decodes).
+            let microsoft: Microsoft?
             let telegramConfigured: Bool?
+            struct Microsoft: Decodable {
+                let configured: Bool
+                let connected: Bool
+                let account: String?
+            }
             struct Gmail: Decodable {
                 let connected: Bool
                 let accounts: [Account]

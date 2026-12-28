@@ -166,7 +166,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .utilities: return "utilities easter eggs keep awake mouse jiggler jiggle prevent sleep lock screen type into console paste vmware kvm autohotkey"
         case .wallet: return "wallet spend budget caps money payment governor limits dollars"
         case .secureStore: return "secure credentials store vault keys secrets api key keychain password"
-        case .connectors: return "connectors connected available gmail calendar drive telegram twilio productivity messaging ai agents connect endeavor board portal intake"
+        case .connectors: return "connectors connected available gmail microsoft onedrive sharepoint outlook copilot calendar drive telegram twilio productivity messaging ai agents connect endeavor board portal intake"
         case .orchestration: return "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork delegates mcp collaborate shield"
         case .dataControls: return "data controls export delete memory files folder state vault kill switch stop resume"
         case .advanced: return "advanced panel web control panel"
@@ -258,6 +258,14 @@ final class SettingsModel: ObservableObject {
     /// to miss — Glenn field test v0.100.4).
     @Published var gmailConnectError: String?
     @Published var gmailDisconnectConfirmingId: String?
+    // v0.100.26 Microsoft connector (Connectors > Productivity).
+    // Client ID is not a secret; it is cleared after save anyway.
+    @Published var microsoft: PanelMicrosoft?
+    @Published var microsoftClientId = ""
+    @Published var microsoftShowSetup = false
+    @Published var microsoftConnecting = false
+    @Published var microsoftConnectError: String?
+    @Published var microsoftDisconnectConfirming = false
     // v0.97.1 Train Your GUS drafts (plain form, no terminal).
     @Published var trainUseCase = "general"
     @Published var trainQuestion = ""
@@ -475,6 +483,11 @@ final class SettingsModel: ObservableObject {
         client.get("/api/gmail/accounts", as: PanelGmailAccounts.self) { [weak self] result in
             DispatchQueue.main.async {
                 if case .success(let g) = result { self?.gmail = g }
+            }
+        }
+        client.get("/api/microsoft/status", as: PanelMicrosoft.self) { [weak self] result in
+            DispatchQueue.main.async {
+                if case .success(let m) = result { self?.microsoft = m }
             }
         }
         client.get("/api/devices", as: [PanelDevice].self) { [weak self] result in
@@ -816,6 +829,99 @@ final class SettingsModel: ObservableObject {
                               backgroundSync: Bool) {
         act("/api/gmail/accounts/\(account.id)/permissions",
             body: ["permissions": permissions, "backgroundSync": backgroundSync])
+    }
+
+    // MARK: Microsoft connector (v0.100.26)
+
+    func microsoftSaveClientId() {
+        let body: [String: Any] = [
+            "clientId": microsoftClientId.trimmingCharacters(in: .whitespacesAndNewlines),
+        ]
+        microsoftClientId = ""
+        act("/api/microsoft/client", body: body)
+    }
+
+    /// Browser connect, Gmail's shape: core starts a PKCE
+    /// loopback flow, we pop the default browser to
+    /// Microsoft's account chooser, then poll until done.
+    func microsoftConnectInBrowser() {
+        microsoftConnecting = true
+        microsoftConnectError = nil
+        notice = "Opening your browser to Microsoft's account chooser…"
+        client.post("/api/microsoft/oauth/start", jsonBody: [:]) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let r) where r.ok:
+                    if let raw = r.authUrl, let url = URL(string: raw),
+                       url.scheme == "https",
+                       url.host == "login.microsoftonline.com",
+                       let flowId = r.flowId {
+                        let config = NSWorkspace.OpenConfiguration()
+                        config.activates = true
+                        NSWorkspace.shared.open(url, configuration: config) {
+                            [weak self] _, error in
+                            DispatchQueue.main.async {
+                                guard let self else { return }
+                                if let error {
+                                    self.microsoftConnecting = false
+                                    self.microsoftConnectError =
+                                        "Could not open your browser to Microsoft: \(error.localizedDescription) Nothing was connected."
+                                    self.notice = self.microsoftConnectError
+                                }
+                            }
+                        }
+                        self.microsoftPollOAuth(flowId: flowId, tries: 0)
+                    } else {
+                        self.microsoftConnecting = false
+                        self.microsoftConnectError = "The core did not return a Microsoft sign-in link. Nothing was connected."
+                        self.notice = self.microsoftConnectError
+                    }
+                case .success(let r):
+                    self.microsoftConnecting = false
+                    self.microsoftConnectError = r.detail
+                    self.notice = r.detail
+                    self.load()
+                case .failure(let e):
+                    self.microsoftConnecting = false
+                    self.microsoftConnectError = "Could not reach the panel: \(e.localizedDescription)"
+                    self.notice = self.microsoftConnectError
+                }
+            }
+        }
+    }
+
+    private func microsoftPollOAuth(flowId: String, tries: Int) {
+        if tries > 150 {
+            microsoftConnecting = false
+            microsoftConnectError = "Timed out waiting for the browser sign-in. Nothing was connected — try Connect again."
+            notice = microsoftConnectError
+            load()
+            return
+        }
+        client.get("/api/microsoft/oauth/status/\(flowId)",
+                   as: PanelActionResult.self) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if case .success(let r) = result, r.state != "pending" {
+                    self.microsoftConnecting = false
+                    self.notice = r.detail
+                    self.microsoftConnectError = r.ok ? nil : r.detail
+                    if r.ok { self.microsoftShowSetup = false }
+                    self.load()
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    self.microsoftPollOAuth(flowId: flowId, tries: tries + 1)
+                }
+            }
+        }
+    }
+
+    func microsoftTest() { act("/api/microsoft/test") }
+    func microsoftDisconnect() {
+        microsoftDisconnectConfirming = false
+        act("/api/microsoft/disconnect")
     }
 
     func imessageTestSend() {

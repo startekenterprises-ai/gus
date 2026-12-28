@@ -147,7 +147,7 @@ struct SettingsView: View {
             // Wallet / Secure store / Data controls.
             Room(id: "connectors", title: "Connectors",
                  symbol: "powerplug",
-                 keywords: "connectors connected available gmail calendar telegram twilio productivity messaging ai agents"),
+                 keywords: "connectors connected available gmail microsoft onedrive sharepoint outlook copilot calendar telegram twilio productivity messaging ai agents"),
             Room(id: "orchestration", title: "AI Agents Orchestration",
                  symbol: "point.3.connected.trianglepath.dotted",
                  keywords: "ai agents orchestration governance control tower owner permissions receipts workflows n8n muse dots grokbot hermes openclaw cowork shield"),
@@ -1251,7 +1251,7 @@ struct SettingsView: View {
         ConnectorsRoomView(coreConfigured: !coreAddress.isEmpty,
                            tokenStored: !coreToken.isEmpty,
                            roomQuery: query)
-            .modifier(ShelfFilter(show: roomMatches(query, "connectors connected available gmail calendar telegram twilio productivity messaging ai agents")))
+            .modifier(ShelfFilter(show: roomMatches(query, "connectors connected available gmail microsoft onedrive sharepoint outlook copilot calendar telegram twilio productivity messaging ai agents")))
     }
 
     @ViewBuilder
@@ -1603,6 +1603,8 @@ struct ConnectorsRoomView: View {
     @State private var filter = "Available"
     @State private var gmailAccounts: [String] = []
     @State private var gmailConnected = false
+    @State private var microsoftConnected = false
+    @State private var microsoftAccount = ""
     @State private var telegramConnected = false
     @State private var statusLoaded = false
     private var query: String { roomQuery }
@@ -1636,6 +1638,12 @@ struct ConnectorsRoomView: View {
                     ? "Connected on your Mac core\(gmailAccounts.isEmpty ? "" : ": " + gmailAccounts.joined(separator: ", ")). Inbox cleanup and replies, archive never delete."
                     : "Inbox cleanup and replies, archive never delete. One-time Gmail sign-in on your Mac.",
                   section: "Productivity", connected: gmailConnected,
+                  actionLabel: "Set up on your Mac"),
+            Entry(id: "microsoft", name: "Microsoft",
+                  blurb: microsoftConnected
+                    ? "Connected on your Mac core\(microsoftAccount.isEmpty ? "" : ": " + microsoftAccount). OneDrive, SharePoint, and Outlook alongside Copilot — directed, Shield-scanned, receipted."
+                    : "OneDrive, SharePoint, and Outlook alongside Copilot. Set up the client ID and connect on your Mac (Settings > Connectors > Microsoft).",
+                  section: "Productivity", connected: microsoftConnected,
                   actionLabel: "Set up on your Mac"),
             Entry(id: "calendar", name: "Google Calendar",
                   blurb: "Scheduling and bookings. Not wired yet.",
@@ -1679,6 +1687,8 @@ struct ConnectorsRoomView: View {
                 gmailConnected = status.settings?.connectors?.gmail.connected ?? false
                 gmailAccounts = (status.settings?.connectors?.gmail.accounts ?? [])
                     .map { $0.email.isEmpty ? $0.label : $0.email }
+                microsoftConnected = status.settings?.connectors?.microsoft?.connected ?? false
+                microsoftAccount = status.settings?.connectors?.microsoft?.account ?? ""
                 telegramConnected = status.settings?.connectors?.telegramConfigured
                     ?? status.settings?.telegramConfigured ?? false
             }

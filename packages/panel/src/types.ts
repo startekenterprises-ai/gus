@@ -71,6 +71,8 @@ export interface PanelStatusData {
      *  older backends keep decoding. */
     connectors?: {
       gmail: { connected: boolean; accounts: { label: string; email: string }[] };
+      /** v0.100.26: Microsoft presence for device surfaces. */
+      microsoft?: { configured: boolean; connected: boolean; account?: string };
       telegramConfigured: boolean;
     };
   };
@@ -212,6 +214,17 @@ export interface PanelGmailAccountsData {
   /** One-time StarTek Google OAuth client on file? When
    *  true, Add an account is pure browser chooser. */
   oauthClientConfigured: boolean;
+  hardLines: string[];
+}
+
+/** v0.100.26: Microsoft connector status — presence and plain
+ *  scope words only; the refresh token never crosses. */
+export interface PanelMicrosoftData {
+  configured: boolean;
+  connected: boolean;
+  account?: string;
+  redirectUri: string;
+  scopeWords: string[];
   hardLines: string[];
 }
 
@@ -1024,6 +1037,14 @@ export interface PanelBackend {
   gmailSaveOAuthClient?(input: { clientId: string; clientSecret: string }): Promise<PanelActionResult>;
   gmailOAuthStart?(): Promise<PanelActionResult & { authUrl?: string; flowId?: string }>;
   gmailOAuthStatus?(flowId: string): PanelActionResult & { state?: string; email?: string };
+  /** v0.100.26: Microsoft connector — status, save client ID,
+   *  browser connect (PKCE loopback), poll, test, disconnect. */
+  microsoftStatus?(): PanelMicrosoftData;
+  microsoftSaveClientId?(input: { clientId: string }): Promise<PanelActionResult>;
+  microsoftOAuthStart?(): Promise<PanelActionResult & { authUrl?: string; flowId?: string }>;
+  microsoftOAuthStatus?(flowId: string): PanelActionResult & { state?: string; email?: string };
+  microsoftTest?(): Promise<PanelActionResult>;
+  microsoftDisconnect?(): Promise<PanelActionResult>;
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
   imessageTestSend?(handle: string): Promise<PanelActionResult>;
   /** v0.96.3: operator utilities (confirmation-shaped in UI). */

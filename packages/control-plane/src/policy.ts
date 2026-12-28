@@ -62,6 +62,9 @@ import {
 } from "./gmail.js";
 import { isBoardTool } from "./board-service.js";
 import {
+  isMicrosoftTool, microsoftActionClass, microsoftRecipients,
+} from "./microsoft.js";
+import {
   classifyShellCommand,
   isMacTool,
   macJailContains,
@@ -573,6 +576,73 @@ export class PolicyStore {
   }
 
   /**
+   * v0.100.26 classification for the Microsoft pack
+   * (OneDrive/SharePoint/Outlook), mirroring classifyGmail:
+   * reads allow (Shield-scanned at execution); upload and
+   * outlook_send park for a one-time approval naming the exact
+   * target/recipients unless a standing approval covers the
+   * class; bulk over 20 recipients always parks (and the
+   * service refuses it outright). DEFCON/permissive handling
+   * is the same machinery as gmail — directed sends at
+   * DEFCON 5 proceed receipted, hard exceptions unchanged.
+   */
+  private classifyMicrosoft(call: ToolCallShape, policy: PolicyData): Classification {
+    const { tool, declaredClass, args } = call;
+    const actionClass = microsoftActionClass(tool);
+    const park = (reason: string, effectiveClass: ToolClass = declaredClass): Classification => ({
+      action: "needs-approval", effectiveClass, reason,
+    });
+    switch (tool) {
+      case "microsoft_status":
+      case "onedrive_list":
+      case "onedrive_read":
+      case "sharepoint_list_sites":
+      case "sharepoint_list":
+      case "sharepoint_read":
+      case "outlook_search":
+        return {
+          action: "allow", effectiveClass: "read",
+          reason: "microsoft read: inbound content is Shield-scanned in the control plane before it can reach the model",
+        };
+      case "onedrive_upload": {
+        const path = String(args.path ?? "");
+        if (!path) return park("onedrive_upload names no destination path — name the exact OneDrive path first", "write");
+        const standing = this.standingMatch(policy, actionClass, []);
+        if (standing) {
+          return { action: "allow", effectiveClass: "write",
+            reason: `standing approval (always) covers ${actionClass}${standing.reason ? `: ${standing.reason}` : ""}` };
+        }
+        return park(`upload to OneDrive path ${JSON.stringify(path)} — uploads need a one-time approval naming the exact destination`, "write");
+      }
+      case "outlook_send": {
+        const recipients = microsoftRecipients(args);
+        if (recipients.length === 0) {
+          return park("outlook_send names no recipients — a send approval must name exactly who receives it", "external-send");
+        }
+        if (recipients.length > 20) {
+          return park(
+            `bulk outlook_send to ${recipients.length} recipients — bulk over 20 is refused outright by the Microsoft pack and standing approvals never cover it`,
+            "external-send",
+          );
+        }
+        const standing = this.standingMatch(policy, actionClass, recipients);
+        if (standing) {
+          return {
+            action: "allow", effectiveClass: declaredClass,
+            reason: `standing approval (always) covers ${actionClass} to ${recipients.join(", ")}${standing.reason ? `: ${standing.reason}` : ""}`,
+          };
+        }
+        return park(
+          `send via Outlook to ${recipients.join(", ")} — external sends need a one-time approval unless a standing approval covers them`,
+          "external-send",
+        );
+      }
+      default:
+        return park(`unrecognized microsoft tool "${tool}" — parked by default`, declaredClass);
+    }
+  }
+
+  /**
    * v0.9.5 classification for the GitHub publish pack. Publishing is
    * an external send performed with a vaulted credential, and it is
    * irreversible in the way that matters (a published release is
@@ -802,6 +872,12 @@ export class PolicyStore {
     // own classifier decides the rest for gmail_* tools.
     if (isGmailTool(tool)) {
       return this.classifyGmail(call, policy);
+    }
+
+    // 2b2. v0.100.26: the Microsoft pack's permission model,
+    // same slot and same shape as gmail. Never already won.
+    if (isMicrosoftTool(tool)) {
+      return this.classifyMicrosoft(call, policy);
     }
 
     // 2c. Phase 7: the Mac pack's permission model (the Nova Always

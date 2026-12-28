@@ -616,6 +616,17 @@ struct PanelGmailAccounts: Decodable {
     }
 }
 
+/// v0.100.26 Microsoft connector (GET /api/microsoft/status)
+/// — presence + plain scope words only; token never crosses.
+struct PanelMicrosoft: Decodable {
+    var configured: Bool
+    var connected: Bool
+    var account: String?
+    var redirectUri: String
+    var scopeWords: [String]
+    var hardLines: [String]
+}
+
 struct PanelGmailSignature: Decodable {
     var enabled: Bool
     var text: String

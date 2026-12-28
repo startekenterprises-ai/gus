@@ -1059,6 +1059,39 @@ export class PanelServer {
       const result = await this.backend.gmailDisconnect(id);
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.100.26 Microsoft connector (operator tier only).
+    // Client ID is not a secret; the refresh token goes
+    // straight to the vault in the backend, never echoed.
+    if (method === "GET" && path === "/api/microsoft/status") {
+      if (!this.backend.microsoftStatus) return json(501, { ok: false, detail: "Microsoft connector isn't wired in this deployment." });
+      return json(200, this.backend.microsoftStatus());
+    }
+    if (method === "POST" && path === "/api/microsoft/client") {
+      const body = await this.readJson(req);
+      if (!this.backend.microsoftSaveClientId) return json(501, { ok: false, detail: "Microsoft connector isn't wired in this deployment." });
+      const result = await this.backend.microsoftSaveClientId({ clientId: String(body.clientId ?? "") });
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/microsoft/oauth/start") {
+      if (!this.backend.microsoftOAuthStart) return json(501, { ok: false, detail: "Microsoft connector isn't wired in this deployment." });
+      const result = await this.backend.microsoftOAuthStart();
+      return json(result.ok ? 200 : 400, result);
+    }
+    const microsoftOAuthStatus = path.match(/^\/api\/microsoft\/oauth\/status\/([^/]+)$/);
+    if (method === "GET" && microsoftOAuthStatus) {
+      if (!this.backend.microsoftOAuthStatus) return json(501, { ok: false, detail: "Microsoft connector isn't wired in this deployment." });
+      return json(200, this.backend.microsoftOAuthStatus(decodeURIComponent(microsoftOAuthStatus[1])));
+    }
+    if (method === "POST" && path === "/api/microsoft/test") {
+      if (!this.backend.microsoftTest) return json(501, { ok: false, detail: "Microsoft connector isn't wired in this deployment." });
+      const result = await this.backend.microsoftTest();
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/microsoft/disconnect") {
+      if (!this.backend.microsoftDisconnect) return json(501, { ok: false, detail: "Microsoft connector isn't wired in this deployment." });
+      const result = await this.backend.microsoftDisconnect();
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/imessage/test-send") {
       const body = await this.readJson(req);
       if (!this.backend.imessageTestSend) return json(501, { ok: false, detail: "Messages test-send isn't wired in this deployment." });

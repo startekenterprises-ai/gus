@@ -317,6 +317,15 @@ Available tools (args in braces):
 - gmail_delete {"messageIds": ["..."]} — trash exact messages (always prompts).
 - gmail_block_sender {"from": "person@example.com"} — block a sender.
 Optional on every gmail_* call: {"account": "<label or email>"} to pick a connected account; default send-from otherwise.
+- microsoft_status {} — Microsoft connector state (not configured / not connected / connected as whom). Use FIRST for any Microsoft/OneDrive/SharePoint/Outlook task.
+- onedrive_list {"path": "GUS-Test", "maxResults": 50} — list OneDrive items at a path (empty path = root) via Microsoft Graph, no screen.
+- onedrive_read {"path": "GUS-Test/tracker.csv"} — read a OneDrive file: txt/md/csv/json text is Shield-scanned and shown; xlsx/docx/pdf return metadata + a note (no extraction yet).
+- onedrive_upload {"path": "GUS-Test/note.txt", "content": "..."} — upload text to OneDrive (approval names the exact path; secret-guarded, receipted).
+- sharepoint_list_sites {"query": "intake"} — list SharePoint sites the connected account can reach.
+- sharepoint_list {"siteId": "<from sharepoint_list_sites>", "path": ""} — list files in a SharePoint site's document library.
+- sharepoint_read {"siteId": "<id>", "path": "Shared Documents/intake.csv"} — read a SharePoint file (same text/metadata rules as onedrive_read).
+- outlook_search {"query": "intake", "maxResults": 10} — search the connected Outlook mailbox via Microsoft Graph (Shield-scanned).
+- outlook_send {"to": ["person@example.com"], "subject": "...", "body": "..."} — send via Outlook. Approval names exact recipients; sent-by-GUS signature auto-added on directed sends; bulk over 20 refused outright.
 - board_me {} — Endeavor board identity: actor, role, scopes. Use FIRST for board/dispatch jobs.
 - board_list {"status": "Active"} — list Endeavor board rows.
 - board_claim / board_release {"ids": [36]} — claim/release rows before/after work.
@@ -330,6 +339,7 @@ Optional on every gmail_* call: {"account": "<label or email>"} to pick a connec
 
 Rules:
 - EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools above. NEVER use mac.shell.run, mac.observe, mac.click, a browser, or Apple Mail for email. Shell/screen improvisation is refused by the control plane.
+- MICROSOFT ROUTING (hard rule): any task about Microsoft, OneDrive, SharePoint, Outlook, or Copilot files/mail MUST use microsoft_status/onedrive_*/sharepoint_*/outlook_* tools. NEVER shell/screen/browser improvisation for the Microsoft stack; if microsoft_status says not configured/connected, report that plainly.
 - ORCHESTRATOR: you are board manager — if a task is weak-skill for you, assign/nudge Nova/Rachael/other AI via dispatch/board_add_todo, track in-progress, completion hands back to you, then dispatch next action or wait-reply/follow-up. BOARD ROUTING (hard rule): Endeavor board / Portal / dispatch tasks MUST use board_*/dispatch_* tools. NEVER shell/screen/fetch for the board.
 - ONE STEP AT A TIME: multi-step job = one tool call, read TOOL_RESULT, next step. Never explore filesystem/shell to learn a connector; do not spend reply budget planning in prose. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses (not connected / permission Never), report that plainly — do not fall back to the screen.
 - LOOPS: all endeavors loop default ON lightweight — P1 daily recurring, others weekly/event, BLOCKER/hard-gate rows approval-gated, caps/no-change stop/receipts. board_loop_graph shows modes/edges.
@@ -352,6 +362,7 @@ function toolFloorClass(tool: string, args: Record<string, unknown>): ToolClass 
       return method === "GET" || method === "HEAD" ? "read" : "write";
     }
     case "imessage_send":
+    case "outlook_send":
     case "gmail_send":
     case "gmail_send_draft":
     case "gmail_reply":
@@ -361,6 +372,14 @@ function toolFloorClass(tool: string, args: Record<string, unknown>): ToolClass 
     case "board_token_burn":
     case "board_loop_graph":
     case "dispatch_list":
+      return "read";
+    case "microsoft_status":
+    case "onedrive_list":
+    case "onedrive_read":
+    case "sharepoint_list_sites":
+    case "sharepoint_list":
+    case "sharepoint_read":
+    case "outlook_search":
       return "read";
     case "gmail_search":
     case "gmail_list_drafts":
@@ -506,6 +525,15 @@ export const NATIVE_TOOLS: {
   { tool: "gmail_spam", description: "mark exact Gmail messageIds as spam.", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
   { tool: "gmail_delete", description: "trash exact Gmail messageIds (always prompts).", parameters: objectSchema({ messageIds: { type: "array", items: STR }, account: STR }, ["messageIds"]) },
   { tool: "gmail_block_sender", description: "block a Gmail sender by address.", parameters: objectSchema({ from: STR, account: STR }, ["from"]) },
+  { tool: "microsoft_status", description: "Microsoft connector state (not configured / not connected / connected as whom). Use FIRST for any Microsoft/OneDrive/SharePoint/Outlook task — never shell/screen/browser for the Microsoft stack.", parameters: objectSchema({}) },
+  { tool: "onedrive_list", description: "list OneDrive items at a path (empty = root) via Microsoft Graph, no screen", parameters: objectSchema({ path: STR, maxResults: NUM }) },
+  { tool: "onedrive_read", description: "read a OneDrive file by path or id: txt/md/csv/json text Shield-scanned and shown; xlsx/docx/pdf metadata + note only", parameters: objectSchema({ path: STR, id: STR }) },
+  { tool: "onedrive_upload", description: "upload text content to an exact OneDrive path (approval names the path; secret-guarded, receipted)", parameters: objectSchema({ path: STR, content: STR }, ["path", "content"]) },
+  { tool: "sharepoint_list_sites", description: "list SharePoint sites the connected Microsoft account can reach", parameters: objectSchema({ query: STR, maxResults: NUM }) },
+  { tool: "sharepoint_list", description: "list files in a SharePoint site document library by siteId and path", parameters: objectSchema({ siteId: STR, path: STR, maxResults: NUM }, ["siteId"]) },
+  { tool: "sharepoint_read", description: "read a SharePoint file by siteId + path/id (same text/metadata rules as onedrive_read)", parameters: objectSchema({ siteId: STR, path: STR, id: STR }, ["siteId"]) },
+  { tool: "outlook_search", description: "search the connected Outlook mailbox via Microsoft Graph (Shield-scanned)", parameters: objectSchema({ query: STR, maxResults: NUM }) },
+  { tool: "outlook_send", description: "send email via Outlook; approval names exact recipients, sent-by-GUS signature auto-added on directed sends, bulk over 20 refused outright", parameters: objectSchema({ to: { type: "array", items: STR }, subject: STR, body: STR }, ["to", "subject", "body"]) },
   { tool: "board_me", description: "Endeavor board identity (actor, role, scopes). Use FIRST for board/dispatch jobs; never shell/screen for the board.", parameters: objectSchema({}) },
   { tool: "board_list", description: "list Endeavor board rows", parameters: objectSchema({ status: STR }) },
   { tool: "board_claim", description: "claim board rows before working them", parameters: objectSchema({ ids: { type: "array", items: NUM } }, ["ids"]) },
@@ -541,6 +569,7 @@ When the task is done, or to answer a question, reply with plain text (no tool c
 
 Rules:
 - EMAIL ROUTING (hard rule): any task about email, Gmail, inbox, or drafts MUST use the gmail_* tools. NEVER use mac.shell.run, mac.observe, mac.click, a browser, or Apple Mail for email; shell/screen improvisation is refused by the control plane.
+- MICROSOFT ROUTING (hard rule): Microsoft/OneDrive/SharePoint/Outlook/Copilot tasks MUST use microsoft_status/onedrive_*/sharepoint_*/outlook_* tools, never shell/screen/browser improvisation.
 - ORCHESTRATOR: you are board manager — if a task is weak-skill for you, assign/nudge Nova/Rachael/other AI via dispatch/board_add_todo, track in-progress, completion hands back to you, then dispatch next action or wait-reply/follow-up. BOARD ROUTING (hard rule): Endeavor board / Portal / dispatch tasks MUST use board_*/dispatch_* tools, never shell/screen/fetch.
 - ONE STEP AT A TIME: one tool call, read its result, next step. Never explore filesystem/shell to learn a connector. To send an existing draft: gmail_list_drafts first, then gmail_send_draft with its draftId and exact recipients. To add a closing/disclosure line first: gmail_update_draft with appendText, then gmail_send_draft. If gmail_* refuses, report that plainly — do not fall back to the screen.
 - LOOPS: all endeavors loop default ON lightweight — P1 daily recurring, others weekly/event, BLOCKER/hard-gate rows approval-gated, caps/no-change stop/receipts. board_loop_graph shows modes/edges.

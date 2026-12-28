@@ -76,6 +76,14 @@ import {
   loadGmailSignature, writeGmailSignature,
 } from "./gmail.js";
 import { GmailOAuthFlow, GMAIL_OAUTH_CLIENT_SECRET, validateOAuthClientSecret } from "./gmail-oauth.js";
+import {
+  HttpMicrosoftTransport, MICROSOFT_HARD_LINES, MicrosoftService,
+  loadMicrosoftConfig, microsoftCredentialHealth, writeMicrosoftConfig,
+} from "./microsoft.js";
+import {
+  MICROSOFT_NOT_CONFIGURED, MICROSOFT_OAUTH_SECRET, MICROSOFT_REDIRECT_URI,
+  MICROSOFT_SCOPE_WORDS, MicrosoftOAuthFlow, validateMicrosoftClientId,
+} from "./microsoft-oauth.js";
 import { cleanupBatchRecord, GmailCleanupManifestStore, runGmailCleanupAdmin } from "./gmail-cleanup.js";
 import { runGmailCleanupProposalsAdmin } from "./gmail-cleanup-proposals.js";
 import { runGmailCleanupScheduleAdmin, startGmailCleanupScheduler } from "./gmail-cleanup-scheduler.js";
@@ -174,6 +182,14 @@ const gmailDirectory = new GmailDirectory(`${stateDir}/gmail-directory.json`);
 const gmailAccounts = new GmailAccountStore(`${stateDir}/gmail-accounts.json`);
 // v0.100.4: pending browser-connect flows (loopback PKCE).
 const gmailOAuthFlows = new Map<string, GmailOAuthFlow>();
+// v0.100.26: pending Microsoft browser-connect flows.
+const microsoftOAuthFlows = new Map<string, MicrosoftOAuthFlow>();
+const microsoftConfigPath = `${stateDir}/microsoft-config.json`;
+const microsoftAccountLabel = (): string | undefined =>
+  vault.withSecret(MICROSOFT_OAUTH_SECRET, (v) => {
+    try { return (JSON.parse(v) as { account?: string }).account; }
+    catch { return undefined; }
+  });
 
 if (process.argv[2] === "gmail-admin") {
   const rest = process.argv.slice(3);
@@ -370,6 +386,21 @@ const gmail = new GmailService(new HttpGmailTransport(vault), {
   signature: () => loadGmailSignature(`${stateDir}/gmail-signature.json`),
   accounts: gmailAccounts,
   transportForAccount: (account) => new HttpGmailTransport(vault, undefined, account.vaultName),
+});
+
+// v0.100.26: the Microsoft pack (OneDrive/SharePoint/Outlook
+// via Graph). Same shape as Gmail: vault credential, Shield
+// inbound, secret-guard outbound, signature on directed sends,
+// receipt per tool call. Ships unconfigured (no client ID) and
+// says so plainly until Glenn pastes the Entra client ID.
+const microsoft = new MicrosoftService(new HttpMicrosoftTransport(vault), {
+  shield: shieldGate,
+  vault,
+  signature: () => loadGmailSignature(`${stateDir}/gmail-signature.json`),
+  clientId: () => loadMicrosoftConfig(microsoftConfigPath).clientId,
+  accountLabel: microsoftAccountLabel,
+  onReceipt: (r) => appendFileSync(
+    `${stateDir}/microsoft-receipts.jsonl`, JSON.stringify(r) + "\n"),
 });
 
 // Phase 7: the Mac-control pack. Executes in this process (like the
@@ -583,7 +614,7 @@ const comm = new CommServer(socketPath, governor, jobs, {
         }
       : { ok: false, summary: r.detail };
   },
-}, imessage, utilities, (actionClass) => decideActionClass(stateDir, actionClass), boardService);
+}, imessage, utilities, (actionClass) => decideActionClass(stateDir, actionClass), boardService, microsoft);
 host.attachComm(comm);
 host.bindMemoryCommands(memoryWrite);
 
@@ -1014,6 +1045,12 @@ const panelBackend: PanelBackend = {
                 connected: accounts.length > 0 || vault.has(GMAIL_OAUTH_SECRET),
                 accounts,
               },
+              microsoft: {
+                configured: !!loadMicrosoftConfig(microsoftConfigPath).clientId
+                  || vault.has(MICROSOFT_OAUTH_SECRET),
+                connected: vault.has(MICROSOFT_OAUTH_SECRET),
+                account: microsoftAccountLabel(),
+              },
               telegramConfigured: names.includes("telegram-bot"),
             };
           })(),
@@ -1385,6 +1422,75 @@ const panelBackend: PanelBackend = {
     return { ok: true, detail: names.length || legacy
       ? `Disconnected all Gmail accounts (${[...names, ...(legacy ? ["legacy gmail-oauth"] : [])].join(", ")}) — credentials removed from the vault, receipted.`
       : "No Gmail accounts were connected — nothing to disconnect." };
+  },
+  // v0.100.26 Microsoft connector. Client ID is not a secret
+  // (state file); refresh token straight to the vault, never
+  // echoed/logged/shown back. Receipts name actions only.
+  microsoftStatus: () => ({
+    configured: !!loadMicrosoftConfig(microsoftConfigPath).clientId
+      || vault.has(MICROSOFT_OAUTH_SECRET),
+    connected: vault.has(MICROSOFT_OAUTH_SECRET),
+    account: microsoftAccountLabel(),
+    redirectUri: MICROSOFT_REDIRECT_URI,
+    scopeWords: [...MICROSOFT_SCOPE_WORDS],
+    hardLines: [...MICROSOFT_HARD_LINES],
+  }),
+  microsoftSaveClientId: async (input) => {
+    const bad = validateMicrosoftClientId(input.clientId);
+    if (bad) return { ok: false, detail: bad };
+    writeMicrosoftConfig(microsoftConfigPath, { clientId: input.clientId.trim() });
+    appendFileSync(`${stateDir}/microsoft-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "microsoft", action: "client-id-saved" }) + "\n");
+    return { ok: true, detail: "Microsoft client ID saved. Tap Connect and your browser pops open to Microsoft's account chooser — pick your Hotmail or work account, approve, done." };
+  },
+  microsoftOAuthStart: async () => {
+    const clientId = loadMicrosoftConfig(microsoftConfigPath).clientId;
+    if (!clientId) return { ok: false, detail: MICROSOFT_NOT_CONFIGURED };
+    const flow = new MicrosoftOAuthFlow({
+      clientId,
+      onError: (detail) => {
+        appendFileSync(`${stateDir}/microsoft-receipts.jsonl`,
+          JSON.stringify({ ts: Date.now(), kind: "microsoft", action: "connect-browser-failed", detail }) + "\n");
+      },
+      onConnected: async ({ refreshToken, account }) => {
+        vault.add(MICROSOFT_OAUTH_SECRET, JSON.stringify({
+          client_id: clientId, refresh_token: refreshToken, account,
+        }));
+        appendFileSync(`${stateDir}/microsoft-receipts.jsonl`,
+          JSON.stringify({ ts: Date.now(), kind: "microsoft", action: "connect-browser", account }) + "\n");
+        const health = await microsoftCredentialHealth(vault);
+        return health.healthy
+          ? `Microsoft account ${account} connected and verified — Graph accepted the credential. It lives in the vault and is never shown back.`
+          : `Microsoft account ${account} saved to the vault, but the test failed: ${health.detail} Tap Test connection.`;
+      },
+    });
+    try {
+      const authUrl = await flow.start();
+      microsoftOAuthFlows.set(flow.id, flow);
+      return { ok: true, detail: "Opening your browser to Microsoft's account chooser…", authUrl, flowId: flow.id };
+    } catch (e) {
+      return { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+  },
+  microsoftOAuthStatus: (flowId) => {
+    const flow = microsoftOAuthFlows.get(flowId);
+    if (!flow) return { ok: false, detail: "That sign-in flow is gone (expired or already finished). Tap Connect to try again.", state: "error" };
+    if (flow.state !== "pending") microsoftOAuthFlows.delete(flowId);
+    return { ok: flow.state === "done", detail: flow.detail, state: flow.state, email: flow.account };
+  },
+  microsoftTest: async () => {
+    const health = await microsoftCredentialHealth(vault);
+    return { ok: health.healthy, detail: health.healthy
+      ? `Connected — ${health.detail}`
+      : `Microsoft test failed: ${health.detail}` };
+  },
+  microsoftDisconnect: async () => {
+    const removed = vault.remove(MICROSOFT_OAUTH_SECRET);
+    appendFileSync(`${stateDir}/microsoft-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "microsoft", action: "disconnect", removed }) + "\n");
+    return { ok: true, detail: removed
+      ? "Disconnected Microsoft — the credential is removed from the vault (receipted). The client ID stays saved so reconnecting is one tap. Revoke GUS in your Microsoft account permissions too for a full cut."
+      : "No Microsoft account was connected — nothing to disconnect." };
   },
   utilitiesKeepAwake: async (action: string, minutes: number, jiggle: boolean) => {
     const r = await utilities.execute("operator-settings", "keep_awake", { action, minutes, jiggle }, "operator-settings");

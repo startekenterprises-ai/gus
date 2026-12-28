@@ -37,6 +37,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { screenText } from "@gus/shared";
 import { sha256Hex } from "@gus/gate";
 import { gmailMessageIds, gmailRecipients } from "./gmail.js";
+import { microsoftRecipients } from "./microsoft.js";
 import type { ApproverPolicy, ParkScopeClass } from "./approver-policy.js";
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "consumed";
@@ -169,6 +170,12 @@ export function describeAction(tool: string, args: Record<string, unknown>): str
       const to = gmailRecipients(args);
       return `Reply in Gmail thread of message ${String(args.messageId ?? "?")} to ${to.length ? to.join(", ") : "the original sender"} — subject "${String(args.subject ?? "(thread subject)")}" (${String(args.body ?? "").length} chars)`;
     }
+    case "outlook_send": {
+      const to = microsoftRecipients(args);
+      return `Send email via Outlook to ${to.join(", ") || "(no recipients named)"} — subject "${String(args.subject ?? "")}" (${String(args.body ?? "").length} chars, sent-by-GUS signature added, verified in Sent Items)`;
+    }
+    case "onedrive_upload":
+      return `Upload ${String(args.content ?? "").length} chars of text to OneDrive path "${String(args.path ?? "?")}" (secret-guarded, receipted)`;
     case "gmail_block_sender":
       return `Block Gmail sender ${String(args.from ?? args.address ?? "?")} (their future mail skips the inbox and lands in spam)`;
     // v0.9.5 (GitHub publish pack): the summary enumerates the exact

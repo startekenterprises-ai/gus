@@ -24,6 +24,7 @@ import {
   type Provider,
 } from "./providers.js";
 import { isGmailTool } from "./gmail.js";
+import { isMicrosoftTool } from "./microsoft.js";
 import { isGitHubTool } from "./github.js";
 import { isMacTool } from "./mac.js";
 import { isIMessageTool } from "./imessage.js";
@@ -159,6 +160,19 @@ export interface FetchGate {
  * the sandbox, which only ever receives the verified outcome.
  */
 export interface GmailGate {
+  execute(
+    jobId: string,
+    tool: string,
+    args: Record<string, unknown>,
+  ): Promise<{ ok: boolean; summary: string; refused?: boolean }>;
+}
+
+/**
+ * v0.100.26: the Microsoft gate (OneDrive/SharePoint/Outlook),
+ * structurally the MicrosoftService; same contract as GmailGate —
+ * executes HERE, the vault credential never crosses.
+ */
+export interface MicrosoftGate {
   execute(
     jobId: string,
     tool: string,
@@ -337,6 +351,8 @@ export class CommServer {
     ) => { decision: PolicyDecision; reason: string },
     /** v0.100.17 board/dispatch executor; absent = plain refusal. */
     private boardGate?: BoardGate,
+    /** v0.100.26 Microsoft pack executor; absent = plain refusal. */
+    private microsoftGate?: MicrosoftGate,
   ) {}
 
   /** v0.13.0: memory_propose attempts per job (the rate limit
@@ -575,6 +591,27 @@ export class CommServer {
         tool: approval.tool,
         args: approval.args,
         result: r,
+      });
+      return;
+    }
+    if (isMicrosoftTool(approval.tool)) {
+      // v0.100.26: an approved Microsoft action executes HERE,
+      // exact stored arguments, like an approved gmail action.
+      if (!this.microsoftGate) {
+        const note = "the Microsoft pack is not configured in this control plane";
+        try { this.jobs.transition(approval.jobId, "failed-loudly", note); } catch { /* settled */ }
+        this.hooks.onDenied(approval.jobId, approval.tool, note);
+        return;
+      }
+      const r = await this.microsoftGate.execute(approval.jobId, approval.tool, approval.args);
+      if (r.refused) {
+        try { this.jobs.transition(approval.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
+        this.hooks.onDenied(approval.jobId, approval.tool, r.summary);
+        return;
+      }
+      this.send({
+        t: "approved_execution", jobId: approval.jobId,
+        tool: approval.tool, args: approval.args, result: r,
       });
       return;
     }
@@ -1452,6 +1489,26 @@ export class CommServer {
             status: "authorized",
             result: r,
           });
+          break;
+        }
+        // --- v0.100.26: microsoft/onedrive/sharepoint/outlook
+        // execute HERE, like gmail (vault credential stays put;
+        // service Shield-scans inbound, secret-guards outbound,
+        // receipts every call).
+        if (isMicrosoftTool(req.tool)) {
+          if (!this.microsoftGate) {
+            const note = "the Microsoft pack is not configured in this control plane";
+            this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note });
+            break;
+          }
+          const r = await this.microsoftGate.execute(req.jobId, req.tool, req.args);
+          if (r.refused) {
+            try { this.jobs.transition(req.jobId, "failed-loudly", r.summary); } catch { /* settled */ }
+            this.hooks.onDenied(req.jobId, req.tool, r.summary);
+            this.send({ t: "tool_result", reqId: req.reqId, status: "denied", note: r.summary });
+            break;
+          }
+          this.send({ t: "tool_result", reqId: req.reqId, status: "authorized", result: r });
           break;
         }
         // --- Phase 7: mac_* executes HERE, in the control plane,

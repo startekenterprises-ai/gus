@@ -39,6 +39,8 @@ struct ConnectorRow: View {
     /// catalog), so its row button opens that section instead
     /// of jumping to another Settings section.
     var onGmailSetup: (() -> Void)? = nil
+    /// v0.100.26: Microsoft's setup also lives in this pane.
+    var onMicrosoftSetup: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -55,7 +57,14 @@ struct ConnectorRow: View {
                 }
             }
             Spacer()
-            if entry.id == "gmail", let onGmailSetup {
+            if entry.id == "microsoft", let onMicrosoftSetup {
+                if entry.connected {
+                    Text("Connected")
+                        .font(.callout).fontWeight(.medium)
+                        .foregroundColor(.green)
+                }
+                Button(entry.connected ? "Manage" : "Set up") { onMicrosoftSetup() }
+            } else if entry.id == "gmail", let onGmailSetup {
                 if entry.connected {
                     Text("Connected")
                         .font(.callout).fontWeight(.medium)
@@ -209,6 +218,7 @@ struct SettingsConnectorsView: View {
     // the only row opening content below the fold.
     @State private var gmailHighlighted = false
     static let gmailSectionID = "connectors-gmail-section"
+    static let microsoftSectionID = "connectors-microsoft-section"
     static let gmailSetupID = "connectors-gmail-setup"
 
     private var entries: [ConnectorEntry] {
@@ -238,6 +248,12 @@ struct SettingsConnectorsView: View {
                 section: "Productivity",
                 connected: (model.gmail?.accounts.contains { $0.connected } ?? false)
                     || (model.gmail?.legacyConnected ?? false),
+                shieldByDefault: true, setupSection: nil,
+                setupLabel: "Set up"),
+            ConnectorEntry(id: "microsoft", name: "Microsoft (OneDrive · SharePoint · Outlook)",
+                blurb: microsoftBlurb,
+                section: "Productivity",
+                connected: model.microsoft?.connected ?? false,
                 shieldByDefault: true, setupSection: nil,
                 setupLabel: "Set up"),
             ConnectorEntry(id: "calendar", name: "Google Calendar",
@@ -273,6 +289,25 @@ struct SettingsConnectorsView: View {
             return "Connected (single account on file). Add named accounts below for multi-account."
         }
         return "Inbox cleanup and replies, archive never delete. One-time setup on this Mac, below."
+    }
+
+    private var microsoftBlurb: String {
+        if model.microsoft?.connected == true {
+            let who = model.microsoft?.account ?? "your account"
+            return "Connected: \(who). GUS works alongside Copilot in your OneDrive, SharePoint, and Outlook — receipted, never replacing them."
+        }
+        if model.microsoft?.configured == true {
+            return "Client ID saved — one tap to connect your Hotmail or work account below."
+        }
+        return "OneDrive, SharePoint, and Outlook alongside Copilot. One-time Entra app setup below, then browser sign-in."
+    }
+
+    private func scrollToMicrosoft(_ proxy: ScrollViewProxy) {
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(Self.microsoftSectionID, anchor: .top)
+            }
+        }
     }
 
     private var visible: [ConnectorEntry] {
@@ -348,6 +383,9 @@ struct SettingsConnectorsView: View {
                                 MacPermissionPreflight.promptIfMissing()
                                 model.gmailShowSetup = true
                                 scrollToGmail(proxy)
+                            }, onMicrosoftSetup: {
+                                model.microsoftShowSetup = true
+                                scrollToMicrosoft(proxy)
                             })
                             if entry.id != rows.last?.id { Divider() }
                         }
@@ -369,6 +407,9 @@ struct SettingsConnectorsView: View {
                              scrollToGmail(proxy, setup: true)
                          })
                 .id(Self.gmailSectionID)
+            Divider()
+            MicrosoftSection(model: model)
+                .id(Self.microsoftSectionID)
             Divider()
             AppPermissionsSection(model: model)
         }
@@ -1401,6 +1442,156 @@ struct GmailSetupForm: View {
             Text("\(n).").font(.callout).fontWeight(.semibold)
             Text(text).font(.callout).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+
+/// Microsoft (v0.100.26, Glenn): OneDrive, SharePoint, and
+/// Outlook alongside Copilot. Few choices up front: status in
+/// plain words, Connect/Disconnect, and — only until it is
+/// done — the one-time Entra client-ID setup with exact steps.
+/// The refresh token goes straight to the vault and is never
+/// shown back; the client ID is not a secret.
+struct MicrosoftSection: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Microsoft").font(.headline)
+                Spacer()
+                if model.microsoft?.connected == true {
+                    Button("Test connection") { model.microsoftTest() }
+                    Button("Disconnect", role: .destructive) {
+                        model.microsoftDisconnectConfirming = true
+                    }
+                } else if model.microsoft?.configured == true {
+                    Button(model.microsoftConnecting
+                           ? "Waiting for the browser…"
+                           : "Connect — choose in browser") {
+                        model.microsoftConnectInBrowser()
+                    }
+                    .disabled(model.microsoftConnecting)
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            statusLine
+            scopeWords
+            if model.microsoft?.connected != true {
+                setupBlock
+            }
+            if let err = model.microsoftConnectError {
+                Text(err)
+                    .font(.callout)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.orange.opacity(0.12)))
+            }
+            hardLines
+        }
+        .padding(12)
+        .confirmationDialog(
+            "Disconnect Microsoft?",
+            isPresented: $model.microsoftDisconnectConfirming) {
+            Button("Disconnect", role: .destructive) {
+                model.microsoftDisconnect()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the Microsoft credential from the vault. GUS will no longer read OneDrive/SharePoint or send Outlook mail. The client ID stays saved for a one-tap reconnect. Receipted.")
+        }
+    }
+
+    @ViewBuilder
+    private var statusLine: some View {
+        if let ms = model.microsoft {
+            if ms.connected {
+                Text("Connected: \(ms.account ?? "your Microsoft account"). GUS can list/read OneDrive and SharePoint files and search/send Outlook mail — directed, Shield-scanned, receipted.")
+                    .font(.callout).foregroundColor(.secondary)
+            } else if ms.configured {
+                Text("Client ID saved, no account connected yet. Tap Connect — your browser pops open to Microsoft's account chooser; pick your Hotmail or work account and approve. GUS never sees your Microsoft password.")
+                    .font(.callout).foregroundColor(.secondary)
+            } else {
+                Text("Not configured yet — paste the Entra app client ID below first (one-time, about ten minutes). Until then GUS makes zero Microsoft requests and says so plainly.")
+                    .font(.callout).foregroundColor(.secondary)
+            }
+        } else {
+            Text("Loading Microsoft status from the core…")
+                .font(.callout).foregroundColor(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var scopeWords: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("What connecting allows, in plain words:")
+                .font(.caption).fontWeight(.semibold)
+            ForEach(model.microsoft?.scopeWords ?? [], id: \.self) { line in
+                Label(line, systemImage: "checkmark.circle")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var setupBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.microsoft?.configured != true {
+                steps
+            }
+            HStack(spacing: 10) {
+                TextField("Application (client) ID", text: $model.microsoftClientId)
+                    .textFieldStyle(.roundedBorder)
+                Button(model.microsoft?.configured == true
+                       ? "Replace client ID" : "Save client ID") {
+                    model.microsoftSaveClientId()
+                }
+                .disabled(model.microsoftClientId
+                    .trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            Text("The client ID is not a secret — there is no client secret to paste. GUS proves itself with PKCE, and the refresh token Microsoft hands back goes straight into the vault.")
+                .font(.caption).foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(GusTheme.surface))
+    }
+
+    @ViewBuilder
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("One-time Entra app setup")
+                .fontWeight(.semibold)
+            step(1, "portal.azure.com → Microsoft Entra ID → App registrations → New registration. Name: GUS.")
+            step(2, "Supported account types: Accounts in any organizational directory and personal Microsoft accounts.")
+            step(3, "Redirect URI: platform Mobile and desktop applications, URI http://localhost:53682/callback — exactly that.")
+            step(4, "Register, then copy the Application (client) ID from the Overview page and paste it below.")
+            step(5, "API permissions → Add a permission → Microsoft Graph → Delegated: User.Read, Files.ReadWrite.All, Sites.ReadWrite.All, Mail.ReadWrite, Mail.Send. (openid/profile/offline_access come with sign-in.)")
+            step(6, "Authentication → Advanced settings → Allow public client flows: Yes. Save. Then tap Connect above.")
+        }
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("\(n).").font(.callout).fontWeight(.semibold)
+            Text(text).font(.callout).foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var hardLines: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Hard lines — no toggle switches these off:")
+                .font(.caption).fontWeight(.semibold)
+            ForEach(model.microsoft?.hardLines ?? [], id: \.self) { line in
+                Label(line, systemImage: "lock.fill")
+                    .font(.caption).foregroundColor(.secondary)
+            }
         }
     }
 }
