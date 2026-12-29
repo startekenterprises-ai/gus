@@ -91,12 +91,12 @@ test("brain line: Chat's header names the resolved brain, on-device only", () =>
   const header = section(chatView, "private var headerAvatar", "private func debaterFace");
   assert.ok(header.includes("PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id)"),
     "the line obeys the persona's own toggle");
-  assert.ok(header.includes("ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id)"),
-    "the line names the same resolution dispatch answers with");
+  assert.ok(header.includes("ActiveBrain.runningNowLine"),
+    "v0.100.31: the line shows Running now, Next labeled");
   assert.ok(header.includes("model.mode == .onDevice"),
     "the line renders on-device only — in Core mode the brain in use is the core's");
-  assert.ok(header.includes("entry.plainName") && header.includes("entry.modelLabel"),
-    "the line carries the brain's plain name and its actual model");
+  assert.ok(!header.includes("entry.plainName"),
+    "plainName never reaches the header");
 });
 
 test("brain line: the toggle lives in the persona's brain card", () => {

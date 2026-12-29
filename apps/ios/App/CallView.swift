@@ -261,7 +261,9 @@ struct CallView: View {
     /// shot) — the operator opts in and adjusts manually.
     @AppStorage("gus.camera.eyeReflectionCustom") private var eyeReflectionCustom = false
     private var customOrLibraryAvatar: Bool {
-        customAvatar.isActive
+        (customAvatar.isActive
+            && (LocalBrain.activeStarter == nil
+                || LocalBrain.activeStarter?.id == "gus"))
             || AvatarLibraryStore.shared.avatarID(forPersona: LocalBrain.activeStarter?.id) != nil
     }
     private var eyeReflectionOn: Bool {
@@ -3003,7 +3005,9 @@ struct CallView: View {
                 revision: AvatarLibraryStore.shared.revision)
         }
         return CustomAvatarStore.stageModelFile(
-            customActive: customAvatar.isActive,
+            customActive: customAvatar.isActive
+                && (LocalBrain.activeStarter == nil
+                    || LocalBrain.activeStarter?.id == "gus"),
             revision: customAvatar.revision,
             stockModelFile: stock)
     }

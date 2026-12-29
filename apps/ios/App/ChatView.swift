@@ -720,11 +720,12 @@ struct ChatView: View {
                     // caption below already says so — a line
                     // naming a local brain there would lie.
                     if model.mode == .onDevice,
-                       PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id),
-                       let entry = ActiveBrain.resolved(forPersonaID: LocalBrain.activeStarter?.id) {
-                        Text(entry.modelLabel.isEmpty
-                             ? entry.plainName
-                             : "\(entry.plainName) · \(entry.modelLabel)")
+                       PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id) {
+                        // v0.100.31 one model truth: header
+                        // shows Running now (loaded), Next
+                        // turn labeled only when different —
+                        // never the next pick unlabeled.
+                        Text(ActiveBrain.runningNowLine)
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
@@ -2659,8 +2660,8 @@ final class ChatModel: ObservableObject {
         for starter in pair {
             if let entry = GUSModelManifest.entry(id: starter.assignedBrainID),
                !ModelStore.isPresent(entry) {
-                let running = ActiveBrain.resolved(forPersonaID: starter.id)?.plainName ?? "no brain"
-                return "\(starter.name) is running on the \(running) — its own brain (the \(entry.plainName)) isn't on this iPhone."
+                let running = ActiveBrain.displayName(ActiveBrain.resolved(forPersonaID: starter.id))
+                return "\(starter.name) is running on the \(running) — its own brain (the \(ActiveBrain.displayName(entry))) isn't on this iPhone."
             }
         }
         return nil

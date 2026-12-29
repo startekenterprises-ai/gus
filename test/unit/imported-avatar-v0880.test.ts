@@ -23,15 +23,15 @@ const callSession = read("apps/ios/Shared/CallSession.swift");
 const macStage = read("hosts/mac-app/Sources/GusApp/VRMStageView.swift");
 const macPicker = read("hosts/mac-app/Sources/GusApp/PersonaViews.swift");
 
-test("thumbnail wears the imported model, head framing (iOS)", () => {
+test("thumbnail wears the imported model, upper framing, Gus only (iOS)", () => {
   // Chat header / active face: imported model when
   // active, stock portrait only when no import.
-  assert.match(picker, /if customAvatar\.isActive \{\s*\n\s*ImportedAvatarThumbnailView\(/);
+  assert.ok(picker.includes('LocalBrain.activeStarter?.id == "gus"'));
   assert.match(picker, /struct ImportedAvatarThumbnailView: View/);
-  assert.match(picker, /framing: "head"/);
+  assert.match(picker, /framing: "upper"/);
   assert.match(picker, /customActive: true, revision: revision/);
   // Picker strip: the selected cell's chip matches too.
-  assert.match(picker, /if selected && customAvatar\.isActive/);
+  assert.ok(!picker.includes("if selected && customAvatar.isActive"));
   // Stock path untouched when nothing is imported.
   assert.match(picker, /PersonaFace\.current\(stockGirl: stockAvatar == "girl"\)/);
 });

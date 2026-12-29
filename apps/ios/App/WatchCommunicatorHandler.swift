@@ -87,6 +87,14 @@ final class WatchCommunicatorHandler {
         }
     }
 
+    /// Watch-exchange breadcrumb (v0.100.31): last
+    /// step + brain actually used, defaults-kept.
+    static func breadcrumb(_ step: String) {
+        UserDefaults.standard.set(
+            "\(step) brain=\(ActiveBrain.displayName(ActiveBrain.runningNowEntry())) at=\(Date())",
+            forKey: "gus.watch.exchangeBreadcrumb")
+    }
+
     private enum Transcription {
         case success(String)
         case failure(String)
@@ -111,9 +119,20 @@ final class WatchCommunicatorHandler {
         if recognizer.supportsOnDeviceRecognition {
             request.requiresOnDeviceRecognition = true
         }
+        // v0.100.31: transcription times out in 15 s —
+        // a recognizer that never finals must not hang
+        // the wrist in Thinking forever.
         return await withCheckedContinuation { continuation in
             var resumed = false
             var task: SFSpeechRecognitionTask?
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                guard !resumed else { return }
+                resumed = true
+                task?.cancel()
+                Self.breadcrumb("transcribe-timeout-15s")
+                continuation.resume(returning: .failure(
+                    "I didn't catch that in time — try again, a little closer to the Watch."))
+            }
             task = recognizer.recognitionTask(with: request) { result, error in
                 guard !resumed else { return }
                 if let result, result.isFinal {
@@ -279,7 +298,25 @@ final class WatchCommunicatorHandler {
             throw ExchangeFailure(words: "GUS didn't reply to that.")
         }
         PersonaSessionStyle.noteUserTurn(text)
-        let reply = await brain.respond(to: text) { _ in }
+        Self.breadcrumb("brain-respond")
+        // 25 s cap: generation that hangs stops and
+        // fails loud; wrist retries instead of spinning.
+        let reply = await withTaskGroup(of: String?.self) { group in
+            group.addTask { await brain.respond(to: text) { _ in } }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            if first == nil { brain.stop() }
+            return first
+        }
+        guard let reply else {
+            Self.breadcrumb("brain-timeout-25s")
+            throw ExchangeFailure(words:
+                "The \(ActiveBrain.displayName(ActiveBrain.runningNowEntry())) brain took too long — tap Call on the Watch to retry, or pick Everyday vision on iPhone.")
+        }
         PersonaSessionStyle.noteReply(reply)
         let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
         return receipt.map { "\($0) \(trimmed)" } ?? trimmed

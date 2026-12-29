@@ -153,6 +153,31 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     private var audioTotal = 0
     private var audioPlayer: AVAudioPlayer?
     private var fallbackTimer: Timer?
+    private var thinkingTimer: Timer?
+    /// Last watch-exchange step (v0.100.31 breadcrumb):
+    /// sent/thinking/reply/timeout + persona, in app
+    /// group defaults so a stuck call can say where.
+    private func breadcrumb(_ step: String) {
+        groupDefaults?.set(
+            "\(step) persona=\(callPersona?.id ?? pendingPersona?.id ?? "?") at=\(Date())",
+            forKey: "gus.watch.exchangeBreadcrumb")
+    }
+    /// Thinking never spins forever (v0.100.31): 25 s
+    /// with no reply fails loud with retry words.
+    private func armThinkingTimeout(exchangeID: String) {
+        thinkingTimer?.invalidate()
+        breadcrumb("thinking")
+        thinkingTimer = Timer.scheduledTimer(
+            withTimeInterval: 25, repeats: false
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.phase == .thinking,
+                      self.currentExchangeID == exchangeID else { return }
+                self.breadcrumb("timeout-25s")
+                self.fail("No reply from your iPhone in 25 seconds — open GUS on iPhone, check the brain is loaded, then tap Call to retry.")
+            }
+        }
+    }
     private var meterTimer: Timer?
 
     private let synthesizer = AVSpeechSynthesizer()
@@ -400,6 +425,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     }
 
     func endCall() {
+        thinkingTimer?.invalidate()
         let wasActive = callActive
         callActive = false
         if wasActive, chirpOnCallStart { playCloseTone() }
@@ -449,6 +475,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         phase = .thinking
         let exchangeID = UUID().uuidString
         currentExchangeID = exchangeID
+        armThinkingTimeout(exchangeID: exchangeID)
         audioQueue = [:]
         audioNextSequence = 0
         audioTotal = 0
@@ -496,6 +523,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         let exchangeID = UUID().uuidString
         currentExchangeID = exchangeID
         pendingPersona = persona
+        armThinkingTimeout(exchangeID: exchangeID)
         audioQueue = [:]
         audioNextSequence = 0
         audioTotal = 0
@@ -537,6 +565,8 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     }
 
     private func fail(_ line: String) {
+        thinkingTimer?.invalidate()
+        breadcrumb("failed")
         errorLine = line
         callActive = false
         muted = false
@@ -569,6 +599,8 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     private func awaitPersonaVoice(
         replyText: String, personaName: String, exchangeID: String
     ) {
+        thinkingTimer?.invalidate()
+        breadcrumb("reply")
         phase = .speaking
         voiceLabel = "Waiting for \(personaName)'s voice…"
         fallbackTimer?.invalidate()

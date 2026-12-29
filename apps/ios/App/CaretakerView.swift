@@ -249,12 +249,13 @@ struct CaretakerView: View {
                 // Full-avatar mode (v0.100.30): the
                 // caretaker fills the screen; controls
                 // ride as a bottom overlay panel.
+                // v0.100.31 fit, never fill-crop: whole
+                // face visible with safe margin.
                 PersonaAvatarView(
                     face: .girl,
-                    side: max(geo.size.width, geo.size.height))
+                    side: min(geo.size.width, geo.size.height) * 0.92)
                     .frame(width: geo.size.width,
                            height: geo.size.height)
-                    .clipped()
                     .accessibilityHidden(true)
                 Color.black.opacity(0.18)
                     .ignoresSafeArea()

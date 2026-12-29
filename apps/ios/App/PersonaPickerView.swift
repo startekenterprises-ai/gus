@@ -463,12 +463,7 @@ struct PersonaPickerView: View {
                                 .stroke(Color.accentColor, lineWidth: 3)
                                 .frame(width: 72, height: 72)
                         }
-                        if selected && customAvatar.isActive {
-                            ImportedAvatarThumbnailView(
-                                revision: customAvatar.revision, side: 64)
-                        } else {
-                            PersonaAvatarView(face: face, side: 64)
-                        }
+                        PersonaAvatarView(face: face, side: 64)
                     }
                     .frame(width: 76, height: 76)
                     .scaleEffect(selected ? 1.05 : 1.0)
@@ -1304,7 +1299,11 @@ struct ActivePersonaAvatarView: View {
         // thumbnail is that same model head-and-shoulders
         // — never the stock portrait of somebody else.
         // No import, stock personas exactly as before.
-        if customAvatar.isActive {
+        // v0.100.31: imported avatar is Gus's face only;
+        // every other persona wears its own portrait.
+        if customAvatar.isActive,
+           LocalBrain.activeStarter == nil
+            || LocalBrain.activeStarter?.id == "gus" {
             ImportedAvatarThumbnailView(
                 revision: customAvatar.revision, side: side)
         } else {
@@ -1327,7 +1326,7 @@ struct ImportedAvatarThumbnailView: View {
     var body: some View {
         VRMFaceView(level: 0, speaking: false, listening: false,
                     visemes: [], utteranceStart: nil,
-                    framing: "head", actionName: nil, actionSeq: 0,
+                    framing: "upper", actionName: nil, actionSeq: 0,
                     modelFile: CustomAvatarStore.stageModelFile(
                         customActive: true, revision: revision,
                         stockModelFile: "seed.vrm"),
@@ -1352,7 +1351,7 @@ struct BrainChoiceRow: View {
         Button(action: onSelect) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.plainName)
+                    Text(GUSModelManifest.displayNameOnThisDevice(for: entry))
                         .foregroundColor(.primary)
                     Text(entry.plainDescription)
                         .font(.caption)

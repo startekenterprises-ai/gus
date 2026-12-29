@@ -324,15 +324,18 @@ struct WatchCommunicatorView: View {
                    let image = UIImage(data: data) {
                     Image(uiImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .aspectRatio(contentMode: .fit)
                 } else {
                     Image(persona.faceImageName)
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .aspectRatio(contentMode: .fit)
                 }
             }
+            // v0.100.31 fit with safe margin: whole face
+            // visible on smallest watch, never fill-crop.
+            .frame(width: geo.size.width * 0.92,
+                   height: geo.size.height * 0.92)
             .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
         }
             .scaleEffect(
                 x: pulse ? 1.04 : 1.0,
