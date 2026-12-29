@@ -18,12 +18,12 @@ const mac = () => read("hosts/mac-app/Sources/GusApp/BoardView.swift");
 const ios = () => read("apps/ios/App/BoardView.swift");
 
 test("version 0.100.21 build 90 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.33"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.33"'));
+  assert.ok(read("package.json").includes('"version": "0.100.34"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.34"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.33;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 110;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.33"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.34;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 111;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.34"').length - 1, 2);
 });
 
 test("host-gated display script on Mac and iOS, login untouched", () => {

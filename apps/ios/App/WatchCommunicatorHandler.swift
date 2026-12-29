@@ -307,7 +307,7 @@ final class WatchCommunicatorHandler {
         let prompt = persona.map {
             LocalBrain.composedPrompt($0.effectivePrompt, personaID: $0.id)
         } ?? LocalBrain.activePrompt
-        let key = "\(persona?.id ?? "active")|\(entry.id)|\(prompt.hashValue)"
+        let key = "\(persona?.id ?? "active")|\(prompt.hashValue)"
         var receipt: String? = nil
         if brain == nil || brainKey != key {
             // v0.94.21: fallback loader, same as call/chat.
@@ -322,7 +322,7 @@ final class WatchCommunicatorHandler {
                     "No on-device brain would load just now — open GUS on iPhone and check Settings → On-device models, or switch to Core, then tap Call to retry.")
             }
             brain = loaded.brain
-            brainKey = "\(persona?.id ?? "active")|\(loaded.entry.id)|\(prompt.hashValue)"
+            brainKey = key
             receipt = loaded.receipt
         }
         guard let brain else {

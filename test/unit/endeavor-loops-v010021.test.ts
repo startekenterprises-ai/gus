@@ -78,13 +78,13 @@ test("wiring pins: poller loops, graph tool both catalogs, UI words", () => {
     .includes("All endeavors loop by default"));
   assert.ok(read("apps/ios/App/SettingsView.swift").includes("All endeavors loop by default"));
 });
-test("version 0.100.33 build 101 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.33"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.33"'));
+test("version 0.100.34 build 101 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.34"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.34"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.33;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 110;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.33"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.34;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 111;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.34"').length - 1, 2);
 });
 
 import { aggregateTokenBurn, assessTokenBurn, renderTokenBurnText }
