@@ -1,5 +1,5 @@
 /**
- * v0.100.36 field fixes (Glenn screenshots 2026-12-29):
+ * v0.100.37 field fixes (Glenn screenshots 2026-12-29):
  * brain label truth, avatar fit, persona faces,
  * Watch voice timeouts/breadcrumbs.
  */
@@ -55,10 +55,10 @@ test("watch voice fails loud under 30s with breadcrumbs", () => {
   assert.ok(handler.includes("brain.stop()"));
 });
 
-test("version parity 0.100.36 build 109", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.36"'));
+test("version parity 0.100.37 build 109", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.37"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 113;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 114;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
 });

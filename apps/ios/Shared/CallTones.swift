@@ -1,14 +1,14 @@
 import AVFoundation
 import Foundation
 
-/// Call tones (v0.92.19, Glenn's spec — same on
-/// iPhone, Watch, and Mac): opening a voice call
-/// plays two tones back to back, once each — 1500 Hz
-/// then 2200 Hz; closing plays a single 700 Hz tone.
-/// Synthesized in code, no audio asset, nothing
-/// copyrighted. The Settings toggle silences both;
-/// the ambient audio session means the silent switch
-/// is respected on iPhone.
+/// Communicator chirps (v0.100.37, Glenn: a tad
+/// TNG badge-like; original synthesized tones, no
+/// sample, same on iPhone, Watch, and Mac): open is
+/// a quick bright ascending double-chirp with pitch
+/// glide, close is the descending variant. ~0.25 s,
+/// sine + soft harmonics, not harsh. The Settings
+/// toggle silences both; the ambient audio session
+/// means the silent switch is respected on iPhone.
 enum CallTones {
     static var enabled: Bool {
         UserDefaults.standard.object(forKey: "gus.call.tones") as? Bool ?? true
@@ -16,25 +16,30 @@ enum CallTones {
 
     private static var player: AVAudioPlayer?
 
-    static func playOpen() { play([1_500, 2_200]) }
-    static func playClose() { play([700]) }
+    static func playOpen() { play([(1_760, 2_093, 0.09), (0, 0, 0.03), (2_093, 2_637, 0.11)]) }
+    static func playClose() { play([(2_093, 1_760, 0.09), (0, 0, 0.03), (1_568, 1_318, 0.11)]) }
 
-    private static func play(_ frequencies: [Double]) {
+    /// Segments are (startHz, endHz, seconds); a
+    /// zero segment is a silent gap between chirps.
+    private static func play(_ segments: [(Double, Double, Double)]) {
         guard enabled else { return }
         let sampleRate = 22_050
-        let toneSeconds = 0.12
-        let frames = Int(Double(sampleRate) * toneSeconds) * frequencies.count
+        let seconds = segments.reduce(0) { $0 + $1.2 }
+        let frames = Int(Double(sampleRate) * seconds)
         var samples = Data(capacity: frames * 2)
-        for frame in 0..<frames {
-            let t = Double(frame) / Double(sampleRate)
-            let index = min(frequencies.count - 1, Int(t / toneSeconds))
-            let toneFrame = frame % Int(Double(sampleRate) * toneSeconds)
-            let envelope = sin(.pi * Double(toneFrame)
-                / (Double(sampleRate) * toneSeconds))
-            let value = Int16(sin(2 * .pi * frequencies[index] * t)
-                * envelope * 0.35 * 32_767)
-            withUnsafeBytes(of: value.littleEndian) {
-                samples.append(contentsOf: $0)
+        var phase = 0.0
+        for segment in segments {
+            let segmentFrames = Int(Double(sampleRate) * segment.2)
+            for offset in 0..<segmentFrames {
+                let progress = Double(offset) / Double(max(1, segmentFrames))
+                let frequency = segment.0 + (segment.1 - segment.0) * progress
+                phase += 2 * .pi * frequency / Double(sampleRate)
+                let envelope = sin(.pi * progress)
+                let tone = sin(phase) + 0.25 * sin(2 * phase) + 0.08 * sin(3 * phase)
+                let value = Int16(max(-1, min(1, tone / 1.33)) * envelope * 0.5 * 32_767)
+                withUnsafeBytes(of: value.littleEndian) {
+                    samples.append(contentsOf: $0)
+                }
             }
         }
         var wav = Data()

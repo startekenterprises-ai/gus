@@ -1,5 +1,5 @@
 /**
- * v0.100.36 field fixes round 2 (Glenn screenshots
+ * v0.100.37 field fixes round 2 (Glenn screenshots
  * 2026-12-29 14:16-14:22): Watch audio, brain/persona
  * sync, avatar framing, call brain load.
  */
@@ -63,10 +63,10 @@ test("watch brain quiet, call load retry and Core one-tap", () => {
   assert.ok(callView.includes("Switch to Core and call"));
 });
 
-test("version parity 0.100.36 build 109", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.36"'));
+test("version parity 0.100.37 build 109", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.37"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 113;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 114;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
 });

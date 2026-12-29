@@ -92,7 +92,7 @@ test("brain line: Chat's header names the resolved brain, on-device only", () =>
   assert.ok(header.includes("PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id)"),
     "the line obeys the persona's own toggle");
   assert.ok(header.includes("ActiveBrain.runningNowLine"),
-    "v0.100.36: the line shows Running now, Next labeled");
+    "v0.100.37: the line shows Running now, Next labeled");
   assert.ok(header.includes("model.mode == .onDevice"),
     "the line renders on-device only — in Core mode the brain in use is the core's");
   assert.ok(!header.includes("entry.plainName"),

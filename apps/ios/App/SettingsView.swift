@@ -633,7 +633,7 @@ struct SettingsView: View {
                     // yet, and picking it still speaks with
                     // Kokoro until it is.
                     Toggle("Call tones", isOn: $callTones)
-                    Text("Two tones (1500 then 2200 Hz) when a voice call opens, one low tone (700 Hz) when it closes — same on Watch and Mac.")
+                    Text("Communicator chirp when a voice call opens, closing chirp when it ends — same on Watch and Mac. Watch silent? Media volume is separate from the crown: raise it in Watch Settings → Sounds & Haptics.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Text("This is the default voice — GUS's own voice, and the fallback for a persona without a voice of its own. Each persona below carries its own voice and uses that instead; change a persona's voice inside the Personas picker (tap the avatar in Chat), not here.")

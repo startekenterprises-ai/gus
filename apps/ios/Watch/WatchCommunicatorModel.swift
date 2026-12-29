@@ -448,13 +448,15 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
-    /// Call tones (v0.92.19, Glenn's spec, same on
-    /// watch, iPhone, and Mac): opening a voice call
-    /// plays two tones back to back, once each —
-    /// 1500 Hz then 2200 Hz; closing plays a single
-    /// 700 Hz tone. Synthesized in code, no asset,
-    /// nothing copyrighted; the toggle silences both.
-    private func playChirp() { playTones([1_500, 2_200]) }
+    /// Communicator chirps (v0.100.37, Glenn: a tad
+    /// TNG badge-like; original synthesized tones, no
+    /// sample, same on watch, iPhone, and Mac): open
+    /// is a quick bright ascending double-chirp with
+    /// pitch glide, close is the descending variant.
+    /// ~0.25 s, sine + soft harmonics, not harsh.
+    private func playChirp() {
+        playTones([(1_760, 2_093, 0.09), (0, 0, 0.03), (2_093, 2_637, 0.11)])
+    }
 
     /// Chirps are call start/stop ONLY (v0.100.36,
     /// Glenn: tones during Speaking, then no words).
@@ -466,7 +468,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         chirpPlayer = nil
     }
 
-    private func playCloseTone() { playTones([700]) }
+    private func playCloseTone() {
+        playTones([(2_093, 1_760, 0.09), (0, 0, 0.03), (1_568, 1_318, 0.11)])
+    }
 
     /// Play test sound (v0.100.36 diagnostic, status
     /// page): chirp tones then the Watch voice, same
@@ -476,7 +480,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     func playTestSound() {
         let session = AVAudioSession.sharedInstance()
         let sysPct = Int(session.outputVolume * 100)
-        testSoundNote = "Test sound playing — Watch system volume \(sysPct)%, app volume \(Int(callVolume * 100))%. If you hear nothing, raise Watch Settings → Sounds & Haptics and check Silent Mode is off."
+        testSoundNote = "Test sound playing — Watch media volume \(sysPct)%, app volume \(Int(callVolume * 100))%. Media volume is separate from the crown: if silent, raise it in Watch Settings → Sounds & Haptics and check Silent Mode is off."
         breadcrumb("test-sound sysVol=\(session.outputVolume) route=\(session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ","))")
         playChirp()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
@@ -504,20 +508,25 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
-    private func playTones(_ frequencies: [Double]) {
+    /// Segments are (startHz, endHz, seconds); a
+    /// zero segment is a silent gap between chirps.
+    private func playTones(_ segments: [(Double, Double, Double)]) {
         let sampleRate = 22_050
-        let toneSeconds = 0.16
-        let seconds = toneSeconds * Double(frequencies.count)
+        let seconds = segments.reduce(0) { $0 + $1.2 }
         let frames = Int(Double(sampleRate) * seconds)
         var samples = Data(capacity: frames * 2)
-        for frame in 0..<frames {
-            let t = Double(frame) / Double(sampleRate)
-            let index = min(frequencies.count - 1, Int(t / toneSeconds))
-            let frequency = frequencies[index]
-            let toneFrame = frame % Int(Double(sampleRate) * toneSeconds)
-            let envelope = sin(.pi * Double(toneFrame) / (Double(sampleRate) * toneSeconds))
-            let value = Int16(sin(2 * .pi * frequency * t) * envelope * 0.9 * 32_767)
-            withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
+        var phase = 0.0
+        for segment in segments {
+            let segmentFrames = Int(Double(sampleRate) * segment.2)
+            for offset in 0..<segmentFrames {
+                let progress = Double(offset) / Double(max(1, segmentFrames))
+                let frequency = segment.0 + (segment.1 - segment.0) * progress
+                phase += 2 * .pi * frequency / Double(sampleRate)
+                let envelope = sin(.pi * progress)
+                let tone = sin(phase) + 0.25 * sin(2 * phase) + 0.08 * sin(3 * phase)
+                let value = Int16(max(-1, min(1, tone / 1.33)) * envelope * 0.9 * 32_767)
+                withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
+            }
         }
         var wav = Data()
         func append32(_ value: UInt32) {
@@ -729,7 +738,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             // Crown sets only the player's volume; the
             // Watch system volume caps everything and
             // apps cannot raise it (v0.100.36).
-            errorLine = "Watch system volume is low — raise it in Watch Settings → Sounds & Haptics."
+            errorLine = "Watch media volume is low (separate from the crown) — raise it in Watch Settings → Sounds & Haptics."
             breadcrumb("sys-vol-low \(AVAudioSession.sharedInstance().outputVolume)")
         }
         phase = .speaking

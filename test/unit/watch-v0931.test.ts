@@ -68,8 +68,8 @@ test("do-not-regress: board, taps, crown, tones, mute, icon", () => {
   assert.match(watchView, /TapGesture\(count: 2\)/);
   assert.match(watchView, /setCallVolume\(Float\(value\)\)/);
   assert.match(watchView, /crownRaw = Double\(model\.callVolume\)/);
-  assert.match(watchModel, /playTones\(\[700\]\)/);
-  assert.match(watchView, /1500 then 2200 Hz/);
+  assert.match(watchModel, /playTones\(\[\(2_093, 1_760/);
+  assert.match(watchView, /communicator chirp/);
   assert.match(watchView, /Text\("Muted"\)/);
   const contents = JSON.parse(read(
     "apps/ios/Watch/Assets.xcassets/AppIcon.appiconset/Contents.json"));
@@ -84,10 +84,10 @@ test("do-not-regress: board, taps, crown, tones, mute, icon", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.36"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.36/);
-  assert.equal((read("site-facts.json").match(/0\.100\.36/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.37"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.37/);
+  assert.equal((read("site-facts.json").match(/0\.100\.37/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.36;/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.37;/g) ?? []).length, 8);
 });

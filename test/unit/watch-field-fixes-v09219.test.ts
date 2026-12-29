@@ -53,19 +53,19 @@ test("crown volume direct: scroll up = louder, bar fills up", () => {
   assert.match(watchModel, /callVolume = min\(1, max\(0, volume\)\)/);
 });
 
-test("call tones 1500/2200 open, 700 close, all platforms", () => {
-  assert.match(watchModel, /playTones\(\[1_500, 2_200\]\)/);
-  assert.match(watchModel, /playTones\(\[700\]\)/);
+test("communicator chirps open/close, all platforms", () => {
+  assert.match(watchModel, /playTones\(\[\(1_760, 2_093/);
+  assert.match(watchModel, /playTones\(\[\(2_093, 1_760/);
   const tones = read("apps/ios/Shared/CallTones.swift");
-  assert.match(tones, /play\(\[1_500, 2_200\]\)/);
-  assert.match(tones, /play\(\[700\]\)/);
+  assert.match(tones, /play\(\[\(1_760, 2_093/);
+  assert.match(tones, /play\(\[\(2_093, 1_760/);
   assert.match(tones, /gus\.call\.tones/);
   const session = read("apps/ios/Shared/CallSession.swift");
   assert.match(session, /CallTones\.playOpen\(\)/);
   assert.match(session, /CallTones\.playClose\(\)/);
   const mac = read("hosts/mac-app/Sources/GusApp/DesktopModel.swift");
-  assert.match(mac, /playCallTones\(\[1_500, 2_200\]\)/);
-  assert.match(mac, /playCallTones\(\[700\]\)/);
+  assert.match(mac, /playCallTones\(\[\(1_760, 2_093/);
+  assert.match(mac, /playCallTones\(\[\(2_093, 1_760/);
   assert.match(read("apps/ios/App/SettingsView.swift"),
     /Toggle\("Call tones"/);
   assert.match(watchView, /Toggle\("Call tones"/);
@@ -119,10 +119,10 @@ test("board: single tap switches mode, double tap calls/ends", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.36"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.36/);
+  assert.match(read("package.json"), /"version": "0\.100\.37"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.37/);
   const facts = read("site-facts.json");
-  assert.equal((facts.match(/0\.100\.36/g) ?? []).length, 2);
+  assert.equal((facts.match(/0\.100\.37/g) ?? []).length, 2);
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.36;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.37;/g) ?? []).length, 8);
 });

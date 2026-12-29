@@ -111,12 +111,12 @@ test("help copy matches: Mute button, keep-showing limit named", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.36"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.36/);
-  assert.equal((read("site-facts.json").match(/0\.100\.36/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.37"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.37/);
+  assert.equal((read("site-facts.json").match(/0\.100\.37/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.36/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.37/g) ?? []).length, 8);
 });
 
 test("board Image mode: picked on iPhone, synced by revision, full-screen on wrist", () => {
@@ -166,8 +166,8 @@ test("double-tap and long-press start a call on avatar and board, gated by toggl
 
 test("chirp is synthesized in code, no audio asset, mic opens after it", () => {
   assert.match(model, /private func playChirp\(\)/);
-  assert.match(model, /playTones\(\[1_500, 2_200\]\)/, "call tones");
+  assert.match(model, /playTones\(\[\(1_760, 2_093/, "call tones");
   assert.match(model, /AVAudioPlayer\(data: wav\)/);
-  assert.match(model, /Synthesized in code, no asset,/);
+  assert.match(model, /original synthesized tones, no/);
   assert.match(model, /if chirpOnCallStart \{/);
 });

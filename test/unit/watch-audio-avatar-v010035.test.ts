@@ -1,5 +1,5 @@
 /**
- * v0.100.36 watch audio deep fix + imported avatar
+ * v0.100.37 watch audio deep fix + imported avatar
  * presentation (Glenn field .34: Speaking, crown
  * 100%, no voice; chirps faint; layered text;
  * imported face large/cropped).
@@ -19,7 +19,7 @@ const settings = read("apps/ios/App/SettingsView.swift");
 
 test("system volume named, crown is app volume only", () => {
   assert.ok(model.includes("outputVolume < 0.15"));
-  assert.ok(model.includes("Watch system volume is low"));
+  assert.ok(model.includes("Watch media volume is low"));
   assert.ok(model.includes("sysVol="));
   assert.ok(model.includes("route="));
 });
@@ -59,10 +59,10 @@ test("imported avatar head+shoulders fit, sharp", () => {
   assert.ok(handler.includes("min(4, 0.97 / peak)"));
 });
 
-test("version 0.100.36 build 112 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.36"'));
+test("version 0.100.37 build 112 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.37"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 113;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 114;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
 });
