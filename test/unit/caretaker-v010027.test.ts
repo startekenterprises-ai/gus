@@ -1,5 +1,5 @@
 /**
- * v0.100.27: Caretaker iPad mode pins.
+ * v0.100.28: Caretaker iPad mode pins + basics fixes (separate phone/FaceTime fields + migration, Talk with AI Caretaker rename, Call Nurse, no-scroll surface, optional PIN + failsafe).
  * Persona on both shelves, toggle reversible from
  * Settings and from inside the mode, check-in questions,
  * consent/privacy words, no auto-record/auto-answer,
@@ -18,13 +18,13 @@ const iosBrain = read("apps/ios/Shared/LocalBrain.swift");
 const macPersona = read("hosts/mac-app/Sources/GusApp/Persona.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("version 0.100.27 build 104 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.27"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.27"'));
+test("version 0.100.28 build 105 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.28"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.28"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.27;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 104;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.27"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.28;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 105;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.28"').length - 1, 2);
 });
 
 test("caretaker persona on both shelves, safe prompt", () => {
@@ -52,13 +52,19 @@ test("mode toggle reversible: Settings home + in-mode exit + root cover", () => 
 });
 
 test("caretaker surface: big buttons, locked persona, call reuse", () => {
-  for (const label of ["I'm OK", "Daily check-in", "Talk with Caretaker",
+  for (const label of ["I'm OK", "Daily check-in", "Talk with AI Caretaker", "Call Nurse",
                        "Call \\(familyLabel)", "Text \\(familyLabel)", "I need help"]) {
     assert.ok(caretaker.includes(label), label);
   }
   assert.ok(caretaker.includes('LocalBrain.starter(id: "caretaker")'));
   assert.ok(caretaker.includes("CallView(autoStart: true)"));
-  assert.ok(caretaker.includes("minHeight: 84"));
+  assert.ok(caretaker.includes("minHeight: compact ? 62 : 82"));
+  // One full screen, no scrolling; grid + compact sizing.
+  assert.ok(!caretaker.includes("ScrollView"));
+  assert.ok(caretaker.includes("GeometryReader"));
+  assert.ok(caretaker.includes("LazyVGrid"));
+  assert.ok(!caretaker.includes('"Talk with Caretaker"'));
+  assert.ok(!help.includes("Talk with Caretaker,"));
 });
 
 test("daily check-in questions + would-like-contact flag", () => {
@@ -97,4 +103,38 @@ test("help entry", () => {
   assert.ok(help.includes('id: "caretaker"'));
   assert.ok(help.includes("Caretaker Mode — elderly companion iPad"));
   assert.ok(help.includes("Eleven people live on the shelf"));
+});
+
+test("basics: separate family phone vs FaceTime fields + migration", () => {
+  for (const k of ["gus.caretaker.familyPhone", "gus.caretaker.familyFaceTime",
+                   "gus.caretaker.nurseName", "gus.caretaker.nursePhone",
+                   "gus.caretaker.nurseFaceTime", "gus.caretaker.pinHash"]) {
+    assert.ok(caretaker.includes(k), k);
+  }
+  assert.ok(caretaker.includes("migrateLegacyContact"));
+  assert.ok(caretaker.includes('legacy.contains("@")'));
+  assert.ok(caretaker.includes("Family phone number (for calls and texts)"));
+  assert.ok(caretaker.includes("Family FaceTime email (optional, Apple ID)"));
+  assert.ok(caretaker.includes("a FaceTime email cannot receive texts"));
+  assert.ok(caretaker.includes("openCall(faceTime: familyFaceTime, phone: familyPhone"));
+  assert.ok(caretaker.includes("openCall(faceTime: nurseFaceTime, phone: nursePhone"));
+  assert.ok(caretaker.includes("No nurse is set up yet"));
+  assert.ok(caretaker.includes("never the doctor or a real caretaker"));
+});
+
+test("basics: optional PIN hashed, gates setup+exit, 10s failsafe", () => {
+  assert.ok(caretaker.includes("import CryptoKit"));
+  assert.ok(caretaker.includes("SHA256.hash(data: data)"));
+  assert.ok(caretaker.includes("gus.caretaker.pin.v1:"));
+  assert.ok(caretaker.includes("stored hashed, never in plain text") ||
+            caretaker.includes("Stored hashed, never in plain text"));
+  assert.ok(caretaker.includes("setupLocked"));
+  assert.ok(caretaker.includes(".disabled(setupLocked)"));
+  assert.ok(caretaker.includes("CaretakerPINEntryView"));
+  assert.ok(caretaker.includes("onLongPressGesture(minimumDuration: 10)"));
+  assert.ok(caretaker.includes("Clear PIN and exit"));
+  assert.ok(caretaker.includes("pinResetNote"));
+  assert.ok(caretaker.includes("4–6 digits"));
+  assert.ok(help.includes("press and hold the exit button for 10 seconds"));
+  assert.ok(help.includes("Call Nurse"));
 });

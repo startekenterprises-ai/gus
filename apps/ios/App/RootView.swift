@@ -70,7 +70,7 @@ struct RootView: View {
     /// Settings → General flips it off = full back-out).
     @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.shield.enabled") private var shieldEnabled = true
-    /// v0.100.27: Caretaker iPad mode — when on, the
+    /// v0.100.28: Caretaker iPad mode — when on, the
     /// signed-in shell opens into the caretaker surface
     /// (full-screen cover); exiting in the mode or
     /// Settings → Caretaker flips this off and the tabs

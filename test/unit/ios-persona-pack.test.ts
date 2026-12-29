@@ -213,7 +213,7 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   assert.equal(byId.get("nicole"), "af_nicole");
   assert.equal(byId.get("santa"), "am_santa");
   assert.equal(byId.get("dog-companion"), "af_heart");
-  // v0.100.27: the Caretaker shares af_heart with the Dog
+  // v0.100.28: the Caretaker shares af_heart with the Dog
   // Companion — the one deliberate voice share (the warm
   // female voice both quiet companions want; the catalog
   // stays ten).

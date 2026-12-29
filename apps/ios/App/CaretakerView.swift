@@ -1,6 +1,7 @@
 import SwiftUI
+import CryptoKit
 
-/// Caretaker iPad mode (v0.100.27, Glenn 2026-12-29):
+/// Caretaker iPad mode (v0.100.27, basics fixes v0.100.28, Glenn 2026-12-29):
 /// an elderly companion on a dedicated iPad (iPhone works
 /// too), separate from the patient's own phone. One locked
 /// persona, huge type, few choices. Toggle-gated from
@@ -26,7 +27,34 @@ import SwiftUI
 enum CaretakerSettings {
     static let enabledKey = "gus.caretaker.enabled"
     static let familyNameKey = "gus.caretaker.familyName"
-    static let familyContactKey = "gus.caretaker.familyContact"
+    static let familyContactKey = "gus.caretaker.familyContact" // legacy single field, migrated
+    static let familyPhoneKey = "gus.caretaker.familyPhone"
+    static let familyFaceTimeKey = "gus.caretaker.familyFaceTime"
+    static let nurseNameKey = "gus.caretaker.nurseName"
+    static let nursePhoneKey = "gus.caretaker.nursePhone"
+    static let nurseFaceTimeKey = "gus.caretaker.nurseFaceTime"
+    static let pinHashKey = "gus.caretaker.pinHash"
+
+    /// v0.100.28 migration: the old single "phone or
+    /// FaceTime email" field confused texting (Glenn field
+    /// test). Split it: contains @ -> FaceTime field,
+    /// otherwise -> phone field, then clear the legacy key.
+    static func migrateLegacyContact() {
+        let defaults = UserDefaults.standard
+        let legacy = (defaults.string(forKey: familyContactKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !legacy.isEmpty else { return }
+        let phone = defaults.string(forKey: familyPhoneKey) ?? ""
+        let facetime = defaults.string(forKey: familyFaceTimeKey) ?? ""
+        if phone.isEmpty && facetime.isEmpty {
+            if legacy.contains("@") {
+                defaults.set(legacy, forKey: familyFaceTimeKey)
+            } else {
+                defaults.set(legacy, forKey: familyPhoneKey)
+            }
+        }
+        defaults.removeObject(forKey: familyContactKey)
+    }
     static let boardRowKey = "gus.caretaker.boardRowID"
     static let readAloudKey = "gus.caretaker.readAloudConsent"
     static let checkInsKey = "gus.caretaker.checkIns"
@@ -45,6 +73,34 @@ enum CaretakerSettings {
         ("feeling", "How are you feeling?", ["Good", "Okay", "Not great"]),
         ("contact", "Would you like family to say hi today?", ["Yes please", "No thank you"]),
     ]
+}
+
+/// Optional family PIN (v0.100.28): gates family setup
+/// changes and exiting Caretaker Mode. Stored only as a
+/// salted SHA-256 hash — never plain, never logged.
+/// Failsafe so nobody is stranded: press and hold the
+/// exit button for 10 seconds, then confirm, clears the
+/// PIN and exits; the reset is noted on the device.
+enum CaretakerPIN {
+    static var isSet: Bool {
+        !(UserDefaults.standard.string(forKey: CaretakerSettings.pinHashKey) ?? "").isEmpty
+    }
+    static func hash(_ pin: String) -> String {
+        let data = Data("gus.caretaker.pin.v1:\(pin)".utf8)
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+    static func verify(_ pin: String) -> Bool {
+        isSet && hash(pin) == UserDefaults.standard.string(forKey: CaretakerSettings.pinHashKey)
+    }
+    static func set(_ pin: String) {
+        UserDefaults.standard.set(hash(pin), forKey: CaretakerSettings.pinHashKey)
+    }
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: CaretakerSettings.pinHashKey)
+    }
+    static func isValidFormat(_ pin: String) -> Bool {
+        (4...6).contains(pin.count) && pin.allSatisfy { $0.isNumber }
+    }
 }
 
 struct CaretakerCheckIn: Codable, Identifiable {
@@ -92,7 +148,11 @@ enum CaretakerStore {
 struct CaretakerView: View {
     @AppStorage(CaretakerSettings.enabledKey) private var enabled = false
     @AppStorage(CaretakerSettings.familyNameKey) private var familyName = ""
-    @AppStorage(CaretakerSettings.familyContactKey) private var familyContact = ""
+    @AppStorage(CaretakerSettings.familyPhoneKey) private var familyPhone = ""
+    @AppStorage(CaretakerSettings.familyFaceTimeKey) private var familyFaceTime = ""
+    @AppStorage(CaretakerSettings.nurseNameKey) private var nurseName = ""
+    @AppStorage(CaretakerSettings.nursePhoneKey) private var nursePhone = ""
+    @AppStorage(CaretakerSettings.nurseFaceTimeKey) private var nurseFaceTime = ""
     @AppStorage(CaretakerSettings.boardRowKey) private var boardRowID = 0
     @State private var step = -1 // -1 home, 0..<questions, last = done
     @State private var answers: [String: String] = [:]
@@ -100,44 +160,60 @@ struct CaretakerView: View {
     @State private var showCall = false
     @State private var showHelp = false
     @State private var confirmExit = false
+    @State private var showPINEntry = false
+    @State private var confirmFailsafe = false
 
     private var familyLabel: String {
         familyName.trimmingCharacters(in: .whitespaces).isEmpty
             ? "family" : familyName
     }
+    private var nurseLabel: String {
+        nurseName.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "Nurse" : nurseName
+    }
 
+    // One full screen, no scrolling (Glenn 2026-12-29):
+    // compact avatar + 2-column button grid sized from the
+    // actual height so every control stays visible on the
+    // smallest iPhone and on iPad.
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                PersonaAvatarView(face: .girl, side: 180)
-                Text("Hello, I'm your Caretaker.")
-                    .font(.system(size: 40, weight: .bold))
+        GeometryReader { geo in
+            let compact = geo.size.height < 760
+            VStack(spacing: compact ? 12 : 20) {
+                PersonaAvatarView(face: .girl, side: compact ? 84 : 140)
+                Text("Hello, I'm your AI Caretaker.")
+                    .font(.system(size: compact ? 28 : 38, weight: .bold))
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
                 if step < 0 {
-                    homeButtons
+                    homeButtons(compact: compact)
                 } else if step < CaretakerSettings.questions.count {
-                    checkInStep
+                    checkInStep(compact: compact)
                 } else {
-                    doneStep
+                    doneStep(compact: compact)
                 }
                 if !statusLine.isEmpty {
                     Text(statusLine)
-                        .font(.system(size: 24))
+                        .font(.system(size: compact ? 18 : 22))
                         .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
                 }
+                Spacer(minLength: 0)
                 Text(CaretakerSettings.privacyLine)
-                    .font(.system(size: 18))
+                    .font(.system(size: 14))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Family setup / Exit Caretaker Mode") {
-                    confirmExit = true
-                }
-                .font(.system(size: 20))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+                exitButton
             }
-            .padding(32)
-            .frame(maxWidth: 900)
+            .padding(compact ? 16 : 28)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
+            CaretakerSettings.migrateLegacyContact()
             // Locked persona: entering the mode picks the
             // Caretaker starter; no persona/model pickers
             // are shown inside the mode.
@@ -148,11 +224,27 @@ struct CaretakerView: View {
         .fullScreenCover(isPresented: $showCall) {
             CallView(autoStart: true)
         }
+        .sheet(isPresented: $showPINEntry) {
+            CaretakerPINEntryView { enabled = false }
+        }
         .confirmationDialog(
             "Exit Caretaker Mode? Settings → Caretaker can turn it back on.",
             isPresented: $confirmExit, titleVisibility: .visible
         ) {
             Button("Exit Caretaker Mode", role: .destructive) { enabled = false }
+            Button("Stay", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "Forgot the PIN? This clears the family PIN and exits Caretaker Mode. The reset is noted on this device.",
+            isPresented: $confirmFailsafe, titleVisibility: .visible
+        ) {
+            Button("Clear PIN and exit", role: .destructive) {
+                CaretakerPIN.clear()
+                UserDefaults.standard.set(
+                    "PIN reset by 10-second hold \(ISO8601DateFormatter().string(from: Date()))",
+                    forKey: "gus.caretaker.pinResetNote")
+                enabled = false
+            }
             Button("Stay", role: .cancel) {}
         }
         .alert("I need help", isPresented: $showHelp) {
@@ -164,38 +256,61 @@ struct CaretakerView: View {
         }
     }
 
-    @ViewBuilder
-    private var homeButtons: some View {
-        bigButton("I'm OK", symbol: "checkmark.circle.fill") {
-            Task { await record(answers: ["feeling": "Good"], contact: false,
-                                 label: "I'm OK") }
+    private var exitButton: some View {
+        Button("Family setup / Exit Caretaker Mode") {
+            if CaretakerPIN.isSet {
+                showPINEntry = true
+            } else {
+                confirmExit = true
+            }
         }
-        bigButton("Daily check-in", symbol: "list.bullet.clipboard") {
-            answers = [:]
-            step = 0
-        }
-        bigButton("Talk with Caretaker", symbol: "waveform.circle.fill") {
-            showCall = true
-        }
-        bigButton("Call \(familyLabel)", symbol: "video.fill") {
-            openFamilyCall()
-        }
-        bigButton("Text \(familyLabel)", symbol: "message.fill") {
-            openFamilyText()
-        }
-        bigButton("I need help", symbol: "exclamationmark.circle.fill") {
-            showHelp = true
+        .font(.system(size: 18))
+        // Failsafe: hold 10 seconds to clear a forgotten PIN.
+        .onLongPressGesture(minimumDuration: 10) {
+            confirmFailsafe = true
         }
     }
 
     @ViewBuilder
-    private var checkInStep: some View {
+    private func homeButtons(compact: Bool) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                  spacing: compact ? 10 : 16) {
+            bigButton("I'm OK", symbol: "checkmark.circle.fill", compact: compact) {
+                Task { await record(answers: ["feeling": "Good"], contact: false,
+                                     label: "I'm OK") }
+            }
+            bigButton("Daily check-in", symbol: "list.bullet.clipboard", compact: compact) {
+                answers = [:]
+                step = 0
+            }
+            bigButton("Talk with AI Caretaker", symbol: "waveform.circle.fill", compact: compact) {
+                showCall = true
+            }
+            bigButton("Call Nurse", symbol: "cross.case.fill", compact: compact) {
+                openNurseCall()
+            }
+            bigButton("Call \(familyLabel)", symbol: "video.fill", compact: compact) {
+                openFamilyCall()
+            }
+            bigButton("Text \(familyLabel)", symbol: "message.fill", compact: compact) {
+                openFamilyText()
+            }
+            bigButton("I need help", symbol: "exclamationmark.circle.fill", compact: compact) {
+                showHelp = true
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func checkInStep(compact: Bool) -> some View {
         let question = CaretakerSettings.questions[step]
         Text(question.text)
-            .font(.system(size: 36, weight: .semibold))
+            .font(.system(size: compact ? 28 : 36, weight: .semibold))
             .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .minimumScaleFactor(0.7)
         ForEach(question.options, id: \.self) { option in
-            bigButton(option, symbol: "hand.tap.fill") {
+            bigButton(option, symbol: "hand.tap.fill", compact: compact) {
                 answers[question.id] = option
                 if step + 1 < CaretakerSettings.questions.count {
                     step += 1
@@ -208,23 +323,25 @@ struct CaretakerView: View {
             }
         }
         Button("Stop check-in") { step = -1 }
-            .font(.system(size: 22))
+            .font(.system(size: 20))
     }
 
     @ViewBuilder
-    private var doneStep: some View {
+    private func doneStep(compact: Bool) -> some View {
         Text("Thank you. Your family can see this check-in on the board you set up.")
-            .font(.system(size: 30))
+            .font(.system(size: compact ? 24 : 30))
             .multilineTextAlignment(.center)
-        bigButton("Back", symbol: "house.fill") { step = -1 }
+        bigButton("Back", symbol: "house.fill", compact: compact) { step = -1 }
     }
 
-    private func bigButton(_ title: String, symbol: String,
+    private func bigButton(_ title: String, symbol: String, compact: Bool,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: symbol)
-                .font(.system(size: 32, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 84)
+                .font(.system(size: compact ? 22 : 28, weight: .semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.65)
+                .frame(maxWidth: .infinity, minHeight: compact ? 62 : 82)
         }
         .buttonStyle(.borderedProminent)
     }
@@ -256,36 +373,88 @@ struct CaretakerView: View {
         CaretakerStore.save(checkIn)
     }
 
-    private func openFamilyCall() {
-        let contact = familyContact.trimmingCharacters(in: .whitespaces)
-        guard !contact.isEmpty else {
-            statusLine = "No family contact is set up yet. Family can add one in Settings → Caretaker."
-            return
-        }
-        // FaceTime for an email/Apple ID, phone for a number.
-        // The person taps to connect — no auto-answer.
-        if contact.contains("@") {
-            openURL("facetime://\(contact)")
+    /// Call: FaceTime email if set, else phone number.
+    /// The person taps to connect — no auto-answer.
+    private func openCall(faceTime: String, phone: String,
+                          missing: String) {
+        let ft = faceTime.trimmingCharacters(in: .whitespaces)
+        let ph = phone.trimmingCharacters(in: .whitespaces)
+        if !ft.isEmpty {
+            openURL("facetime://\(ft)")
+        } else if !ph.isEmpty {
+            openURL("tel:\(ph.filter { $0.isNumber || $0 == "+" })")
         } else {
-            openURL("tel:\(contact.filter { $0.isNumber || $0 == "+" })")
+            statusLine = missing
         }
     }
 
+    private func openFamilyCall() {
+        openCall(faceTime: familyFaceTime, phone: familyPhone,
+                 missing: "No family phone number or FaceTime email is set up yet. Family can add them in Settings → Caretaker.")
+    }
+
+    private func openNurseCall() {
+        openCall(faceTime: nurseFaceTime, phone: nursePhone,
+                 missing: "No nurse is set up yet. Family can add the nurse name, phone number, or FaceTime email in Settings → Caretaker.")
+    }
+
     private func openFamilyText() {
-        let contact = familyContact.trimmingCharacters(in: .whitespaces)
-        guard !contact.isEmpty, !contact.contains("@") else {
-            statusLine = "Texting needs a family phone number in Settings → Caretaker."
+        let phone = familyPhone.trimmingCharacters(in: .whitespaces)
+        guard !phone.isEmpty else {
+            statusLine = "Texting needs a family phone number. Add it in Settings → Caretaker, in the Family phone number field — a FaceTime email cannot receive texts."
             return
         }
         let body = "Hi, this is me on my Caretaker iPad. Could you say hi today?"
         let encoded = body.addingPercentEncoding(
             withAllowedCharacters: .urlQueryAllowed) ?? body
-        openURL("sms:\(contact.filter { $0.isNumber || $0 == "+" })&body=\(encoded)")
+        openURL("sms:\(phone.filter { $0.isNumber || $0 == "+" })&body=\(encoded)")
     }
 
     private func openURL(_ string: String) {
         guard let url = URL(string: string) else { return }
         UIApplication.shared.open(url) { _ in }
+    }
+}
+
+/// PIN gate for exiting Caretaker Mode when a family PIN
+/// is set. Failsafe lives on the exit button itself:
+/// hold 10 seconds, then confirm, clears the PIN.
+struct CaretakerPINEntryView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var pin = ""
+    @State private var wrong = false
+    var onUnlock: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Family PIN")
+                .font(.system(size: 30, weight: .bold))
+            Text("Enter the family PIN to exit Caretaker Mode. Forgot it? Go back and press and hold the exit button for 10 seconds.")
+                .multilineTextAlignment(.center)
+                .foregroundColor(.secondary)
+            SecureField("PIN (4–6 digits)", text: $pin)
+                .keyboardType(.numberPad)
+                .font(.system(size: 28))
+                .multilineTextAlignment(.center)
+            if wrong {
+                Text("That PIN did not match. Try again, or use the 10-second hold on the exit button.")
+                    .foregroundColor(.red)
+                    .multilineTextAlignment(.center)
+            }
+            Button("Exit Caretaker Mode") {
+                if CaretakerPIN.verify(pin) {
+                    dismiss()
+                    onUnlock()
+                } else {
+                    wrong = true
+                    pin = ""
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .font(.system(size: 22, weight: .semibold))
+            Button("Stay in Caretaker Mode", role: .cancel) { dismiss() }
+        }
+        .padding(28)
     }
 }
 
@@ -295,33 +464,106 @@ struct CaretakerView: View {
 struct CaretakerSettingsSection: View {
     @AppStorage(CaretakerSettings.enabledKey) private var enabled = false
     @AppStorage(CaretakerSettings.familyNameKey) private var familyName = ""
-    @AppStorage(CaretakerSettings.familyContactKey) private var familyContact = ""
+    @AppStorage(CaretakerSettings.familyPhoneKey) private var familyPhone = ""
+    @AppStorage(CaretakerSettings.familyFaceTimeKey) private var familyFaceTime = ""
+    @AppStorage(CaretakerSettings.nurseNameKey) private var nurseName = ""
+    @AppStorage(CaretakerSettings.nursePhoneKey) private var nursePhone = ""
+    @AppStorage(CaretakerSettings.nurseFaceTimeKey) private var nurseFaceTime = ""
     @AppStorage(CaretakerSettings.boardRowKey) private var boardRowID = 0
     @AppStorage(CaretakerSettings.readAloudKey) private var readAloud = false
     @State private var deleted = false
+    @State private var unlocked = false
+    @State private var pinDraft = ""
+    @State private var newPINDraft = ""
+    @State private var pinMessage = ""
+
+    private var setupLocked: Bool { CaretakerPIN.isSet && !unlocked }
 
     var body: some View {
         Section {
-            Toggle("Caretaker Mode (elderly companion iPad)", isOn: $enabled)
-            Text("When on, GUS opens into the Caretaker surface: one locked persona, huge type, few choices — I'm OK, Daily check-in, Talk, Call family, I need help. No persona or model pickers inside the mode. Turn it off here, or with the exit button in the mode itself.")
-                .font(.caption).foregroundColor(.secondary)
-            TextField("Family name (for example, Daughter)", text: $familyName)
-            TextField("Family phone or FaceTime email", text: $familyContact)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-            Text("Call family opens FaceTime or the phone; Text opens Messages. The person taps to connect — GUS never auto-answers and never auto-records.")
-                .font(.caption).foregroundColor(.secondary)
-            TextField("Family board row number (0 = none)", text: Binding(
-                get: { boardRowID == 0 ? "" : String(boardRowID) },
-                set: { boardRowID = Int($0.filter { $0.isNumber }) ?? 0 }))
-                .keyboardType(.numberPad)
-            Text("With a board row set and the Endeavor board connected, each check-in posts its summary to that row for family to see, including a would-like-contact-today flag. Without it, check-ins stay on this device and the mode says so.")
-                .font(.caption).foregroundColor(.secondary)
-            Toggle("Allow reading family texts aloud", isOn: $readAloud)
-            Text("Consent switch only in this build: GUS has no path that reads incoming family texts yet, so nothing is read aloud until that ships — this records the family's choice ahead of it.")
-                .font(.caption).foregroundColor(.secondary)
+            if setupLocked {
+                SecureField("Family PIN to change setup", text: $pinDraft)
+                    .keyboardType(.numberPad)
+                Button("Unlock family setup") {
+                    if CaretakerPIN.verify(pinDraft) {
+                        unlocked = true
+                        pinDraft = ""
+                        pinMessage = ""
+                    } else {
+                        pinMessage = "That PIN did not match."
+                    }
+                }
+                Text("Family setup is PIN-protected. Forgot the PIN? In Caretaker Mode, press and hold the exit button for 10 seconds, then confirm — that clears the PIN so nobody is stranded, and the reset is noted on this device.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            if !pinMessage.isEmpty {
+                Text(pinMessage).font(.caption).foregroundColor(.red)
+            }
+            Group {
+                Toggle("Caretaker Mode (elderly companion iPad)", isOn: $enabled)
+                Text("When on, GUS opens into the Caretaker surface on one full screen, no scrolling: one locked AI Caretaker persona, huge type, few choices — I'm OK, Daily check-in, Talk with AI Caretaker, Call Nurse, Call family, Text family, I need help. No persona or model pickers inside the mode. Turn it off here, or with the exit button in the mode itself.")
+                    .font(.caption).foregroundColor(.secondary)
+                TextField("Family name (for example, Daughter)", text: $familyName)
+                TextField("Family phone number (for calls and texts)", text: $familyPhone)
+                    .keyboardType(.phonePad)
+                    .autocorrectionDisabled()
+                TextField("Family FaceTime email (optional, Apple ID)", text: $familyFaceTime)
+                    .keyboardType(.emailAddress)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                Text("Two separate fields: the phone number is for calls and texts; the FaceTime email is only for FaceTime video. Call family uses FaceTime when an email is set, otherwise the phone number. Text family always needs the phone number — a FaceTime email cannot receive texts. The person taps to connect — GUS never auto-answers and never auto-records.")
+                    .font(.caption).foregroundColor(.secondary)
+                TextField("Nurse name (for example, Nurse Pat)", text: $nurseName)
+                TextField("Nurse phone number", text: $nursePhone)
+                    .keyboardType(.phonePad)
+                    .autocorrectionDisabled()
+                TextField("Nurse FaceTime email (optional)", text: $nurseFaceTime)
+                    .keyboardType(.emailAddress)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                Text("Call Nurse uses the nurse FaceTime email when set, otherwise the nurse phone number. Family sets this up; with nothing set, the button says so plainly. Talk with AI Caretaker is the AI companion — never the doctor or a real caretaker.")
+                    .font(.caption).foregroundColor(.secondary)
+                TextField("Family board row number (0 = none)", text: Binding(
+                    get: { boardRowID == 0 ? "" : String(boardRowID) },
+                    set: { boardRowID = Int($0.filter { $0.isNumber }) ?? 0 }))
+                    .keyboardType(.numberPad)
+                Text("With a board row set and the Endeavor board connected, each check-in posts its summary to that row for family to see, including a would-like-contact-today flag. Without it, check-ins stay on this device and the mode says so.")
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle("Allow reading family texts aloud", isOn: $readAloud)
+                Text("Consent switch only in this build: GUS has no path that reads incoming family texts yet, so nothing is read aloud until that ships — this records the family's choice ahead of it.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            .disabled(setupLocked)
         } header: {
             Text("Caretaker Mode")
+        }
+        Section {
+            SecureField(CaretakerPIN.isSet ? "New family PIN (4–6 digits)" : "Family PIN (4–6 digits, optional)",
+                        text: $newPINDraft)
+                .keyboardType(.numberPad)
+                .disabled(setupLocked)
+            Button(CaretakerPIN.isSet ? "Change family PIN" : "Set family PIN") {
+                if CaretakerPIN.isValidFormat(newPINDraft) {
+                    CaretakerPIN.set(newPINDraft)
+                    newPINDraft = ""
+                    unlocked = true
+                    pinMessage = "Family PIN saved. It now gates family setup changes and exiting Caretaker Mode. Stored hashed, never in plain text."
+                } else {
+                    pinMessage = "PIN must be 4 to 6 digits."
+                }
+            }
+            .disabled(setupLocked)
+            if CaretakerPIN.isSet {
+                Button("Remove family PIN", role: .destructive) {
+                    CaretakerPIN.clear()
+                    pinMessage = "Family PIN removed."
+                }
+                .disabled(setupLocked)
+            }
+            Text("Optional. With a PIN set, changing family setup or exiting Caretaker Mode asks for it. Failsafe: in Caretaker Mode, press and hold the exit button for 10 seconds, then confirm — the PIN clears and the mode exits, noted on this device, so the patient and family are never stranded.")
+                .font(.caption).foregroundColor(.secondary)
+        } header: {
+            Text("Family PIN")
         }
         Section {
             Text("To lock the iPad to GUS: open iPad Settings → Accessibility → Guided Access, turn it on, set a passcode, then in GUS triple-click the side button and tap Start. Supervised iPads can use Single App Mode instead. GUS cannot turn Guided Access on itself — Apple keeps that switch with the family.")
@@ -334,6 +576,7 @@ struct CaretakerSettingsSection: View {
                 CaretakerStore.deleteAll()
                 deleted = true
             }
+            .disabled(setupLocked)
             if deleted {
                 Text("Check-ins deleted from this device.")
                     .font(.caption).foregroundColor(.secondary)
@@ -341,5 +584,6 @@ struct CaretakerSettingsSection: View {
         } header: {
             Text("Guided Access, privacy, consent")
         }
+        .onAppear { CaretakerSettings.migrateLegacyContact() }
     }
 }
