@@ -72,6 +72,18 @@ struct WatchRootView: View {
                 }
                 .buttonStyle(.bordered)
 
+                // Test sound (v0.100.35): separates app
+                // volume from Watch system volume.
+                Button("Play test sound") {
+                    communicator.playTestSound()
+                }
+                .buttonStyle(.bordered)
+                if let note = communicator.testSoundNote {
+                    Text(note)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
                 if snapshot.pendingApprovalTotal > 0 {
                     approvalsSection(snapshot, now: now, stale: stale)
                 }

@@ -1,5 +1,5 @@
 /**
- * v0.100.34: Caretaker admin control (Glenn 2026-12-29).
+ * v0.100.35: Caretaker admin control (Glenn 2026-12-29).
  * Admin show/hide each of 8 home buttons (exit always),
  * vision toggle inside Talk only (Camera on/off +
  * Front/back flip, Mute, End), control levels

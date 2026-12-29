@@ -1,5 +1,5 @@
 /**
- * v0.100.34 field fixes round 2 (Glenn screenshots
+ * v0.100.35 field fixes round 2 (Glenn screenshots
  * 2026-12-29 14:16-14:22): Watch audio, brain/persona
  * sync, avatar framing, call brain load.
  */
@@ -50,7 +50,7 @@ test("avatar library default is Gus only, framing pulled back", () => {
   assert.ok(library.includes('guard personaID == nil || personaID == "gus"'));
   assert.ok(stage.includes("c.z+.74"));
   assert.ok(stage.includes("c.z+1.04"));
-  assert.ok(watchView.includes("geo.size.height * 0.84"));
+  assert.ok(watchView.includes("geo.size.height * 0.90"));
   assert.ok(watchView.includes(".lineLimit(2)"));
 });
 
@@ -63,10 +63,10 @@ test("watch brain quiet, call load retry and Core one-tap", () => {
   assert.ok(callView.includes("Switch to Core and call"));
 });
 
-test("version parity 0.100.34 build 109", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.34"'));
+test("version parity 0.100.35 build 109", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.35"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.34;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 111;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.34"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.35;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 112;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.35"').length - 1, 2);
 });

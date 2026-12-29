@@ -483,7 +483,7 @@ extension WatchCommunicatorHandler {
         // sentence isn't amplified into noise; the
         // crown still turns it down from there.
         let peak = samples.map { abs($0) }.max() ?? 0
-        let gain: Float = peak > 0.01 ? min(2.5, 0.95 / peak) : 1
+        let gain: Float = peak > 0.003 ? min(4, 0.97 / peak) : 1
         for sample in samples {
             let clamped = min(1, max(-1, sample * gain))
             append16(UInt16(bitPattern: Int16(clamped * 32767)))

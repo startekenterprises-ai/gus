@@ -100,7 +100,8 @@ struct WatchCommunicatorView: View {
             // screenshot had Caretaker / brain /
             // On-device showing through the card.
             if !chromeHidden, !model.phoneCallActive,
-               model.callActive || model.errorLine != nil {
+               (model.callActive || model.errorLine != nil),
+               model.phase != .speaking {
                 nameScrim
             }
             if model.phoneCallActive, !model.callActive, !avatarOnly {
@@ -194,8 +195,7 @@ struct WatchCommunicatorView: View {
             if model.phase == .listening {
                 listeningMeter
             }
-            voiceLine
-            replyLine
+            speakingCard
             volumePill
             mutedPill
             buttons
@@ -226,6 +226,36 @@ struct WatchCommunicatorView: View {
             .fill(Double(bar) / 7 < model.listeningLevel
                 ? Color.orange : Color.gray.opacity(0.4))
             .frame(width: 4, height: 6 + CGFloat(bar) * 2)
+    }
+
+    /// One solid speaking card (v0.100.35): voice
+    /// label + reply words in a single surface;
+    /// name/status/mode layers are suppressed while
+    /// it is up — Glenn's screenshot had Gus /
+    /// Persona voice / Speaking / On-device layered.
+    @ViewBuilder
+    private var speakingCard: some View {
+        if model.phase == .speaking {
+            VStack(spacing: 2) {
+                if let voiceLabel = model.voiceLabel {
+                    Text(voiceLabel)
+                        .font(.caption2).fontWeight(.bold)
+                        .lineLimit(1)
+                }
+                if !hideMainText, let last = model.turns.last {
+                    Text(last.replyText)
+                        .font(.caption)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 12)
+                .fill(Color.black.opacity(0.94)))
+            .padding(.horizontal, 6)
+        }
     }
 
     @ViewBuilder
@@ -365,9 +395,9 @@ struct WatchCommunicatorView: View {
             }
             // v0.100.32 fit with safe margin: whole face
             // visible on smallest watch, never fill-crop.
-            .frame(width: geo.size.width * 0.88,
-                   height: geo.size.height * 0.84)
-            .offset(y: -14)
+            .frame(width: geo.size.width * 0.94,
+                   height: geo.size.height * 0.90)
+            .offset(y: -6)
             .frame(width: geo.size.width, height: geo.size.height)
         }
             .scaleEffect(

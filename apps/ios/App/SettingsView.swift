@@ -876,7 +876,7 @@ struct SettingsView: View {
                     }
                     AvatarLibrarySection()
                     if customAvatar.isActive, let size = customAvatar.fileSize {
-                        Text("Your own avatar is on stage for Gus; every other persona wears its own portrait (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))\(customAvatar.importedAt.map { ", imported \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")). It stays on this iPhone; the stock pair returns when you remove it.")
+                        Text("Your own avatar is on stage for Gus, head-and-shoulders on phone and Watch; if it looks soft or cropped, re-import a higher-resolution .vrm and open a call once at Upper body framing to refresh the Watch portrait.  every other persona wears its own portrait (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))\(customAvatar.importedAt.map { ", imported \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")). It stays on this iPhone; the stock pair returns when you remove it.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Button("Remove my avatar", role: .destructive) {

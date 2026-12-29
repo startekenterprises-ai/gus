@@ -114,6 +114,8 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// show the volume pill briefly and let it fade.
     @Published private(set) var volumeChangedAt: Date?
     private var chirpPlayer: AVAudioPlayer?
+    /// Test-sound diagnostic result (v0.100.35).
+    @Published private(set) var testSoundNote: String?
     private var boardSession: WKExtendedRuntimeSession?
     /// Raised when a call leg finishes speaking and the
     /// next dictation should open; the view observes and
@@ -411,7 +413,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     func setCallVolume(_ volume: Float) {
         callVolume = min(1, max(0, volume))
         audioPlayer?.volume = callVolume
-        chirpPlayer?.volume = callVolume
+        chirpPlayer?.volume = callVolume == 0 ? 0 : max(callVolume, 0.85)
         volumeChangedAt = Date()
     }
 
@@ -438,7 +440,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             playChirp()
             // Let the chirp finish before the mic opens,
             // so the wrist doesn't record its own hello.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
                 self?.beginListening()
             }
         } else {
@@ -456,6 +458,22 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
 
     private func playCloseTone() { playTones([700]) }
 
+    /// Play test sound (v0.100.35 diagnostic, status
+    /// page): chirp tones then the Watch voice, same
+    /// session path as replies. The note names system
+    /// volume + route so silent-with-crown-at-100%
+    /// separates app volume from Watch volume.
+    func playTestSound() {
+        let session = AVAudioSession.sharedInstance()
+        let sysPct = Int(session.outputVolume * 100)
+        testSoundNote = "Test sound playing — Watch system volume \(sysPct)%, app volume \(Int(callVolume * 100))%. If you hear nothing, raise Watch Settings → Sounds & Haptics and check Silent Mode is off."
+        breadcrumb("test-sound sysVol=\(session.outputVolume) route=\(session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ","))")
+        playChirp()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            self?.speak("GUS test sound. If you can hear this, Watch audio works.")
+        }
+    }
+
     /// Playback session, honestly (v0.100.32): after
     /// recording (.playAndRecord) a bare category
     /// change while active can fail silently and
@@ -468,7 +486,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
             try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
-            breadcrumb("audio-session-ok vol=\(callVolume)")
+            breadcrumb("audio-session-ok vol=\(callVolume) sysVol=\(session.outputVolume) route=\(session.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ","))")
             return true
         } catch {
             breadcrumb("audio-session-failed")
@@ -478,7 +496,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
 
     private func playTones(_ frequencies: [Double]) {
         let sampleRate = 22_050
-        let toneSeconds = 0.12
+        let toneSeconds = 0.16
         let seconds = toneSeconds * Double(frequencies.count)
         let frames = Int(Double(sampleRate) * seconds)
         var samples = Data(capacity: frames * 2)
@@ -488,7 +506,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             let frequency = frequencies[index]
             let toneFrame = frame % Int(Double(sampleRate) * toneSeconds)
             let envelope = sin(.pi * Double(toneFrame) / (Double(sampleRate) * toneSeconds))
-            let value = Int16(sin(2 * .pi * frequency * t) * envelope * 0.35 * 32_767)
+            let value = Int16(sin(2 * .pi * frequency * t) * envelope * 0.9 * 32_767)
             withUnsafeBytes(of: value.littleEndian) { samples.append(contentsOf: $0) }
         }
         var wav = Data()
@@ -517,12 +535,15 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         thinkingTimer?.invalidate()
         let wasActive = callActive
         callActive = false
-        if wasActive, chirpOnCallStart { playCloseTone() }
         muted = false
         needsDictation = false
         recorder.stop()
         stopPlayback()
         synthesizer.stopSpeaking(at: .immediate)
+        // Close tone LAST (v0.100.35): recorder/playback
+        // teardown after it raced its session and the
+        // chirp came out faint or not at all.
+        if wasActive, chirpOnCallStart { playCloseTone() }
         listeningLevel = 0
         phase = .idle
     }
@@ -694,6 +715,12 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         replyTextForFallback = replyText
         if callVolume == 0 {
             errorLine = "Watch volume is 0 — turn the crown up to hear replies."
+        } else if AVAudioSession.sharedInstance().outputVolume < 0.15 {
+            // Crown sets only the player's volume; the
+            // Watch system volume caps everything and
+            // apps cannot raise it (v0.100.35).
+            errorLine = "Watch system volume is low — raise it in Watch Settings → Sounds & Haptics."
+            breadcrumb("sys-vol-low \(AVAudioSession.sharedInstance().outputVolume)")
         }
         phase = .speaking
         voiceLabel = "Waiting for voice…"
@@ -787,6 +814,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             // playback category already routes to the watch
             // speaker when no headphones are connected.)
             let player = try AVAudioPlayer(contentsOf: url)
+            let bytes = (try? FileManager.default.attributesOfItem(
+                atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            breadcrumb("audio-file bytes=\(bytes) dur=\(player.duration) fmt=\(player.format.sampleRate)Hz/\(player.format.channelCount)ch")
             player.delegate = self
             player.volume = callVolume
             player.isMeteringEnabled = true
@@ -818,7 +848,11 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
     }
 
+    private var meterTicks = 0
+    private var meterPeak: Float = -160
     private func startMetering() {
+        meterTicks = 0
+        meterPeak = -160
         meterTimer?.invalidate()
         meterTimer = Timer.scheduledTimer(
             withTimeInterval: 0.08, repeats: true
@@ -828,6 +862,22 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
                 player.updateMeters()
                 let power = player.averagePower(forChannel: 0)
                 self.jawLevel = min(1, max(0, Double((power + 50) / 50)))
+                // Silent-file guard (v0.100.35): play()
+                // said yes but nothing is sounding —
+                // peak still near silence after ~0.6 s
+                // means the persona file is silent or
+                // routed nowhere; speak the same words
+                // in the Watch voice at once, loud.
+                self.meterTicks += 1
+                self.meterPeak = max(
+                    self.meterPeak, player.peakPower(forChannel: 0))
+                if self.meterTicks == 8, self.meterPeak < -45,
+                   self.phase == .speaking {
+                    self.breadcrumb("audio-silent peak=\(self.meterPeak)")
+                    self.stopPlayback()
+                    self.voiceLabel = "Watch voice"
+                    self.speak(self.replyTextForFallback)
+                }
             }
         }
     }
@@ -850,7 +900,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         }
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-        utterance.volume = callVolume
+        utterance.volume = callVolume == 0 ? 0 : max(callVolume, 0.9)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         breadcrumb("system-voice-speak vol=\(utterance.volume)")
         synthesizer.speak(utterance)

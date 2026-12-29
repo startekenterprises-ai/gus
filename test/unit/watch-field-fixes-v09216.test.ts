@@ -43,7 +43,7 @@ test("now playing: system player, state rides snapshot, live refresh", () => {
 
 test("volume: Kokoro WAV peak-normalized, speaker route", () => {
   const handler = read("apps/ios/App/WatchCommunicatorHandler.swift");
-  assert.match(handler, /min\(2\.5, 0\.95 \/ peak\)/);
+  assert.match(handler, /min\(4, 0\.97 \/ peak\)/);
   assert.ok(!watchModel.includes("try? AVAudioSession.sharedInstance().overrideOutputAudioPort"));
 });
 
@@ -100,10 +100,10 @@ test("brain pull-down in call bar and chat header", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.34"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.34/);
-  assert.equal((read("site-facts.json").match(/0\.100\.34/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.35"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.35/);
+  assert.equal((read("site-facts.json").match(/0\.100\.35/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.34/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.35/g) ?? []).length, 8);
 });

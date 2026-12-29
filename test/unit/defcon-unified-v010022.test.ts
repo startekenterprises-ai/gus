@@ -21,9 +21,9 @@ test("surfaces unified + settings search finds defcon",()=>{
  assert.ok(read("apps/ios/Packages/ShieldKit/Sources/ShieldKit/ProtectionStatus.swift").includes("case .permissive: return .steady"));
  assert.ok(read("hosts/mac-app/Sources/GusApp/SettingsWindow.swift").includes("defcon allowance accelerator"));
 });
-test("version 0.100.34 build 101 parity",()=>{
- assert.ok(read("package.json").includes('"version": "0.100.34"'));
+test("version 0.100.35 build 101 parity",()=>{
+ assert.ok(read("package.json").includes('"version": "0.100.35"'));
  const pbx=read("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal(pbx.split("MARKETING_VERSION = 0.100.34;").length-1,8);
- assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 111;").length-1,8);
+ assert.equal(pbx.split("MARKETING_VERSION = 0.100.35;").length-1,8);
+ assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 112;").length-1,8);
 });

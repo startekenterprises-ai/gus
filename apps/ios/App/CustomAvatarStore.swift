@@ -181,9 +181,12 @@ final class CustomAvatarStore: ObservableObject {
     /// wherever the stage framing had put it; the wrist
     /// then centers the square on the watch face.
     func saveWatchPortrait(_ image: UIImage) {
-        let side: CGFloat = 416
+        // Head+shoulders fit (v0.100.35): aspect-FIT
+        // into 512, never fill-crop — fill cropped
+        // shoulders/top and the face filled the wrist.
+        let side: CGFloat = 512
         guard image.size.width > 0, image.size.height > 0 else { return }
-        let scale = max(side / image.size.width, side / image.size.height)
+        let scale = min(side / image.size.width, side / image.size.height) * 0.96
         let drawn = CGSize(
             width: image.size.width * scale,
             height: image.size.height * scale)
@@ -198,7 +201,7 @@ final class CustomAvatarStore: ObservableObject {
                 y: (side - drawn.height) / 2,
                 width: drawn.width, height: drawn.height))
         }
-        if let jpeg = composed.jpegData(compressionQuality: 0.85) {
+        if let jpeg = composed.jpegData(compressionQuality: 0.92) {
             try? jpeg.write(to: Self.watchPortraitURL, options: .atomic)
         }
     }
