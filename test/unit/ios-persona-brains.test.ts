@@ -312,7 +312,7 @@ test("the readers resolve for the persona: chat, call, vision, debate", () => {
   // turn now guards on the pair itself; the persona
   // resolution still serves loadBrain, the debate note,
   // and the debate pass.
-  assert.ok(chatLoads >= 2, "chat: loadBrain, the debate note, the debate pass"); // header is Running-now truth v0.100.35
+  assert.ok(chatLoads >= 2, "chat: loadBrain, the debate note, the debate pass"); // header is Running-now truth v0.100.36
   assert.ok(
     chatView.includes("LocalBrain.loadWithFallback("),
     "a debate pass loads with fallback for ITS persona (v0.95.1)",

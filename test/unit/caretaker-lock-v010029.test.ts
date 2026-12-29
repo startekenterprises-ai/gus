@@ -1,5 +1,5 @@
 /**
- * v0.100.35: Caretaker full-avatar lock (Glenn 2026-12-29).
+ * v0.100.36: Caretaker full-avatar lock (Glenn 2026-12-29).
  * Persona/voice/model locked, full-screen avatar, the
  * ONLY in-mode option is Vision on/off; Talk call locked
  * too (no persona/voice/brain pickers, no Analyze Photo).
@@ -16,13 +16,13 @@ const session = read("apps/ios/Shared/CallSession.swift");
 const vision = read("apps/ios/Shared/VisionEngine.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("version 0.100.35 build 109 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.35"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.35"'));
+test("version 0.100.36 build 109 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.36"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.36"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.35;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 112;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.35"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 113;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
 });
 
 test("full-avatar surface, buttons overlay, no scroll", () => {
@@ -36,7 +36,7 @@ test("full-avatar surface, buttons overlay, no scroll", () => {
 });
 
 test("vision toggle is the only in-mode option, default on, persisted", () => {
-  // v0.100.35: toggle moved inside Talk as Camera on/off.
+  // v0.100.36: toggle moved inside Talk as Camera on/off.
   assert.ok(!caretaker.includes("visionToggle"));
   assert.ok(call.includes('"Camera on"'));
   assert.ok(call.includes("Camera off — I can't see you"));

@@ -114,7 +114,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// show the volume pill briefly and let it fade.
     @Published private(set) var volumeChangedAt: Date?
     private var chirpPlayer: AVAudioPlayer?
-    /// Test-sound diagnostic result (v0.100.35).
+    /// Test-sound diagnostic result (v0.100.36).
     @Published private(set) var testSoundNote: String?
     private var boardSession: WKExtendedRuntimeSession?
     /// Raised when a call leg finishes speaking and the
@@ -456,9 +456,19 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// nothing copyrighted; the toggle silences both.
     private func playChirp() { playTones([1_500, 2_200]) }
 
+    /// Chirps are call start/stop ONLY (v0.100.36,
+    /// Glenn: tones during Speaking, then no words).
+    /// Voice always wins: any chirp still sounding is
+    /// killed before reply playback or system voice,
+    /// so a chirp session can never block the speaker.
+    private func stopChirp() {
+        chirpPlayer?.stop()
+        chirpPlayer = nil
+    }
+
     private func playCloseTone() { playTones([700]) }
 
-    /// Play test sound (v0.100.35 diagnostic, status
+    /// Play test sound (v0.100.36 diagnostic, status
     /// page): chirp tones then the Watch voice, same
     /// session path as replies. The note names system
     /// volume + route so silent-with-crown-at-100%
@@ -540,7 +550,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         recorder.stop()
         stopPlayback()
         synthesizer.stopSpeaking(at: .immediate)
-        // Close tone LAST (v0.100.35): recorder/playback
+        // Close tone LAST (v0.100.36): recorder/playback
         // teardown after it raced its session and the
         // chirp came out faint or not at all.
         if wasActive, chirpOnCallStart { playCloseTone() }
@@ -718,7 +728,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         } else if AVAudioSession.sharedInstance().outputVolume < 0.15 {
             // Crown sets only the player's volume; the
             // Watch system volume caps everything and
-            // apps cannot raise it (v0.100.35).
+            // apps cannot raise it (v0.100.36).
             errorLine = "Watch system volume is low — raise it in Watch Settings → Sounds & Haptics."
             breadcrumb("sys-vol-low \(AVAudioSession.sharedInstance().outputVolume)")
         }
@@ -797,7 +807,29 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         playNextAudioIfReady()
     }
 
+    /// Offline WAV peak (v0.100.36): decode the
+    /// 16-bit PCM samples BEFORE playing. The .35
+    /// metering guard could be fooled (chirp peak,
+    /// route metering) and Glenn heard bleeps then
+    /// silence; a file whose own samples are near
+    /// silent never plays — Watch voice speaks the
+    /// same words at once instead.
+    private func wavPeak(_ url: URL) -> Float {
+        guard let data = try? Data(contentsOf: url),
+              data.count > 44 else { return 0 }
+        var peak: Float = 0
+        var i = 44
+        while i + 1 < data.count {
+            let v = Int16(bitPattern: UInt16(data[i])
+                | (UInt16(data[i + 1]) << 8))
+            peak = max(peak, abs(Float(v)) / 32_767)
+            i += 2
+        }
+        return peak
+    }
+
     private func playNextAudioIfReady() {
+        stopChirp()
         guard audioPlayer == nil,
               let url = audioQueue.removeValue(forKey: audioNextSequence)
         else { return }
@@ -813,12 +845,30 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             // on watchOS and failed Glenn's archive; the
             // playback category already routes to the watch
             // speaker when no headphones are connected.)
+            let filePeak = wavPeak(url)
             let player = try AVAudioPlayer(contentsOf: url)
+            breadcrumb("audio-offline peak=\(filePeak) dur=\(player.duration) sysVol=\(AVAudioSession.sharedInstance().outputVolume)")
+            // Silent/too-short persona file: do not
+            // play bleeps-then-nothing. Watch voice
+            // speaks the whole reply now; late files
+            // for this exchange are ignored.
+            if filePeak < 0.02
+                || (player.duration < 0.3
+                    && replyTextForFallback.count > 12) {
+                breadcrumb("audio-file-silent peak=\(filePeak)")
+                if let currentExchangeID {
+                    fallbackExchangeID = currentExchangeID
+                }
+                audioQueue = [:]
+                voiceLabel = "Watch voice"
+                speak(replyTextForFallback)
+                return
+            }
             let bytes = (try? FileManager.default.attributesOfItem(
                 atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
             breadcrumb("audio-file bytes=\(bytes) dur=\(player.duration) fmt=\(player.format.sampleRate)Hz/\(player.format.channelCount)ch")
             player.delegate = self
-            player.volume = callVolume
+            player.volume = callVolume == 0 ? 0 : max(callVolume, 0.9)
             player.isMeteringEnabled = true
             audioPlayer = player
             fallbackTimer?.invalidate()
@@ -862,7 +912,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
                 player.updateMeters()
                 let power = player.averagePower(forChannel: 0)
                 self.jawLevel = min(1, max(0, Double((power + 50) / 50)))
-                // Silent-file guard (v0.100.35): play()
+                // Silent-file guard (v0.100.36): play()
                 // said yes but nothing is sounding —
                 // peak still near silence after ~0.6 s
                 // means the persona file is silent or
@@ -871,7 +921,19 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
                 self.meterTicks += 1
                 self.meterPeak = max(
                     self.meterPeak, player.peakPower(forChannel: 0))
-                if self.meterTicks == 8, self.meterPeak < -45,
+                if self.meterTicks == 15,
+                   player.currentTime < 0.2,
+                   self.phase == .speaking {
+                    self.breadcrumb("audio-no-progress t=\(player.currentTime)")
+                    self.stopPlayback()
+                    if let id = self.currentExchangeID {
+                        self.fallbackExchangeID = id
+                    }
+                    self.voiceLabel = "Watch voice"
+                    self.speak(self.replyTextForFallback)
+                    return
+                }
+                if self.meterTicks == 5, self.meterPeak < -40,
                    self.phase == .speaking {
                     self.breadcrumb("audio-silent peak=\(self.meterPeak)")
                     self.stopPlayback()
@@ -893,6 +955,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// The fallback voice: the Watch's own system voice,
     /// labeled as such whenever it speaks.
     private func speak(_ text: String) {
+        stopChirp()
         guard !text.isEmpty else { phase = .idle; return }
         phase = .speaking
         if !activatePlayback() {

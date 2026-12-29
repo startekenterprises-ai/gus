@@ -228,7 +228,7 @@ struct WatchCommunicatorView: View {
             .frame(width: 4, height: 6 + CGFloat(bar) * 2)
     }
 
-    /// One solid speaking card (v0.100.35): voice
+    /// One solid speaking card (v0.100.36): voice
     /// label + reply words in a single surface;
     /// name/status/mode layers are suppressed while
     /// it is up — Glenn's screenshot had Gus /
@@ -384,9 +384,13 @@ struct WatchCommunicatorView: View {
                 if persona.id == "gus",
                    let data = model.customAvatarData,
                    let image = UIImage(data: data) {
+                    // Imported portrait fills the width
+                    // (v0.100.36): head+shoulders square
+                    // crop from the phone, face large,
+                    // no small hooded fit.
                     Image(uiImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .aspectRatio(contentMode: .fill)
                 } else {
                     Image(persona.faceImageName)
                         .resizable()
@@ -395,8 +399,9 @@ struct WatchCommunicatorView: View {
             }
             // v0.100.32 fit with safe margin: whole face
             // visible on smallest watch, never fill-crop.
-            .frame(width: geo.size.width * 0.94,
-                   height: geo.size.height * 0.90)
+            .frame(width: geo.size.width,
+                   height: geo.size.height * 0.92)
+            .clipped()
             .offset(y: -6)
             .frame(width: geo.size.width, height: geo.size.height)
         }

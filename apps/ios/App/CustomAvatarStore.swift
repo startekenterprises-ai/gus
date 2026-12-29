@@ -181,28 +181,47 @@ final class CustomAvatarStore: ObservableObject {
     /// wherever the stage framing had put it; the wrist
     /// then centers the square on the watch face.
     func saveWatchPortrait(_ image: UIImage) {
-        // Head+shoulders fit (v0.100.35): aspect-FIT
-        // into 512, never fill-crop — fill cropped
-        // shoulders/top and the face filled the wrist.
+        // Head+shoulders square crop (v0.100.36):
+        // .35 aspect-FIT the tall stage snapshot into
+        // a square, so the face shrank small with a
+        // dark hood halo (Glenn screenshot). Crop a
+        // full-width square from the upper stage —
+        // head+shoulders fill the width, face large
+        // and centered, no halo — then fill 512.
         let side: CGFloat = 512
         guard image.size.width > 0, image.size.height > 0 else { return }
-        let scale = min(side / image.size.width, side / image.size.height) * 0.96
-        let drawn = CGSize(
-            width: image.size.width * scale,
-            height: image.size.height * scale)
+        let cropSide = min(image.size.width, image.size.height)
+        let cropY = min(
+            max(0, image.size.height * 0.04),
+            max(0, image.size.height - cropSide))
+        let cropRect = CGRect(
+            x: (image.size.width - cropSide) / 2, y: cropY,
+            width: cropSide, height: cropSide)
+        let scale = image.scale
+        let pixelRect = CGRect(
+            x: cropRect.origin.x * scale,
+            y: cropRect.origin.y * scale,
+            width: cropRect.width * scale,
+            height: cropRect.height * scale)
+        let cropped = image.cgImage?.cropping(to: pixelRect)
+            .map { UIImage(cgImage: $0, scale: scale,
+                           orientation: image.imageOrientation) }
+            ?? image
         let renderer = UIGraphicsImageRenderer(
             size: CGSize(width: side, height: side))
         let composed = renderer.image { context in
             UIColor(red: 0.03, green: 0.07, blue: 0.18, alpha: 1)
                 .setFill()
             context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            image.draw(in: CGRect(
-                x: (side - drawn.width) / 2,
-                y: (side - drawn.height) / 2,
-                width: drawn.width, height: drawn.height))
+            cropped.draw(in: CGRect(
+                x: 0, y: 0, width: side, height: side))
         }
         if let jpeg = composed.jpegData(compressionQuality: 0.92) {
             try? jpeg.write(to: Self.watchPortraitURL, options: .atomic)
+            // New crop must re-sync to the wrist even
+            // when the model itself did not change.
+            revision += 1
+            UserDefaults.standard.set(revision, forKey: Self.revisionKey)
         }
     }
 

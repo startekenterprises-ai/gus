@@ -1,5 +1,5 @@
 /**
- * v0.100.35 field fixes (Glenn screenshots 2026-12-29):
+ * v0.100.36 field fixes (Glenn screenshots 2026-12-29):
  * brain label truth, avatar fit, persona faces,
  * Watch voice timeouts/breadcrumbs.
  */
@@ -39,7 +39,7 @@ test("avatar fit: thumbnail upper, watch fit, caretaker fit", () => {
   assert.ok(!picker.includes('framing: "head"'));
   assert.ok(watchView.includes("aspectRatio(contentMode: .fit)"));
   assert.ok(watchView.slice(watchView.indexOf("private var avatar"), watchView.indexOf("private var buttons")).includes("aspectRatio(contentMode: .fit)"));
-  assert.ok(watchView.includes("geo.size.width * 0.94"));
+  assert.ok(watchView.includes("geo.size.height * 0.92")); // .36 fill width
   assert.ok(caretaker.includes("min(geo.size.width, geo.size.height) * 0.92"));
   // Approved watch controls untouched.
   assert.ok(watchView.includes("onTapGesture(count: 2)"));
@@ -55,10 +55,10 @@ test("watch voice fails loud under 30s with breadcrumbs", () => {
   assert.ok(handler.includes("brain.stop()"));
 });
 
-test("version parity 0.100.35 build 109", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.35"'));
+test("version parity 0.100.36 build 109", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.36"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.35;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 112;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.35"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 113;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
 });

@@ -67,8 +67,8 @@ test("surfaces pin the rows, endpoint, help, honest status", () => {
 });
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.35"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.35"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.35;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.35"').length - 1, 2);
+  assert.ok(read("package.json").includes('"version": "0.100.36"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.36"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
 });

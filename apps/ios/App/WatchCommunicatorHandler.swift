@@ -441,6 +441,18 @@ extension WatchCommunicatorHandler {
             do {
                 let audio = try await KokoroRuntime.shared.synthesize(
                     sentence, voice: voiceID)
+                // Never ship a silent file (v0.100.36):
+                // Glenn heard bleeps then no words.
+                // Near-silent synthesis stops the stream
+                // and the wrist's Watch voice speaks the
+                // reply instead of playing nothing.
+                let synthPeak = audio.samples.map { abs($0) }.max() ?? 0
+                guard synthPeak >= 0.01,
+                      audio.samples.count > Int(audio.sampleRate * 0.2)
+                else {
+                    Self.breadcrumb("kokoro-silent peak=\(synthPeak) n=\(audio.samples.count)")
+                    return
+                }
                 let wav = Self.wavData(
                     samples: audio.samples, sampleRate: audio.sampleRate)
                 let url = FileManager.default.temporaryDirectory

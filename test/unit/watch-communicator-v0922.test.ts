@@ -152,7 +152,7 @@ test("iPhone handler: Shield in/out with receipts, persona brain route, no cloud
   // the phone's pick; brain resolved for that persona.
   assert.match(handler, /LocalBrain\.starter\(id: personaID\)/);
   assert.match(handler, /LocalBrain\.composedPrompt\(\$0\.effectivePrompt, personaID: \$0\.id\)/);
-  assert.match(handler, /loadWithFallback\(/); // v0.100.35: fallback loader, no resolved gate
+  assert.match(handler, /loadWithFallback\(/); // v0.100.36: fallback loader, no resolved gate
   // Mode picker decides on-device vs Core; incognito
   // stays on-device and unrecorded, ephemeral receipts.
   assert.match(handler, /CallMode\.preferred == \.core, !incognito/);
@@ -207,10 +207,10 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
 });
 
 test("version 0.100.21 in every spot (bumped)", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.35"/);
-  assert.equal((read("site-facts.json").match(/0\.100\.35/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.35"/);
+  assert.match(read("package.json"), /"version": "0\.100\.36"/);
+  assert.equal((read("site-facts.json").match(/0\.100\.36/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.36"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.35;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.36;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

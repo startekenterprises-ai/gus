@@ -1,5 +1,5 @@
 /**
- * v0.100.35 watch audio deep fix + imported avatar
+ * v0.100.36 watch audio deep fix + imported avatar
  * presentation (Glenn field .34: Speaking, crown
  * 100%, no voice; chirps faint; layered text;
  * imported face large/cropped).
@@ -26,7 +26,7 @@ test("system volume named, crown is app volume only", () => {
 
 test("silent persona file falls back to loud watch voice", () => {
   assert.ok(model.includes("audio-silent peak="));
-  assert.ok(model.includes("meterPeak < -45"));
+  assert.ok(model.includes("meterPeak < -40")); // .36 earlier guard
   assert.ok(model.includes("max(callVolume, 0.9)"));
   assert.ok(model.includes("audio-file bytes="));
 });
@@ -52,17 +52,17 @@ test("one solid speaking card, layers suppressed", () => {
 
 test("imported avatar head+shoulders fit, sharp", () => {
   assert.ok(store.includes("let side: CGFloat = 512"));
-  assert.ok(store.includes("let scale = min(side / image.size.width"));
+  assert.ok(store.includes("cropSide")); // .36 square crop supersedes .35 fit
   assert.ok(store.includes("compressionQuality: 0.92"));
   assert.ok(face.includes("config.snapshotWidth = 1024"));
   assert.ok(settings.includes("re-import a higher-resolution .vrm"));
   assert.ok(handler.includes("min(4, 0.97 / peak)"));
 });
 
-test("version 0.100.35 build 112 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.35"'));
+test("version 0.100.36 build 112 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.36"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.35;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 112;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.35"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.36;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 113;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.36"').length - 1, 2);
 });

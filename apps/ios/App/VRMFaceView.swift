@@ -436,7 +436,7 @@ private struct VRMStageWebView: UIViewRepresentable {
                   let webView else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 let config = WKSnapshotConfiguration()
-                // Full-res capture (v0.100.35), not the
+                // Full-res capture (v0.100.36), not the
                 // view-size thumbnail — sharp on wrist.
                 config.snapshotWidth = 1024
                 webView.takeSnapshot(with: config) { image, _ in

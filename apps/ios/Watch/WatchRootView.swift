@@ -72,7 +72,7 @@ struct WatchRootView: View {
                 }
                 .buttonStyle(.bordered)
 
-                // Test sound (v0.100.35): separates app
+                // Test sound (v0.100.36): separates app
                 // volume from Watch system volume.
                 Button("Play test sound") {
                     communicator.playTestSound()
