@@ -128,11 +128,11 @@ test("roadmap: tabled avatar items recorded with effort", () => {
 });
 
 test("version 0.100.21 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.28"'));
+  assert.ok(read("package.json").includes('"version": "0.100.29"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.28"'));
+    .includes('GUS_VERSION = "0.100.29"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.28;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 105;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.28"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.29;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 106;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.29"').length - 1, 2);
 });

@@ -93,6 +93,12 @@ struct CallView: View {
     /// look at Balanced, ending on this same call screen
     /// already in conversation (see FirstLaunch.swift).
     let firstLaunch: Bool
+    /// Caretaker lock (v0.100.29, Glenn): Talk opened
+    /// from Caretaker Mode — persona, voice, brain and
+    /// settings cannot be fiddled with in the call; the
+    /// only option is Vision on/off (the caretaker
+    /// toggle, mirrored in the dock).
+    let caretakerLocked: Bool
     /// The wake-up's current step (v0.80.0): drives the
     /// overlay card at the bottom of this screen. Born at
     /// .wakeUp; meaningless (and unread) on an ordinary
@@ -527,9 +533,11 @@ struct CallView: View {
     /// sheet — the call underneath never pauses.
     @State private var showVoiceSwitcher = false
 
-    init(autoStart: Bool = false, firstLaunch: Bool = false) {
+    init(autoStart: Bool = false, firstLaunch: Bool = false,
+         caretakerLocked: Bool = false) {
         self.autoStart = autoStart
         self.firstLaunch = firstLaunch
+        self.caretakerLocked = caretakerLocked
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -2013,8 +2021,10 @@ struct CallView: View {
         return AnyView(Group {
         VStack(alignment: .leading, spacing: 8) {
             Button {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    controlBarExpanded.toggle()
+                if !caretakerLocked {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        controlBarExpanded.toggle()
+                    }
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -2051,7 +2061,7 @@ struct CallView: View {
                 ? "Call controls — tap to collapse"
                 : "Call controls — tap to expand")
 
-            if controlBarExpanded {
+            if controlBarExpanded && !caretakerLocked {
                 // Order is the fix (v0.83.0): through
                 // v0.82.0 the expanded bar stacked mode,
                 // vision modes, the Watching pill, Flip/
@@ -2455,6 +2465,7 @@ struct CallView: View {
             // when the conversation wants it. The sheet
             // names the current voice; the button's
             // accessibility label carries it too.
+            if !caretakerLocked {
             CallControlButton(
                 title: "Voice",
                 systemImage: "waveform",
@@ -2462,7 +2473,9 @@ struct CallView: View {
                 fillColor: .accentColor
             ) { showVoiceSwitcher = true }
             .accessibilityLabel("Voice — now \(KokoroVoice.selected.displayName). Tap to switch voice mid-call; the call keeps going.")
+            }
 
+            if !caretakerLocked {
             // Persona pull-down (v0.92.8, Glenn): switch
             // persona mid-call beside Voice — voice and
             // brain follow the persona, call continues.
@@ -2502,6 +2515,7 @@ struct CallView: View {
             // brains mid-call beside Persona/Voice;
             // downloaded only, loads next turn.
             BrainPullDown()
+            }
 
             CallControlButton(
                 title: "End",
@@ -2737,8 +2751,26 @@ struct CallView: View {
     /// per-call toggle that never starts itself — the
     /// first-launch wake-up's one look is the single
     /// exception, and it asks first.
-    private var callDockRow: some View {
-        HStack(spacing: 8) {
+    private var callDockRow: AnyView {
+        if caretakerLocked {
+            // The one in-mode option: Vision on/off,
+            // persisted to the caretaker toggle.
+            return AnyView(HStack(spacing: 8) {
+                CallControlButton(
+                    title: CaretakerLock.visionEnabled
+                        ? "Vision on" : "Vision off — I can't see you",
+                    systemImage: CaretakerLock.visionEnabled
+                        ? "eye.fill" : "eye.slash.fill",
+                    filled: call.watchOn,
+                    fillColor: .accentColor
+                ) {
+                    let on = !CaretakerLock.visionEnabled
+                    CaretakerLock.visionEnabled = on
+                    call.setWatch(on: on)
+                }
+            })
+        }
+        return AnyView(HStack(spacing: 8) {
             CallControlButton(
                 title: "Analyze Photo",
                 systemImage: "camera.fill",
@@ -2752,7 +2784,7 @@ struct CallView: View {
                 filled: call.watchOn,
                 fillColor: .accentColor
             ) { call.setWatch(on: !call.watchOn) }
-        }
+        })
     }
 
     private var startCallButton: some View {
@@ -2985,7 +3017,7 @@ struct CallView: View {
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
                             .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
-                            .onLongPressGesture { showPersonaPicker = true }
+                            .onLongPressGesture { if !caretakerLocked { showPersonaPicker = true } }
                             // v0.100.15: in avatar full screen
                             // this clear layer must not eat
                             // the tap that reopens the
@@ -3011,7 +3043,7 @@ struct CallView: View {
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
                             .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
-                            .onLongPressGesture { showPersonaPicker = true }
+                            .onLongPressGesture { if !caretakerLocked { showPersonaPicker = true } }
                             // v0.100.15: in avatar full screen
                             // this clear layer must not eat
                             // the tap that reopens the

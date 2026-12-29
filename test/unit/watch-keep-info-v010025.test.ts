@@ -9,9 +9,9 @@ test("keep showing details behind info tap, pills pinned",()=>{
  for(const m of ["Name","Message","Captions","Image","Song"]) assert.ok(s.includes(`"${m}"`),m);
  assert.ok(s.includes(".padding(.trailing, 14)"));
 });
-test("version 0.100.28 build 104",()=>{
- assert.ok(r("package.json").includes('"version": "0.100.28"'));
+test("version 0.100.29 build 104",()=>{
+ assert.ok(r("package.json").includes('"version": "0.100.29"'));
  const pbx=r("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal(pbx.split("MARKETING_VERSION = 0.100.28;").length-1,8);
- assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 105;").length-1,8);
+ assert.equal(pbx.split("MARKETING_VERSION = 0.100.29;").length-1,8);
+ assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 106;").length-1,8);
 });

@@ -1,7 +1,9 @@
 import SwiftUI
 import CryptoKit
+import WebKit
 
-/// Caretaker iPad mode (v0.100.27, basics fixes v0.100.28, Glenn 2026-12-29):
+/// Caretaker iPad mode (v0.100.27, basics v0.100.29,
+/// full-avatar lock v0.100.29, Glenn 2026-12-29):
 /// an elderly companion on a dedicated iPad (iPhone works
 /// too), separate from the patient's own phone. One locked
 /// persona, huge type, few choices. Toggle-gated from
@@ -34,8 +36,10 @@ enum CaretakerSettings {
     static let nursePhoneKey = "gus.caretaker.nursePhone"
     static let nurseFaceTimeKey = "gus.caretaker.nurseFaceTime"
     static let pinHashKey = "gus.caretaker.pinHash"
+    static let visionKey = CaretakerLock.visionKey
+    static let priorPromptKey = "gus.caretaker.priorPrompt"
 
-    /// v0.100.28 migration: the old single "phone or
+    /// v0.100.29 migration: the old single "phone or
     /// FaceTime email" field confused texting (Glenn field
     /// test). Split it: contains @ -> FaceTime field,
     /// otherwise -> phone field, then clear the legacy key.
@@ -73,9 +77,44 @@ enum CaretakerSettings {
         ("feeling", "How are you feeling?", ["Good", "Okay", "Not great"]),
         ("contact", "Would you like family to say hi today?", ["Yes please", "No thank you"]),
     ]
+    /// Entertainment (v0.100.29 add-on, Glenn): admin-
+    /// configurable easy apps, in-app web panels only —
+    /// Guided Access locks the iPad to GUS, so external
+    /// apps cannot open; each panel is domain-allowlisted
+    /// to its configured host with a big Back button.
+    struct EntertainmentItem: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let defaultURL: String
+        let defaultOn: Bool
+        var enabledKey: String { "gus.caretaker.ent.\(id).enabled" }
+        var urlKey: String { "gus.caretaker.ent.\(id).url" }
+        var isEnabled: Bool {
+            UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? defaultOn
+        }
+        var urlString: String {
+            let saved = UserDefaults.standard.string(forKey: urlKey) ?? ""
+            return saved.isEmpty ? defaultURL : saved
+        }
+    }
+    static let entertainment: [EntertainmentItem] = [
+        .init(id: "facebook", title: "Facebook", symbol: "person.2.fill",
+              defaultURL: "https://www.facebook.com", defaultOn: true),
+        .init(id: "reels", title: "Reels", symbol: "play.rectangle.fill",
+              defaultURL: "https://www.instagram.com/reels", defaultOn: true),
+        .init(id: "instagram", title: "Instagram", symbol: "camera.fill",
+              defaultURL: "https://www.instagram.com", defaultOn: true),
+        .init(id: "streaming", title: "Streaming", symbol: "tv.fill",
+              defaultURL: "", defaultOn: false),
+        .init(id: "search", title: "Web search", symbol: "magnifyingglass",
+              defaultURL: "https://duckduckgo.com", defaultOn: true),
+        .init(id: "muse", title: "Muse", symbol: "sparkles",
+              defaultURL: "https://muse.ai", defaultOn: true),
+    ]
 }
 
-/// Optional family PIN (v0.100.28): gates family setup
+/// Optional family PIN (v0.100.29): gates family setup
 /// changes and exiting Caretaker Mode. Stored only as a
 /// salted SHA-256 hash — never plain, never logged.
 /// Failsafe so nobody is stranded: press and hold the
@@ -154,6 +193,7 @@ struct CaretakerView: View {
     @AppStorage(CaretakerSettings.nursePhoneKey) private var nursePhone = ""
     @AppStorage(CaretakerSettings.nurseFaceTimeKey) private var nurseFaceTime = ""
     @AppStorage(CaretakerSettings.boardRowKey) private var boardRowID = 0
+    @AppStorage(CaretakerSettings.visionKey) private var visionOn = true
     @State private var step = -1 // -1 home, 0..<questions, last = done
     @State private var answers: [String: String] = [:]
     @State private var statusLine = ""
@@ -162,6 +202,7 @@ struct CaretakerView: View {
     @State private var confirmExit = false
     @State private var showPINEntry = false
     @State private var confirmFailsafe = false
+    @State private var entertainmentItem: CaretakerSettings.EntertainmentItem?
 
     private var familyLabel: String {
         familyName.trimmingCharacters(in: .whitespaces).isEmpty
@@ -179,14 +220,31 @@ struct CaretakerView: View {
     var body: some View {
         GeometryReader { geo in
             let compact = geo.size.height < 760
-            VStack(spacing: compact ? 12 : 20) {
-                PersonaAvatarView(face: .girl, side: compact ? 84 : 140)
+            ZStack {
+                // Full-avatar mode (v0.100.29): the
+                // caretaker fills the screen; controls
+                // ride as a bottom overlay panel.
+                PersonaAvatarView(
+                    face: .girl,
+                    side: max(geo.size.width, geo.size.height))
+                    .frame(width: geo.size.width,
+                           height: geo.size.height)
+                    .clipped()
+                    .accessibilityHidden(true)
+                Color.black.opacity(0.18)
+                    .ignoresSafeArea()
+            VStack(spacing: compact ? 10 : 16) {
                 Text("Hello, I'm your AI Caretaker.")
                     .font(.system(size: compact ? 28 : 38, weight: .bold))
+                    .foregroundColor(.white)
+                    .shadow(radius: 6)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                if step < 0 {
+                visionToggle
+                if step == -2 {
+                    entertainmentMenu(compact: compact)
+                } else if step < 0 {
                     homeButtons(compact: compact)
                 } else if step < CaretakerSettings.questions.count {
                     checkInStep(compact: compact)
@@ -196,6 +254,8 @@ struct CaretakerView: View {
                 if !statusLine.isEmpty {
                     Text(statusLine)
                         .font(.system(size: compact ? 18 : 22))
+                        .foregroundColor(.white)
+                        .shadow(radius: 4)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                         .minimumScaleFactor(0.7)
@@ -203,7 +263,8 @@ struct CaretakerView: View {
                 Spacer(minLength: 0)
                 Text(CaretakerSettings.privacyLine)
                     .font(.system(size: 14))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.white.opacity(0.9))
+                    .shadow(radius: 4)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
                     .minimumScaleFactor(0.8)
@@ -211,27 +272,45 @@ struct CaretakerView: View {
             }
             .padding(compact ? 16 : 28)
             .frame(width: geo.size.width, height: geo.size.height)
+            }
         }
         .onAppear {
             CaretakerSettings.migrateLegacyContact()
-            // Locked persona: entering the mode picks the
-            // Caretaker starter; no persona/model pickers
-            // are shown inside the mode.
+            // Locked persona + voice (v0.100.29):
+            // entering forces the Caretaker starter and
+            // its voice whatever was picked before; the
+            // prior prompt is stored once and restored
+            // on exit. No persona/voice/model pickers
+            // or settings inside the mode — Vision
+            // on/off is the only in-mode option.
             if let starter = LocalBrain.starter(id: "caretaker") {
+                let defaults = UserDefaults.standard
+                if defaults.string(forKey: CaretakerSettings.priorPromptKey) == nil,
+                   LocalBrain.customPrompt != starter.effectivePrompt {
+                    defaults.set(LocalBrain.customPrompt ?? "",
+                                 forKey: CaretakerSettings.priorPromptKey)
+                }
                 LocalBrain.customPrompt = starter.effectivePrompt
+                if let voice = KokoroVoice.all.first(
+                    where: { $0.id == starter.assignedVoiceID }) {
+                    KokoroVoice.selected = voice
+                }
             }
         }
         .fullScreenCover(isPresented: $showCall) {
-            CallView(autoStart: true)
+            CallView(autoStart: true, caretakerLocked: true)
+        }
+        .fullScreenCover(item: $entertainmentItem) { item in
+            CaretakerWebPanel(item: item) { entertainmentItem = nil }
         }
         .sheet(isPresented: $showPINEntry) {
-            CaretakerPINEntryView { enabled = false }
+            CaretakerPINEntryView { exitMode() }
         }
         .confirmationDialog(
             "Exit Caretaker Mode? Settings → Caretaker can turn it back on.",
             isPresented: $confirmExit, titleVisibility: .visible
         ) {
-            Button("Exit Caretaker Mode", role: .destructive) { enabled = false }
+            Button("Exit Caretaker Mode", role: .destructive) { exitMode() }
             Button("Stay", role: .cancel) {}
         }
         .confirmationDialog(
@@ -243,7 +322,7 @@ struct CaretakerView: View {
                 UserDefaults.standard.set(
                     "PIN reset by 10-second hold \(ISO8601DateFormatter().string(from: Date()))",
                     forKey: "gus.caretaker.pinResetNote")
-                enabled = false
+                exitMode()
             }
             Button("Stay", role: .cancel) {}
         }
@@ -256,6 +335,38 @@ struct CaretakerView: View {
         }
     }
 
+    /// The ONLY in-mode option (v0.100.29): Vision
+    /// on/off, persisted, default on. Off = camera
+    /// never starts in Talk, no frames to the model.
+    private var visionToggle: some View {
+        Toggle(isOn: $visionOn) {
+            Text(visionOn ? "Vision on" : "Vision off — I can't see you")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(.white)
+        }
+        .tint(.green)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.black.opacity(0.45))
+        .cornerRadius(16)
+        .accessibilityLabel(visionOn
+            ? "Vision on. The AI Caretaker can see you in Talk."
+            : "Vision off. The AI Caretaker can't see you.")
+    }
+
+    /// Leaving restores the persona that was on before
+    /// Caretaker Mode forced its own.
+    private func exitMode() {
+        let defaults = UserDefaults.standard
+        if let prior = defaults.string(
+            forKey: CaretakerSettings.priorPromptKey) {
+            LocalBrain.customPrompt = prior.isEmpty ? nil : prior
+            defaults.removeObject(
+                forKey: CaretakerSettings.priorPromptKey)
+        }
+        enabled = false
+    }
+
     private var exitButton: some View {
         Button("Family setup / Exit Caretaker Mode") {
             if CaretakerPIN.isSet {
@@ -264,7 +375,9 @@ struct CaretakerView: View {
                 confirmExit = true
             }
         }
-        .font(.system(size: 18))
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundColor(.white)
+        .shadow(radius: 4)
         // Failsafe: hold 10 seconds to clear a forgotten PIN.
         .onLongPressGesture(minimumDuration: 10) {
             confirmFailsafe = true
@@ -298,6 +411,32 @@ struct CaretakerView: View {
             bigButton("I need help", symbol: "exclamationmark.circle.fill", compact: compact) {
                 showHelp = true
             }
+            bigButton("Entertainment", symbol: "tv.fill", compact: compact) {
+                step = -2
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func entertainmentMenu(compact: Bool) -> some View {
+        Text("Entertainment")
+            .font(.system(size: compact ? 28 : 36, weight: .bold))
+            .foregroundColor(.white)
+            .shadow(radius: 6)
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
+                  spacing: compact ? 10 : 16) {
+            ForEach(CaretakerSettings.entertainment.filter { $0.isEnabled }) { item in
+                bigButton(item.title, symbol: item.symbol, compact: compact) {
+                    if item.urlString.isEmpty {
+                        statusLine = "\(item.title) is not set up yet. Family can add its web address in Settings → Caretaker."
+                    } else {
+                        entertainmentItem = item
+                    }
+                }
+            }
+        }
+        bigButton("Back to Caretaker", symbol: "house.fill", compact: compact) {
+            step = -1
         }
     }
 
@@ -306,6 +445,8 @@ struct CaretakerView: View {
         let question = CaretakerSettings.questions[step]
         Text(question.text)
             .font(.system(size: compact ? 28 : 36, weight: .semibold))
+            .foregroundColor(.white)
+            .shadow(radius: 6)
             .multilineTextAlignment(.center)
             .lineLimit(3)
             .minimumScaleFactor(0.7)
@@ -330,6 +471,8 @@ struct CaretakerView: View {
     private func doneStep(compact: Bool) -> some View {
         Text("Thank you. Your family can see this check-in on the board you set up.")
             .font(.system(size: compact ? 24 : 30))
+            .foregroundColor(.white)
+            .shadow(radius: 6)
             .multilineTextAlignment(.center)
         bigButton("Back", symbol: "house.fill", compact: compact) { step = -1 }
     }
@@ -501,7 +644,7 @@ struct CaretakerSettingsSection: View {
             }
             Group {
                 Toggle("Caretaker Mode (elderly companion iPad)", isOn: $enabled)
-                Text("When on, GUS opens into the Caretaker surface on one full screen, no scrolling: one locked AI Caretaker persona, huge type, few choices — I'm OK, Daily check-in, Talk with AI Caretaker, Call Nurse, Call family, Text family, I need help. No persona or model pickers inside the mode. Turn it off here, or with the exit button in the mode itself.")
+                Text("When on, GUS opens into full-avatar Caretaker Mode on one full screen, no scrolling: the AI Caretaker fills the screen, persona, voice and model locked, huge type, few choices — I'm OK, Daily check-in, Talk with AI Caretaker, Call Nurse, Call family, Text family, I need help. The only option inside the mode is Vision on/off (default on; off means the camera never starts in Talk and no frames reach the model). No persona, voice or model pickers and no settings inside the mode. Turn it off here, or with the exit button in the mode itself; leaving restores the persona that was on before.")
                     .font(.caption).foregroundColor(.secondary)
                 TextField("Family name (for example, Daughter)", text: $familyName)
                 TextField("Family phone number (for calls and texts)", text: $familyPhone)
@@ -530,6 +673,11 @@ struct CaretakerSettingsSection: View {
                 Text("With a board row set and the Endeavor board connected, each check-in posts its summary to that row for family to see, including a would-like-contact-today flag. Without it, check-ins stay on this device and the mode says so.")
                     .font(.caption).foregroundColor(.secondary)
                 Toggle("Allow reading family texts aloud", isOn: $readAloud)
+                ForEach(CaretakerSettings.entertainment) { item in
+                    CaretakerEntertainmentSettingsRow(item: item)
+                }
+                Text("Entertainment opens inside GUS as a web panel locked to that site's address, with a big Back to Caretaker button — Guided Access keeps the iPad in GUS, so other apps cannot open. Family sets each address here; sign-ins happen on the site itself. Streaming starts off with no address until family adds one.")
+                    .font(.caption).foregroundColor(.secondary)
                 Text("Consent switch only in this build: GUS has no path that reads incoming family texts yet, so nothing is read aloud until that ships — this records the family's choice ahead of it.")
                     .font(.caption).foregroundColor(.secondary)
             }
@@ -585,5 +733,98 @@ struct CaretakerSettingsSection: View {
             Text("Guided Access, privacy, consent")
         }
         .onAppear { CaretakerSettings.migrateLegacyContact() }
+    }
+}
+
+
+/// One entertainment item's admin row (PIN-gated with
+/// the rest of family setup): toggle + web address.
+struct CaretakerEntertainmentSettingsRow: View {
+    let item: CaretakerSettings.EntertainmentItem
+    @AppStorage private var enabled: Bool
+    @AppStorage private var url: String
+    init(item: CaretakerSettings.EntertainmentItem) {
+        self.item = item
+        _enabled = AppStorage(wrappedValue: item.defaultOn, item.enabledKey)
+        _url = AppStorage(wrappedValue: item.defaultURL, item.urlKey)
+    }
+    var body: some View {
+        Toggle("Entertainment: \(item.title)", isOn: $enabled)
+        TextField("\(item.title) web address", text: $url)
+            .keyboardType(.URL)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+    }
+}
+
+/// In-app entertainment panel: big Back to Caretaker,
+/// domain allowlist = configured host (+ subdomains).
+/// Anything else is refused in plain words — the panel
+/// cannot wander the web or open other apps.
+struct CaretakerWebPanel: View {
+    let item: CaretakerSettings.EntertainmentItem
+    var onBack: () -> Void
+    @State private var blockedNote = ""
+    var body: some View {
+        VStack(spacing: 0) {
+            Button(action: onBack) {
+                Label("Back to Caretaker", systemImage: "house.fill")
+                    .font(.system(size: 26, weight: .bold))
+                    .frame(maxWidth: .infinity, minHeight: 64)
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(12)
+            if !blockedNote.isEmpty {
+                Text(blockedNote)
+                    .font(.system(size: 18))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+            CaretakerWebView(urlString: item.urlString) { host in
+                blockedNote = "That link goes to \(host), outside \(item.title), so it was not opened. Tap Back to Caretaker any time."
+            }
+        }
+    }
+}
+
+struct CaretakerWebView: UIViewRepresentable {
+    let urlString: String
+    var onBlocked: (String) -> Void = { _ in }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var allowedHost = ""
+        var onBlocked: (String) -> Void = { _ in }
+        func webView(_ webView: WKWebView,
+                     decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url,
+                  let host = url.host else {
+                decisionHandler(.allow)
+                return
+            }
+            if host == allowedHost || host.hasSuffix("." + allowedHost) {
+                decisionHandler(.allow)
+            } else {
+                DispatchQueue.main.async { self.onBlocked(host) }
+                decisionHandler(.cancel)
+            }
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> WKWebView {
+        let webView = WKWebView(frame: .zero,
+                                configuration: WKWebViewConfiguration())
+        context.coordinator.allowedHost =
+            URL(string: urlString)?.host ?? ""
+        context.coordinator.onBlocked = onBlocked
+        webView.navigationDelegate = context.coordinator
+        if let url = URL(string: urlString) {
+            webView.load(URLRequest(url: url))
+        }
+        return webView
+    }
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.onBlocked = onBlocked
     }
 }

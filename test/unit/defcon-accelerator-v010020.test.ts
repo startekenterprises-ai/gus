@@ -58,13 +58,13 @@ test("wiring pins: loop, board_add_todo, DEFCON UI, migration", () => {
   assert.ok(read("apps/ios/App/BoardView.swift").includes("gus.defcon.level"));
   assert.ok(read("packages/control-plane/src/providers.ts").includes("DEFCON 5 (default)"));
 });
-test("version 0.100.28 build 101 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.28"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.28"'));
+test("version 0.100.29 build 101 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.29"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.29"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.28;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 105;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.28"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.29;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 106;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.29"').length - 1, 2);
 });
 
 import { appendToRawMessage } from "../../packages/control-plane/src/gmail.js";

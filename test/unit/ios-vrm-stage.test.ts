@@ -167,7 +167,7 @@ test("v0.77.0: tap flips the framing, and the operator's words can ask for actio
   // thumbnail (cycleStage flips vrmFullBody as its
   // middle step; pinned in ios-call-stage.test.ts).
   assert.ok(callView.includes(".onTapGesture { cycleStage() }"), "a tap on the stage cycles the framing");
-  assert.ok(callView.includes(".onLongPressGesture { showPersonaPicker = true }"), "the picker moves to a long press while the stage is up");
+  assert.ok(callView.includes(".onLongPressGesture { if !caretakerLocked { showPersonaPicker = true } }"), "the picker moves to a long press while the stage is up");
   // Two field builds (0.77.0, 0.77.1) proved gestures
   // attached around the web view can starve — the tap
   // must ride a clear overlay ABOVE the stage, and the

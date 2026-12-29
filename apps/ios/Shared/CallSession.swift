@@ -2047,6 +2047,13 @@ final class CallSession: NSObject, ObservableObject {
     /// plain-words refusals when a door is shut (vision off,
     /// the pair not downloaded, camera denied).
     func setWatch(on: Bool) {
+        // Caretaker lock (v0.100.29): Vision off in
+        // Caretaker Mode means the camera never starts —
+        // no frames to the model, manual tap included.
+        if on, CaretakerLock.isEnabled, !CaretakerLock.visionEnabled {
+            watchNotice = "Vision off — I can't see you. Turn Vision on in Caretaker Mode if you want me to see."
+            return
+        }
         if on {
             startWatch()
         } else {
@@ -2062,7 +2069,12 @@ final class CallSession: NSObject, ObservableObject {
     /// is exempt: a crate session's camera is the
     /// operator's explicit act, never a default.
     private func maybeAutoStartVision() {
-        guard VisionSettings.autoStartOnCall,
+        // Caretaker Mode: the in-mode Vision toggle is
+        // the one option and it decides auto-start.
+        let autoStart = CaretakerLock.isEnabled
+            ? CaretakerLock.visionEnabled
+            : VisionSettings.autoStartOnCall
+        guard autoStart,
               !watchOn, !dogSessionActive else { return }
         startWatch()
     }

@@ -34,7 +34,9 @@ test("Watch toggle: video icon beside Camera, filled while watching, operator-ta
   assert.match(callView, /\{ call\.setWatch\(on: !call\.watchOn\) \}/);
   // The toggle is the ONLY watch starter on the call
   // screen: nothing in the view turns Watch on by itself.
-  assert.equal(callView.match(/setWatch\(on:/g)?.length, 1);
+  // v0.100.29: the caretaker-locked dock's Vision on/off
+  // is the second, deliberate operator tap.
+  assert.equal(callView.match(/setWatch\(on:/g)?.length, 2);
   // start-in-call (v0.36.0) does not start Watch: the
   // session's startCall only ever stops a leftover watch.
   const startCall = callSession.slice(

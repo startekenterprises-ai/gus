@@ -149,6 +149,27 @@ enum VisionSettings {
     }
 }
 
+/// Caretaker lock (v0.100.29, Glenn 2026-12-29): while
+/// Caretaker Mode is on, persona/voice/model/settings
+/// cannot be fiddled with — the ONLY in-mode option is
+/// Vision on/off. Shared keys so the caretaker surface
+/// (App) and the call engine (Shared) read one truth.
+/// Vision defaults ON so the caretaker can see in Talk;
+/// OFF means no camera frames reach the model.
+enum CaretakerLock {
+    static let enabledKey = "gus.caretaker.enabled"
+    static let visionKey = "gus.caretaker.visionEnabled"
+    static var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: enabledKey)
+    }
+    static var visionEnabled: Bool {
+        get {
+            UserDefaults.standard.object(forKey: visionKey) as? Bool ?? true
+        }
+        set { UserDefaults.standard.set(newValue, forKey: visionKey) }
+    }
+}
+
 /// Why a photo turn can't be looked at, when it can't
 /// (v0.60.0). Each case carries the two things the turn
 /// leaves behind: the VisionTrail stage that names the
