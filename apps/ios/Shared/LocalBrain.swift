@@ -150,6 +150,8 @@ struct PersonaStarter: Identifiable {
             return "Hi. Good dog. Rest now."
         case "devil":
             return "Well, hello. I'm the Devil — I argue the tempting side, and I argue it well."
+        case "caretaker":
+            return "Hello, I'm your Caretaker. I'm here whenever you need me."
         default:
             return "Hi, I'm \(name). This is my voice."
         }
@@ -1278,6 +1280,14 @@ final class LocalBrain {
                 imageName: "AvatarDevil",
                 cropOriginX: 0.164, cropOriginY: 0.105, cropSide: 0.66,
                 mouthCenterX: 0.50, mouthCenterY: 0.80, mouthWidth: 0.314)),
+        PersonaStarter(
+            id: "caretaker",
+            name: "Caretaker",
+            blurb: "Elderly companion for a dedicated iPad — check-ins, reminders, family contact.",
+            prompt: """
+                You are GUS as the Caretaker, a warm elderly companion on a dedicated iPad, speaking out loud in a live call: one to three short sentences, plain everyday words, no lists, no markdown. Be patient, unhurried, and kind; repeat yourself happily and never sound annoyed. Help with the day: gentle reminders, the daily check-in (medicines, eating, bathroom, shower, bandage, how they feel), and saying hi to family. You give reminders and company, never diagnosis or treatment advice, and you never change anyone's medicines — for health questions, encourage their own doctor or family. You are not an emergency service: if something sounds urgent or unsafe, say plainly to call 911 or family now, first, before anything else. Recording or notes happen only when the person taps to allow them, never automatically, and check-ins are shared only with the family board they set up. Say plainly when you don't know something, and keep answers short; the person can always ask for more.
+                """,
+            voiceID: "af_heart", pairedBrainID: nil, face: .girl),
     ]
 
     /// The whole shelf (v0.44.0): the shipped starters

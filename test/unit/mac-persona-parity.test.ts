@@ -4,7 +4,7 @@
  * What is pinned here:
  *  - The roster sync: the Mac shelf (hosts/mac-app
  *    Persona.swift) and the iPhone shelf (LocalBrain
- *    .personaStarters) carry the same ten starters in
+ *    .personaStarters) carry the same eleven starters in
  *    the same order — ids, names, blurbs, default
  *    voices, preview lines, and the prompt texts
  *    themselves (compared whitespace-normalized, since
@@ -90,7 +90,7 @@ function promptsOf(block: string): string[] {
 const iosBlock = rosterBlock(iosBrain);
 const macBlock = rosterBlock(macPersona);
 
-test("roster sync: same ten starters, same order, ids/names/blurbs/voices", () => {
+test("roster sync: same eleven starters, same order, ids/names/blurbs/voices", () => {
   const fields = (block: string, re: RegExp) =>
     [...block.matchAll(re)].map((m) => m[1]);
   const iosIds = fields(iosBlock, /id: "([^"]+)"/g);
@@ -106,6 +106,7 @@ test("roster sync: same ten starters, same order, ids/names/blurbs/voices", () =
     "nicole",
     "dog-companion",
     "devil",
+    "caretaker",
   ]);
   assert.deepEqual(macIds, iosIds);
   // v0.93.0: the iPhone Doctor became a second opinion;
@@ -138,7 +139,7 @@ test("roster sync: same ten starters, same order, ids/names/blurbs/voices", () =
 test("roster sync: the prompt texts are the same words", () => {
   const iosPrompts = promptsOf(iosBlock);
   const macPrompts = promptsOf(macBlock);
-  assert.equal(macPrompts.length, 10);
+  assert.equal(macPrompts.length, 11);
   assert.ok(iosPrompts.some((p) => p.startsWith(
     "You are GUS as a second-opinion health explainer — not a real doctor,")),
     "the iPhone Doctor prompt opens as a second opinion (v0.93.0)");
@@ -163,7 +164,7 @@ test("roster sync: preview lines match the iPhone's switch", () => {
   const macLines = [...macBlock.matchAll(/previewLine: "([^"]+)"/g)].map(
     (m) => m[1],
   );
-  assert.equal(iosLines.length, 10);
+  assert.equal(iosLines.length, 11);
   assert.deepEqual(macLines, iosLines);
 });
 

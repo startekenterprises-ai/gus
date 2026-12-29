@@ -154,6 +154,9 @@ struct SettingsView: View {
             Room(id: "communications", title: "Communications",
                  symbol: "antenna.radiowaves.left.and.right",
                  keywords: "communications connection core mode call hang token tailscale input"),
+            Room(id: "caretaker", title: "Caretaker",
+                 symbol: "heart.circle",
+                 keywords: "caretaker elderly companion ipad guided access family check-in medicines wellness senior"),
             Room(id: "personas", title: "Personas",
                  symbol: "person.2",
                  keywords: "personas starters prompt order shelf hide general"),
@@ -304,6 +307,10 @@ struct SettingsView: View {
         case "communications":
             SettingsRoom(title: "Communications") { query in
                 communicationsSection(query)
+            }
+        case "caretaker":
+            SettingsRoom(title: "Caretaker") { _ in
+                CaretakerSettingsSection()
             }
         case "personas":
             SettingsRoom(title: "Personas") { query in

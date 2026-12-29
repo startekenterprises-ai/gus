@@ -1,0 +1,100 @@
+/**
+ * v0.100.27: Caretaker iPad mode pins.
+ * Persona on both shelves, toggle reversible from
+ * Settings and from inside the mode, check-in questions,
+ * consent/privacy words, no auto-record/auto-answer,
+ * board status shape (/post_update {id, text}), help.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+const caretaker = read("apps/ios/App/CaretakerView.swift");
+const root = read("apps/ios/App/RootView.swift");
+const settings = read("apps/ios/App/SettingsView.swift");
+const iosBrain = read("apps/ios/Shared/LocalBrain.swift");
+const macPersona = read("hosts/mac-app/Sources/GusApp/Persona.swift");
+const help = read("packages/panel/src/help.ts");
+
+test("version 0.100.27 build 104 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.27"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.27"'));
+  const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.27;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 104;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.27"').length - 1, 2);
+});
+
+test("caretaker persona on both shelves, safe prompt", () => {
+  for (const src of [iosBrain, macPersona]) {
+    assert.ok(src.includes('id: "caretaker"'));
+    assert.ok(src.includes('name: "Caretaker"'));
+    assert.ok(src.includes("never diagnosis or treatment advice"));
+    assert.ok(src.includes("not an emergency service"));
+    assert.ok(src.includes("call 911 or family now"));
+    assert.ok(src.includes("never automatically"));
+  }
+});
+
+test("mode toggle reversible: Settings home + in-mode exit + root cover", () => {
+  assert.ok(settings.includes('Room(id: "caretaker", title: "Caretaker"'));
+  assert.ok(settings.includes("elderly companion ipad guided access"));
+  assert.ok(caretaker.includes('Toggle("Caretaker Mode (elderly companion iPad)"'));
+  assert.ok(caretaker.includes("Family setup / Exit Caretaker Mode"));
+  assert.ok(caretaker.includes("enabled = false"));
+  assert.ok(root.includes('@AppStorage("gus.caretaker.enabled")'));
+  assert.ok(root.includes("CaretakerView()"));
+  // Guided Access honesty: app cannot enable it itself.
+  assert.ok(caretaker.includes("GUS cannot turn Guided Access on itself"));
+  assert.ok(caretaker.includes("Accessibility → Guided Access"));
+});
+
+test("caretaker surface: big buttons, locked persona, call reuse", () => {
+  for (const label of ["I'm OK", "Daily check-in", "Talk with Caretaker",
+                       "Call \\(familyLabel)", "Text \\(familyLabel)", "I need help"]) {
+    assert.ok(caretaker.includes(label), label);
+  }
+  assert.ok(caretaker.includes('LocalBrain.starter(id: "caretaker")'));
+  assert.ok(caretaker.includes("CallView(autoStart: true)"));
+  assert.ok(caretaker.includes("minHeight: 84"));
+});
+
+test("daily check-in questions + would-like-contact flag", () => {
+  for (const q of ["Did you take your medicines?", "Did you eat today?",
+                   "Did you go to the bathroom?", "Did you shower or wash up?",
+                   "Did you change your bandage, if you have one?",
+                   "How are you feeling?",
+                   "Would you like family to say hi today?"]) {
+    assert.ok(caretaker.includes(q), q);
+  }
+  assert.ok(caretaker.includes("wouldLikeContact"));
+  assert.ok(caretaker.includes("Would like family contact today."));
+});
+
+test("board status shape: local save always, post_update only when configured", () => {
+  assert.ok(caretaker.includes('"/post_update"'));
+  assert.ok(caretaker.includes('body: ["id": boardRowID, "text": summary]'));
+  assert.ok(caretaker.includes("boardRowID > 0, BoardSettings.isConnected"));
+  assert.ok(caretaker.includes("saved on this iPad"));
+  assert.ok(caretaker.includes("CaretakerStore.save(checkIn)"));
+});
+
+test("consent/privacy: no auto-record, no auto-answer, delete on demand", () => {
+  assert.ok(caretaker.includes("never auto-answers and never auto-records"));
+  assert.ok(caretaker.includes("shared only with the family board you set up"));
+  assert.ok(caretaker.includes("Nothing is sold"));
+  assert.ok(caretaker.includes("Delete check-ins on this device"));
+  assert.ok(caretaker.includes("facetime://"));
+  assert.ok(caretaker.includes("sms:"));
+  assert.ok(caretaker.includes("tel:911"));
+  assert.ok(!caretaker.toLowerCase().includes("hipaa"));
+  assert.ok(caretaker.includes("lawyer should check health-data handling"));
+});
+
+test("help entry", () => {
+  assert.ok(help.includes('id: "caretaker"'));
+  assert.ok(help.includes("Caretaker Mode — elderly companion iPad"));
+  assert.ok(help.includes("Eleven people live on the shelf"));
+});

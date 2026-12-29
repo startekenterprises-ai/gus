@@ -70,6 +70,13 @@ struct RootView: View {
     /// Settings → General flips it off = full back-out).
     @AppStorage("gus.board.enabled") private var boardEnabled = true
     @AppStorage("gus.shield.enabled") private var shieldEnabled = true
+    /// v0.100.27: Caretaker iPad mode — when on, the
+    /// signed-in shell opens into the caretaker surface
+    /// (full-screen cover); exiting in the mode or
+    /// Settings → Caretaker flips this off and the tabs
+    /// return. Never stranded.
+    @AppStorage("gus.caretaker.enabled") private var caretakerEnabled = false
+    @State private var showCaretaker = false
     @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
 
     private var shieldStatus: ShieldProtectionStatus {
@@ -254,7 +261,9 @@ struct RootView: View {
                     // both would fire: the call screen names
                     // a missing brain itself, and two
                     // presentations must never race.
-                    if FirstLaunch.isPending && !didFirstLaunch {
+                    if caretakerEnabled {
+                        showBrainSetup = false
+                    } else if FirstLaunch.isPending && !didFirstLaunch {
                         // First launch (v0.80.0): the
                         // wake-up wins over both doors below
                         // on its one launch — the defaults
@@ -307,6 +316,13 @@ struct RootView: View {
                 // dismissing it returns here like any call.
                 .fullScreenCover(isPresented: $showFirstLaunch) {
                     CallView(autoStart: false, firstLaunch: true)
+                }
+                .fullScreenCover(isPresented: $showCaretaker) {
+                    CaretakerView()
+                }
+                .onAppear { if caretakerEnabled { showCaretaker = true } }
+                .onChange(of: caretakerEnabled) { _, on in
+                    showCaretaker = on
                 }
             }
         }
