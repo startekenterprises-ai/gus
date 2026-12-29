@@ -721,7 +721,7 @@ struct ChatView: View {
                     // naming a local brain there would lie.
                     if model.mode == .onDevice,
                        PersonaBrainLine.showsLine(forPersona: LocalBrain.activeStarter?.id) {
-                        // v0.100.31 one model truth: header
+                        // v0.100.32 one model truth: header
                         // shows Running now (loaded), Next
                         // turn labeled only when different —
                         // never the next pick unlabeled.
@@ -1683,6 +1683,11 @@ final class ChatModel: ObservableObject {
     init() {
         loadStoredHistory()
         builtStoreRevision = store.revision
+        NotificationCenter.default.addObserver(
+            forName: .gusReleaseOtherBrains, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.brain = nil }
+        }
     }
 
     /// Rebuild the view's record-backed history from the

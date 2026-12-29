@@ -8,6 +8,7 @@ import SwiftUI
 /// letting old news wear a live face.
 struct WatchRootView: View {
     @ObservedObject var model: WatchSnapshotModel
+    @ObservedObject var communicator: WatchCommunicatorModel
 
     /// Past this age a snapshot is stale news, and the view
     /// says so. The phone rebuilds every minute while the
@@ -58,6 +59,18 @@ struct WatchRootView: View {
                 Text(snapshot.brainName.map { "Brain: \($0)" } ?? "No on-device brain yet")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // Brain mode truth + switch (v0.100.32):
+                // phone confirms by snapshot.
+                Button {
+                    communicator.toggleBrainMode(
+                        current: snapshot.brainMode)
+                } label: {
+                    Text(snapshot.brainMode == "core"
+                        ? "Brain: Core — tap for On-device"
+                        : "Brain: On-device — tap for Core")
+                        .font(.caption2)
+                }
+                .buttonStyle(.bordered)
 
                 if snapshot.pendingApprovalTotal > 0 {
                     approvalsSection(snapshot, now: now, stale: stale)

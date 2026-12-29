@@ -34,8 +34,8 @@ test("help registry composer entry", () => {
 });
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.31"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.31"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.31;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.31"').length - 1, 2);
+  assert.ok(read("package.json").includes('"version": "0.100.32"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.32"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.32;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.32"').length - 1, 2);
 });

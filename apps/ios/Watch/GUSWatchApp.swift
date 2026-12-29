@@ -103,7 +103,7 @@ struct GUSWatchApp: App {
                             in: shelf, snapshot: snapshotModel.snapshot))
                 })
                     .tag(2)
-                WatchRootView(model: snapshotModel)
+                WatchRootView(model: snapshotModel, communicator: communicator)
                     .tag(3)
                 WatchSettingsView(model: communicator)
                     .tag(4)

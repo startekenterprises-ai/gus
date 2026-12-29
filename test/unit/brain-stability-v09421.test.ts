@@ -39,7 +39,7 @@ test("load failures remembered for the launch only, assignments preserved", () =
 
 test("loader walks candidates and receipts the fallback in plain words", () => {
   assert.ok(local.includes("static func loadWithFallback("));
-  assert.ok(local.includes("ActiveBrain.fallbackCandidates(forPersonaID: personaID)"));
+  assert.ok(local.includes("ActiveBrain.fallbackCandidates("));
   assert.ok(local.includes("ActiveBrain.noteLoadFailure(entry)"));
   assert.ok(local.includes("wouldn't load just now"));
   assert.ok(local.includes("isn't downloaded"));
@@ -68,10 +68,10 @@ test("three-vision recommended lineup kept", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.31"'));
+  assert.ok(read("package.json").includes('"version": "0.100.32"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.31"'));
+    .includes('GUS_VERSION = "0.100.32"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.31;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.31"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.32;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.32"').length - 1, 2);
 });

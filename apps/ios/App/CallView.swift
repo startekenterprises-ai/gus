@@ -1992,6 +1992,17 @@ struct CallView: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity)
                     .fixedSize(horizontal: false, vertical: true)
+                if call.brainLoadFailed {
+                    Button {
+                        CallMode.preferred = .core
+                        call.startCall()
+                    } label: {
+                        Label("Switch to Core and call",
+                              systemImage: "phone.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
         .padding(.horizontal, fullBleedCamera ? 14 : 0)

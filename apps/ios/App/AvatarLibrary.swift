@@ -104,6 +104,11 @@ final class AvatarLibraryStore: ObservableObject {
            entry(id: picked) != nil {
             return picked
         }
+        // v0.100.32: the library default is Gus's face
+        // only — it leaked onto Secret Agent's call
+        // stage. Other personas wear their own face
+        // unless the operator picked one for them.
+        guard personaID == nil || personaID == "gus" else { return nil }
         return entry(id: defaultID)?.id
     }
 

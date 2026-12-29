@@ -56,9 +56,9 @@ test("persona Kokoro audio streams sentence by sentence from phone", () => {
 
 test("Kokoro fallback is labeled, late audio ignored", () => {
   assert.match(model, /withTimeInterval: 4/);
-  assert.match(model, /Watch system voice — persona voice unavailable/);
+  assert.match(model, /voiceLabel = "Watch voice"/);
   assert.match(model, /fallbackExchangeID/);
-  assert.match(model, /Persona voice from your iPhone/);
+  assert.match(model, /voiceLabel = "Persona voice"/);
 });
 
 test("imported avatar portrait syncs at runtime, never bundled", () => {
@@ -93,10 +93,10 @@ test("watch usage string for mic only (v0.92.6: no Speech on watchOS)", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.31"/);
-  assert.equal((read("site-facts.json").match(/0\.100\.31/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.31"/);
+  assert.match(read("package.json"), /"version": "0\.100\.32"/);
+  assert.equal((read("site-facts.json").match(/0\.100\.32/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.32"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.31;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.32;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

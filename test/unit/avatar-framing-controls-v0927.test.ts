@@ -23,9 +23,9 @@ const macStage = read("hosts/mac-app/Sources/GusApp/VRMStageView.swift");
 
 test("Face camera pulled back, head never cropped", () => {
   // Was z+.33 (eyes cropped); headshot z+.46 was fine.
-  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+\.58\),look:new R\(c\.x,c\.y\+\.01,c\.z\)\}/);
+  assert.match(stageJs, /gusFaceFrame=\{pos:new R\(c\.x,c\.y\+\.04,c\.z\+\.74\),look:new R\(c\.x,c\.y\+\.01,c\.z\)\}/);
   assert.doesNotMatch(stageJs, /c\.z\+\.33/);
-  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y\+\.02,c\.z\+\.92\),look:new R\(c\.x,c\.y-\.10,c\.z\)\}/);
+  assert.match(stageJs, /gusUpperFrame=\{pos:new R\(c\.x,c\.y\+\.03,c\.z\+1.04\),look:new R\(c\.x,c\.y-\.01,c\.z\)\}/);
   // Full body keeps head/feet margin.
   assert.match(stageJs, /gusFullFrame=\{pos:new R\(h\.x,h\.y,h\.z\+f\*1\.02\)/);
 });
@@ -64,9 +64,9 @@ test("pupil defaults on the eye line, keys versioned, drag clamped", () => {
 
 test("version 0.100.21 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.100\.31/, p);
+    assert.match(read(p), /0\.100\.32/, p);
     assert.doesNotMatch(read(p), /0\.92\.6/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.31;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.32;/g) ?? []).length, 8);
 });

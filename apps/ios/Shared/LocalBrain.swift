@@ -1431,16 +1431,50 @@ final class LocalBrain {
     static func loadWithFallback(
         personaID: String?,
         systemPrompt: String = LocalBrain.activePrompt,
-        generationPersonaID: String? = LocalBrain.activeStarter?.id
+        generationPersonaID: String? = LocalBrain.activeStarter?.id,
+        quietReceipt: Bool = false
+    ) -> (brain: LocalBrain, entry: ModelDownloadEntry, receipt: String?)? {
+        // Retry once with session failures cleared
+        // (v0.100.32): a transient memory-pressure
+        // failure beside another resident brain must
+        // not dead-end every later call this launch.
+        if let first = loadWithFallbackOnce(
+            personaID: personaID, systemPrompt: systemPrompt,
+            generationPersonaID: generationPersonaID,
+            quietReceipt: quietReceipt) {
+            return first
+        }
+        ActiveBrain.clearSessionFailures()
+        return loadWithFallbackOnce(
+            personaID: personaID, systemPrompt: systemPrompt,
+            generationPersonaID: generationPersonaID,
+            quietReceipt: quietReceipt)
+    }
+
+    private static func loadWithFallbackOnce(
+        personaID: String?,
+        systemPrompt: String,
+        generationPersonaID: String?,
+        quietReceipt: Bool
     ) -> (brain: LocalBrain, entry: ModelDownloadEntry, receipt: String?)? {
         let intended = ActiveBrain.intendedEntry(forPersonaID: personaID)
-        for entry in ActiveBrain.fallbackCandidates(forPersonaID: personaID) {
+        // Running/downloaded brain first when quiet
+        // (Watch): use what already works, silently.
+        var candidates = ActiveBrain.fallbackCandidates(
+            forPersonaID: personaID)
+        if quietReceipt,
+           let running = ActiveBrain.runningNowEntry(),
+           ModelStore.isPresent(running) {
+            candidates.removeAll { $0.id == running.id }
+            candidates.insert(running, at: 0)
+        }
+        for entry in candidates {
             if let brain = LocalBrain(
                 modelURL: ModelStore.fileURL(for: entry),
                 systemPrompt: systemPrompt,
                 generationPersonaID: generationPersonaID) {
                 var receipt: String? = nil
-                if let intended, intended.id != entry.id {
+                if !quietReceipt, let intended, intended.id != entry.id {
                     let why = ModelStore.isPresent(intended)
                         ? "wouldn't load just now"
                         : "isn't downloaded"

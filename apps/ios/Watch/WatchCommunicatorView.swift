@@ -78,6 +78,10 @@ struct WatchCommunicatorView: View {
                     openDictation()
                 }
             }
+            .onAppear { model.applySnapshotPersona(snapshot) }
+            .onChange(of: snapshot?.generatedAt) { _, _ in
+                model.applySnapshotPersona(snapshot)
+            }
             .onChange(of: model.phase) { _, phase in
                 pulse = phase == .speaking
             }
@@ -142,7 +146,13 @@ struct WatchCommunicatorView: View {
     private var nameStatus: some View {
         VStack(spacing: 1) {
             Text(persona.name).font(.headline)
+                .lineLimit(1)
             statusLine
+            if let mode = snapshot?.brainMode {
+                Text(mode == "core" ? "Core" : "On-device")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 18)
@@ -157,6 +167,8 @@ struct WatchCommunicatorView: View {
             .font(.caption2)
             .foregroundStyle(statusColor)
             .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .padding(.horizontal, 6)
     }
 
     private var statusColor: Color {
@@ -207,8 +219,11 @@ struct WatchCommunicatorView: View {
         if let voiceLabel = model.voiceLabel, model.phase == .speaking {
             Text(voiceLabel)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
-                .shadow(color: .black.opacity(0.7), radius: 3)
+                .lineLimit(1)
+                .foregroundStyle(.white)
+                .padding(.vertical, 2)
+                .padding(.horizontal, 8)
+                .background(Capsule().fill(Color.black.opacity(0.75)))
         }
     }
 
@@ -220,10 +235,13 @@ struct WatchCommunicatorView: View {
            model.phase == .speaking {
             Text(last.replyText)
                 .font(.caption)
-                .lineLimit(3)
+                .lineLimit(2)
                 .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.black.opacity(0.75)))
                 .padding(.horizontal, 6)
-                .shadow(color: .black.opacity(0.8), radius: 3)
         }
     }
 
@@ -331,10 +349,11 @@ struct WatchCommunicatorView: View {
                         .aspectRatio(contentMode: .fit)
                 }
             }
-            // v0.100.31 fit with safe margin: whole face
+            // v0.100.32 fit with safe margin: whole face
             // visible on smallest watch, never fill-crop.
-            .frame(width: geo.size.width * 0.92,
-                   height: geo.size.height * 0.92)
+            .frame(width: geo.size.width * 0.88,
+                   height: geo.size.height * 0.84)
+            .offset(y: -14)
             .frame(width: geo.size.width, height: geo.size.height)
         }
             .scaleEffect(

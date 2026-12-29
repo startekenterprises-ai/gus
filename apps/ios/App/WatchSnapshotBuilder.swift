@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MediaPlayer
 
@@ -27,6 +28,7 @@ final class WatchSnapshotBuilder: ObservableObject {
     /// had already sent it. One small file per launch
     /// is cheap insurance against a stock-face wrist.
     private var forcedSyncDone = false
+    private var cancellables: Set<AnyCancellable> = []
 
     /// Begin keeping the snapshot fresh. RootView calls this
     /// once, with a provider for the session model's current
@@ -49,6 +51,32 @@ final class WatchSnapshotBuilder: ObservableObject {
         // the persona brain route; it reads the same
         // session state this builder was handed.
         WatchCommunicatorHandler.shared.stateProvider = stateProvider
+        // One persona/brain truth (v0.100.32): a pick
+        // on either device republishes at once; the
+        // wrist pick lands on the phone's own shelf.
+        PersonaSelection.shared.$prompt
+            .dropFirst()
+            .sink { [weak self] _ in self?.refreshNow() }
+            .store(in: &cancellables)
+        NotificationCenter.default.addObserver(
+            forName: .gusBrainModeChanged, object: nil, queue: .main
+        ) { [weak self] _ in self?.refreshNow() }
+        WatchBridge.shared.personaPickHandler = { [weak self] personaID in
+            if let starter = LocalBrain.starter(id: personaID) {
+                LocalBrain.customPrompt = starter.effectivePrompt
+                if let voice = KokoroVoice.all.first(
+                    where: { $0.id == starter.assignedVoiceID }) {
+                    KokoroVoice.selected = voice
+                }
+            }
+            self?.refreshNow()
+        }
+        WatchBridge.shared.brainModeHandler = { [weak self] mode in
+            if let mode = CallMode(rawValue: mode) {
+                CallMode.preferred = mode
+            }
+            self?.refreshNow()
+        }
         WatchBridge.shared.utteranceHandler = { text, personaID, exchangeID in
             await WatchCommunicatorHandler.shared.answer(
                 text: text, personaID: personaID, exchangeID: exchangeID)
@@ -139,8 +167,13 @@ final class WatchSnapshotBuilder: ObservableObject {
             killed = status.killed
         }
 
-        let connectionLine: String
-        let statusLine: String
+        // Brain mode truth (v0.100.32): the wrist said
+        // "Core connected" while the phone ran
+        // On-device. Mode leads; core reachability is
+        // only the line in Core mode.
+        let brainMode = CallMode.preferred
+        var connectionLine: String
+        var statusLine: String
         switch state {
         case .checking:
             connectionLine = "Checking…"
@@ -159,6 +192,13 @@ final class WatchSnapshotBuilder: ObservableObject {
             statusLine = "Ready — on-device"
         }
 
+        if brainMode == .onDevice {
+            connectionLine = "On-device"
+            if case .signedIn = state { statusLine = "Ready — on-device" }
+            if case .signedInOffline = state { statusLine = "Ready — on-device" }
+        } else if case .signedIn = state {
+            connectionLine = coreReachable ? "Core connected" : "Core not answering"
+        }
         // Parked approvals ride the snapshot (v0.27.0) when
         // the operator is signed in and the core answered
         // this pass: the panel's own approvals list, with
@@ -238,7 +278,8 @@ final class WatchSnapshotBuilder: ObservableObject {
             connectionLine: connectionLine,
             coreReachable: coreReachable,
             statusLine: statusLine,
-            brainName: ActiveBrain.displayName(ActiveBrain.nextTurnEntry()),
+            brainName: ActiveBrain.displayName(ActiveBrain.runningNowEntry()),
+            brainMode: brainMode.rawValue,
             caughtTotal: cache.caughtTotal,
             highlights: Array(cache.highlights.prefix(WatchSnapshot.highlightLimit)),
             pendingApprovals: pendingApprovals,

@@ -45,7 +45,16 @@ final class WatchCommunicatorHandler {
     /// queues behind the first rather than colliding.
     private var chain: Task<Void, Never>?
 
-    private init() {}
+    private init() {
+        NotificationCenter.default.addObserver(
+            forName: .gusReleaseOtherBrains, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.brain = nil
+                self?.brainKey = nil
+            }
+        }
+    }
 
     /// Answer one wrist utterance. Returns the persona's
     /// post-Shield words, or plain words for why not.
@@ -87,7 +96,7 @@ final class WatchCommunicatorHandler {
         }
     }
 
-    /// Watch-exchange breadcrumb (v0.100.31): last
+    /// Watch-exchange breadcrumb (v0.100.32): last
     /// step + brain actually used, defaults-kept.
     static func breadcrumb(_ step: String) {
         UserDefaults.standard.set(
@@ -119,7 +128,7 @@ final class WatchCommunicatorHandler {
         if recognizer.supportsOnDeviceRecognition {
             request.requiresOnDeviceRecognition = true
         }
-        // v0.100.31: transcription times out in 15 s —
+        // v0.100.32: transcription times out in 15 s —
         // a recognizer that never finals must not hang
         // the wrist in Thinking forever.
         return await withCheckedContinuation { continuation in
@@ -285,7 +294,8 @@ final class WatchCommunicatorHandler {
             guard let loaded = LocalBrain.loadWithFallback(
                 personaID: persona?.id,
                 systemPrompt: prompt,
-                generationPersonaID: persona?.id)
+                generationPersonaID: persona?.id,
+                quietReceipt: true)
             else {
                 throw ExchangeFailure(words:
                     "No on-device brain would load just now — try again in a moment.")

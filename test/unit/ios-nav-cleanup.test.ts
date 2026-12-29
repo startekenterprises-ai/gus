@@ -177,7 +177,7 @@ test("call session: a speaker tap is verified against the actual route", () => {
 test("call screen: the dock is exactly two targets, plainly named", () => {
   const dock = section(callView, "private var callDockRow", "private var startCallButton");
   const buttons = [...dock.matchAll(/CallControlButton\(/g)].length;
-  // v0.100.31: caretaker dock is Camera on/off + flip;
+  // v0.100.32: caretaker dock is Camera on/off + flip;
   // the ordinary dock stays exactly two.
   assert.equal(buttons, 4, "two ordinary + caretaker Camera/flip");
   assert.ok(dock.includes("caretakerLocked"), "locked dock branch present");

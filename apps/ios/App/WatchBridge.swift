@@ -33,6 +33,11 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     /// approval resolver. The bridge carries words both
     /// ways and decides nothing: the handler runs the
     /// Shield gate and the persona brain route.
+    /// Wrist persona/brain picks (v0.100.32), installed
+    /// by the builder; phone confirms via snapshot.
+    var personaPickHandler: (@MainActor (String) -> Void)?
+    var brainModeHandler: (@MainActor (String) -> Void)?
+
     var utteranceHandler: (@MainActor (String, String, String) async
         -> (ok: Bool, reply: String, personaName: String, detail: String))?
 
@@ -169,6 +174,16 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         // A communicator utterance (v0.92.2): live message,
         // live answer — the reply handler carries the
         // persona's post-Shield words back to the wrist.
+        if let personaID = message[WatchLink.personaPickKey] as? String {
+            Task { @MainActor in self.personaPickHandler?(personaID) }
+            replyHandler(["ok": true])
+            return
+        }
+        if let mode = message[WatchLink.brainModeKey] as? String {
+            Task { @MainActor in self.brainModeHandler?(mode) }
+            replyHandler(["ok": true])
+            return
+        }
         if let payload = message[WatchLink.utteranceKey] as? [String: Any] {
             guard let text = payload["text"] as? String,
                   let personaID = payload["personaID"] as? String
@@ -255,6 +270,20 @@ final class WatchBridge: NSObject, WCSessionDelegate {
                     "detail": result.detail, "userText": result.userText,
                 ]],
                 replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    /// Queued wrist picks (v0.100.32) when the phone
+    /// was unreachable at tap time.
+    func session(
+        _ session: WCSession,
+        didReceiveUserInfo userInfo: [String: Any]
+    ) {
+        if let personaID = userInfo[WatchLink.personaPickKey] as? String {
+            Task { @MainActor in self.personaPickHandler?(personaID) }
+        }
+        if let mode = userInfo[WatchLink.brainModeKey] as? String {
+            Task { @MainActor in self.brainModeHandler?(mode) }
         }
     }
 

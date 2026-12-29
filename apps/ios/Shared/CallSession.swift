@@ -68,8 +68,19 @@ enum CallMode: String, CaseIterable, Identifiable {
             let raw = UserDefaults.standard.string(forKey: "gus.call.mode") ?? ""
             return CallMode(rawValue: raw) ?? .onDevice
         }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "gus.call.mode") }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "gus.call.mode")
+            NotificationCenter.default.post(
+                name: .gusBrainModeChanged, object: nil)
+        }
     }
+}
+
+extension Notification.Name {
+    static let gusBrainModeChanged =
+        Notification.Name("gus.brainModeChanged")
+    static let gusReleaseOtherBrains =
+        Notification.Name("gus.releaseOtherBrains")
 }
 
 /// Start in a voice call (v0.36.0): the operator's launch
@@ -620,6 +631,9 @@ final class CallSession: NSObject, ObservableObject {
     /// is ever held).
     @Published var pendingShieldQuarantine: ShieldQuarantine?
     @Published var errorText: String?
+    /// On-device brain load failed (v0.100.32): the
+    /// call screen offers one-tap Core retry.
+    @Published private(set) var brainLoadFailed = false
     /// The core session a refused start pointed at
     /// (v0.50.1): when the core answers a start with
     /// "a call is already in progress", the refusal carries
@@ -832,6 +846,7 @@ final class CallSession: NSObject, ObservableObject {
 
     func startCall() {
         guard phase == .idle || phase == .ended else { return }
+        brainLoadFailed = false
         CallTones.playOpen()
         phase = .connecting
         observeAudioLifecycle()
@@ -1390,6 +1405,12 @@ final class CallSession: NSObject, ObservableObject {
     /// loudly, in words, with the way out named.
     private func connectLocal() async {
         guard await prepareCallAudio() else { return }
+        // One resident brain (v0.100.32): chat/watch
+        // holders release theirs before the call loads
+        // — three resident brains starved this load in
+        // the field ("No on-device brain would load").
+        NotificationCenter.default.post(
+            name: .gusReleaseOtherBrains, object: nil)
         primeCallAudioPath()
         transport = .local
         // A call is a new conversation session (v0.33.0):
@@ -1416,6 +1437,7 @@ final class CallSession: NSObject, ObservableObject {
             // with a plain-words receipt, never a dead end.
             guard let loaded = LocalBrain.loadWithFallback(
                 personaID: LocalBrain.activeStarter?.id) else {
+                brainLoadFailed = true
                 fail(ActiveBrain.anyPresent
                     ? "No on-device brain would load just now — close some apps and try again, or switch calls to Core mode in Settings."
                     : "The on-device brain isn't downloaded yet — get it in Settings → On-device models, or switch calls to Core mode in Settings.")

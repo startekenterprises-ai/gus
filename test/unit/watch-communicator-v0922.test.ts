@@ -104,7 +104,7 @@ test("root pages and complication deep link land ready to talk", () => {
   assert.match(app, /WatchCommunicatorView\(/);
   assert.match(app, /WatchChatView\(model: communicator\)/);
   assert.match(app, /WatchDisplayBoardView\(\s*\n\s*model: communicator,/); // board tap-to-talk since v0.92.12
-  assert.match(app, /WatchRootView\(model: snapshotModel\)/);
+  assert.match(app, /WatchRootView\(model: snapshotModel, communicator: communicator\)/);
   assert.match(app, /\.tabViewStyle\(\.verticalPage\)/);
   // Talk to Gus opens dictation; status lands on status.
   assert.match(app, /case "talk":\n                    page = 0/); assert.ok(!app.includes("communicator.needsDictation = true"));
@@ -207,10 +207,10 @@ test("copy: Settings board fields, footer, help entry, Mac parity", () => {
 });
 
 test("version 0.100.21 in every spot (bumped)", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.31"/);
-  assert.equal((read("site-facts.json").match(/0\.100\.31/g) ?? []).length, 2);
-  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.31"/);
+  assert.match(read("package.json"), /"version": "0\.100\.32"/);
+  assert.equal((read("site-facts.json").match(/0\.100\.32/g) ?? []).length, 2);
+  assert.match(read("packages/shared/src/version.ts"), /GUS_VERSION = "0\.100\.32"/);
   const pbxproj = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.31;/g) ?? []).length, 8);
+  assert.equal((pbxproj.match(/MARKETING_VERSION = 0\.100\.32;/g) ?? []).length, 8);
   assert.doesNotMatch(pbxproj, /MARKETING_VERSION = 0\.92\.2;/);
 });

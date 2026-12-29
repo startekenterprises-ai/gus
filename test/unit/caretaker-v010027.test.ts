@@ -1,5 +1,5 @@
 /**
- * v0.100.31: Caretaker iPad mode pins + basics fixes (separate phone/FaceTime fields + migration, Talk with AI Caretaker rename, Call Nurse, no-scroll surface, optional PIN + failsafe).
+ * v0.100.32: Caretaker iPad mode pins + basics fixes (separate phone/FaceTime fields + migration, Talk with AI Caretaker rename, Call Nurse, no-scroll surface, optional PIN + failsafe).
  * Persona on both shelves, toggle reversible from
  * Settings and from inside the mode, check-in questions,
  * consent/privacy words, no auto-record/auto-answer,
@@ -18,13 +18,13 @@ const iosBrain = read("apps/ios/Shared/LocalBrain.swift");
 const macPersona = read("hosts/mac-app/Sources/GusApp/Persona.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("version 0.100.31 build 108 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.31"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.31"'));
+test("version 0.100.32 build 109 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.32"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.32"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.31;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 108;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.31"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.32;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 109;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.32"').length - 1, 2);
 });
 
 test("caretaker persona on both shelves, safe prompt", () => {

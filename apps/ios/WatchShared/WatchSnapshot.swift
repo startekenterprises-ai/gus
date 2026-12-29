@@ -40,6 +40,12 @@ enum WatchLink {
     /// under, in both the Watch app's own defaults and
     /// the shared app group.
     static let snapshotDefaultsKey = "gus.watch.lastSnapshot"
+    /// Watch -> phone persona pick (v0.100.32): one
+    /// persona truth both ways.
+    static let personaPickKey = "gusWatchPersonaPick"
+    /// Watch -> phone brain mode (v0.100.32):
+    /// "onDevice" or "core", phone confirms by snapshot.
+    static let brainModeKey = "gusWatchBrainMode"
 }
 
 /// One parked approval, in plain words for a wrist (v0.27.0):
@@ -102,6 +108,9 @@ struct WatchSnapshot: Codable, Sendable {
     /// The active on-device brain's plain name, when one is
     /// downloaded (the About row's name, v0.22.0).
     let brainName: String?
+    /// Phone brain mode truth (v0.100.32): "onDevice"
+    /// or "core". Nil in older snapshots.
+    let brainMode: String?
     /// Every caught item the phone's receipt log holds —
     /// the highlights below are only the newest few.
     let caughtTotal: Int
@@ -198,6 +207,7 @@ extension WatchSnapshot {
         coreReachable = try c.decode(Bool.self, forKey: .coreReachable)
         statusLine = try c.decode(String.self, forKey: .statusLine)
         brainName = try c.decodeIfPresent(String.self, forKey: .brainName)
+        brainMode = try c.decodeIfPresent(String.self, forKey: .brainMode)
         caughtTotal = try c.decode(Int.self, forKey: .caughtTotal)
         highlights = try c.decode([WatchHighlight].self, forKey: .highlights)
         pendingApprovals = try c.decodeIfPresent([WatchApproval].self, forKey: .pendingApprovals) ?? []

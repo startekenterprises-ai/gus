@@ -1299,7 +1299,7 @@ struct ActivePersonaAvatarView: View {
         // thumbnail is that same model head-and-shoulders
         // — never the stock portrait of somebody else.
         // No import, stock personas exactly as before.
-        // v0.100.31: imported avatar is Gus's face only;
+        // v0.100.32: imported avatar is Gus's face only;
         // every other persona wears its own portrait.
         if customAvatar.isActive,
            LocalBrain.activeStarter == nil

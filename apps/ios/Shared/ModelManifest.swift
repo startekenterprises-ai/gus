@@ -779,6 +779,14 @@ enum ActiveBrain {
         sessionFailedIDs.insert(entry.id)
     }
 
+    /// Transient memory pressure must not poison a
+    /// brain for the whole launch (v0.100.32): the
+    /// loader retries once with failures cleared
+    /// after other holders release theirs.
+    static func clearSessionFailures() {
+        sessionFailedIDs.removeAll()
+    }
+
     private static func usable(_ entry: ModelDownloadEntry) -> Bool {
         ModelStore.isPresent(entry) && !sessionFailedIDs.contains(entry.id)
     }

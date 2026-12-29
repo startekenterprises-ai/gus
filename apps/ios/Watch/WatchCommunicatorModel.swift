@@ -104,7 +104,12 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// watchOS gives apps no system-volume control, so
     /// this is the reply player's own volume — Kokoro
     /// sentences, the chirp, and the fallback voice.
-    @Published private(set) var callVolume: Float = 1
+    @Published private(set) var callVolume: Float = 1 {
+        didSet {
+            groupDefaults?.set(
+                Double(callVolume), forKey: "gus.watch.callVolume")
+        }
+    }
     /// When the crown last turned, so the view can
     /// show the volume pill briefly and let it fade.
     @Published private(set) var volumeChangedAt: Date?
@@ -153,8 +158,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     private var audioTotal = 0
     private var audioPlayer: AVAudioPlayer?
     private var fallbackTimer: Timer?
+    private var replyTextForFallback = ""
     private var thinkingTimer: Timer?
-    /// Last watch-exchange step (v0.100.31 breadcrumb):
+    /// Last watch-exchange step (v0.100.32 breadcrumb):
     /// sent/thinking/reply/timeout + persona, in app
     /// group defaults so a stuck call can say where.
     private func breadcrumb(_ step: String) {
@@ -162,7 +168,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             "\(step) persona=\(callPersona?.id ?? pendingPersona?.id ?? "?") at=\(Date())",
             forKey: "gus.watch.exchangeBreadcrumb")
     }
-    /// Thinking never spins forever (v0.100.31): 25 s
+    /// Thinking never spins forever (v0.100.32): 25 s
     /// with no reply fails loud with retry words.
     private func armThinkingTimeout(exchangeID: String) {
         thinkingTimer?.invalidate()
@@ -195,6 +201,8 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         longPressCall = defaults?.object(forKey: WatchLink.longPressCallDefaultsKey) as? Bool ?? false
         chirpOnCallStart = defaults?.object(forKey: WatchLink.chirpDefaultsKey) as? Bool ?? true
         launchIntoCall = defaults?.object(forKey: WatchLink.launchIntoCallDefaultsKey) as? Bool ?? false
+        callVolume = Float(defaults?.object(
+            forKey: "gus.watch.callVolume") as? Double ?? 1)
         super.init()
         synthesizer.delegate = self
         if let data = groupDefaults?.data(forKey: WatchLink.turnsDefaultsKey),
@@ -288,6 +296,20 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// the shelf still carries it, else the phone's active
     /// persona, else the shelf's first seat. Never nobody.
     func selectedPersona(in shelf: [WatchPersona], snapshot: WatchSnapshot?) -> WatchPersona {
+        // One persona truth (v0.100.32): a phone pick
+        // newer than the wrist's last pick wins and is
+        // adopted; a wrist pick sends to the phone.
+        if let snapshot, let active = snapshot.activePersonaID,
+           active != selectedPersonaID,
+           shelf.contains(where: { $0.id == active }) {
+            let pickAt = groupDefaults?.object(
+                forKey: "gus.watch.personaPickAt") as? Date
+                ?? .distantPast
+            if snapshot.generatedAt > pickAt,
+               let persona = shelf.first(where: { $0.id == active }) {
+                return persona
+            }
+        }
         if let picked = shelf.first(where: { $0.id == selectedPersonaID }) {
             return picked
         }
@@ -306,6 +328,44 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         guard let index = shelf.firstIndex(where: { $0.id == current.id }) else { return }
         let next = (index + delta + shelf.count) % shelf.count
         selectedPersonaID = shelf[next].id
+        groupDefaults?.set(Date(), forKey: "gus.watch.personaPickAt")
+        sendPickToPhone(key: WatchLink.personaPickKey,
+                        value: shelf[next].id)
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    /// Adopt a newer phone pick (v0.100.32), called
+    /// when a snapshot lands — never during render.
+    func applySnapshotPersona(_ snapshot: WatchSnapshot?) {
+        guard let snapshot, let active = snapshot.activePersonaID,
+              active != selectedPersonaID else { return }
+        let pickAt = groupDefaults?.object(
+            forKey: "gus.watch.personaPickAt") as? Date ?? .distantPast
+        guard snapshot.generatedAt > pickAt else { return }
+        selectedPersonaID = active
+        groupDefaults?.set(
+            snapshot.generatedAt, forKey: "gus.watch.personaPickAt")
+    }
+
+    /// Wrist pick -> phone (v0.100.32): live when
+    /// reachable, queued userInfo otherwise; the
+    /// phone confirms by snapshot either way.
+    func sendPickToPhone(key: String, value: String) {
+        let session = WCSession.default
+        guard WCSession.isSupported(),
+              session.activationState == .activated else { return }
+        if session.isReachable {
+            session.sendMessage(
+                [key: value], replyHandler: nil, errorHandler: nil)
+        } else {
+            session.transferUserInfo([key: value])
+        }
+    }
+
+    func toggleBrainMode(current: String?) {
+        sendPickToPhone(
+            key: WatchLink.brainModeKey,
+            value: current == "core" ? "onDevice" : "core")
         WKInterfaceDevice.current().play(.click)
     }
 
@@ -389,6 +449,26 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
 
     private func playCloseTone() { playTones([700]) }
 
+    /// Playback session, honestly (v0.100.32): after
+    /// recording (.playAndRecord) a bare category
+    /// change while active can fail silently and
+    /// Speaking played nothing. Deactivate, set
+    /// .playback, reactivate; report success.
+    @discardableResult
+    private func activatePlayback() -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+            try session.setCategory(.playback, mode: .default)
+            try session.setActive(true)
+            breadcrumb("audio-session-ok vol=\(callVolume)")
+            return true
+        } catch {
+            breadcrumb("audio-session-failed")
+            return false
+        }
+    }
+
     private func playTones(_ frequencies: [Double]) {
         let sampleRate = 22_050
         let toneSeconds = 0.12
@@ -417,11 +497,13 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
         append16(2); append16(16)
         wav.append(Data("data".utf8)); append32(UInt32(samples.count))
         wav.append(samples)
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activatePlayback()
         chirpPlayer = try? AVAudioPlayer(data: wav)
         chirpPlayer?.volume = callVolume
-        chirpPlayer?.play()
+        chirpPlayer?.prepareToPlay()
+        if chirpPlayer?.play() != true {
+            breadcrumb("chirp-play-failed")
+        }
     }
 
     func endCall() {
@@ -601,8 +683,12 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     ) {
         thinkingTimer?.invalidate()
         breadcrumb("reply")
+        replyTextForFallback = replyText
+        if callVolume == 0 {
+            errorLine = "Watch volume is 0 — turn the crown up to hear replies."
+        }
         phase = .speaking
-        voiceLabel = "Waiting for \(personaName)'s voice…"
+        voiceLabel = "Waiting for voice…"
         fallbackTimer?.invalidate()
         fallbackTimer = Timer.scheduledTimer(
             withTimeInterval: 4, repeats: false
@@ -613,7 +699,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
                       self.audioPlayer == nil,
                       self.phase == .speaking else { return }
                 self.fallbackExchangeID = exchangeID
-                self.voiceLabel = "Watch system voice — persona voice unavailable"
+                self.voiceLabel = "Watch voice"
                 self.speak(replyText)
             }
         }
@@ -681,8 +767,9 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
               let url = audioQueue.removeValue(forKey: audioNextSequence)
         else { return }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback)
-            try AVAudioSession.sharedInstance().setActive(true)
+            guard activatePlayback() else {
+                throw NSError(domain: "gus.watch.audio", code: 1)
+            }
             // Loud and clear (v0.92.16, Glenn: 100% was
             // still quiet): the Kokoro WAV is peak-normalized
             // on the phone before it rides over, which is the
@@ -697,13 +784,29 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             player.isMeteringEnabled = true
             audioPlayer = player
             fallbackTimer?.invalidate()
-            voiceLabel = "Persona voice from your iPhone"
+            voiceLabel = "Persona voice"
             phase = .speaking
-            player.play()
-            startMetering()
+            player.prepareToPlay()
+            if player.play() {
+                breadcrumb("audio-playing vol=\(callVolume)")
+                startMetering()
+            } else {
+                // Fail loud, never silent Speaking.
+                breadcrumb("audio-play-failed")
+                audioPlayer = nil
+                voiceLabel = "Watch voice"
+                errorLine = "Watch audio didn't start — turn the crown up and tap Call to retry."
+                speak(replyTextForFallback)
+            }
         } catch {
+            breadcrumb("audio-error")
             audioNextSequence += 1
-            playNextAudioIfReady()
+            if audioQueue[audioNextSequence] != nil {
+                playNextAudioIfReady()
+            } else {
+                voiceLabel = "Watch voice"
+                speak(replyTextForFallback)
+            }
         }
     }
 
@@ -732,10 +835,16 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// The fallback voice: the Watch's own system voice,
     /// labeled as such whenever it speaks.
     private func speak(_ text: String) {
+        guard !text.isEmpty else { phase = .idle; return }
         phase = .speaking
+        if !activatePlayback() {
+            errorLine = "Watch audio didn't start — turn the crown up and tap Call to retry."
+        }
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         utterance.volume = callVolume
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        breadcrumb("system-voice-speak vol=\(utterance.volume)")
         synthesizer.speak(utterance)
     }
 
