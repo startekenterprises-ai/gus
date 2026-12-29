@@ -41,7 +41,7 @@ test("stage heights capped so composer + Vision dock stay visible", () => {
 });
 
 test("camera controls pinned inside stage bottom, every framing", () => {
-  assert.match(callView, /if call\.watchOn \{\s+VStack \{\s+Spacer\(\)\s+HStack \{\s+watchControlsRow/);
+  assert.match(callView, /if call\.watchOn && !caretakerBare \{\s+VStack \{\s+Spacer\(\)\s+HStack \{\s+watchControlsRow/);
   assert.match(callView, /\.padding\(\.bottom, 10\)/);
   // (cameraFullStage keeps its own bottom-leading row;
   // the PiP no longer duplicates it.)
@@ -64,9 +64,9 @@ test("pupil defaults on the eye line, keys versioned, drag clamped", () => {
 
 test("version 0.100.21 in every spot", () => {
   for (const p of ["package.json", "site-facts.json", "packages/shared/src/version.ts"]) {
-    assert.match(read(p), /0\.100\.32/, p);
+    assert.match(read(p), /0\.100\.33/, p);
     assert.doesNotMatch(read(p), /0\.92\.6/, p);
   }
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.32;/g) ?? []).length, 8);
+  assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.33;/g) ?? []).length, 8);
 });

@@ -111,7 +111,7 @@ const settingsView = read("apps/ios/App/SettingsView.swift");
 test("flip and torch float on the camera, reachable bar open or shut", () => {
   // v0.92.7: the row pins to the stage bottom-left in
   // every framing, not the PiP (half-covered in Face).
-  assert.match(header, /if call\.watchOn \{\s+VStack \{\s+Spacer\(\)\s+HStack \{\s+watchControlsRow/);
+  assert.match(header, /if call\.watchOn && !caretakerBare \{\s+VStack \{\s+Spacer\(\)\s+HStack \{\s+watchControlsRow/);
   assert.match(callView, /private var cameraFullStage: some View/);
   const full = callView.slice(
     callView.indexOf("private var cameraFullStage"),

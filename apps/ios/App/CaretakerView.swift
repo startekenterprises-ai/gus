@@ -61,6 +61,11 @@ enum CaretakerSettings {
     }
     static let boardRowKey = "gus.caretaker.boardRowID"
     static let readAloudKey = "gus.caretaker.readAloudConsent"
+    /// Admin: ask check-in questions during Talk
+    /// too (v0.100.33). Default off — plain Talk
+    /// is never interrupted; Daily check-in always
+    /// carries its questions into the call.
+    static let askInTalkKey = "gus.caretaker.askCheckInInTalk"
     static let checkInsKey = "gus.caretaker.checkIns"
 
     static let privacyLine =
@@ -196,6 +201,40 @@ enum CaretakerStore {
         UserDefaults.standard.removeObject(forKey: CaretakerSettings.checkInsKey)
     }
 
+    /// Save + board-post one check-in (v0.100.33:
+    /// shared by home flow and in-call popup so
+    /// both land identically). Returns plain words.
+    static func record(
+        answers: [String: String], contact: Bool, label: String
+    ) async -> String {
+        let summary = summary(answers: answers, wouldLikeContact: contact)
+        var checkIn = CaretakerCheckIn(
+            id: UUID().uuidString,
+            at: ISO8601DateFormatter().string(from: Date()),
+            answers: answers,
+            wouldLikeContact: contact,
+            summary: summary,
+            boardPosted: false)
+        let boardRowID = UserDefaults.standard.integer(
+            forKey: CaretakerSettings.boardRowKey)
+        let note: String
+        if boardRowID > 0, BoardSettings.isConnected {
+            do {
+                _ = try await BoardClient().write(
+                    "/post_update",
+                    body: ["id": boardRowID, "text": summary])
+                checkIn.boardPosted = true
+                note = "\(label) saved and posted to the family board."
+            } catch {
+                note = "\(label) saved on this iPad. The family board did not answer, so it was not posted yet."
+            }
+        } else {
+            note = "\(label) saved on this iPad. No family board row is set up yet, so nothing was posted."
+        }
+        save(checkIn)
+        return note
+    }
+
     static func summary(answers: [String: String], wouldLikeContact: Bool) -> String {
         let parts = CaretakerSettings.questions.compactMap { q -> String? in
             guard let a = answers[q.id] else { return nil }
@@ -223,6 +262,7 @@ struct CaretakerView: View {
     @State private var answers: [String: String] = [:]
     @State private var statusLine = ""
     @State private var showCall = false
+    @State private var callCheckIn = false
     @State private var showHelp = false
     @State private var confirmExit = false
     @State private var showPINEntry = false
@@ -325,7 +365,8 @@ struct CaretakerView: View {
         .fullScreenCover(isPresented: $showCall) {
             CallView(autoStart: true,
                      caretakerLocked: !CaretakerLock.isFullControl,
-                     caretakerPermissive: CaretakerLock.isPermissive)
+                     caretakerPermissive: CaretakerLock.isPermissive,
+                     caretakerCheckIn: callCheckIn)
         }
         .fullScreenCover(item: $entertainmentItem) { item in
             CaretakerWebPanel(item: item) { entertainmentItem = nil }
@@ -407,8 +448,11 @@ struct CaretakerView: View {
             }
             if CaretakerSettings.buttonEnabled("checkin") {
             bigButton("Daily check-in", symbol: "list.bullet.clipboard", compact: compact) {
-                answers = [:]
-                step = 0
+                // Questions ride into the voice call
+                // as popups over the avatar (v0.100.33),
+                // like a real caretaker asking.
+                callCheckIn = true
+                showCall = true
             }
             }
             if CaretakerSettings.buttonEnabled("talk") {
@@ -416,6 +460,8 @@ struct CaretakerView: View {
                       subtitle: visionOn
                         ? "She can see you when camera is on" : nil,
                       compact: compact) {
+                callCheckIn = UserDefaults.standard.bool(
+                    forKey: CaretakerSettings.askInTalkKey)
                 showCall = true
             }
             }
@@ -530,29 +576,8 @@ struct CaretakerView: View {
 
     private func record(answers: [String: String], contact: Bool,
                         label: String) async {
-        let summary = CaretakerStore.summary(
-            answers: answers, wouldLikeContact: contact)
-        var checkIn = CaretakerCheckIn(
-            id: UUID().uuidString,
-            at: ISO8601DateFormatter().string(from: Date()),
-            answers: answers,
-            wouldLikeContact: contact,
-            summary: summary,
-            boardPosted: false)
-        if boardRowID > 0, BoardSettings.isConnected {
-            do {
-                _ = try await BoardClient().write(
-                    "/post_update",
-                    body: ["id": boardRowID, "text": summary])
-                checkIn.boardPosted = true
-                statusLine = "\(label) saved and posted to the family board."
-            } catch {
-                statusLine = "\(label) saved on this iPad. The family board did not answer, so it was not posted yet."
-            }
-        } else {
-            statusLine = "\(label) saved on this iPad. No family board row is set up yet, so nothing was posted."
-        }
-        CaretakerStore.save(checkIn)
+        statusLine = await CaretakerStore.record(
+            answers: answers, contact: contact, label: label)
     }
 
     /// Call: FaceTime email if set, else phone number.
@@ -654,6 +679,7 @@ struct CaretakerSettingsSection: View {
     @AppStorage(CaretakerSettings.boardRowKey) private var boardRowID = 0
     @AppStorage(CaretakerSettings.readAloudKey) private var readAloud = false
     @AppStorage(CaretakerLock.controlLevelKey) private var controlLevel = "locked"
+    @AppStorage(CaretakerSettings.askInTalkKey) private var askInTalk = false
     @State private var deleted = false
     @State private var unlocked = false
     @State private var pinDraft = ""
@@ -723,6 +749,9 @@ struct CaretakerSettingsSection: View {
                     set: { boardRowID = Int($0.filter { $0.isNumber }) ?? 0 }))
                     .keyboardType(.numberPad)
                 Text("With a board row set and the Endeavor board connected, each check-in posts its summary to that row for family to see, including a would-like-contact-today flag. Without it, check-ins stay on this device and the mode says so.")
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle("Ask check-in questions during Talk", isOn: $askInTalk)
+                Text("Daily check-in always opens Talk with its questions popping up one at a time over the avatar — big Yes / No / Not yet buttons, or answer out loud; skip or stop any time. This toggle adds those questions to plain Talk too. Off (default), Talk is never interrupted. Answers save on this device and post to the family board row when set up, same as the home check-in. Locked Talk is bare minimum: full avatar, Camera on/off, Front/back, Mute, End — End returns here. Permissive adds board/captions/vision modes; Full control is normal GUS.")
                     .font(.caption).foregroundColor(.secondary)
                 Toggle("Allow reading family texts aloud", isOn: $readAloud)
                 ForEach(CaretakerSettings.entertainment) { item in

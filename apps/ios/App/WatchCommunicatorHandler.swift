@@ -179,6 +179,22 @@ final class WatchCommunicatorHandler {
             return (false, "", personaName,
                     "Open GUS on your iPhone and sign in to talk from your wrist.")
         }
+        Self.breadcrumb("exchange-start mode=\(CallMode.preferred.rawValue)")
+        // Phone call already live (v0.100.33): one
+        // brain resident, one conversation — the
+        // wrist shows captions and hears plain
+        // words instead of loading a second brain
+        // beside the call (the "brain isn't
+        // downloaded" complaint Glenn screenshotted
+        // was this collision). Watch Call works
+        // whenever no phone call is live, phone
+        // app foreground or minimized.
+        if CallSession.shared.phase == .live
+            || CallSession.shared.phase == .connecting {
+            Self.breadcrumb("phone-call-active-plain-status")
+            return (false, "", personaName,
+                    "On a call on iPhone — captions are on your wrist. End that call, then tap Call here and GUS answers from the Watch.")
+        }
         let incognito = IncognitoMode.shared.isOn
 
         // Born as a sync record before the gate, like a
@@ -280,10 +296,14 @@ final class WatchCommunicatorHandler {
     // MARK: - On-device
 
     private func onDeviceReply(text: String, persona: PersonaStarter?) async throws -> String {
-        guard let entry = ActiveBrain.resolved(forPersonaID: persona?.id) else {
-            throw ExchangeFailure(words:
-                "The on-device brain isn't downloaded yet — get it in Settings → On-device models on your iPhone, or switch the brain to Core in Settings.")
-        }
+        // v0.100.33: no resolved-entry gate before
+        // the fallback loader — that gate refused
+        // ("brain isn't downloaded") even when a
+        // downloaded brain could answer, which is
+        // the Watch complaint Glenn kept hitting.
+        // loadWithFallback(quietReceipt:) picks the
+        // running/downloaded brain silently and
+        // only fails when nothing can load.
         let prompt = persona.map {
             LocalBrain.composedPrompt($0.effectivePrompt, personaID: $0.id)
         } ?? LocalBrain.activePrompt
@@ -297,8 +317,9 @@ final class WatchCommunicatorHandler {
                 generationPersonaID: persona?.id,
                 quietReceipt: true)
             else {
+                Self.breadcrumb("brain-load-failed")
                 throw ExchangeFailure(words:
-                    "No on-device brain would load just now — try again in a moment.")
+                    "No on-device brain would load just now — open GUS on iPhone and check Settings → On-device models, or switch to Core, then tap Call to retry.")
             }
             brain = loaded.brain
             brainKey = "\(persona?.id ?? "active")|\(loaded.entry.id)|\(prompt.hashValue)"

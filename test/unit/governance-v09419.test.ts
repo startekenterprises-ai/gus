@@ -112,17 +112,17 @@ test("avatar-only PiP tap resizes PiP only, avatar tap toggles controls", () => 
   assert.match(pip, /pipLarge\.toggle\(\)/);
   assert.doesNotMatch(pip, /\.onTapGesture \{ pipLarge\.toggle\(\) \}/);
   // Avatar tap in avatar-only toggles controls, not framing.
-  assert.match(call, /guard !avatarOnly else \{ return \}/);
+  assert.match(call, /guard !avatarOnly, !caretakerBare else \{ return \}/);
   assert.match(call, /avatarOnlyControls\.toggle\(\)/);
   // Captions/hint never swallow the avatar tap.
   assert.ok((call.match(/\.allowsHitTesting\(false\)/g) ?? []).length >= 2);
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.32"'));
+  assert.ok(read("package.json").includes('"version": "0.100.33"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.32"'));
+    .includes('GUS_VERSION = "0.100.33"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.32;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.32"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.33;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.33"').length - 1, 2);
 });

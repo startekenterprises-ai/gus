@@ -94,7 +94,13 @@ struct WatchCommunicatorView: View {
             // Muse Watch shape): idle is portrait +
             // three buttons only. Name/status return
             // while a call runs or an error needs words.
-            if !chromeHidden, model.callActive || model.errorLine != nil {
+            // One status surface at a time
+            // (v0.100.33): the phone-call card and
+            // the name scrim never layer — Glenn's
+            // screenshot had Caretaker / brain /
+            // On-device showing through the card.
+            if !chromeHidden, !model.phoneCallActive,
+               model.callActive || model.errorLine != nil {
                 nameScrim
             }
             if model.phoneCallActive, !model.callActive, !avatarOnly {
@@ -114,11 +120,19 @@ struct WatchCommunicatorView: View {
             Text("On a call on iPhone")
                 .font(.caption2).fontWeight(.bold)
                 .foregroundStyle(.white)
-            if !model.phoneCaption.isEmpty {
+            if let error = model.errorLine {
+                Text(error)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !model.phoneCaption.isEmpty {
                 Text(model.phoneCaption)
                     .font(.caption)
+                    .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
-                    .lineLimit(4)
+                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -126,7 +140,7 @@ struct WatchCommunicatorView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 12)
-            .fill(Color.black.opacity(0.7)))
+            .fill(Color.black.opacity(0.94)))
         .padding(.horizontal, 6)
         .padding(.bottom, 64)
         .allowsHitTesting(false)
@@ -158,7 +172,7 @@ struct WatchCommunicatorView: View {
         .padding(.top, 18)
         .padding(.bottom, 10)
         .background(LinearGradient(
-            colors: [.black.opacity(0.65), .clear],
+            colors: [.black.opacity(0.92), .black.opacity(0.55), .clear],
             startPoint: .top, endPoint: .bottom))
     }
 

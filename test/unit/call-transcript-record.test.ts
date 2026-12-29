@@ -76,7 +76,7 @@ test("core calls record core-side; the phone's incognito flag rides the start", 
 });
 
 test("no-avatar + Watching goes edge to edge, controls floating", () => {
-  assert.match(callView, /private var fullBleedCamera: Bool \{\s+stageHidden && call\.watchOn && inCall\s+\}/);
+  assert.match(callView, /private var fullBleedCamera: Bool \{\s+!caretakerBare && stageHidden && call\.watchOn && inCall\s+\}/);
   assert.match(callView, /WatchPreviewHost\(view: call\.watchPreviewView\)\s+\.frame\(maxWidth: \.infinity, maxHeight: \.infinity\)/);
   assert.match(callView, /\.ignoresSafeArea\(\)/);
   // The Watching promise and the way back float over it.

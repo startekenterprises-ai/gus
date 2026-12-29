@@ -103,6 +103,22 @@ struct CallView: View {
     /// normal GUS controls, caretaker persona start.
     let caretakerLocked: Bool
     let caretakerPermissive: Bool
+    /// Daily check-in context (v0.100.33, Glenn):
+    /// true only when Caretaker's Daily check-in
+    /// button (or the admin ask-in-Talk toggle)
+    /// opened this call — intake questions then
+    /// pop up one at a time over the avatar.
+    /// Plain Talk passes false: no interruption.
+    let caretakerCheckIn: Bool
+    /// Locked level = bare minimum (v0.100.33):
+    /// full avatar, Camera on/off, Front/back,
+    /// Mute, End. Nothing else to fiddle with.
+    private var caretakerBare: Bool {
+        caretakerLocked && !caretakerPermissive
+    }
+    @State private var checkInStep: Int? = nil
+    @State private var checkInAnswers: [String: String] = [:]
+    @State private var checkInNote = ""
     /// The wake-up's current step (v0.80.0): drives the
     /// overlay card at the bottom of this screen. Born at
     /// .wakeUp; meaningless (and unread) on an ordinary
@@ -208,7 +224,7 @@ struct CallView: View {
     /// the rest of the screen stacked under it; Glenn
     /// authorized the full bleed for the wow factor.
     private var fullBleedCamera: Bool {
-        stageHidden && call.watchOn && inCall
+        !caretakerBare && stageHidden && call.watchOn && inCall
     }
     /// The VRM stage's framing (v0.77.0): false = the
     /// headshot, true = the full body. A tap on the stage
@@ -541,11 +557,13 @@ struct CallView: View {
 
     init(autoStart: Bool = false, firstLaunch: Bool = false,
          caretakerLocked: Bool = false,
-         caretakerPermissive: Bool = false) {
+         caretakerPermissive: Bool = false,
+         caretakerCheckIn: Bool = false) {
         self.autoStart = autoStart
         self.firstLaunch = firstLaunch
         self.caretakerLocked = caretakerLocked
         self.caretakerPermissive = caretakerPermissive
+        self.caretakerCheckIn = caretakerCheckIn
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -614,6 +632,7 @@ struct CallView: View {
         v = withLibraryPickHandler(v)
         v = withShieldAlert(v)
         v = withPhoneControlsSheet(v)
+        v = withCheckInVoice(v)
         return v
     }
 
@@ -646,7 +665,7 @@ struct CallView: View {
                             .overlay { captureFlashRing(cornerRadius: 0) }
                             .accessibilityLabel("Your camera, full screen — avatar hidden")
                     }
-                    if avatarOnly {
+                    if avatarOnly && !caretakerBare {
                         avatarOnlyStage
                     } else {
                     callContent(topClearance: max(proxy.safeAreaInsets.top, 59) + 8)
@@ -663,6 +682,12 @@ struct CallView: View {
                         // own scheme stands.
                         .environment(\.colorScheme,
                                      fullBleedCamera ? .dark : colorScheme)
+                    }
+                    if caretakerBare {
+                        caretakerCaptionOverlay
+                    }
+                    if checkInStep != nil || !checkInNote.isEmpty {
+                        caretakerCheckInOverlay
                     }
                 }
                 // The container's negotiated top safe
@@ -710,6 +735,7 @@ struct CallView: View {
                 runFirstLaunchWakeUp()
             } else if autoStart && !didAutoStart {
                 didAutoStart = true
+                if caretakerCheckIn { checkInStep = 0 }
                 call.startCall()
             }
         })
@@ -908,12 +934,14 @@ struct CallView: View {
             // under the same clearance.
             if inCall {
                 topControlsRow(topClearance: topClearance)
+                if !caretakerBare {
                 // v0.100.16 (Glenn): see the board during
                 // the call — one slim pill, always in
                 // view while live. It dismisses this
                 // cover onto the board tab; the call
                 // keeps going under the movable mini bar.
                 seeBoardPill
+                }
             } else {
                 donePillRow(topClearance: topClearance)
             }
@@ -930,9 +958,13 @@ struct CallView: View {
                 Spacer(minLength: 0)
             }
 
+            if !caretakerBare || !inCall {
             statusBlock
+            }
 
-            if transcriptHidden && inCall {
+            if caretakerBare {
+                Spacer(minLength: 0)
+            } else if transcriptHidden && inCall {
                 transcriptHiddenRow
             } else {
                 transcriptPanel
@@ -1294,7 +1326,9 @@ struct CallView: View {
         // With no camera running there is nothing to
         // maximize, so the stage collapses to that
         // pill alone and the transcript takes the room.
-        if fullBleedCamera {
+        if caretakerBare {
+            stageSection
+        } else if fullBleedCamera {
             // The camera is the screen (v0.84.0, behind
             // this stack — see body): what floats here is
             // the Watching promise top-left, the Show
@@ -1412,7 +1446,7 @@ struct CallView: View {
         ZStack(alignment: .topTrailing) {
             personaFaceButton(side: stageSide)
                 .frame(maxWidth: .infinity)
-            if eyeReflectionActive {
+            if eyeReflectionActive && !caretakerBare {
                 eyeReflectionPair()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -1421,7 +1455,7 @@ struct CallView: View {
             // flip/both/eye/torch were half-covered by
             // the stage edge in Face and unreachable in
             // Full body. Mid-call controls never hide.
-            if call.watchOn {
+            if call.watchOn && !caretakerBare {
                 VStack {
                     Spacer()
                     HStack {
@@ -1454,7 +1488,7 @@ struct CallView: View {
         // Framing + pupil alignment (v0.92.0): always
         // reachable under the stage, never buried in
         // the collapsible bar (standing friction).
-        if !stageThumb && !controlBarExpanded {
+        if !caretakerBare && !stageThumb && !controlBarExpanded {
             framingPicker
             HStack(spacing: 16) {
                 Button {
@@ -1485,6 +1519,7 @@ struct CallView: View {
     }
 
     private var stageHeight: CGFloat {
+        if caretakerBare { return 430 }
         if stageThumb || controlBarExpanded { return 116 }
         // v0.92.8: transcript expanded — stage yields so
         // avatar eyes and the Vision dock stay on screen.
@@ -1592,6 +1627,7 @@ struct CallView: View {
     /// operator just asked for outrank the portrait, and
     /// collapsing the bar gives Gus his size back.
     private var stageSide: CGFloat {
+        if caretakerBare { return 380 }
         if stageThumb || controlBarExpanded { return 104 }
         if transcriptExpanded && inCall { return 176 }
         switch avatarFraming {
@@ -1614,7 +1650,7 @@ struct CallView: View {
         // v0.94.19: in avatar-only the avatar tap
         // toggles controls (the stage's own tap) — it
         // must not also cycle framing underneath.
-        guard !avatarOnly else { return }
+        guard !avatarOnly, !caretakerBare else { return }
         if stageThumb {
             stageThumb = false
             avatarFraming = "upper"
@@ -2343,7 +2379,9 @@ struct CallView: View {
     @ViewBuilder
     private var inCallSection: AnyView {
         return AnyView(Group {
-        if inCall {
+        if inCall && caretakerBare {
+            callDockRow
+        } else if inCall {
             // The collapsible control bar (v0.81.0) sits
             // above the composer: one thin bar holding
             // the mode line, the Watching controls, the
@@ -2473,7 +2511,9 @@ struct CallView: View {
     private func topControlsRow(topClearance: CGFloat) -> AnyView {
         return AnyView(Group {
         HStack(spacing: 4) {
-            speakerControl
+            if !caretakerBare {
+                speakerControl
+            }
 
             CallControlButton(
                 title: call.isMuted ? "Muted" : "Mute",
@@ -2827,6 +2867,131 @@ struct CallView: View {
         })
     }
 
+    // MARK: - Caretaker bare Talk + check-in popup (v0.100.33)
+
+    /// Plain caption overlay (accessibility): the
+    /// caretaker's spoken words as text, no toggle,
+    /// no transcript box in Locked Talk.
+    @ViewBuilder
+    private var caretakerCaptionOverlay: some View {
+        let caption = !call.liveReplyText.isEmpty
+            ? call.liveReplyText
+            : (call.turns.last?.replyText ?? "")
+        if !caption.isEmpty && checkInStep == nil {
+            VStack {
+                Spacer()
+                Text(caption)
+                    .font(.title3).fontWeight(.medium)
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(Color.black.opacity(0.7))
+                    .cornerRadius(16)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 120)
+                    .accessibilityLabel("Caretaker says: \(caption)")
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Intake questions over the avatar, one at a
+    /// time (Glenn): big answer buttons, or just
+    /// say yes / no / not yet out loud. Skip or
+    /// stop any time; answers save + post exactly
+    /// like the home check-in. No diagnosis.
+    @ViewBuilder
+    private var caretakerCheckInOverlay: some View {
+        VStack {
+            Spacer()
+            VStack(spacing: 12) {
+                if let step = checkInStep,
+                   step < CaretakerSettings.questions.count {
+                    let question = CaretakerSettings.questions[step]
+                    Text("Check-in \(step + 1) of \(CaretakerSettings.questions.count)")
+                        .font(.headline).foregroundColor(.secondary)
+                    Text(question.text)
+                        .font(.system(size: 28, weight: .bold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3).minimumScaleFactor(0.7)
+                    Text("Tap an answer, or just say it out loud.")
+                        .font(.subheadline).foregroundColor(.secondary)
+                    ForEach(question.options, id: \.self) { option in
+                        Button(option) { answerCheckIn(option) }
+                            .buttonStyle(.borderedProminent)
+                            .font(.system(size: 24, weight: .semibold))
+                            .frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    HStack(spacing: 16) {
+                        Button("Skip this one") { advanceCheckIn() }
+                        Button("Stop check-in") { checkInStep = nil }
+                    }
+                    .font(.system(size: 18, weight: .semibold))
+                } else if !checkInNote.isEmpty {
+                    Text(checkInNote)
+                        .font(.system(size: 22, weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(4).minimumScaleFactor(0.7)
+                    Button("Done") { checkInNote = "" }
+                        .buttonStyle(.borderedProminent)
+                        .font(.system(size: 22, weight: .semibold))
+                }
+            }
+            .padding(20)
+            .background(Color(.systemBackground).opacity(0.96))
+            .cornerRadius(20)
+            .shadow(radius: 12)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 118)
+        }
+    }
+
+    private func answerCheckIn(_ option: String) {
+        guard let step = checkInStep,
+              step < CaretakerSettings.questions.count else { return }
+        checkInAnswers[CaretakerSettings.questions[step].id] = option
+        advanceCheckIn()
+    }
+
+    private func advanceCheckIn() {
+        guard let step = checkInStep else { return }
+        if step + 1 < CaretakerSettings.questions.count {
+            checkInStep = step + 1
+        } else {
+            checkInStep = nil
+            let answers = checkInAnswers
+            let contact = answers["contact"] == "Yes please"
+            Task {
+                checkInNote = await CaretakerStore.record(
+                    answers: answers, contact: contact,
+                    label: "Check-in")
+            }
+        }
+    }
+
+    /// Voice answers: a finished spoken turn whose
+    /// words clearly match an option answers the
+    /// popup too — anything unclear changes nothing.
+    private func withCheckInVoice(_ c: AnyView) -> AnyView {
+        AnyView(c.onChange(of: call.turns.count) { _, _ in
+            guard let step = checkInStep,
+                  step < CaretakerSettings.questions.count,
+                  let spoken = call.turns.last?.transcript?
+                    .lowercased() else { return }
+            let options = CaretakerSettings.questions[step].options
+            let match = options.first {
+                spoken.contains($0.lowercased())
+            } ?? (spoken.contains("yes")
+                    ? options.first { $0.hasPrefix("Yes") } : nil)
+                ?? (spoken.contains("not yet")
+                    ? options.first { $0 == "Not yet" } : nil)
+                ?? ((spoken.contains("no") || spoken.contains("nope"))
+                    ? options.first { $0.hasPrefix("No") } : nil)
+            if let match { answerCheckIn(match) }
+        })
+    }
+
     private var startCallButton: some View {
         Button {
             call.startCall()
@@ -3058,7 +3223,7 @@ struct CallView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
-                            .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
+                            .onTapGesture(count: 2) { if !caretakerBare { avatarOnly = true; avatarOnlyControls = false } }
                             .onLongPressGesture { if !caretakerLocked { showPersonaPicker = true } }
                             // v0.100.15: in avatar full screen
                             // this clear layer must not eat
@@ -3084,7 +3249,7 @@ struct CallView: View {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { cycleStage() }
-                            .onTapGesture(count: 2) { avatarOnly = true; avatarOnlyControls = false }
+                            .onTapGesture(count: 2) { if !caretakerBare { avatarOnly = true; avatarOnlyControls = false } }
                             .onLongPressGesture { if !caretakerLocked { showPersonaPicker = true } }
                             // v0.100.15: in avatar full screen
                             // this clear layer must not eat

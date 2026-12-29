@@ -424,6 +424,13 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
     /// If the mic is denied or unavailable, the
     /// dictation sheet loop takes over and says why.
     func startCall(to persona: WatchPersona) {
+        // Breadcrumb (v0.100.33): reachability +
+        // phone-call state at tap time, so a
+        // blocked Watch call names its blocker.
+        // Reachable = phone app foreground OR
+        // minimized-but-running; WCSession wakes
+        // it for the exchange either way.
+        breadcrumb("call-start reachable=\(WCSession.default.isReachable) phoneCall=\(phoneCallActive)")
         callActive = true
         callPersona = persona
         errorLine = nil
@@ -614,6 +621,7 @@ final class WatchCommunicatorModel: NSObject, ObservableObject {
             fail("iPhone unreachable — open GUS on iPhone.")
             return
         }
+        breadcrumb("send-audio reachable=\(session.isReachable)")
         session.transferFile(url, metadata: [
             WatchLink.fileKindKey: WatchLink.utteranceAudioFileKind,
             WatchLink.exchangeIDKey: exchangeID,
