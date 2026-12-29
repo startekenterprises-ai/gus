@@ -15,10 +15,10 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 
 test("version 0.100.21 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.29"'));
+  assert.ok(read("package.json").includes('"version": "0.100.30"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.29;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 106;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.30;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 107;").length - 1, 8);
 });
 
 test("watch first screen: avatar + 3 buttons, no idle text", () => {

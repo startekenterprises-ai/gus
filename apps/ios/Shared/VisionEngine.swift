@@ -149,16 +149,30 @@ enum VisionSettings {
     }
 }
 
-/// Caretaker lock (v0.100.29, Glenn 2026-12-29): while
-/// Caretaker Mode is on, persona/voice/model/settings
-/// cannot be fiddled with — the ONLY in-mode option is
-/// Vision on/off. Shared keys so the caretaker surface
-/// (App) and the call engine (Shared) read one truth.
+/// Caretaker lock (v0.100.30, admin control
+/// v0.100.30, Glenn 2026-12-29): while Caretaker Mode
+/// is on, the admin-chosen control level decides how
+/// much the patient can fiddle with. Locked (default):
+/// basic Talk controls only. Permissive: vision modes
+/// too, still no persona/voice/model/settings. Full
+/// control: normal GUS controls, caretaker persona
+/// start. Shared keys so the caretaker surface (App)
+/// and the call engine (Shared) read one truth.
 /// Vision defaults ON so the caretaker can see in Talk;
 /// OFF means no camera frames reach the model.
 enum CaretakerLock {
     static let enabledKey = "gus.caretaker.enabled"
     static let visionKey = "gus.caretaker.visionEnabled"
+    static let controlLevelKey = "gus.caretaker.controlLevel"
+    /// "locked" | "permissive" | "full"; default locked.
+    static var controlLevel: String {
+        get {
+            UserDefaults.standard.string(forKey: controlLevelKey) ?? "locked"
+        }
+        set { UserDefaults.standard.set(newValue, forKey: controlLevelKey) }
+    }
+    static var isFullControl: Bool { controlLevel == "full" }
+    static var isPermissive: Bool { controlLevel == "permissive" }
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: enabledKey)
     }

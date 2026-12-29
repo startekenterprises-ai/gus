@@ -70,10 +70,10 @@ test("jaw, ears, tie read natural", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.29"'));
+  assert.ok(read("package.json").includes('"version": "0.100.30"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.29"'));
+    .includes('GUS_VERSION = "0.100.30"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.29;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.29"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.30;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.30"').length - 1, 2);
 });

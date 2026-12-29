@@ -1,5 +1,5 @@
 /**
- * v0.100.29: Caretaker full-avatar lock (Glenn 2026-12-29).
+ * v0.100.30: Caretaker full-avatar lock (Glenn 2026-12-29).
  * Persona/voice/model locked, full-screen avatar, the
  * ONLY in-mode option is Vision on/off; Talk call locked
  * too (no persona/voice/brain pickers, no Analyze Photo).
@@ -16,13 +16,13 @@ const session = read("apps/ios/Shared/CallSession.swift");
 const vision = read("apps/ios/Shared/VisionEngine.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("version 0.100.29 build 106 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.29"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.29"'));
+test("version 0.100.30 build 107 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.30"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.30"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.29;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 106;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.29"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.30;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 107;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.30"').length - 1, 2);
 });
 
 test("full-avatar surface, buttons overlay, no scroll", () => {
@@ -36,13 +36,14 @@ test("full-avatar surface, buttons overlay, no scroll", () => {
 });
 
 test("vision toggle is the only in-mode option, default on, persisted", () => {
-  assert.ok(caretaker.includes("visionToggle"));
-  assert.ok(caretaker.includes('"Vision on"'));
-  assert.ok(caretaker.includes("Vision off — I can't see you"));
+  // v0.100.30: toggle moved inside Talk as Camera on/off.
+  assert.ok(!caretaker.includes("visionToggle"));
+  assert.ok(call.includes('"Camera on"'));
+  assert.ok(call.includes("Camera off — I can't see you"));
   assert.ok(vision.includes('static let visionKey = "gus.caretaker.visionEnabled"'));
   assert.ok(vision.includes("object(forKey: visionKey) as? Bool ?? true"));
   // Off = camera never starts, manual tap included.
-  assert.ok(session.includes("CaretakerLock.isEnabled, !CaretakerLock.visionEnabled"));
+  assert.ok(session.includes("!CaretakerLock.isFullControl"));
   assert.ok(session.includes("Vision off — I can't see you"));
   // Auto-start in Talk follows the caretaker toggle.
   assert.ok(session.includes("CaretakerLock.visionEnabled"));
@@ -57,7 +58,7 @@ test("persona + voice forced on entry, prior restored on exit", () => {
 });
 
 test("Talk call locked: no persona/voice/brain pickers", () => {
-  assert.ok(caretaker.includes("CallView(autoStart: true, caretakerLocked: true)"));
+  assert.ok(caretaker.includes("caretakerLocked: !CaretakerLock.isFullControl"));
   assert.ok(call.includes("let caretakerLocked: Bool"));
   assert.ok(call.includes("if !caretakerLocked {"));
   assert.ok(call.includes("if !caretakerLocked { showPersonaPicker = true }"));
@@ -67,8 +68,8 @@ test("Talk call locked: no persona/voice/brain pickers", () => {
 });
 
 test("help words name the lock and vision option", () => {
-  assert.ok(help.includes("full-avatar lock v0.100.29"));
-  assert.ok(help.includes("only in-mode option being Vision on/off"));
+  assert.ok(help.includes("full-avatar lock v0.100.30"));
+  assert.ok(help.includes("Vision on/off lives inside Talk"));
   assert.ok(help.includes("restores the persona that was on before"));
 });
 

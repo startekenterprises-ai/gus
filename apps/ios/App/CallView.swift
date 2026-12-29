@@ -93,12 +93,16 @@ struct CallView: View {
     /// look at Balanced, ending on this same call screen
     /// already in conversation (see FirstLaunch.swift).
     let firstLaunch: Bool
-    /// Caretaker lock (v0.100.29, Glenn): Talk opened
-    /// from Caretaker Mode — persona, voice, brain and
-    /// settings cannot be fiddled with in the call; the
-    /// only option is Vision on/off (the caretaker
-    /// toggle, mirrored in the dock).
+    /// Caretaker lock (v0.100.30, admin control
+    /// v0.100.30, Glenn): Talk opened from Caretaker
+    /// Mode at Locked or Permissive level — persona,
+    /// voice, brain and settings cannot be fiddled
+    /// with; basic controls only (Camera on/off,
+    /// Front/back flip, Mute, End), Permissive adding
+    /// the vision modes. Full control passes false:
+    /// normal GUS controls, caretaker persona start.
     let caretakerLocked: Bool
+    let caretakerPermissive: Bool
     /// The wake-up's current step (v0.80.0): drives the
     /// overlay card at the bottom of this screen. Born at
     /// .wakeUp; meaningless (and unread) on an ordinary
@@ -534,10 +538,12 @@ struct CallView: View {
     @State private var showVoiceSwitcher = false
 
     init(autoStart: Bool = false, firstLaunch: Bool = false,
-         caretakerLocked: Bool = false) {
+         caretakerLocked: Bool = false,
+         caretakerPermissive: Bool = false) {
         self.autoStart = autoStart
         self.firstLaunch = firstLaunch
         self.caretakerLocked = caretakerLocked
+        self.caretakerPermissive = caretakerPermissive
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -2021,7 +2027,7 @@ struct CallView: View {
         return AnyView(Group {
         VStack(alignment: .leading, spacing: 8) {
             Button {
-                if !caretakerLocked {
+                if !caretakerLocked || caretakerPermissive {
                     withAnimation(.easeOut(duration: 0.2)) {
                         controlBarExpanded.toggle()
                     }
@@ -2061,6 +2067,12 @@ struct CallView: View {
                 ? "Call controls — tap to collapse"
                 : "Call controls — tap to expand")
 
+            if controlBarExpanded && caretakerLocked && caretakerPermissive {
+                // Permissive (v0.100.30): vision modes +
+                // quality only — still no persona, voice,
+                // brain, mode, or settings doors.
+                unifiedCallControlsMenu
+            }
             if controlBarExpanded && !caretakerLocked {
                 // Order is the fix (v0.83.0): through
                 // v0.82.0 the expanded bar stacked mode,
@@ -2753,14 +2765,17 @@ struct CallView: View {
     /// exception, and it asks first.
     private var callDockRow: AnyView {
         if caretakerLocked {
-            // The one in-mode option: Vision on/off,
-            // persisted to the caretaker toggle.
+            // Caretaker Talk basics (v0.100.30): Camera
+            // on/off + Front/back flip in the dock;
+            // Mute/End stay in the top capsule. The
+            // vision toggle lives here, inside Talk —
+            // not on the caretaker home surface.
             return AnyView(HStack(spacing: 8) {
                 CallControlButton(
                     title: CaretakerLock.visionEnabled
-                        ? "Vision on" : "Vision off — I can't see you",
+                        ? "Camera on" : "Camera off — I can't see you",
                     systemImage: CaretakerLock.visionEnabled
-                        ? "eye.fill" : "eye.slash.fill",
+                        ? "video.fill" : "video.slash.fill",
                     filled: call.watchOn,
                     fillColor: .accentColor
                 ) {
@@ -2768,6 +2783,18 @@ struct CallView: View {
                     CaretakerLock.visionEnabled = on
                     call.setWatch(on: on)
                 }
+                CallControlButton(
+                    title: call.watchMode == .back
+                        ? "Back camera" : "Front camera",
+                    systemImage: "arrow.triangle.2.circlepath.camera",
+                    filled: false,
+                    fillColor: .accentColor
+                ) {
+                    call.setWatchMode(
+                        call.watchMode == .front ? .back : .front)
+                }
+                .disabled(call.watchMode == .both || !call.watchOn)
+                .opacity(call.watchMode == .both || !call.watchOn ? 0.4 : 1)
             })
         }
         return AnyView(HStack(spacing: 8) {
