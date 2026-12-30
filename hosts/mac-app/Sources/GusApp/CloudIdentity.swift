@@ -195,6 +195,9 @@ struct CloudIdentityStatusView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+            if !compact {
+                MacCloudChatView()
+            }
             if let note {
                 Text(note)
                     .font(.caption)
@@ -205,5 +208,198 @@ struct CloudIdentityStatusView: View {
             }
         }
         .onAppear { status = CloudIdentityStore.load() }
+    }
+}
+
+/// Mac device-code linking + cloud chat history (v0.100.43).
+/// Start: POST /auth/device/start, show userCode, human
+/// approves at id.startekenterprises.com/device signed in
+/// with Google; poll claims device credential ONCE into
+/// Keychain (never UserDefaults). Chat: tenant+user scoped
+/// history from /api/chat/* — text-first, brain stays on
+/// this Mac, local-only chats never upload.
+enum MacCloudLink {
+    static let base = "https://id.startekenterprises.com"
+    static let deviceIdKey = "gus.cloudIdentity.deviceId"
+    static let credentialKeychain = "gus.cloudIdentity.deviceCredential"
+    static let jwtKeychain = "gus.cloudIdentity.jwt"
+
+    static func post(_ path: String, _ body: [String: Any],
+                     jwt: String? = nil) async -> [String: Any]? {
+        guard let url = URL(string: base + path),
+              let data = try? JSONSerialization.data(withJSONObject: body)
+        else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        if let jwt { req.setValue("Bearer " + jwt, forHTTPHeaderField: "authorization") }
+        req.httpBody = data
+        guard let (out, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let obj = (try? JSONSerialization.jsonObject(with: out)) as? [String: Any]
+        else { return nil }
+        return obj
+    }
+
+    static func get(_ path: String, jwt: String) async -> [String: Any]? {
+        guard let url = URL(string: base + path) else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue("Bearer " + jwt, forHTTPHeaderField: "authorization")
+        guard let (out, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let obj = (try? JSONSerialization.jsonObject(with: out)) as? [String: Any]
+        else { return nil }
+        return obj
+    }
+
+    static func freshJWT() async -> String? {
+        if let jwt = MacBoardKeychain.read(jwtKeychain), !jwt.isEmpty,
+           await get("/api/me", jwt: jwt) != nil { return jwt }
+        guard let deviceId = UserDefaults.standard.string(forKey: deviceIdKey),
+              let credential = MacBoardKeychain.read(credentialKeychain),
+              !credential.isEmpty,
+              let reply = await post("/auth/refresh",
+                  ["deviceId": deviceId, "deviceCredential": credential]),
+              let jwt = reply["jwt"] as? String
+        else { return nil }
+        MacBoardKeychain.write(jwtKeychain, jwt)
+        return jwt
+    }
+
+    static func storeClaim(_ reply: [String: Any]) {
+        if let deviceId = reply["deviceId"] as? String {
+            UserDefaults.standard.set(deviceId, forKey: deviceIdKey)
+        }
+        if let credential = reply["deviceCredential"] as? String {
+            MacBoardKeychain.write(credentialKeychain, credential)
+        }
+        if let jwt = reply["jwt"] as? String {
+            MacBoardKeychain.write(jwtKeychain, jwt)
+        }
+        let defaults = UserDefaults.standard
+        defaults.set("Linked Google account", forKey: CloudIdentityStore.emailKey)
+        if let role = reply["role"] as? String {
+            defaults.set(role, forKey: CloudIdentityStore.roleKey)
+        }
+        if let tenant = reply["tenantId"] as? String {
+            defaults.set(tenant, forKey: CloudIdentityStore.tenantKey)
+        }
+    }
+}
+
+struct MacCloudChatView: View {
+    @State private var userCode: String?
+    @State private var note: String?
+    @State private var lines: [String] = []
+    @State private var draft = ""
+    @State private var conversationId: String?
+    @State private var linking = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Link this Mac + cloud chat history")
+                .fontWeight(.semibold)
+            Text("One Google login everywhere. Link this Mac with a short code (approve at id.startekenterprises.com/device), then chat history syncs phone/Mac/web — text-first, photo thumbnails only, 5MB cap per space. Brain stays on this Mac; local-only chats never upload.")
+                .font(.caption).foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Button(linking ? "Waiting for approval…" : "Link this Mac") {
+                    Task { await link() }
+                }
+                .disabled(linking)
+                Button("Load cloud chat") { Task { await loadChat() } }
+            }
+            if let userCode {
+                Text("Enter this code at id.startekenterprises.com/device: \(userCode)")
+                    .font(.title3).fontWeight(.bold)
+            }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                Text(line).font(.callout)
+            }
+            HStack(spacing: 8) {
+                TextField("Message to cloud history", text: $draft)
+                Button("Send") { Task { await send() } }
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let note {
+                Text(note).font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func link() async {
+        linking = true
+        defer { linking = false }
+        guard let start = await MacCloudLink.post("/auth/device/start",
+                ["deviceName": Host.current().localizedName ?? "Mac"]),
+              let deviceCode = start["deviceCode"] as? String,
+              let code = start["userCode"] as? String
+        else { note = "Could not start linking — check connection."; return }
+        userCode = code
+        note = "Approve the code in your browser (same Google account). Waiting…"
+        for _ in 0..<100 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let reply = await MacCloudLink.post("/auth/device/poll",
+                    ["deviceCode": deviceCode]) else {
+                note = "Code expired or refused — tap Link this Mac again."
+                userCode = nil
+                return
+            }
+            if reply["status"] as? String == "approved" {
+                MacCloudLink.storeClaim(reply)
+                userCode = nil
+                note = "This Mac is linked. Role: \(reply["role"] as? String ?? "?"). Load cloud chat below."
+                await loadChat()
+                return
+            }
+        }
+        note = "Code expired — tap Link this Mac again."
+        userCode = nil
+    }
+
+    private func loadChat() async {
+        guard let jwt = await MacCloudLink.freshJWT() else {
+            note = "Not linked yet — link this Mac first."
+            return
+        }
+        guard let reply = await MacCloudLink.get("/api/chat/conversations", jwt: jwt),
+              let convs = reply["conversations"] as? [[String: Any]]
+        else { note = "Could not load cloud chat."; return }
+        guard let first = convs.first, let id = first["id"] as? String else {
+            lines = []
+            note = "No cloud conversations yet — send a message below to start one."
+            return
+        }
+        conversationId = id
+        guard let msgs = await MacCloudLink.get(
+                "/api/chat/conversations/\(id)/messages", jwt: jwt),
+              let rows = msgs["messages"] as? [[String: Any]]
+        else { note = "Could not load messages."; return }
+        lines = rows.map { "\($0["role"] as? String ?? "?"): \($0["text"] as? String ?? "")" }
+        note = "\(first["title"] as? String ?? "Conversation") · \(lines.count) messages · storage \(reply["storageBytes"] as? Int ?? 0) bytes"
+    }
+
+    private func send() async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let jwt = await MacCloudLink.freshJWT() else {
+            note = "Not linked yet — link this Mac first."
+            return
+        }
+        if conversationId == nil {
+            let created = await MacCloudLink.post("/api/chat/conversations",
+                ["title": "Mac chat"], jwt: jwt)
+            conversationId = created?["id"] as? String
+        }
+        guard let id = conversationId else { note = "Could not create conversation."; return }
+        let reply = await MacCloudLink.post(
+            "/api/chat/conversations/\(id)/messages",
+            ["role": "user", "text": text,
+             "clientId": "mac-" + UUID().uuidString], jwt: jwt)
+        if reply != nil {
+            draft = ""
+            await loadChat()
+        } else {
+            note = "Send refused — storage cap or connection. Nothing faked."
+        }
     }
 }

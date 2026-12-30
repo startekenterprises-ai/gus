@@ -24,12 +24,12 @@ import {
 const read = (p: string) => readFileSync(p, "utf8");
 
 test("version 0.100.21 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.42"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.42"'));
+  assert.ok(read("package.json").includes('"version": "0.100.43"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.43"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.42;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 119;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.42"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.43;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 120;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.43"').length - 1, 2);
 });
 
 test("gmail row is a real setup flow, not a gray label", () => {

@@ -1,5 +1,5 @@
 /**
- * v0.100.42/build 119: Caretaker lockdown check-in ->
+ * v0.100.43/build 119: Caretaker lockdown check-in ->
  * family cloud -> daughter sees Mom's check-in.
  * Backend contract (fixed, built in parallel):
  * POST https://id.startekenterprises.com/api/checkins
@@ -123,12 +123,12 @@ test("mac parity: same surface, honestly not linked, no fake list", () => {
   assert.ok(!macCloud.includes("/api/checkins"));
 });
 
-test("version 0.100.42 build 119 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.42"'));
+test("version 0.100.43 build 119 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.43"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.42"'));
+    .includes('GUS_VERSION = "0.100.43"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.42;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 119;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.42"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.43;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 120;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.43"').length - 1, 2);
 });
