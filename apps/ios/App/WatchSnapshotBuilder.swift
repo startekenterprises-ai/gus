@@ -61,6 +61,13 @@ final class WatchSnapshotBuilder: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: .gusBrainModeChanged, object: nil, queue: .main
         ) { [weak self] _ in self?.refreshNow() }
+        // Cloud identity follows the phone (v0.100.40
+        // prep): sign-in/out republishes role/tenant.
+        CloudIdentityStore.shared.objectWillChange
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.refreshNow() }
+            }
+            .store(in: &cancellables)
         WatchBridge.shared.personaPickHandler = { [weak self] personaID in
             if let starter = LocalBrain.starter(id: personaID) {
                 LocalBrain.customPrompt = starter.effectivePrompt
@@ -313,7 +320,10 @@ final class WatchSnapshotBuilder: ObservableObject {
             endeavorBlockers: endeavorBlockers,
             endeavorBlockerTotal: endeavorBlockerTotal,
             endeavorWaiting: endeavorWaiting,
-            endeavorWaitingTotal: endeavorWaitingTotal)
+            endeavorWaitingTotal: endeavorWaitingTotal,
+            // Role/tenant words only — never a credential.
+            cloudRole: CloudIdentityStore.shared.identity?.role,
+            cloudTenantId: CloudIdentityStore.shared.identity?.tenantId)
         WatchBridge.shared.publish(snapshot)
         // Imported-avatar portrait for the wrist
         // (v0.92.3): captured from the stage on this

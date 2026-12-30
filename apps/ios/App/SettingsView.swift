@@ -195,7 +195,7 @@ struct SettingsView: View {
                  keywords: "self test qa demo demos debug check health diagnostics record marketing presenter presentation sales pitch teleprompter automation morning brief calendar reminders tiktok clip"),
             Room(id: "general", title: "General",
                  symbol: "gearshape",
-                 keywords: "general sign out account restore reset about version build"),
+                 keywords: "general sign out account restore reset about version build google cloud identity tenant role jwt"),
         ]
     }
 
@@ -1171,6 +1171,19 @@ struct SettingsView: View {
                     Toggle("Show the Moves button on calls", isOn: $showMovesButton)
                 }
                 .modifier(ShelfFilter(show: roomMatches(query, "general moves button call avatar show hide")))
+
+                // v0.100.40 prep: cloud identity account —
+                // Google sign-in, role/tenant/email, and a
+                // cloud-only sign-out, separate from the
+                // core sign-out below (reversible).
+                Section {
+                    CloudIdentityView()
+                } header: {
+                    Text("Cloud account")
+                } footer: {
+                    Text("Google cloud identity (role + tenant) for hosted services. Separate from your core sign-in below; signing out here touches nothing local.")
+                }
+                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out")))
 
                 Section {
                     Button(role: .destructive) {

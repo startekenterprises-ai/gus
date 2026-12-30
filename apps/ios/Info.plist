@@ -71,6 +71,21 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Google cloud identity (v0.100.40 prep): the
+	     reversed iOS OAuth client id as URL scheme, the
+	     redirect ASWebAuthenticationSession returns on.
+	     Public client id, no secret anywhere. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.startekenterprises.gus.google-oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.721303561877-s8gv1fprbemrs92d8t3rs3bi2nnb0rgo</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

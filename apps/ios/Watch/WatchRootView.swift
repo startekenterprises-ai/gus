@@ -88,6 +88,12 @@ struct WatchRootView: View {
                     approvalsSection(snapshot, now: now, stale: stale)
                 }
 
+                if let role = snapshot.cloudRole {
+                    Text("Cloud: \(role)" + (snapshot.cloudTenantId.map { " · tenant \($0)" } ?? ""))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
                 endeavorSection(snapshot, stale: stale)
 
                 Divider()

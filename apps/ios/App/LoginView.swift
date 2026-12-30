@@ -3,9 +3,10 @@ import SwiftUI
 /// The sign-in screen: the same R1 identity as the Mac app,
 /// the same offers, no more — "Continue" for the no-login
 /// local provider, username + password when the install's
-/// active provider is local-password, and the hosted providers
-/// (Google / Apple / enterprise SSO) listed DISABLED with the
-/// seam's own reason, exactly as the Mac's login screen does.
+/// active provider is local-password, Google cloud identity
+/// ENABLED (v0.100.40 prep, CloudIdentity.swift — separate
+/// from the core sign-in), and Apple / enterprise SSO still
+/// listed DISABLED with the seam's own honest reason.
 ///
 /// First run also carries the connection: the core's address
 /// (the Mac's Tailscale name) and its panel token — transport,
@@ -144,15 +145,19 @@ struct LoginView: View {
         }
     }
 
-    /// The hosted seam, shown honestly — present so the shape
-    /// is visible, disabled because this build configures none
-    /// of it (the Mac login screen's words, kept).
+    /// The hosted seam, shown honestly: Google cloud
+    /// identity is live (role/tenant/email when signed in,
+    /// its own reversible sign-out); Apple and enterprise
+    /// SSO stay disabled because this build configures
+    /// neither.
     private var hostedProviders: some View {
         VStack(spacing: 6) {
             Divider()
                 .frame(maxWidth: 320)
                 .padding(.vertical, 4)
-            ForEach(["Google", "Apple", "Enterprise SSO"], id: \.self) { name in
+            CloudIdentityView()
+                .frame(maxWidth: 340, alignment: .leading)
+            ForEach(["Apple", "Enterprise SSO"], id: \.self) { name in
                 Button { } label: {
                     Text("Continue with \(name)")
                         .frame(maxWidth: 280)
@@ -160,7 +165,7 @@ struct LoginView: View {
                 .buttonStyle(.bordered)
                 .disabled(true)
             }
-            Text("Google, Apple, and SSO sign-in aren't configured in this build.")
+            Text("Apple and enterprise SSO sign-in aren't configured in this build.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

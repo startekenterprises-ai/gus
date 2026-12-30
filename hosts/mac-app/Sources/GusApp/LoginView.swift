@@ -10,10 +10,15 @@ import SwiftUI
 /// this build, no more: "Continue on this Mac" (no-login
 /// local — the machine is the lock, pre-selected by being the
 /// primary action), a local username/password (sign in, or —
-/// on first run — set one up and continue), and the hosted
-/// providers (Google / Apple / enterprise SSO) listed DISABLED
-/// with the seam's own plain reason: they aren't configured in
-/// this build. The screen says what it is, on its face: a
+/// on first run — set one up and continue), "Continue with
+/// Google" opening the live web login at
+/// id.startekenterprises.com in the browser (v0.100.40 prep —
+/// the web sign-in is real, linking that session to this Mac
+/// app is next; see CloudIdentity.swift), and Apple /
+/// enterprise SSO still listed DISABLED with the seam's own
+/// plain reason: they aren't configured in this build. The
+/// Google button never lifts this gate by itself. The screen
+/// says what it is, on its face: a
 /// launch screen, not a new security boundary — GUS still
 /// lives on this Mac, behind this Mac's own login, and the
 /// app→panel channel is untouched by it.
@@ -27,6 +32,10 @@ struct LoginView: View {
     private var provider: String { model.identitySession?.provider ?? "local" }
 
     var body: some View {
+        // Scrollable: the cloud-account block made this screen
+        // taller than a short window, and a clipped sign-in
+        // button is a lock-out, not a layout choice.
+        ScrollView {
         VStack(spacing: 14) {
             Image(nsImage: model.displayAvatarImage)
                 .resizable()
@@ -60,7 +69,8 @@ struct LoginView: View {
             }
         }
         .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        }
     }
 
     /// The no-login path, plus the first-run offer to set a
@@ -147,15 +157,19 @@ struct LoginView: View {
         }
     }
 
-    /// The hosted seam, shown honestly: present so the shape
-    /// is visible, disabled because this build configures none
-    /// of it — the same words the Settings identity pane uses.
+    /// The hosted seam, shown honestly: Google is live on the
+    /// web, so its button really opens that login in the
+    /// browser and shows this Mac's cloud-account status (the
+    /// shared CloudIdentity block — the same words the
+    /// Settings identity pane uses); Apple and enterprise SSO
+    /// stay disabled because this build configures neither.
     private var hostedProviders: some View {
         VStack(spacing: 6) {
             Divider()
                 .frame(maxWidth: 320)
                 .padding(.vertical, 4)
-            ForEach(["Google", "Apple", "Enterprise SSO"], id: \.self) { name in
+            CloudIdentityStatusView(compact: true)
+            ForEach(["Apple", "Enterprise SSO"], id: \.self) { name in
                 Button { } label: {
                     Text("Continue with \(name)")
                         .frame(maxWidth: 280)
@@ -164,7 +178,7 @@ struct LoginView: View {
                 .disabled(true)
                 .help("\(name) sign-in isn't configured in this build — the provider seam exists so the hosted edition can add it without another identity redesign.")
             }
-            Text("Google, Apple, and SSO sign-in aren't configured in this build.")
+            Text("Apple and SSO sign-in aren't configured in this build yet.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }

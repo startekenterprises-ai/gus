@@ -237,7 +237,10 @@ struct PanelDevice: Decodable, Identifiable {
 /// field: the record itself plus every provider's configured
 /// state. Never a credential: the local password's hash stays
 /// in the control plane's credentials file, and the hosted
-/// providers (Google/Apple/SSO) are seam stubs in this build.
+/// providers (Google/Apple/SSO) are seam stubs as LOCAL panel
+/// providers in this build — the live web Google login at
+/// id.startekenterprises.com is a separate surface (see
+/// CloudIdentity.swift) and does not change this record.
 /// v0.14.0: the Devices & identity settings pane renders it.
 struct PanelIdentity: Decodable, Equatable {
     var id: String

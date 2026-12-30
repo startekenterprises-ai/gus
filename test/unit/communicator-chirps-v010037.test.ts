@@ -30,10 +30,10 @@ test("chirps start/stop/test only, voice wins", () => {
   assert.ok(read("apps/ios/App/SettingsView.swift").includes("Media volume is separate from the crown"));
 });
 
-test("version 0.100.39 build 116 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.39"'));
+test("version 0.100.40 build 116 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.40"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.39;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 116;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.39"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 117;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.40"').length - 1, 2);
 });

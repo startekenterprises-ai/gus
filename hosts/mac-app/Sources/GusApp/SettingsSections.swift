@@ -1492,7 +1492,7 @@ struct SettingsDevicesView: View {
                     SettingsRow(title: "Provider · \(provider.kind)",
                                 value: provider.configured ? "Configured" : "Not configured")
                 }
-                Text("One identity for this install, minted once — every surface authenticates to it, and the devices below are its credentials. Google, Apple, and SSO are seam stubs in this build: listed so the shape is honest, configured nowhere, and the panel refuses them as the active provider.")
+                Text("One identity for this install, minted once — every surface authenticates to it, and the devices below are its credentials. Google sign-in is live on the web at id.startekenterprises.com (the Cloud account block below opens it in your browser; linking that session to this Mac app is next, and the local panel still refuses Google as its active provider). Apple and SSO are seam stubs in this build: listed so the shape is honest, configured nowhere.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 // The provider contracts are simple (verified
@@ -1559,6 +1559,16 @@ struct SettingsDevicesView: View {
                 Text("The identity hasn't loaded — an older panel may not serve it. Reload from General, or restart GUS from the menu bar.")
                     .foregroundColor(.secondary)
             }
+
+            // v0.100.40 prep: the cloud account beside the
+            // local identity it will one day link to — the
+            // shared block, so Settings and the login screen
+            // say the same thing about Google on a Mac. It
+            // renders even when the local identity hasn't
+            // loaded: the web login does not depend on the
+            // panel being up.
+            Divider()
+            CloudIdentityStatusView(compact: false)
 
             Divider()
             Text("Devices")

@@ -13,10 +13,13 @@ import WebKit
 ///
 /// Auth: a PER-USER Portal token the operator pastes here,
 /// held in this iPhone's Keychain (`gus.board.token`) — never
-/// baked into the app, never shown back, never logged. The
-/// slot is shaped for Google sign-in to replace the pasted
-/// token once the server wires OIDC. No token = connect state
-/// only, no board data. Tenant isolation is server-side: the
+/// baked into the app, never shown back, never logged.
+/// Google cloud identity (v0.100.40 prep) shows its
+/// role/tenant here and its JWT is ready for board, but the
+/// Portal does not accept that JWT server-side yet — board
+/// data still rides the pasted token, and the UI says so.
+/// No token = connect state only, no board data. Tenant
+/// isolation is server-side: the
 /// app sends no tenant id and shows only rows the server
 /// scopes to this credential.
 ///
@@ -747,6 +750,7 @@ struct BoardView: View {
     @AppStorage("gus.board.statsBanner") private var statsBanner = "full"
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
     @AppStorage("gus.defcon.level") private var defconLevel = 5
+    @ObservedObject private var cloud = CloudIdentityStore.shared
 
     private var blockers: [BoardRow] {
         rows.filter { $0.isBlockerish || ($0.priority ?? 9) <= 1 }
@@ -832,7 +836,7 @@ struct BoardView: View {
             Section {
                 Text("Connect your Endeavor board")
                     .font(.headline)
-                Text("Paste your personal Portal token. It lives in this iPhone's Keychain — never in the app, never shown back. Google sign-in replaces this once the server wires it. Until you connect, no board data is shown.")
+                Text("Paste your personal Portal token. It lives in this iPhone's Keychain — never in the app, never shown back. Google cloud identity is signed in separately (Login / Settings → Cloud account); its JWT is ready for board, but the Portal doesn't accept it yet, so this token still carries board data. Until you connect, no board data is shown.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 SecureField("Portal token", text: $tokenDraft)
@@ -845,6 +849,27 @@ struct BoardView: View {
                     Task { await load() }
                 }
                 .disabled(tokenDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            cloudBoardSection
+        }
+    }
+
+    /// Cloud identity vs board auth, said plainly
+    /// (v0.100.40 prep): role/tenant when signed in, JWT
+    /// ready for board, Portal JWT acceptance NOT yet
+    /// server-side — the pasted Portal token still carries
+    /// every board read and write. Never claim otherwise.
+    @ViewBuilder
+    private var cloudBoardSection: some View {
+        if let identity = cloud.identity {
+            Section("Cloud identity") {
+                Text(identity.summaryLine)
+                    .font(.footnote)
+                Text(cloud.hasCloudJWT
+                     ? "Board-via-JWT status: JWT ready for board, but the Portal doesn't accept it yet — board data above still uses your pasted Portal token."
+                     : "Board-via-JWT status: no cloud JWT stored yet, and the Portal doesn't accept one yet — board data still uses your pasted Portal token.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -930,6 +955,7 @@ struct BoardView: View {
             if let receiptText {
                 Section { Text(receiptText).font(.footnote).foregroundStyle(.secondary) }
             }
+            cloudBoardSection
             Section {
                 if let url = URL(string: BoardSettings.portalURL) {
                     Link(destination: url) {

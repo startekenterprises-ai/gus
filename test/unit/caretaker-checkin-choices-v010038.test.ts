@@ -64,10 +64,10 @@ test("portrait home: avatar upper, compact rounded rects", () => {
   assert.ok(caretaker.includes("no\n        // mid-word wrap") || caretaker.includes("mid-word wrap"));
 });
 
-test("version parity 0.100.39 build 116", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.39"'));
+test("version parity 0.100.40 build 116", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.40"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.39;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 116;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.39"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 117;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.40"').length - 1, 2);
 });

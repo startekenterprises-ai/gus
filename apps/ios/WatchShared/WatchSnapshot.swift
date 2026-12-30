@@ -178,6 +178,13 @@ struct WatchSnapshot: Codable, Sendable {
     let endeavorBlockerTotal: Int
     let endeavorWaiting: [WatchBoardItem]
     let endeavorWaitingTotal: Int
+    /// Cloud identity summary (v0.100.40 prep): role and
+    /// tenant words only, following the iPhone's Google
+    /// sign-in. No JWT, no device credential, no email
+    /// ever rides to the wrist. Nil when signed out or in
+    /// older snapshots.
+    let cloudRole: String?
+    let cloudTenantId: String?
 
     /// How many highlights ride a snapshot — a wrist shows
     /// a handful, not a history.
@@ -230,5 +237,7 @@ extension WatchSnapshot {
         endeavorBlockerTotal = try c.decodeIfPresent(Int.self, forKey: .endeavorBlockerTotal) ?? endeavorBlockers.count
         endeavorWaiting = try c.decodeIfPresent([WatchBoardItem].self, forKey: .endeavorWaiting) ?? []
         endeavorWaitingTotal = try c.decodeIfPresent(Int.self, forKey: .endeavorWaitingTotal) ?? endeavorWaiting.count
+        cloudRole = try c.decodeIfPresent(String.self, forKey: .cloudRole)
+        cloudTenantId = try c.decodeIfPresent(String.self, forKey: .cloudTenantId)
     }
 }
