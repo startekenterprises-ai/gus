@@ -1,5 +1,5 @@
 /**
- * v0.100.37 watch audio deep fix + imported avatar
+ * v0.100.38 watch audio deep fix + imported avatar
  * presentation (Glenn field .34: Speaking, crown
  * 100%, no voice; chirps faint; layered text;
  * imported face large/cropped).
@@ -59,10 +59,10 @@ test("imported avatar head+shoulders fit, sharp", () => {
   assert.ok(handler.includes("min(4, 0.97 / peak)"));
 });
 
-test("version 0.100.37 build 112 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.37"'));
+test("version 0.100.38 build 112 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.38"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 114;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 115;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
 });

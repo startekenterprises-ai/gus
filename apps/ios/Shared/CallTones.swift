@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Communicator chirps (v0.100.37, Glenn: a tad
+/// Communicator chirps (v0.100.38, Glenn: a tad
 /// TNG badge-like; original synthesized tones, no
 /// sample, same on iPhone, Watch, and Mac): open is
 /// a quick bright ascending double-chirp with pitch

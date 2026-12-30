@@ -68,10 +68,10 @@ test("three-vision recommended lineup kept", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.37"'));
+  assert.ok(read("package.json").includes('"version": "0.100.38"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.37"'));
+    .includes('GUS_VERSION = "0.100.38"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
 });

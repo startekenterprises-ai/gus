@@ -66,6 +66,21 @@ enum CaretakerSettings {
     /// is never interrupted; Daily check-in always
     /// carries its questions into the call.
     static let askInTalkKey = "gus.caretaker.askCheckInInTalk"
+    /// Admin check-in style (v0.100.38, Glenn):
+    /// "ask" (patient chooses Text or Voice each
+    /// time, default), "text" (locked text-only),
+    /// "voice" (locked voice call popups).
+    static let checkInModeKey = "gus.caretaker.checkInMode"
+    /// Read each check-in question aloud in the
+    /// caretaker voice (v0.100.38). Default on in
+    /// voice check-in; replay button always there.
+    static let readQuestionsKey = "gus.caretaker.readQuestionsAloud"
+    static var checkInMode: String {
+        UserDefaults.standard.string(forKey: checkInModeKey) ?? "ask"
+    }
+    static var readQuestionsAloud: Bool {
+        UserDefaults.standard.object(forKey: readQuestionsKey) as? Bool ?? true
+    }
     static let checkInsKey = "gus.caretaker.checkIns"
 
     static let privacyLine =
@@ -181,6 +196,20 @@ struct CaretakerCheckIn: Codable, Identifiable {
     var boardPosted: Bool
 }
 
+/// Which follow-ups a finished check-in earns
+/// (v0.100.38), shared by text and voice flows.
+enum CaretakerFollowUps {
+    static func kinds(answers: [String: String]) -> [String] {
+        var kinds: [String] = []
+        if answers["feeling"] == "Not great" { kinds.append("why") }
+        if answers["contact"] == "Yes please" { kinds.append("family") }
+        if answers["meds"] == "No" || answers["meds"] == "Not yet" {
+            kinds.append("meds")
+        }
+        return kinds
+    }
+}
+
 enum CaretakerStore {
     static func load() -> [CaretakerCheckIn] {
         guard let data = UserDefaults.standard.data(forKey: CaretakerSettings.checkInsKey),
@@ -205,9 +234,11 @@ enum CaretakerStore {
     /// shared by home flow and in-call popup so
     /// both land identically). Returns plain words.
     static func record(
-        answers: [String: String], contact: Bool, label: String
+        answers: [String: String], contact: Bool, label: String,
+        notes: [String] = []
     ) async -> String {
-        let summary = summary(answers: answers, wouldLikeContact: contact)
+        let summary = summary(answers: answers, wouldLikeContact: contact,
+                              notes: notes)
         var checkIn = CaretakerCheckIn(
             id: UUID().uuidString,
             at: ISO8601DateFormatter().string(from: Date()),
@@ -235,7 +266,8 @@ enum CaretakerStore {
         return note
     }
 
-    static func summary(answers: [String: String], wouldLikeContact: Bool) -> String {
+    static func summary(answers: [String: String], wouldLikeContact: Bool,
+                        notes: [String] = []) -> String {
         let parts = CaretakerSettings.questions.compactMap { q -> String? in
             guard let a = answers[q.id] else { return nil }
             return "\(q.text) \(a)."
@@ -243,6 +275,9 @@ enum CaretakerStore {
         var text = "Caretaker check-in: " + parts.joined(separator: " ")
         if wouldLikeContact {
             text += " Would like family contact today."
+        }
+        for note in notes where !note.isEmpty {
+            text += " " + note
         }
         return text
     }
@@ -268,6 +303,10 @@ struct CaretakerView: View {
     @State private var showPINEntry = false
     @State private var confirmFailsafe = false
     @State private var entertainmentItem: CaretakerSettings.EntertainmentItem?
+    @State private var followUps: [String] = []
+    @State private var followUpIndex = 0
+    @State private var followUpNotes: [String] = []
+    @State private var whyDraft = ""
 
     private var familyLabel: String {
         familyName.trimmingCharacters(in: .whitespaces).isEmpty
@@ -284,35 +323,56 @@ struct CaretakerView: View {
     // smallest iPhone and on iPad.
     var body: some View {
         GeometryReader { geo in
-            let compact = geo.size.height < 760
+            let portrait = geo.size.height > geo.size.width
+            let compact = geo.size.height < 760 || geo.size.width < 500
+            let avatarH = portrait ? geo.size.height * 0.30 : 0
             ZStack {
                 // Full-avatar mode (v0.100.30): the
                 // caretaker fills the screen; controls
                 // ride as a bottom overlay panel.
                 // v0.100.32 fit, never fill-crop: whole
                 // face visible with safe margin.
+                // Portrait (v0.100.38, Glenn iPhone
+                // shots): avatar owns the upper area,
+                // face visible above the buttons —
+                // never behind them. Landscape keeps
+                // the full-screen avatar that worked.
                 PersonaAvatarView(
                     face: .girl,
-                    side: min(geo.size.width, geo.size.height) * 0.92)
+                    side: portrait
+                        ? min(geo.size.width * 0.62,
+                              geo.size.height * 0.30)
+                        : min(geo.size.width, geo.size.height) * 0.92)
                     .frame(width: geo.size.width,
-                           height: geo.size.height)
+                           height: portrait ? avatarH : geo.size.height,
+                           alignment: .top)
+                    .frame(width: geo.size.width,
+                           height: geo.size.height,
+                           alignment: .top)
                     .accessibilityHidden(true)
                 Color.black.opacity(0.18)
                     .ignoresSafeArea()
-            VStack(spacing: compact ? 10 : 16) {
+            VStack(spacing: compact ? 8 : 16) {
+                if portrait {
+                    Color.clear.frame(height: avatarH)
+                }
                 Text("Hello, I'm your AI Caretaker.")
-                    .font(.system(size: compact ? 28 : 38, weight: .bold))
+                    .font(.system(size: compact ? 25 : 38, weight: .bold))
                     .foregroundColor(.white)
                     .shadow(radius: 6)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                if step == -2 {
+                if step == -3 {
+                    checkInChoice(compact: compact)
+                } else if step == -2 {
                     entertainmentMenu(compact: compact)
                 } else if step < 0 {
                     homeButtons(compact: compact)
                 } else if step < CaretakerSettings.questions.count {
                     checkInStep(compact: compact)
+                } else if followUpIndex < followUps.count {
+                    followUpStep(compact: compact)
                 } else {
                     doneStep(compact: compact)
                 }
@@ -327,7 +387,7 @@ struct CaretakerView: View {
                 }
                 Spacer(minLength: 0)
                 Text(CaretakerSettings.privacyLine)
-                    .font(.system(size: 14))
+                    .font(.system(size: compact ? 12 : 14))
                     .foregroundColor(.white.opacity(0.9))
                     .shadow(radius: 4)
                     .multilineTextAlignment(.center)
@@ -366,7 +426,8 @@ struct CaretakerView: View {
             CallView(autoStart: true,
                      caretakerLocked: !CaretakerLock.isFullControl,
                      caretakerPermissive: CaretakerLock.isPermissive,
-                     caretakerCheckIn: callCheckIn)
+                     caretakerCheckIn: callCheckIn,
+                     caretakerTalk: true)
         }
         .fullScreenCover(item: $entertainmentItem) { item in
             CaretakerWebPanel(item: item) { entertainmentItem = nil }
@@ -448,11 +509,16 @@ struct CaretakerView: View {
             }
             if CaretakerSettings.buttonEnabled("checkin") {
             bigButton("Daily check-in", symbol: "list.bullet.clipboard", compact: compact) {
-                // Questions ride into the voice call
-                // as popups over the avatar (v0.100.33),
-                // like a real caretaker asking.
-                callCheckIn = true
-                showCall = true
+                // Text-only or voice call (v0.100.38):
+                // family sets Ask / Text / Voice in
+                // Settings; Ask shows big choices here.
+                switch CaretakerSettings.checkInMode {
+                case "text": startTextCheckIn()
+                case "voice":
+                    callCheckIn = true
+                    showCall = true
+                default: step = -3
+                }
             }
             }
             if CaretakerSettings.buttonEnabled("talk") {
@@ -493,6 +559,132 @@ struct CaretakerView: View {
         }
     }
 
+    private func startTextCheckIn() {
+        answers = [:]; followUps = []; followUpIndex = 0
+        followUpNotes = []; whyDraft = ""; statusLine = ""
+        step = 0
+    }
+
+    /// Patient choice (v0.100.38): huge full-width
+    /// buttons, one decision, Back always there.
+    @ViewBuilder
+    private func checkInChoice(compact: Bool) -> some View {
+        Text("Daily check-in")
+            .font(.system(size: compact ? 28 : 36, weight: .bold))
+            .foregroundColor(.white).shadow(radius: 6)
+        Text("How would you like to check in?")
+            .font(.system(size: compact ? 22 : 28))
+            .foregroundColor(.white).shadow(radius: 6)
+            .multilineTextAlignment(.center)
+        choiceButton("Text check-in", symbol: "text.bubble.fill") {
+            startTextCheckIn()
+        }
+        choiceButton("Voice check-in", symbol: "waveform.circle.fill") {
+            step = -1
+            callCheckIn = true
+            showCall = true
+        }
+        Button("Back") { step = -1 }
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundColor(.white).shadow(radius: 4)
+            .frame(minHeight: 52)
+    }
+
+    private func choiceButton(_ title: String, symbol: String,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 30, weight: .bold))
+                .lineLimit(2).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 76)
+        }
+        .buttonStyle(.borderedProminent)
+    }
+
+    /// Follow-ups (v0.100.38): feeling not great ->
+    /// why; family yes -> call/text offer; meds no
+    /// -> gentle reminder. Notes save + board-post
+    /// with the check-in. No medical advice.
+    @ViewBuilder
+    private func followUpStep(compact: Bool) -> some View {
+        let kind = followUps[followUpIndex]
+        ScrollView {
+            VStack(spacing: 14) {
+                if kind == "why" {
+                    Text("I'm sorry you're not feeling great. Would you like to say why?")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.white).shadow(radius: 6)
+                        .multilineTextAlignment(.center)
+                    TextField("Type here, if you like", text: $whyDraft)
+                        .font(.system(size: 24))
+                        .padding(14)
+                        .background(Color.white.opacity(0.92))
+                        .cornerRadius(14)
+                    choiceButton("Save note", symbol: "checkmark.circle.fill") {
+                        let note = whyDraft.trimmingCharacters(in: .whitespaces)
+                        if !note.isEmpty {
+                            followUpNotes.append("Not feeling great because: \(note)")
+                        }
+                        advanceFollowUp()
+                    }
+                    Button("Skip") { advanceFollowUp() }
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(.white).shadow(radius: 4)
+                        .frame(minHeight: 52)
+                } else if kind == "family" {
+                    Text("Would you like me to try contacting \(familyLabel)?")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.white).shadow(radius: 6)
+                        .multilineTextAlignment(.center)
+                    choiceButton("Call \(familyLabel)", symbol: "video.fill") {
+                        followUpNotes.append("Asked to call \(familyLabel) from check-in.")
+                        openFamilyCall()
+                        advanceFollowUp()
+                    }
+                    choiceButton("Text \(familyLabel)", symbol: "message.fill") {
+                        followUpNotes.append("Asked to text \(familyLabel) from check-in.")
+                        openFamilyText()
+                        advanceFollowUp()
+                    }
+                    Button("Not now") { advanceFollowUp() }
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundColor(.white).shadow(radius: 4)
+                        .frame(minHeight: 52)
+                } else {
+                    Text("A gentle reminder about your medicines, when you're ready.")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.white).shadow(radius: 6)
+                        .multilineTextAlignment(.center)
+                    choiceButton("OK, thank you", symbol: "checkmark.circle.fill") {
+                        followUpNotes.append("Medicines not taken yet; gentle reminder shown.")
+                        advanceFollowUp()
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func advanceFollowUp() {
+        whyDraft = ""
+        followUpIndex += 1
+        if followUpIndex >= followUps.count {
+            finishTextCheckIn()
+        }
+    }
+
+    private func finishTextCheckIn() {
+        let contact = answers["contact"] == "Yes please"
+        let savedAnswers = answers
+        let notes = followUpNotes
+        step = CaretakerSettings.questions.count
+        Task {
+            statusLine = await CaretakerStore.record(
+                answers: savedAnswers, contact: contact,
+                label: "Check-in", notes: notes)
+        }
+    }
+
     @ViewBuilder
     private func entertainmentMenu(compact: Bool) -> some View {
         Text("Entertainment")
@@ -526,21 +718,28 @@ struct CaretakerView: View {
             .multilineTextAlignment(.center)
             .lineLimit(3)
             .minimumScaleFactor(0.7)
-        ForEach(question.options, id: \.self) { option in
-            bigButton(option, symbol: "hand.tap.fill", compact: compact) {
-                answers[question.id] = option
-                if step + 1 < CaretakerSettings.questions.count {
-                    step += 1
-                } else {
-                    let contact = answers["contact"] == "Yes please"
-                    step = CaretakerSettings.questions.count
-                    Task { await record(answers: answers, contact: contact,
-                                         label: "Check-in") }
+        ScrollView {
+            VStack(spacing: 14) {
+                ForEach(question.options, id: \.self) { option in
+                    choiceButton(option, symbol: "hand.tap.fill") {
+                        answers[question.id] = option
+                        if step + 1 < CaretakerSettings.questions.count {
+                            step += 1
+                        } else {
+                            followUps = CaretakerFollowUps.kinds(answers: answers)
+                            followUpIndex = 0
+                            step = CaretakerSettings.questions.count
+                            if followUps.isEmpty { finishTextCheckIn() }
+                        }
+                    }
                 }
             }
+            .padding(.vertical, 4)
         }
         Button("Stop check-in") { step = -1 }
-            .font(.system(size: 20))
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundColor(.white).shadow(radius: 4)
+            .frame(minHeight: 52)
     }
 
     @ViewBuilder
@@ -556,22 +755,34 @@ struct CaretakerView: View {
     private func bigButton(_ title: String, symbol: String,
                            subtitle: String? = nil, compact: Bool,
                            action: @escaping () -> Void) -> some View {
+        // Compact rounded rectangle, not a giant pill
+        // (v0.100.38 portrait fix): icon above words,
+        // font sized so long words fit whole — no
+        // mid-word wrap like "Entertainme/nt".
         Button(action: action) {
-            VStack(spacing: 2) {
-                Label(title, systemImage: symbol)
-                    .font(.system(size: compact ? 22 : 28, weight: .semibold))
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: compact ? 20 : 26, weight: .semibold))
+                Text(title)
+                    .font(.system(size: compact ? 19 : 27, weight: .semibold))
+                    .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.72)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: compact ? 14 : 17))
+                        .font(.system(size: compact ? 12 : 16))
+                        .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.75)
                 }
             }
+            .foregroundColor(.white)
+            .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: compact ? 62 : 82)
+            .background(Color.accentColor)
+            .cornerRadius(18)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.plain)
     }
 
     private func record(answers: [String: String], contact: Bool,
@@ -680,6 +891,8 @@ struct CaretakerSettingsSection: View {
     @AppStorage(CaretakerSettings.readAloudKey) private var readAloud = false
     @AppStorage(CaretakerLock.controlLevelKey) private var controlLevel = "locked"
     @AppStorage(CaretakerSettings.askInTalkKey) private var askInTalk = false
+    @AppStorage(CaretakerSettings.checkInModeKey) private var checkInMode = "ask"
+    @AppStorage(CaretakerSettings.readQuestionsKey) private var readQuestions = true
     @State private var deleted = false
     @State private var unlocked = false
     @State private var pinDraft = ""
@@ -750,8 +963,18 @@ struct CaretakerSettingsSection: View {
                     .keyboardType(.numberPad)
                 Text("With a board row set and the Endeavor board connected, each check-in posts its summary to that row for family to see, including a would-like-contact-today flag. Without it, check-ins stay on this device and the mode says so.")
                     .font(.caption).foregroundColor(.secondary)
+                Picker("Daily check-in style", selection: $checkInMode) {
+                    Text("Ask each time").tag("ask")
+                    Text("Text only").tag("text")
+                    Text("Voice only").tag("voice")
+                }
+                Text("Ask each time (default): Daily check-in offers big Text check-in / Voice check-in choices. Text only locks it to the tap-through questions on this screen; Voice only locks it to Talk with questions popping up over the avatar and read aloud. Inside Talk there is always a Start daily check-in button, so they can check in mid-conversation or again.")
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle("Read check-in questions aloud", isOn: $readQuestions)
+                Text("In voice check-in the AI Caretaker speaks each question in her voice, with a Hear it again button. On by default; family can turn it off here.")
+                    .font(.caption).foregroundColor(.secondary)
                 Toggle("Ask check-in questions during Talk", isOn: $askInTalk)
-                Text("Daily check-in always opens Talk with its questions popping up one at a time over the avatar — big Yes / No / Not yet buttons, or answer out loud; skip or stop any time. This toggle adds those questions to plain Talk too. Off (default), Talk is never interrupted. Answers save on this device and post to the family board row when set up, same as the home check-in. Locked Talk is bare minimum: full avatar, Camera on/off, Front/back, Mute, End — End returns here. Permissive adds board/captions/vision modes; Full control is normal GUS.")
+                Text("Voice check-in opens Talk with questions popping up one at a time over the avatar — big full-width answer buttons, or answer out loud; skip or stop any time. Follow-ups ask why when feeling not great, offer to call or text family when they would like contact, and gently remind about medicines not taken — notes save and post with the check-in, never medical advice. This toggle also starts those questions automatically in plain Talk; off (default), Talk is never interrupted, and the Start daily check-in button inside Talk is there whenever they want it. Answers save on this device and post to the family board row when set up; the end card says posted or saved-only in plain words. Patient board viewing beyond that post waits on family logins — not faked. Locked Talk is bare minimum: full avatar, Camera on/off, Front/back, Mute, End, plus Start daily check-in — End returns here. Permissive adds board/captions/vision modes; Full control is normal GUS.")
                     .font(.caption).foregroundColor(.secondary)
                 Toggle("Allow reading family texts aloud", isOn: $readAloud)
                 ForEach(CaretakerSettings.entertainment) { item in

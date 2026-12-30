@@ -110,6 +110,10 @@ struct CallView: View {
     /// pop up one at a time over the avatar.
     /// Plain Talk passes false: no interruption.
     let caretakerCheckIn: Bool
+    /// Opened from Caretaker Mode at any control
+    /// level (v0.100.38): carries the Start daily
+    /// check-in button inside Talk, Locked bare too.
+    let caretakerTalk: Bool
     /// Locked level = bare minimum (v0.100.33):
     /// full avatar, Camera on/off, Front/back,
     /// Mute, End. Nothing else to fiddle with.
@@ -119,6 +123,10 @@ struct CallView: View {
     @State private var checkInStep: Int? = nil
     @State private var checkInAnswers: [String: String] = [:]
     @State private var checkInNote = ""
+    @State private var checkInFollowUps: [String] = []
+    @State private var checkInFollowUpIndex = 0
+    @State private var checkInNotes: [String] = []
+    @State private var checkInWhyDraft = ""
     /// The wake-up's current step (v0.80.0): drives the
     /// overlay card at the bottom of this screen. Born at
     /// .wakeUp; meaningless (and unread) on an ordinary
@@ -558,12 +566,14 @@ struct CallView: View {
     init(autoStart: Bool = false, firstLaunch: Bool = false,
          caretakerLocked: Bool = false,
          caretakerPermissive: Bool = false,
-         caretakerCheckIn: Bool = false) {
+         caretakerCheckIn: Bool = false,
+         caretakerTalk: Bool = false) {
         self.autoStart = autoStart
         self.firstLaunch = firstLaunch
         self.caretakerLocked = caretakerLocked
         self.caretakerPermissive = caretakerPermissive
         self.caretakerCheckIn = caretakerCheckIn
+        self.caretakerTalk = caretakerTalk
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -686,8 +696,11 @@ struct CallView: View {
                     if caretakerBare {
                         caretakerCaptionOverlay
                     }
-                    if checkInStep != nil || !checkInNote.isEmpty {
+                    if checkInStep != nil || !checkInNote.isEmpty
+                        || checkInFollowUpIndex < checkInFollowUps.count {
                         caretakerCheckInOverlay
+                    } else if caretakerTalk {
+                        caretakerStartCheckInButton
                     }
                 }
                 // The container's negotiated top safe
@@ -735,7 +748,7 @@ struct CallView: View {
                 runFirstLaunchWakeUp()
             } else if autoStart && !didAutoStart {
                 didAutoStart = true
-                if caretakerCheckIn { checkInStep = 0 }
+                if caretakerCheckIn { startCaretakerCheckIn() }
                 call.startCall()
             }
         })
@@ -2877,7 +2890,8 @@ struct CallView: View {
         let caption = !call.liveReplyText.isEmpty
             ? call.liveReplyText
             : (call.turns.last?.replyText ?? "")
-        if !caption.isEmpty && checkInStep == nil {
+        if !caption.isEmpty && checkInStep == nil
+            && checkInFollowUpIndex >= checkInFollowUps.count {
             VStack {
                 Spacer()
                 Text(caption)
@@ -2896,55 +2910,258 @@ struct CallView: View {
         }
     }
 
+    /// Start daily check-in inside Talk (v0.100.38,
+    /// Glenn): small but clear, any time, again if
+    /// they want — Locked bare included. Hidden
+    /// while a check-in or its end card is up.
+    @ViewBuilder
+    private var caretakerStartCheckInButton: some View {
+        VStack {
+            HStack {
+                Spacer()
+                Button {
+                    startCaretakerCheckIn()
+                } label: {
+                    Label("Start daily check-in",
+                          systemImage: "list.bullet.clipboard")
+                        .font(.system(size: 19, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
+                }
+                .buttonStyle(.borderedProminent)
+                .shadow(radius: 8)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 96)
+    }
+
+    private var caretakerFamilyLabel: String {
+        let name = (UserDefaults.standard.string(
+            forKey: CaretakerSettings.familyNameKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "family" : name
+    }
+
+    private func startCaretakerCheckIn() {
+        checkInAnswers = [:]
+        checkInFollowUps = []
+        checkInFollowUpIndex = 0
+        checkInNotes = []
+        checkInWhyDraft = ""
+        checkInNote = ""
+        checkInStep = 0
+        speakCheckInQuestion()
+    }
+
+    /// Read the question aloud (v0.100.38): persona
+    /// voice, admin toggle default on; replay button
+    /// calls this directly and always speaks.
+    private func speakCheckInQuestion(replay: Bool = false) {
+        guard replay || CaretakerSettings.readQuestionsAloud else { return }
+        let line: String
+        if let step = checkInStep,
+           step < CaretakerSettings.questions.count {
+            line = CaretakerSettings.questions[step].text
+        } else if checkInFollowUpIndex < checkInFollowUps.count {
+            switch checkInFollowUps[checkInFollowUpIndex] {
+            case "why":
+                line = "I'm sorry you're not feeling great. Would you like to say why?"
+            case "family":
+                line = "Would you like me to try contacting \(caretakerFamilyLabel)?"
+            default:
+                line = "A gentle reminder about your medicines, when you're ready."
+            }
+        } else { return }
+        // Let the call settle on first open so the
+        // greeting and question do not talk over
+        // each other; replays speak right away.
+        let delay: UInt64 = replay ? 0 : 1_200_000_000
+        Task {
+            if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+            call.speakCaretakerLine(line)
+        }
+    }
+
     /// Intake questions over the avatar, one at a
-    /// time (Glenn): big answer buttons, or just
-    /// say yes / no / not yet out loud. Skip or
-    /// stop any time; answers save + post exactly
-    /// like the home check-in. No diagnosis.
+    /// time (Glenn): big full-width answer buttons
+    /// (min 64pt, huge type), or just say yes / no /
+    /// not yet out loud. Card scrolls inside itself
+    /// so landscape iPhone never pushes answers off
+    /// screen. Skip or stop any time; answers save
+    /// + post exactly like the home check-in, end
+    /// card says posted vs saved-only. No diagnosis.
     @ViewBuilder
     private var caretakerCheckInOverlay: some View {
-        VStack {
-            Spacer()
-            VStack(spacing: 12) {
-                if let step = checkInStep,
-                   step < CaretakerSettings.questions.count {
-                    let question = CaretakerSettings.questions[step]
-                    Text("Check-in \(step + 1) of \(CaretakerSettings.questions.count)")
-                        .font(.headline).foregroundColor(.secondary)
-                    Text(question.text)
-                        .font(.system(size: 28, weight: .bold))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(3).minimumScaleFactor(0.7)
-                    Text("Tap an answer, or just say it out loud.")
-                        .font(.subheadline).foregroundColor(.secondary)
-                    ForEach(question.options, id: \.self) { option in
-                        Button(option) { answerCheckIn(option) }
-                            .buttonStyle(.borderedProminent)
-                            .font(.system(size: 24, weight: .semibold))
-                            .frame(maxWidth: .infinity, minHeight: 56)
+        GeometryReader { geo in
+            VStack {
+                Spacer()
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if let step = checkInStep,
+                           step < CaretakerSettings.questions.count {
+                            let question = CaretakerSettings.questions[step]
+                            Text("Check-in \(step + 1) of \(CaretakerSettings.questions.count)")
+                                .font(.headline).foregroundColor(.secondary)
+                            Text(question.text)
+                                .font(.system(size: 30, weight: .bold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(3).minimumScaleFactor(0.7)
+                            Text("Tap an answer, or just say it out loud.")
+                                .font(.subheadline).foregroundColor(.secondary)
+                            ForEach(question.options, id: \.self) { option in
+                                checkInBigButton(option) {
+                                    answerCheckIn(option)
+                                }
+                            }
+                            checkInReplayAndStop
+                        } else if checkInFollowUpIndex < checkInFollowUps.count {
+                            checkInFollowUpContent
+                            checkInReplayAndStop
+                        } else if !checkInNote.isEmpty {
+                            Text(checkInNote)
+                                .font(.system(size: 24, weight: .semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(5).minimumScaleFactor(0.7)
+                            checkInBigButton("Done") { checkInNote = "" }
+                        }
                     }
-                    HStack(spacing: 16) {
-                        Button("Skip this one") { advanceCheckIn() }
-                        Button("Stop check-in") { checkInStep = nil }
-                    }
-                    .font(.system(size: 18, weight: .semibold))
-                } else if !checkInNote.isEmpty {
-                    Text(checkInNote)
-                        .font(.system(size: 22, weight: .semibold))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4).minimumScaleFactor(0.7)
-                    Button("Done") { checkInNote = "" }
-                        .buttonStyle(.borderedProminent)
-                        .font(.system(size: 22, weight: .semibold))
+                    .padding(20)
                 }
+                .frame(maxWidth: 560,
+                       maxHeight: max(240, geo.size.height * 0.72))
+                .background(Color(.systemBackground).opacity(0.97))
+                .cornerRadius(20)
+                .shadow(radius: 12)
+                .padding(.horizontal, 16)
+                .padding(.bottom, geo.size.height < 500 ? 84 : 118)
             }
-            .padding(20)
-            .background(Color(.systemBackground).opacity(0.96))
-            .cornerRadius(20)
-            .shadow(radius: 12)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 118)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+    }
+
+    private func checkInBigButton(_ title: String,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 27, weight: .bold))
+                .lineLimit(2).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 64)
+        }
+        .buttonStyle(.borderedProminent)
+    }
+
+    @ViewBuilder
+    private var checkInReplayAndStop: some View {
+        HStack(spacing: 20) {
+            Button("Hear it again") {
+                speakCheckInQuestion(replay: true)
+            }
+            if checkInStep != nil {
+                Button("Skip this one") { advanceCheckIn() }
+            }
+            Button("Stop check-in") { stopCaretakerCheckIn() }
+        }
+        .font(.system(size: 19, weight: .semibold))
+        .frame(minHeight: 48)
+    }
+
+    /// Follow-ups (v0.100.38): why / family contact
+    /// offer / gentle meds reminder. Notes save +
+    /// board-post with the check-in.
+    @ViewBuilder
+    private var checkInFollowUpContent: some View {
+        let kind = checkInFollowUps[checkInFollowUpIndex]
+        if kind == "why" {
+            Text("I'm sorry you're not feeling great. Would you like to say why?")
+                .font(.system(size: 28, weight: .bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(4).minimumScaleFactor(0.7)
+            Text("Say it out loud, or type it here.")
+                .font(.subheadline).foregroundColor(.secondary)
+            TextField("Type here, if you like", text: $checkInWhyDraft)
+                .font(.system(size: 24))
+                .padding(14)
+                .background(Color.secondary.opacity(0.12))
+                .cornerRadius(14)
+            checkInBigButton("Save note") {
+                let note = checkInWhyDraft
+                    .trimmingCharacters(in: .whitespaces)
+                if !note.isEmpty {
+                    checkInNotes.append("Not feeling great because: \(note)")
+                }
+                advanceCheckInFollowUp()
+            }
+            Button("Skip") { advanceCheckInFollowUp() }
+                .font(.system(size: 20, weight: .semibold))
+                .frame(minHeight: 48)
+        } else if kind == "family" {
+            Text("Would you like me to try contacting \(caretakerFamilyLabel)?")
+                .font(.system(size: 28, weight: .bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(4).minimumScaleFactor(0.7)
+            checkInBigButton("Call \(caretakerFamilyLabel)") {
+                checkInNotes.append(
+                    "Asked to call \(caretakerFamilyLabel) from check-in.")
+                openCaretakerFamilyCall()
+                advanceCheckInFollowUp()
+            }
+            checkInBigButton("Text \(caretakerFamilyLabel)") {
+                checkInNotes.append(
+                    "Asked to text \(caretakerFamilyLabel) from check-in.")
+                openCaretakerFamilyText()
+                advanceCheckInFollowUp()
+            }
+            Button("Not now") { advanceCheckInFollowUp() }
+                .font(.system(size: 20, weight: .semibold))
+                .frame(minHeight: 48)
+        } else {
+            Text("A gentle reminder about your medicines, when you're ready.")
+                .font(.system(size: 28, weight: .bold))
+                .multilineTextAlignment(.center)
+                .lineLimit(4).minimumScaleFactor(0.7)
+            checkInBigButton("OK, thank you") {
+                checkInNotes.append(
+                    "Medicines not taken yet; gentle reminder shown.")
+                advanceCheckInFollowUp()
+            }
+        }
+    }
+
+    private func openCaretakerFamilyCall() {
+        let ft = (UserDefaults.standard.string(
+            forKey: CaretakerSettings.familyFaceTimeKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        let ph = (UserDefaults.standard.string(
+            forKey: CaretakerSettings.familyPhoneKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        let target = !ft.isEmpty ? "facetime://\(ft)"
+            : "tel:\(ph.filter { $0.isNumber || $0 == "+" })"
+        if let url = URL(string: target) {
+            UIApplication.shared.open(url) { _ in }
+        }
+    }
+
+    private func openCaretakerFamilyText() {
+        let ph = (UserDefaults.standard.string(
+            forKey: CaretakerSettings.familyPhoneKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !ph.isEmpty else { return }
+        let body = "Hi, this is me on my Caretaker iPad. Could you say hi today?"
+        let encoded = body.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed) ?? body
+        if let url = URL(string:
+            "sms:\(ph.filter { $0.isNumber || $0 == "+" })&body=\(encoded)") {
+            UIApplication.shared.open(url) { _ in }
+        }
+    }
+
+    private func stopCaretakerCheckIn() {
+        checkInStep = nil
+        checkInFollowUps = []
+        checkInFollowUpIndex = 0
     }
 
     private func answerCheckIn(_ option: String) {
@@ -2958,15 +3175,45 @@ struct CallView: View {
         guard let step = checkInStep else { return }
         if step + 1 < CaretakerSettings.questions.count {
             checkInStep = step + 1
+            speakCheckInQuestion()
         } else {
             checkInStep = nil
-            let answers = checkInAnswers
-            let contact = answers["contact"] == "Yes please"
-            Task {
-                checkInNote = await CaretakerStore.record(
-                    answers: answers, contact: contact,
-                    label: "Check-in")
+            checkInFollowUps = CaretakerFollowUps.kinds(
+                answers: checkInAnswers)
+            checkInFollowUpIndex = 0
+            if checkInFollowUps.isEmpty {
+                finishCaretakerCheckIn()
+            } else {
+                speakCheckInQuestion()
             }
+        }
+    }
+
+    private func advanceCheckInFollowUp() {
+        checkInWhyDraft = ""
+        checkInFollowUpIndex += 1
+        if checkInFollowUpIndex >= checkInFollowUps.count {
+            finishCaretakerCheckIn()
+        } else {
+            speakCheckInQuestion()
+        }
+    }
+
+    /// Save + board-post; end card carries the plain
+    /// posted vs saved-only status (board row +
+    /// connected = posted; otherwise honest words).
+    /// Patient board viewing beyond the post waits
+    /// on family logins — never faked here.
+    private func finishCaretakerCheckIn() {
+        let answers = checkInAnswers
+        let notes = checkInNotes
+        let contact = answers["contact"] == "Yes please"
+        checkInFollowUps = []
+        checkInFollowUpIndex = 0
+        Task {
+            checkInNote = await CaretakerStore.record(
+                answers: answers, contact: contact,
+                label: "Check-in", notes: notes)
         }
     }
 
@@ -2975,6 +3222,18 @@ struct CallView: View {
     /// popup too — anything unclear changes nothing.
     private func withCheckInVoice(_ c: AnyView) -> AnyView {
         AnyView(c.onChange(of: call.turns.count) { _, _ in
+            // Why follow-up: a finished spoken turn is
+            // the note, saved as said (v0.100.38).
+            if checkInStep == nil,
+               checkInFollowUpIndex < checkInFollowUps.count,
+               checkInFollowUps[checkInFollowUpIndex] == "why",
+               let spoken = call.turns.last?.transcript?
+                   .trimmingCharacters(in: .whitespacesAndNewlines),
+               !spoken.isEmpty {
+                checkInNotes.append("Not feeling great because: \(spoken)")
+                advanceCheckInFollowUp()
+                return
+            }
             guard let step = checkInStep,
                   step < CaretakerSettings.questions.count,
                   let spoken = call.turns.last?.transcript?

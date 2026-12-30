@@ -1,5 +1,5 @@
 /**
- * v0.100.37 communicator chirps (Glenn: Watch media
+ * v0.100.38 communicator chirps (Glenn: Watch media
  * volume separate, voice audible; chirps a tad
  * TNG badge-like). Original synthesized tones.
  */
@@ -30,10 +30,10 @@ test("chirps start/stop/test only, voice wins", () => {
   assert.ok(read("apps/ios/App/SettingsView.swift").includes("Media volume is separate from the crown"));
 });
 
-test("version 0.100.37 build 114 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.37"'));
+test("version 0.100.38 build 115 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.38"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 114;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 115;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
 });

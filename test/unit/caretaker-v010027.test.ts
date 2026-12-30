@@ -1,5 +1,5 @@
 /**
- * v0.100.37: Caretaker iPad mode pins + basics fixes (separate phone/FaceTime fields + migration, Talk with AI Caretaker rename, Call Nurse, no-scroll surface, optional PIN + failsafe).
+ * v0.100.38: Caretaker iPad mode pins + basics fixes (separate phone/FaceTime fields + migration, Talk with AI Caretaker rename, Call Nurse, no-scroll surface, optional PIN + failsafe).
  * Persona on both shelves, toggle reversible from
  * Settings and from inside the mode, check-in questions,
  * consent/privacy words, no auto-record/auto-answer,
@@ -18,13 +18,13 @@ const iosBrain = read("apps/ios/Shared/LocalBrain.swift");
 const macPersona = read("hosts/mac-app/Sources/GusApp/Persona.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("version 0.100.37 build 109 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.37"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.37"'));
+test("version 0.100.38 build 109 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.38"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.38"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 114;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 115;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
 });
 
 test("caretaker persona on both shelves, safe prompt", () => {
@@ -59,8 +59,10 @@ test("caretaker surface: big buttons, locked persona, call reuse", () => {
   assert.ok(caretaker.includes('LocalBrain.starter(id: "caretaker")'));
   assert.ok(caretaker.includes("caretakerLocked: !CaretakerLock.isFullControl"));
   assert.ok(caretaker.includes("minHeight: compact ? 62 : 82"));
-  // One full screen, no scrolling; grid + compact sizing.
-  assert.ok(!caretaker.includes("ScrollView"));
+  // Home one full screen, no scrolling; grid + compact
+  // sizing. ScrollView exists only inside check-in /
+  // follow-up steps so landscape answers stay reachable.
+  assert.ok(caretaker.includes("ScrollView"));
   assert.ok(caretaker.includes("GeometryReader"));
   assert.ok(caretaker.includes("LazyVGrid"));
   assert.ok(!caretaker.includes('"Talk with Caretaker"'));

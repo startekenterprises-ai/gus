@@ -4447,6 +4447,15 @@ final class CallSession: NSObject, ObservableObject {
         }
     }
 
+    /// Caretaker check-in line (v0.100.38): speak one
+    /// question/prompt in the persona voice through
+    /// the same door as replies, so captions, echo
+    /// guard, and voice choice all stay one truth.
+    func speakCaretakerLine(_ text: String) {
+        liveReplyText = ""
+        Task { await speakText(text) }
+    }
+
     /// Speak one text segment through the resolved engine and
     /// wait for it to finish (or be cut) — shared by the core
     /// playback loop and the on-device sentence pump.

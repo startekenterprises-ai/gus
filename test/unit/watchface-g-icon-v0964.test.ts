@@ -17,10 +17,10 @@ const sha = (p: string) =>
     .digest("hex");
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.37"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.37"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.37;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.37"').length - 1, 2);
+  assert.ok(read("package.json").includes('"version": "0.100.38"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.38"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
 });
 
 test("watch face G: both copies are the zoomed-master art, hash pinned", () => {
