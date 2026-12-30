@@ -230,12 +230,12 @@ test("library save, cancel restore, export retained", () => {
 
 test("version 0.100.21 in every spot", () => {
   assert.ok(read("package.json")
-    .includes('"version": "0.100.43"'));
+    .includes('"version": "0.100.44"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.43"'));
+    .includes('GUS_VERSION = "0.100.44"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal(
-    pbx.split("MARKETING_VERSION = 0.100.43;").length - 1, 8);
+    pbx.split("MARKETING_VERSION = 0.100.44;").length - 1, 8);
   assert.equal(
-    read("site-facts.json").split('"0.100.43"').length - 1, 2);
+    read("site-facts.json").split('"0.100.44"').length - 1, 2);
 });

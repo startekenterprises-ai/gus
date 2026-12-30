@@ -27,14 +27,14 @@ const sections = () =>
 const upgrade = () => read("hosts/mac-app/Sources/GusApp/SelfUpgrade.swift");
 
 test("version 0.100.21 build 87 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.43"'));
+  assert.ok(read("package.json").includes('"version": "0.100.44"'));
   assert.ok(
-    read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.43"'),
+    read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.44"'),
   );
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.43;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 120;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.43"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.44;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 121;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.44"').length - 1, 2);
 });
 
 test("board main pane defaults to full Portal web view, glance is side panel", () => {

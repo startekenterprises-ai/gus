@@ -59,10 +59,10 @@ test("imported avatar head+shoulders fit, sharp", () => {
   assert.ok(handler.includes("min(4, 0.97 / peak)"));
 });
 
-test("version 0.100.43 build 112 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.43"'));
+test("version 0.100.44 build 112 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.44"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.43;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 120;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.43"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.44;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 121;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.44"').length - 1, 2);
 });

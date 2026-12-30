@@ -776,7 +776,6 @@ struct CloudIdentityView: View {
         }
         .task { await cloud.refreshMe() }
     }
-}
 
     /// Mom's iPad: paste the one-time device ID +
     /// credential the family admin minted on the family
@@ -807,6 +806,7 @@ struct CloudIdentityView: View {
                       || pairCredential.isEmpty)
         }
     }
+}
 
 /// Family check-ins (v0.100.42): Settings → Cloud
 /// account. The daughter signed in as the family account
