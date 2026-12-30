@@ -53,6 +53,7 @@ test("shipped order: Santa sits at index 1 on both platforms", () => {
     "dog-companion",
     "devil",
     "caretaker",
+    "personal-trainer",
   ]);
   assert.equal(iosIds[1], "santa");
   const macIds = [...macPersona.matchAll(/id: "([^"]+)"/g)]

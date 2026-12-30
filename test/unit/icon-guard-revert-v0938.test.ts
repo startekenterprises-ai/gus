@@ -40,10 +40,10 @@ test("icon art is the v0.93.5 brushed champagne master", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.38"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.38/);
-  assert.equal((read("site-facts.json").match(/0\.100\.38/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.39"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.39/);
+  assert.equal((read("site-facts.json").match(/0\.100\.39/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.38/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.39/g) ?? []).length, 8);
 });

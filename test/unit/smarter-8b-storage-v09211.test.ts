@@ -159,7 +159,7 @@ test("watch avatar: centered both axes, portraits too, no stretch at capture", (
   // the same framed fill.
   assert.ok(watch.includes("Image(uiImage: image)"));
   assert.ok(watch.includes("Image(persona.faceImageName)"));
-  assert.equal((watch.match(/aspectRatio\(contentMode: \.fill\)/g) ?? []).length, 3); // board + imported avatar fill v0.100.38
+  assert.equal((watch.match(/aspectRatio\(contentMode: \.fill\)/g) ?? []).length, 3); // board + imported avatar fill v0.100.39
   // Phone capture: centered aspect-fill crop, not a stretch.
   assert.ok(avatarStore.includes("cropSide")); // .36 square crop
   assert.ok(avatarStore.includes("cropping(to: pixelRect)"));
@@ -205,10 +205,10 @@ test("watch icon: 41/45/49mm home sizes present, icon named, build gate loud", (
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.38"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.38/);
-  assert.equal((read("site-facts.json").match(/0\.100\.38/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.39"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.39/);
+  assert.equal((read("site-facts.json").match(/0\.100\.39/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.38/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.39/g) ?? []).length, 8);
 });

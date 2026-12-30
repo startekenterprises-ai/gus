@@ -1,5 +1,5 @@
 /**
- * v0.100.38 watch voice/chirp/avatar (Glenn .35:
+ * v0.100.39 watch voice/chirp/avatar (Glenn .35:
  * tones during Speaking, bleeps then no words,
  * avatar small hooded crop).
  */
@@ -42,10 +42,10 @@ test("avatar square head+shoulders crop, fill width", () => {
   assert.ok(view.includes("aspectRatio(contentMode: .fill)"));
 });
 
-test("version 0.100.38 build 113 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.38"'));
+test("version 0.100.39 build 113 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.39"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 115;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.39;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 116;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.39"').length - 1, 2);
 });

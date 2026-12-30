@@ -1,5 +1,5 @@
 /**
- * v0.100.38 (Glenn 2026-12-29 screenshots): Locked
+ * v0.100.39 (Glenn 2026-12-29 screenshots): Locked
  * caretaker Talk bare minimum, in-call check-in
  * popups, Watch voice-call restore, no layered text.
  */
@@ -55,12 +55,12 @@ test("watch single solid status card, no layered text", () => {
   assert.ok(watchView.includes(".lineLimit(3)"));
 });
 
-test("version parity 0.100.38 build 111", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.38"'));
+test("version parity 0.100.39 build 111", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.39"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.38;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 115;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.38"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.39;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 116;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.39"').length - 1, 2);
 });
 
 test("watch handler key has no undefined entry (archive fix .34)", () => {
