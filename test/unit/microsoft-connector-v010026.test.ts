@@ -17,13 +17,13 @@ import { NATIVE_TOOLS } from "../../packages/control-plane/src/providers.js";
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const TOOLS = Object.keys(MICROSOFT_TOOL_CLASSES);
 
-test("version parity (0.100.41 build 104; connector shipped 0.100.41)", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.41"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.41"'));
+test("version parity (0.100.42 build 104; connector shipped 0.100.42)", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.42"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.42"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.41"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.42;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 119;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.42"').length - 1, 2);
 });
 
 test("tool catalog parity: both catalogs carry every microsoft tool", () => {

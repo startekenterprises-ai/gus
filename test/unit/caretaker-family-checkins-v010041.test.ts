@@ -1,5 +1,5 @@
 /**
- * v0.100.41/build 118: Caretaker lockdown check-in ->
+ * v0.100.42/build 119: Caretaker lockdown check-in ->
  * family cloud -> daughter sees Mom's check-in.
  * Backend contract (fixed, built in parallel):
  * POST https://id.startekenterprises.com/api/checkins
@@ -77,7 +77,7 @@ test("record: local first, cloud + board, never blocks", () => {
   for (const words of [
     "saved on this iPad.",
     "Posted to the family cloud, so family signed in with Google can see it.",
-    "Not signed in with Google on this iPad, so it was not posted to the family cloud — saved only here.",
+    "This iPad is not paired/signed in, so it was not posted to the family cloud — saved only here.",
     "The family cloud did not answer, so family can't see it there yet — saved only here for now.",
     "Also posted to the family board row.",
     "The family board row did not answer, so it was not posted there yet.",
@@ -104,7 +104,7 @@ test("settings: family check-ins list, refresh, 403 plain words", () => {
     "This Google account can't see family check-ins."));
   assert.ok(cloud.includes("(customer_admin)"));
   assert.ok(cloud.includes(
-    "No family check-ins yet. When Mom checks in on her Caretaker iPad signed in with Google, it will show here."));
+    "No family check-ins yet. When Mom checks in on her paired Caretaker iPad, it will show here."));
   assert.ok(cloud.includes("Would like family contact today"));
   assert.ok(cloud.includes(
     "Synthetic/demo check-ins only — no real health data."));
@@ -123,12 +123,12 @@ test("mac parity: same surface, honestly not linked, no fake list", () => {
   assert.ok(!macCloud.includes("/api/checkins"));
 });
 
-test("version 0.100.41 build 118 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.41"'));
+test("version 0.100.42 build 119 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.42"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.41"'));
+    .includes('GUS_VERSION = "0.100.42"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.41"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.42;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 119;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.42"').length - 1, 2);
 });

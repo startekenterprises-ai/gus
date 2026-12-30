@@ -26,7 +26,7 @@ import UIKit
 /// server-side yet, so board data still rides the pasted
 /// Portal token; the UI says "JWT ready for board", never
 /// that board-via-JWT works. Caretaker check-ins DO ride
-/// this JWT to the identity service (v0.100.41):
+/// this JWT to the identity service (v0.100.42):
 /// POST /api/checkins from the patient's signed-in device,
 /// GET /api/checkins for the family account
 /// (customer_admin sees the tenant's check-ins; a patient
@@ -137,6 +137,41 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         identity = nil
         hasCloudJWT = false
         errorText = nil
+    }
+
+    /// Patient iPad pairing (v0.100.42): family admin mints
+    /// deviceId + deviceCredential on the family web page;
+    /// paste both here once. No Google/password on Mom's
+    /// iPad. Refresh proves the credential; JWT claims give
+    /// patient role/tenant. Credential stays in Keychain.
+    func pairPatientDevice(deviceId: String,
+                           deviceCredential: String) async {
+        let id = deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let credential = deviceCredential
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !credential.isEmpty, !busy else { return }
+        busy = true
+        errorText = nil
+        defer { busy = false }
+        do {
+            let data = try await Self.postJSON(
+                Self.backendBase + "/auth/refresh",
+                body: ["deviceId": id, "deviceCredential": credential])
+            guard let reply = try? JSONDecoder().decode(
+                    RefreshReply.self, from: data), !reply.jwt.isEmpty,
+                  let userId = Self.jwtClaim(reply.jwt, "user_id"),
+                  let tenantId = Self.jwtClaim(reply.jwt, "tenant_id"),
+                  let role = Self.jwtClaim(reply.jwt, "role")
+            else { throw CloudAuthError.backendRefused(401) }
+            Keychain.write(Keys.deviceCredential, credential)
+            Keychain.write(Keys.jwt, reply.jwt)
+            save(CloudIdentity(userId: userId, tenantId: tenantId,
+                               deviceId: id, role: role,
+                               email: "Patient iPad"))
+            hasCloudJWT = true
+        } catch {
+            errorText = "Patient iPad pairing was refused. Check the device ID and credential from the family page, or mint a new one."
+        }
     }
 
     // MARK: - Google OAuth (PKCE)
@@ -320,7 +355,7 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         }
     }
 
-    // MARK: - Family check-ins (v0.100.41)
+    // MARK: - Family check-ins (v0.100.42)
 
     /// One check-in as the identity service returns it.
     /// Decoded tolerantly from the envelope the service
@@ -336,6 +371,7 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         let summary: String
         let wouldLikeContact: Bool
         let portalMirrorWords: String?
+        let alertStatus: String?
     }
 
     enum FamilyCheckInPost {
@@ -444,11 +480,12 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         }
         return FamilyCheckIn(
             id: plainString(row["id"]) ?? UUID().uuidString,
-            at: plainString(row["at"]) ?? "",
+            at: plainString(row["createdAt"]) ?? plainString(row["at"]) ?? "",
             answers: answers,
             summary: plainString(row["summary"]) ?? "",
             wouldLikeContact: row["wouldLikeContact"] as? Bool ?? false,
-            portalMirrorWords: portalMirrorWords(row["portalMirror"]))
+            portalMirrorWords: portalMirrorWords(row["portalMirror"]),
+            alertStatus: plainString(row["alertStatus"]))
     }
 
     private nonisolated static func plainString(_ value: Any?) -> String? {
@@ -671,6 +708,8 @@ struct CloudIdentityView: View {
     /// cloud account; the login screen stays small.
     var showFamilyCheckIns = false
     @ObservedObject private var cloud = CloudIdentityStore.shared
+    @State private var pairDeviceId = ""
+    @State private var pairCredential = ""
 
     private var skinLine: String? {
         CloudIdentityStore.wellnessSkinLine(
@@ -702,6 +741,8 @@ struct CloudIdentityView: View {
                     .foregroundColor(.secondary)
                 if showFamilyCheckIns {
                     Divider()
+                    patientPairing
+                    Divider()
                     FamilyCheckInsView()
                 }
             } else {
@@ -717,6 +758,10 @@ struct CloudIdentityView: View {
                 Text("Cloud identity is separate from your core sign-in: Google proves who you are to the hosted service (role + tenant), your Mac core stays yours. Synthetic/demo data only for now.")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                if showFamilyCheckIns {
+                    Divider()
+                    patientPairing
+                }
             }
             if let skinLine {
                 Text(skinLine)
@@ -733,7 +778,37 @@ struct CloudIdentityView: View {
     }
 }
 
-/// Family check-ins (v0.100.41): Settings → Cloud
+    /// Mom's iPad: paste the one-time device ID +
+    /// credential the family admin minted on the family
+    /// web page. No Google sign-in for the patient.
+    private var patientPairing: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Patient iPad pairing")
+                .font(.subheadline).fontWeight(.semibold)
+            Text("On Mom's iPad only: family admin mints a patient device on the family web page, then paste its device ID and credential here once. Check-ins then post as the patient — no Google password on this iPad. Synthetic/demo only.")
+                .font(.caption).foregroundColor(.secondary)
+            TextField("Device ID", text: $pairDeviceId)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Device credential", text: $pairCredential)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button(cloud.busy ? "Pairing…" : "Pair this iPad as patient") {
+                Task {
+                    await cloud.pairPatientDevice(
+                        deviceId: pairDeviceId,
+                        deviceCredential: pairCredential)
+                    if cloud.identity?.role == "patient" {
+                        pairCredential = ""
+                    }
+                }
+            }
+            .disabled(cloud.busy || pairDeviceId.isEmpty
+                      || pairCredential.isEmpty)
+        }
+    }
+
+/// Family check-ins (v0.100.42): Settings → Cloud
 /// account. The daughter signed in as the family account
 /// (customer_admin) sees Mom's Caretaker check-ins here;
 /// the person who checked in sees their own. A 403 says
@@ -785,6 +860,12 @@ struct FamilyCheckInsView: View {
                             .font(.caption)
                             .foregroundColor(.orange)
                     }
+                    if checkIn.wouldLikeContact {
+                        Text(checkIn.alertStatus == "pending-no-channel"
+                             ? "Contact alert queued — no text/email channel connected yet, so no text was sent. Family sees it here."
+                             : "Contact alert: \(checkIn.alertStatus ?? "queued")")
+                            .font(.caption).foregroundColor(.orange)
+                    }
                     if let mirror = checkIn.portalMirrorWords {
                         Text(mirror)
                             .font(.caption)
@@ -806,7 +887,7 @@ struct FamilyCheckInsView: View {
         case .loaded(let rows):
             checkIns = rows
             statusText = rows.isEmpty
-                ? "No family check-ins yet. When Mom checks in on her Caretaker iPad signed in with Google, it will show here."
+                ? "No family check-ins yet. When Mom checks in on her paired Caretaker iPad, it will show here."
                 : ""
         case .signedOut:
             checkIns = []

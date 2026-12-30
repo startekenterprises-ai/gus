@@ -24,7 +24,7 @@ import SwiftUI
 /// gate, and changes no local provider. Mac session linking
 /// is the next step, and the copy below says exactly that.
 ///
-/// Family check-ins (v0.100.41) get the same surface
+/// Family check-ins (v0.100.42) get the same surface
 /// here as on iPhone — Settings → Cloud account →
 /// Family check-ins, with Refresh — but the honest Mac
 /// state: this Mac holds no cloud session/JWT, so it

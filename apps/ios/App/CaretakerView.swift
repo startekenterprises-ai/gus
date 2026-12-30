@@ -202,7 +202,7 @@ struct CaretakerCheckIn: Codable, Identifiable {
     var wouldLikeContact: Bool
     var summary: String
     var boardPosted: Bool
-    /// Posted to the family cloud (v0.100.41). Optional
+    /// Posted to the family cloud (v0.100.42). Optional
     /// with no default: check-ins saved by older builds
     /// decode as nil, and the memberwise init still
     /// takes it (a defaulted property would drop out).
@@ -251,7 +251,7 @@ enum CaretakerStore {
 
     /// Save locally, post to the family cloud when
     /// signed in with Google, and board-post when a row
-    /// is set up (v0.100.41; shared by home flow and
+    /// is set up (v0.100.42; shared by home flow and
     /// in-call popup so both land identically). The
     /// local save happens FIRST and nothing here throws:
     /// a cloud or board failure only changes the plain
@@ -289,7 +289,7 @@ enum CaretakerStore {
             if let mirrorWords { parts.append(mirrorWords) }
         case .signedOut:
             parts.append(
-                "Not signed in with Google on this iPad, so it was not posted to the family cloud — saved only here. Family can sign in under Settings, Cloud account.")
+                "This iPad is not paired/signed in, so it was not posted to the family cloud — saved only here. Pair it under Settings, Cloud account, Patient iPad pairing.")
         case .failed:
             parts.append(
                 "The family cloud did not answer, so family can't see it there yet — saved only here for now.")

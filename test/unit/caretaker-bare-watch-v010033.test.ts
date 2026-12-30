@@ -55,12 +55,12 @@ test("watch single solid status card, no layered text", () => {
   assert.ok(watchView.includes(".lineLimit(3)"));
 });
 
-test("version parity 0.100.41 build 111", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.41"'));
+test("version parity 0.100.42 build 111", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.42"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.41"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.42;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 119;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.42"').length - 1, 2);
 });
 
 test("watch handler key has no undefined entry (archive fix .34)", () => {
