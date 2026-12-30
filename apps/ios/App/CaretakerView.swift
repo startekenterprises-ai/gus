@@ -17,10 +17,18 @@ import WebKit
 /// consent tap. Family contact opens FaceTime / phone /
 /// Messages links; the person taps to connect.
 ///
-/// Check-ins save on this device. When a family board row
+/// Check-ins save on this device first. When this device
+/// is signed in with Google (Cloud account), the check-in
+/// also posts to the family cloud (identity service
+/// POST /api/checkins, synthetic only) so the daughter's
+/// family account can see it under Settings → Cloud
+/// account → Family check-ins. When a family board row
 /// is configured and the board is connected, the summary
-/// posts to that row (Portal /post_update, the same write
-/// shape the Mac board tools use) so family can see it.
+/// also posts to that row (Portal /post_update, the same
+/// write shape the Mac board tools use). The end card
+/// combines all three honestly — saved here, family
+/// cloud posted or saved-only, board row posted or not —
+/// and a network failure never blocks the check-in.
 /// No doctor portal, no health-record claims, no diagnosis
 /// or treatment advice — reminders, check-ins, and family
 /// visibility only. Help means family + 911 guidance; GUS
@@ -84,7 +92,7 @@ enum CaretakerSettings {
     static let checkInsKey = "gus.caretaker.checkIns"
 
     static let privacyLine =
-        "Check-ins are shared only with the family board you set up. " +
+        "Check-ins are shared only with the family cloud account and family board you set up. " +
         "Nothing is sold. You can delete check-ins any time in Settings → Caretaker. " +
         "Recording or notes happen only when you tap to allow them — never automatically."
 
@@ -194,6 +202,11 @@ struct CaretakerCheckIn: Codable, Identifiable {
     var wouldLikeContact: Bool
     var summary: String
     var boardPosted: Bool
+    /// Posted to the family cloud (v0.100.41). Optional
+    /// with no default: check-ins saved by older builds
+    /// decode as nil, and the memberwise init still
+    /// takes it (a defaulted property would drop out).
+    var cloudPosted: Bool?
 }
 
 /// Which follow-ups a finished check-in earns
@@ -220,7 +233,13 @@ enum CaretakerStore {
 
     static func save(_ checkIn: CaretakerCheckIn) {
         var all = load()
-        all.append(checkIn)
+        // Replace by id: record() saves locally first,
+        // then saves again once cloud/board answers land.
+        if let index = all.firstIndex(where: { $0.id == checkIn.id }) {
+            all[index] = checkIn
+        } else {
+            all.append(checkIn)
+        }
         if let data = try? JSONEncoder().encode(all) {
             UserDefaults.standard.set(data, forKey: CaretakerSettings.checkInsKey)
         }
@@ -230,9 +249,14 @@ enum CaretakerStore {
         UserDefaults.standard.removeObject(forKey: CaretakerSettings.checkInsKey)
     }
 
-    /// Save + board-post one check-in (v0.100.33:
-    /// shared by home flow and in-call popup so
-    /// both land identically). Returns plain words.
+    /// Save locally, post to the family cloud when
+    /// signed in with Google, and board-post when a row
+    /// is set up (v0.100.41; shared by home flow and
+    /// in-call popup so both land identically). The
+    /// local save happens FIRST and nothing here throws:
+    /// a cloud or board failure only changes the plain
+    /// words returned for the end card, never blocks or
+    /// loses the check-in.
     static func record(
         answers: [String: String], contact: Bool, label: String,
         notes: [String] = []
@@ -245,25 +269,53 @@ enum CaretakerStore {
             answers: answers,
             wouldLikeContact: contact,
             summary: summary,
-            boardPosted: false)
+            boardPosted: false,
+            cloudPosted: false)
+        save(checkIn)
+        var parts = ["\(label) saved on this iPad."]
+
+        // Family cloud: only when a Google cloud identity
+        // is signed in on this device. The check-in id
+        // doubles as the idempotency key, so a retry can
+        // never double-post Mom's check-in.
+        switch await CloudIdentityStore.shared.postFamilyCheckIn(
+            answers: answers, summary: summary,
+            wouldLikeContact: contact,
+            idempotencyKey: checkIn.id) {
+        case .posted(let mirrorWords):
+            checkIn.cloudPosted = true
+            parts.append(
+                "Posted to the family cloud, so family signed in with Google can see it.")
+            if let mirrorWords { parts.append(mirrorWords) }
+        case .signedOut:
+            parts.append(
+                "Not signed in with Google on this iPad, so it was not posted to the family cloud — saved only here. Family can sign in under Settings, Cloud account.")
+        case .failed:
+            parts.append(
+                "The family cloud did not answer, so family can't see it there yet — saved only here for now.")
+        }
+
         let boardRowID = UserDefaults.standard.integer(
             forKey: CaretakerSettings.boardRowKey)
-        let note: String
         if boardRowID > 0, BoardSettings.isConnected {
             do {
                 _ = try await BoardClient().write(
                     "/post_update",
                     body: ["id": boardRowID, "text": summary])
                 checkIn.boardPosted = true
-                note = "\(label) saved and posted to the family board."
+                parts.append("Also posted to the family board row.")
             } catch {
-                note = "\(label) saved on this iPad. The family board did not answer, so it was not posted yet."
+                parts.append(
+                    "The family board row did not answer, so it was not posted there yet.")
             }
+        } else if boardRowID > 0 {
+            parts.append(
+                "The family board is not connected, so it was not posted to the board row yet.")
         } else {
-            note = "\(label) saved on this iPad. No family board row is set up yet, so nothing was posted."
+            parts.append("No family board row is set up.")
         }
         save(checkIn)
-        return note
+        return parts.joined(separator: " ")
     }
 
     static func summary(answers: [String: String], wouldLikeContact: Bool,
@@ -382,7 +434,7 @@ struct CaretakerView: View {
                         .foregroundColor(.white)
                         .shadow(radius: 4)
                         .multilineTextAlignment(.center)
-                        .lineLimit(3)
+                        .lineLimit(6)
                         .minimumScaleFactor(0.7)
                 }
                 Spacer(minLength: 0)
@@ -744,7 +796,7 @@ struct CaretakerView: View {
 
     @ViewBuilder
     private func doneStep(compact: Bool) -> some View {
-        Text("Thank you. Your family can see this check-in on the board you set up.")
+        Text("Thank you. The note below says where this check-in went.")
             .font(.system(size: compact ? 24 : 30))
             .foregroundColor(.white)
             .shadow(radius: 6)
@@ -961,7 +1013,7 @@ struct CaretakerSettingsSection: View {
                     get: { boardRowID == 0 ? "" : String(boardRowID) },
                     set: { boardRowID = Int($0.filter { $0.isNumber }) ?? 0 }))
                     .keyboardType(.numberPad)
-                Text("With a board row set and the Endeavor board connected, each check-in posts its summary to that row for family to see, including a would-like-contact-today flag. Without it, check-ins stay on this device and the mode says so.")
+                Text("With a board row set and the Endeavor board connected, each check-in also posts its summary to that row for family to see, including a would-like-contact-today flag. Separately, when this device is signed in with Google (Settings, Cloud account), each check-in posts to the family cloud so the family account (customer_admin) can see it under Family check-ins there; signed out or unreachable, the end card says saved-only in plain words. Synthetic/demo check-ins only — no real health data.")
                     .font(.caption).foregroundColor(.secondary)
                 Picker("Daily check-in style", selection: $checkInMode) {
                     Text("Ask each time").tag("ask")
@@ -974,7 +1026,7 @@ struct CaretakerSettingsSection: View {
                 Text("In voice check-in the AI Caretaker speaks each question in her voice, with a Hear it again button. On by default; family can turn it off here.")
                     .font(.caption).foregroundColor(.secondary)
                 Toggle("Ask check-in questions during Talk", isOn: $askInTalk)
-                Text("Voice check-in opens Talk with questions popping up one at a time over the avatar — big full-width answer buttons, or answer out loud; skip or stop any time. Follow-ups ask why when feeling not great, offer to call or text family when they would like contact, and gently remind about medicines not taken — notes save and post with the check-in, never medical advice. This toggle also starts those questions automatically in plain Talk; off (default), Talk is never interrupted, and the Start daily check-in button inside Talk is there whenever they want it. Answers save on this device and post to the family board row when set up; the end card says posted or saved-only in plain words. Patient board viewing beyond that post waits on family logins — not faked. Locked Talk is bare minimum: full avatar, Camera on/off, Front/back, Mute, End, plus Start daily check-in — End returns here. Permissive adds board/captions/vision modes; Full control is normal GUS.")
+                Text("Voice check-in opens Talk with questions popping up one at a time over the avatar — big full-width answer buttons, or answer out loud; skip or stop any time. Follow-ups ask why when feeling not great, offer to call or text family when they would like contact, and gently remind about medicines not taken — notes save and post with the check-in, never medical advice. This toggle also starts those questions automatically in plain Talk; off (default), Talk is never interrupted, and the Start daily check-in button inside Talk is there whenever they want it. Answers save on this device first, post to the family cloud when this device is signed in with Google, and post to the family board row when set up; the end card combines all three — saved here, family cloud posted or saved-only, board row posted or not — in plain words, and a network failure never blocks the check-in. Family sees cloud check-ins under Settings, Cloud account, Family check-ins. Locked Talk is bare minimum: full avatar, Camera on/off, Front/back, Mute, End, plus Start daily check-in — End returns here. Permissive adds board/captions/vision modes; Full control is normal GUS.")
                     .font(.caption).foregroundColor(.secondary)
                 Toggle("Allow reading family texts aloud", isOn: $readAloud)
                 ForEach(CaretakerSettings.entertainment) { item in

@@ -54,7 +54,7 @@ test("follow-ups why/family/meds, notes board-post", () => {
   assert.ok(call.includes("gentle reminder about your medicines"));
   assert.ok(caretaker.includes("notes: [String] = []"));
   assert.ok(call.includes("label: \"Check-in\", notes: notes"));
-  assert.ok(caretaker.includes("Patient board viewing beyond that post waits"));
+  assert.ok(caretaker.includes("Family sees cloud check-ins under Settings, Cloud account, Family check-ins"));
 });
 
 test("portrait home: avatar upper, compact rounded rects", () => {
@@ -64,10 +64,10 @@ test("portrait home: avatar upper, compact rounded rects", () => {
   assert.ok(caretaker.includes("no\n        // mid-word wrap") || caretaker.includes("mid-word wrap"));
 });
 
-test("version parity 0.100.40 build 116", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.40"'));
+test("version parity 0.100.41 build 116", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.41"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 117;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.40"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.41"').length - 1, 2);
 });

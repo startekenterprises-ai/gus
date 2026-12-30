@@ -13,10 +13,10 @@ import { DEFAULT_MAX_TOKENS } from "../../packages/control-plane/src/providers.j
 const read = (p: string) => readFileSync(p, "utf8");
 
 test("version 0.100.21 build 94", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.40"'));
+  assert.ok(read("package.json").includes('"version": "0.100.41"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 117;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
 });
 
 test("secret-guard egress redacts and continues, class shown, value gone", () => {

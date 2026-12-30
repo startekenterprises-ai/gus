@@ -1177,13 +1177,13 @@ struct SettingsView: View {
                 // cloud-only sign-out, separate from the
                 // core sign-out below (reversible).
                 Section {
-                    CloudIdentityView()
+                    CloudIdentityView(showFamilyCheckIns: true)
                 } header: {
                     Text("Cloud account")
                 } footer: {
-                    Text("Google cloud identity (role + tenant) for hosted services. Separate from your core sign-in below; signing out here touches nothing local.")
+                    Text("Google cloud identity (role + tenant) for hosted services, with Family check-ins for the family account. Separate from your core sign-in below; signing out here touches nothing local.")
                 }
-                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out family check-ins caretaker mom")))
 
                 Section {
                     Button(role: .destructive) {

@@ -1,5 +1,5 @@
 /**
- * v0.100.40 prep: iOS Google cloud identity — direct
+ * v0.100.41 prep: iOS Google cloud identity — direct
  * Google OAuth (iOS client, PKCE S256, no secret) via
  * ASWebAuthenticationSession, id_token to the identity
  * backend, device credential + JWT in Keychain, refresh,
@@ -75,7 +75,7 @@ test("login enables google, apple/sso stay disabled honest", () => {
 
 test("settings cloud account section, separate from core sign out", () => {
   assert.ok(settings.includes('Text("Cloud account")'));
-  assert.ok(settings.includes("CloudIdentityView()"));
+  assert.ok(settings.includes("CloudIdentityView(showFamilyCheckIns: true)"));
   assert.ok(settings.includes("Separate from your core sign-in below"));
   assert.ok(settings.includes("Task { await model.signOut() }"));
 });
@@ -115,8 +115,8 @@ test("wellness skin line for caretaker/trainer, synthetic note", () => {
   assert.ok(cloud.includes("Synthetic/demo data only"));
 });
 
-test("prep does not bump version", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.40"'));
+test("version parity (bumped since prep)", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.41"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
 });

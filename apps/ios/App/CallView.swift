@@ -3199,11 +3199,11 @@ struct CallView: View {
         }
     }
 
-    /// Save + board-post; end card carries the plain
-    /// posted vs saved-only status (board row +
-    /// connected = posted; otherwise honest words).
-    /// Patient board viewing beyond the post waits
-    /// on family logins — never faked here.
+    /// Save locally, family-cloud post when signed in
+    /// with Google, board-post when a row is set up;
+    /// end card carries the combined plain status —
+    /// saved here, cloud posted or saved-only, board
+    /// row posted or not. Never faked, never blocking.
     private func finishCaretakerCheckIn() {
         let answers = checkInAnswers
         let notes = checkInNotes

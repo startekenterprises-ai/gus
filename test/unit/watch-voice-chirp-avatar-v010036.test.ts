@@ -42,10 +42,10 @@ test("avatar square head+shoulders crop, fill width", () => {
   assert.ok(view.includes("aspectRatio(contentMode: .fill)"));
 });
 
-test("version 0.100.40 build 113 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.40"'));
+test("version 0.100.41 build 113 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.41"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 117;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.40"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.41"').length - 1, 2);
 });

@@ -25,7 +25,12 @@ import UIKit
 /// Honest limits: the Portal/board does not accept this JWT
 /// server-side yet, so board data still rides the pasted
 /// Portal token; the UI says "JWT ready for board", never
-/// that board-via-JWT works. Synthetic/demo data only.
+/// that board-via-JWT works. Caretaker check-ins DO ride
+/// this JWT to the identity service (v0.100.41):
+/// POST /api/checkins from the patient's signed-in device,
+/// GET /api/checkins for the family account
+/// (customer_admin sees the tenant's check-ins; a patient
+/// sees their own). Synthetic/demo data only.
 struct CloudIdentity: Codable, Equatable {
     var userId: String
     var tenantId: String
@@ -315,6 +320,172 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Family check-ins (v0.100.41)
+
+    /// One check-in as the identity service returns it.
+    /// Decoded tolerantly from the envelope the service
+    /// actually sends ({ok, checkins:[...]}): ids and
+    /// times may be strings or numbers, answers may carry
+    /// non-string values, and portalMirror may be a flag,
+    /// a word, or a small object — unknown shapes become
+    /// plain words or nothing, never a crash.
+    struct FamilyCheckIn: Identifiable {
+        let id: String
+        let at: String
+        let answers: [String: String]
+        let summary: String
+        let wouldLikeContact: Bool
+        let portalMirrorWords: String?
+    }
+
+    enum FamilyCheckInPost {
+        case posted(portalMirrorWords: String?)
+        case signedOut
+        case failed
+    }
+
+    enum FamilyCheckInsFetch {
+        case loaded([FamilyCheckIn])
+        case signedOut
+        case notAllowed
+        case failed
+    }
+
+    /// POST /api/checkins with the cloud JWT. Never
+    /// throws: the caller (CaretakerStore.record) has
+    /// already saved locally and only needs honest words
+    /// for the end card. One forced refresh + retry when
+    /// the service refuses the JWT as stale (401); a 403
+    /// is a real no and is not retried into a yes.
+    func postFamilyCheckIn(answers: [String: String],
+                           summary: String,
+                           wouldLikeContact: Bool,
+                           idempotencyKey: String) async -> FamilyCheckInPost {
+        guard identity != nil else { return .signedOut }
+        for attempt in 0...1 {
+            guard let jwt = await validJWT(forceRefresh: attempt == 1)
+            else { return .failed }
+            do {
+                let data = try await Self.postJSONAny(
+                    Self.backendBase + "/api/checkins",
+                    body: ["answers": answers,
+                           "summary": summary,
+                           "wouldLikeContact": wouldLikeContact,
+                           "idempotencyKey": idempotencyKey,
+                           "synthetic": true],
+                    bearer: jwt)
+                let object = (try? JSONSerialization.jsonObject(with: data))
+                    as? [String: Any]
+                if let ok = object?["ok"] as? Bool, !ok {
+                    return .failed
+                }
+                return .posted(portalMirrorWords:
+                    Self.portalMirrorWords(object?["portalMirror"]))
+            } catch let error as CloudAuthError {
+                if attempt == 0,
+                   case .backendRefused(401) = error { continue }
+                return .failed
+            } catch {
+                return .failed
+            }
+        }
+        return .failed
+    }
+
+    /// GET /api/checkins: the family account
+    /// (customer_admin) sees the tenant's check-ins, a
+    /// patient sees their own. A 403 comes back as
+    /// .notAllowed so the view can say so in plain words
+    /// instead of showing an empty list that looks like
+    /// "no check-ins".
+    func fetchFamilyCheckIns() async -> FamilyCheckInsFetch {
+        guard identity != nil else { return .signedOut }
+        for attempt in 0...1 {
+            guard let jwt = await validJWT(forceRefresh: attempt == 1)
+            else { return .failed }
+            do {
+                let data = try await Self.getJSON(
+                    Self.backendBase + "/api/checkins", bearer: jwt)
+                guard let object = (try? JSONSerialization.jsonObject(
+                        with: data)) as? [String: Any],
+                      let rows = object["checkins"] as? [[String: Any]]
+                else { return .failed }
+                if let ok = object["ok"] as? Bool, !ok {
+                    return .failed
+                }
+                return .loaded(rows.map { Self.familyCheckIn(from: $0) })
+            } catch let error as CloudAuthError {
+                if case .backendRefused(403) = error {
+                    return .notAllowed
+                }
+                if attempt == 0,
+                   case .backendRefused(401) = error { continue }
+                return .failed
+            } catch {
+                return .failed
+            }
+        }
+        return .failed
+    }
+
+    private nonisolated static func familyCheckIn(
+        from row: [String: Any]) -> FamilyCheckIn {
+        var answers: [String: String] = [:]
+        if let raw = row["answers"] as? [String: Any] {
+            for (key, value) in raw {
+                if let text = value as? String {
+                    answers[key] = text
+                } else if let number = value as? NSNumber {
+                    answers[key] = number.stringValue
+                } else if let flag = value as? Bool {
+                    answers[key] = flag ? "Yes" : "No"
+                }
+            }
+        }
+        return FamilyCheckIn(
+            id: plainString(row["id"]) ?? UUID().uuidString,
+            at: plainString(row["at"]) ?? "",
+            answers: answers,
+            summary: plainString(row["summary"]) ?? "",
+            wouldLikeContact: row["wouldLikeContact"] as? Bool ?? false,
+            portalMirrorWords: portalMirrorWords(row["portalMirror"]))
+    }
+
+    private nonisolated static func plainString(_ value: Any?) -> String? {
+        if let text = value as? String, !text.isEmpty { return text }
+        if let number = value as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    /// portalMirror in plain words, whatever shape the
+    /// service sends: true/1 = mirrored, false/0 = not
+    /// yet, a word = itself, an object = its status word
+    /// or its posted/ok flag. Absent = no claim at all.
+    nonisolated static func portalMirrorWords(_ value: Any?) -> String? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let flag = value as? Bool {
+            return flag ? "Also mirrored to the family board."
+                        : "Not mirrored to the family board yet."
+        }
+        if let text = value as? String {
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if let object = value as? [String: Any] {
+            if let status = plainString(object["status"])
+                ?? plainString(object["state"]) {
+                return status
+            }
+            if let flag = (object["posted"] as? Bool)
+                ?? (object["ok"] as? Bool) {
+                return flag ? "Also mirrored to the family board."
+                            : "Not mirrored to the family board yet."
+            }
+            return nil
+        }
+        return nil
+    }
+
     // MARK: - HTTP + encoding helpers
 
     private static func postJSON(_ urlString: String,
@@ -343,9 +514,25 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         return try await send(request)
     }
 
+    /// JSON body of any shape (check-in answers ride as a
+    /// nested object) with the cloud JWT. A short timeout:
+    /// a check-in end card must never hang on the network.
+    private static func postJSONAny(_ urlString: String,
+                                    body: [String: Any],
+                                    bearer: String) async throws -> Data {
+        var request = URLRequest(url: URL(string: urlString)!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return try await send(request)
+    }
+
     private static func getJSON(_ urlString: String,
                                 bearer: String) async throws -> Data {
         var request = URLRequest(url: URL(string: urlString)!)
+        request.timeoutInterval = 15
         request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
         return try await send(request)
     }
@@ -480,6 +667,9 @@ final class CloudAuthPresentationProvider: NSObject,
 /// a separate, reversible cloud sign-out when signed in.
 /// Small on purpose — one job, honest words.
 struct CloudIdentityView: View {
+    /// Settings shows the Family check-ins list under the
+    /// cloud account; the login screen stays small.
+    var showFamilyCheckIns = false
     @ObservedObject private var cloud = CloudIdentityStore.shared
 
     private var skinLine: String? {
@@ -510,6 +700,10 @@ struct CloudIdentityView: View {
                 Text("Cloud sign-out is separate from signing out of your core, and reversible — Continue with Google signs back in. Your core connection and Portal token stay.")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                if showFamilyCheckIns {
+                    Divider()
+                    FamilyCheckInsView()
+                }
             } else {
                 Button {
                     Task { await cloud.signInWithGoogle() }
@@ -536,5 +730,125 @@ struct CloudIdentityView: View {
             }
         }
         .task { await cloud.refreshMe() }
+    }
+}
+
+/// Family check-ins (v0.100.41): Settings → Cloud
+/// account. The daughter signed in as the family account
+/// (customer_admin) sees Mom's Caretaker check-ins here;
+/// the person who checked in sees their own. A 403 says
+/// so in plain words — never an empty list pretending
+/// there were no check-ins. Refresh re-asks the service.
+struct FamilyCheckInsView: View {
+    @ObservedObject private var cloud = CloudIdentityStore.shared
+    @State private var checkIns: [CloudIdentityStore.FamilyCheckIn] = []
+    @State private var statusText = ""
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Family check-ins")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                Spacer()
+                Button(loading ? "Refreshing…" : "Refresh") {
+                    Task { await refresh() }
+                }
+                .disabled(loading)
+            }
+            Text("Caretaker check-ins posted to the family cloud. The family account (customer_admin) sees the family's check-ins; the person who checked in sees their own. Synthetic/demo check-ins only — no real health data.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            if !statusText.isEmpty {
+                Text(statusText)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            ForEach(checkIns) { checkIn in
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Self.whenWords(checkIn.at))
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                    if !checkIn.summary.isEmpty {
+                        Text(checkIn.summary)
+                            .font(.caption)
+                    }
+                    ForEach(answerLines(checkIn), id: \.self) { line in
+                        Text(line)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    if checkIn.wouldLikeContact {
+                        Label("Would like family contact today",
+                              systemImage: "hand.wave.fill")
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                    }
+                    if let mirror = checkIn.portalMirrorWords {
+                        Text(mirror)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+                Divider()
+            }
+        }
+        .task { await refresh() }
+    }
+
+    private func refresh() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        switch await cloud.fetchFamilyCheckIns() {
+        case .loaded(let rows):
+            checkIns = rows
+            statusText = rows.isEmpty
+                ? "No family check-ins yet. When Mom checks in on her Caretaker iPad signed in with Google, it will show here."
+                : ""
+        case .signedOut:
+            checkIns = []
+            statusText = "Sign in with Google above to see family check-ins."
+        case .notAllowed:
+            checkIns = []
+            statusText = "This Google account can't see family check-ins. They are for the family account that looks after this home (customer_admin), or the person who checked in, for their own. Sign in with that account and tap Refresh."
+        case .failed:
+            statusText = "Family check-ins didn't load — the family cloud did not answer. Tap Refresh to try again; nothing was changed."
+        }
+    }
+
+    /// Answers in the order the questions were asked,
+    /// with the question words, not the storage keys.
+    private func answerLines(
+        _ checkIn: CloudIdentityStore.FamilyCheckIn) -> [String] {
+        var lines: [String] = []
+        var seen: Set<String> = []
+        for question in CaretakerSettings.questions {
+            if let answer = checkIn.answers[question.id] {
+                lines.append("\(question.text) \(answer)")
+                seen.insert(question.id)
+            }
+        }
+        for key in checkIn.answers.keys.sorted()
+        where !seen.contains(key) {
+            lines.append("\(key): \(checkIn.answers[key] ?? "")")
+        }
+        return lines
+    }
+
+    private static func whenWords(_ at: String) -> String {
+        let iso = ISO8601DateFormatter()
+        if let date = iso.date(from: at) {
+            return date.formatted(date: .abbreviated, time: .shortened)
+        }
+        if let seconds = Double(at), seconds > 0 {
+            // Epoch seconds (or milliseconds) from the service.
+            let value = seconds > 10_000_000_000 ? seconds / 1000 : seconds
+            return Date(timeIntervalSince1970: value)
+                .formatted(date: .abbreviated, time: .shortened)
+        }
+        return at.isEmpty ? "Check-in" : at
     }
 }

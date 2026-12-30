@@ -24,6 +24,16 @@ import SwiftUI
 /// gate, and changes no local provider. Mac session linking
 /// is the next step, and the copy below says exactly that.
 ///
+/// Family check-ins (v0.100.41) get the same surface
+/// here as on iPhone — Settings → Cloud account →
+/// Family check-ins, with Refresh — but the honest Mac
+/// state: this Mac holds no cloud session/JWT, so it
+/// cannot fetch check-ins yet and says so instead of
+/// showing an empty list. The daughter sees Mom's
+/// check-ins on iPhone (or web) signed in as the family
+/// account (customer_admin) until Mac session linking
+/// lands; Refresh re-reads the local link state.
+///
 /// Status is read-only and paste-free: if a future linking
 /// step stores the account's non-secret display fields
 /// locally (email / display name / role / tenant), they show
@@ -163,6 +173,27 @@ struct CloudIdentityStatusView: View {
                 .foregroundColor(.accentColor)
                 .font(.callout)
                 .help("Re-reads the cloud account stored on this Mac. Paste-free: it asks for no code and cannot see your browser's session.")
+            }
+            if !compact {
+                Divider()
+                HStack(spacing: 10) {
+                    Text("Family check-ins")
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Button("Refresh") {
+                        status = CloudIdentityStore.load()
+                        note = status.isLinked
+                            ? "A cloud account is on file for this Mac, but no cloud session is linked yet, so family check-ins still can't load here. On iPhone, Settings, Cloud account, Family check-ins shows them for the family account (customer_admin)."
+                            : "Still not linked on this Mac, so family check-ins can't load here yet. On iPhone, Settings, Cloud account, Family check-ins shows them for the family account (customer_admin). Nothing to paste."
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(.accentColor)
+                    .font(.callout)
+                    .help("Re-checks whether this Mac is linked to the cloud account. Family check-ins load here once Mac session linking lands.")
+                }
+                Text("Mom's Caretaker check-ins post to the family cloud from her iPad when it is signed in with Google, and the family account (customer_admin) sees them under Family check-ins. This Mac is not linked to that account yet — no cloud session on this Mac — so the list can't load here; use iPhone or the web signed in as the family account. Synthetic/demo check-ins only — no real health data.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             if let note {
                 Text(note)

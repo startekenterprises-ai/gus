@@ -18,13 +18,13 @@ const iosBrain = read("apps/ios/Shared/LocalBrain.swift");
 const macPersona = read("hosts/mac-app/Sources/GusApp/Persona.swift");
 const help = read("packages/panel/src/help.ts");
 
-test("version 0.100.40 build 109 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.40"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.40"'));
+test("version 0.100.41 build 109 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.41"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.41"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.40;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 117;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.40"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.41;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 118;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.41"').length - 1, 2);
 });
 
 test("caretaker persona on both shelves, safe prompt", () => {
@@ -91,7 +91,7 @@ test("board status shape: local save always, post_update only when configured", 
 
 test("consent/privacy: no auto-record, no auto-answer, delete on demand", () => {
   assert.ok(caretaker.includes("never auto-answers and never auto-records"));
-  assert.ok(caretaker.includes("shared only with the family board you set up"));
+  assert.ok(caretaker.includes("shared only with the family cloud account and family board you set up"));
   assert.ok(caretaker.includes("Nothing is sold"));
   assert.ok(caretaker.includes("Delete check-ins on this device"));
   assert.ok(caretaker.includes("facetime://"));
