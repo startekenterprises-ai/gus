@@ -1178,12 +1178,23 @@ struct SettingsView: View {
                 // core sign-out below (reversible).
                 Section {
                     CloudIdentityView(showFamilyCheckIns: true)
+                    // v0.100.48 AI evidence parity words: the
+                    // list and Review now live on the Mac core,
+                    // where the configured brain and tools are.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("AI evidence")
+                            .fontWeight(.semibold)
+                        Text("On the Mac, Settings, Cloud account, Keys & connections lists the approved AI tools/models configured there and the last access-review date, with Review now to stamp it. Who reviews outputs: the owner approves spend, legal, delete, bulk and secrets; directed sends are receipted.")
+                            .font(.caption).foregroundColor(.secondary)
+                        Text("SOC 2 and HIPAA audit readiness")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
                 } header: {
                     Text("Cloud account")
                 } footer: {
                     Text("Google cloud identity (role + tenant) for hosted services, with Family check-ins for the family account. Separate from your core sign-in below; signing out here touches nothing local.")
                 }
-                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out family check-ins caretaker mom")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out family check-ins caretaker mom ai evidence keys connections access review soc hipaa audit")))
 
                 Section {
                     Button(role: .destructive) {

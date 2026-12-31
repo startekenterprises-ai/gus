@@ -1104,6 +1104,17 @@ export class PanelServer {
       if (!this.backend.keysHealth) return json(501, { ok: false, detail: "Keys health isn't wired in this deployment." });
       return json(200, this.backend.keysHealth());
     }
+    // v0.100.48 AI evidence (operator tier only, like keys
+    // health; neither path is on the paired-device surface).
+    if (method === "GET" && path === "/api/ai-evidence") {
+      if (!this.backend.aiEvidence) return json(501, { ok: false, detail: "AI evidence isn't wired in this deployment." });
+      return json(200, this.backend.aiEvidence());
+    }
+    if (method === "POST" && path === "/api/ai-evidence/review") {
+      if (!this.backend.aiAccessReviewNow) return json(501, { ok: false, detail: "AI evidence isn't wired in this deployment." });
+      const result = this.backend.aiAccessReviewNow();
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/imessage/test-send") {
       const body = await this.readJson(req);
       if (!this.backend.imessageTestSend) return json(501, { ok: false, detail: "Messages test-send isn't wired in this deployment." });

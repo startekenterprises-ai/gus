@@ -226,12 +226,12 @@ test("look: bigger face patch, thinner glasses", () => {
 
 test("version 0.100.21 in every spot", () => {
   assert.ok(read("package.json")
-    .includes('"version": "0.100.47"'));
+    .includes('"version": "0.100.48"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.47"'));
+    .includes('GUS_VERSION = "0.100.48"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
   assert.equal(
-    pbx.split("MARKETING_VERSION = 0.100.47;").length - 1, 8);
+    pbx.split("MARKETING_VERSION = 0.100.48;").length - 1, 8);
   assert.equal(
-    read("site-facts.json").split('"0.100.47"').length - 1, 2);
+    read("site-facts.json").split('"0.100.48"').length - 1, 2);
 });

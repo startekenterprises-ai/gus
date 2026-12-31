@@ -56,9 +56,9 @@ test("watch voice fails loud under 30s with breadcrumbs", () => {
 });
 
 test("version parity 0.100.46 build 109", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.47"'));
+  assert.ok(read("package.json").includes('"version": "0.100.48"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.47;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 124;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.47"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.48;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 125;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.48"').length - 1, 2);
 });

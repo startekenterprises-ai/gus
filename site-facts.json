@@ -1,9 +1,9 @@
 {
   "gus": {
-    "testsPassing": 1462,
-    "testsTotal": 1462,
-    "version": "0.100.47"
+    "testsPassing": 1986,
+    "testsTotal": 1986,
+    "version": "0.100.48"
   },
-  "version": "0.100.47",
-  "tests": 1462
+  "version": "0.100.48",
+  "tests": 1986
 }

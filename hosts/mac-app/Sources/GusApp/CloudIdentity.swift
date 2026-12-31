@@ -457,6 +457,7 @@ struct CrewPairKeysView: View {
             }
             Text("Cloud identity: \(CloudIdentityStore.load().isLinked ? "linked on this Mac (one Google sign-in)" : "not linked on this Mac yet — Link this Mac above"). Board token in this Mac's Keychain: \(MacBoardSettings.isConnected ? "present" : "absent"). Values are never shown.")
                 .font(.caption).foregroundColor(.secondary)
+            AiEvidenceView()
             if let note {
                 Text(note).font(.caption).foregroundColor(.secondary)
             }
@@ -486,6 +487,99 @@ struct CrewPairKeysView: View {
         PanelClient().get("/api/keys-health", as: KeysHealthReply.self) { result in
             DispatchQueue.main.async {
                 if case .success(let reply) = result { entries = reply.entries }
+            }
+        }
+    }
+}
+
+/// AI evidence (v0.100.48), inside Keys & connections: the
+/// approved AI tools/models actually configured on this Mac
+/// core, the last access-review date (stamped locally in
+/// the core state when the owner taps Review now), and who
+/// reviews outputs. The list comes from the core — if the
+/// core doesn't answer, nothing is listed rather than
+/// guessing. On-device phone brains are chosen on the
+/// phone and are not in this list. The framing line is
+/// evidence gathered toward an audit, nothing beyond that.
+struct AiEvidenceView: View {
+    @State private var evidence: EvidenceReply?
+    @State private var note: String?
+    @State private var busy = false
+
+    private struct EvidenceReply: Decodable {
+        var approvedModels: [String]
+        var approvedTools: [String]
+        var lastAccessReview: String?
+        var reviewerLine: String
+        var evidenceLine: String
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            Text("AI evidence").fontWeight(.semibold)
+            if let evidence {
+                Text("Approved AI models (configured on this Mac core):")
+                    .font(.callout).fontWeight(.medium)
+                ForEach(evidence.approvedModels, id: \.self) { model in
+                    Text("✓ \(model)").font(.callout)
+                }
+                Text("Approved AI tools — GUS's fixed tool set (\(evidence.approvedTools.count)), every call Shield-scanned, gated and receipted:")
+                    .font(.callout).fontWeight(.medium)
+                Text(evidence.approvedTools.joined(separator: ", "))
+                    .font(.caption).foregroundColor(.secondary)
+                    .textSelection(.enabled)
+                Text("On-device phone brains are chosen on the phone and are not in this list.")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                Text("Approved list unavailable — GUS core didn't answer, so nothing is listed rather than guessing. Is GUS running?")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+            HStack(spacing: 10) {
+                Text("Last access review: \(lastReviewText)")
+                    .font(.callout)
+                Button(busy ? "Recording…" : "Review now") { reviewNow() }
+                    .disabled(busy)
+                    .help("Stamps today's date as the last access review, stored locally on this Mac, and receipts it.")
+            }
+            Text("Who reviews outputs: the owner approves spend, legal, delete, bulk and secrets; directed sends are receipted.")
+                .font(.caption).foregroundColor(.secondary)
+            Text("SOC 2 and HIPAA audit readiness")
+                .font(.caption).foregroundColor(.secondary)
+            if let note {
+                Text(note).font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .onAppear { load() }
+    }
+
+    private var lastReviewText: String {
+        guard let stamp = evidence?.lastAccessReview else {
+            return "never recorded on this Mac"
+        }
+        return String(stamp.prefix(10))
+    }
+
+    private func load() {
+        PanelClient().get("/api/ai-evidence", as: EvidenceReply.self) { result in
+            DispatchQueue.main.async {
+                if case .success(let reply) = result { evidence = reply }
+            }
+        }
+    }
+
+    private func reviewNow() {
+        busy = true
+        PanelClient().post("/api/ai-evidence/review", jsonBody: [:]) { result in
+            DispatchQueue.main.async {
+                busy = false
+                switch result {
+                case .success(let reply):
+                    note = reply.detail
+                    load()
+                case .failure:
+                    note = "GUS core didn't answer — the review date was not stamped. Is GUS running?"
+                }
             }
         }
     }

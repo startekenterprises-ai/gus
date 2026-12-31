@@ -116,7 +116,7 @@ test("wellness skin line for caretaker/trainer, synthetic note", () => {
 });
 
 test("version parity (bumped since prep)", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.47"'));
+  assert.ok(read("package.json").includes('"version": "0.100.48"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.47;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.48;").length - 1, 8);
 });

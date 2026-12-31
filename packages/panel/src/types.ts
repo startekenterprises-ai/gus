@@ -235,6 +235,17 @@ export interface PanelKeyHealthEntry {
 }
 export interface PanelKeysHealthData { entries: PanelKeyHealthEntry[] }
 
+/** v0.100.48 AI evidence: approved models/tools from the
+ *  actual Mac-core configuration, last access-review date
+ *  (local stamp, null = never recorded), reviewer line. */
+export interface PanelAiEvidenceData {
+  approvedModels: string[];
+  approvedTools: string[];
+  lastAccessReview: string | null;
+  reviewerLine: string;
+  evidenceLine: string;
+}
+
 export interface PanelIMessageReceiptData {
   id: string; ts: number; agent: string; owner: string; action: string;
   handleMasked: string; messageHash?: string; shieldVerdict: string;
@@ -1056,6 +1067,10 @@ export interface PanelBackend {
    *  goes straight to the redeem flow; code/key never echoed. */
   crewPairRedeem?(input: { paste: string }): Promise<PanelActionResult>;
   keysHealth?(): PanelKeysHealthData;
+  /** v0.100.48 AI evidence (operator tier only): read the
+   *  approved list + review stamp; Review now re-stamps. */
+  aiEvidence?(): PanelAiEvidenceData;
+  aiAccessReviewNow?(): PanelActionResult & { lastAccessReview?: string };
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
   imessageTestSend?(handle: string): Promise<PanelActionResult>;
   /** v0.96.3: operator utilities (confirmation-shaped in UI). */

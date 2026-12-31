@@ -62,7 +62,7 @@ import { PolicyStore } from "./policy.js";
 import { ApprovalEngine } from "./approvals.js";
 import { Updater } from "./updater.js";
 import { runVaultAdmin } from "./vault-admin.js";
-import { loadProviderConfig, resolveProvider } from "./providers.js";
+import { loadProviderConfig, resolveProvider, NATIVE_TOOLS } from "./providers.js";
 import { estimateTokens } from "./provider.js";
 import {
   localEnginePreset,
@@ -93,6 +93,7 @@ import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { BoardClient, BOARD_VAULT_NAME } from "./board.js";
 import { BoardService, startDispatchPoller, appendPollerLog } from "./board-service.js";
 import { redeemCrewPair, keysHealth } from "./crew-pair.js";
+import { aiEvidence, stampAccessReview } from "./ai-evidence.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
 import { TrainingVault } from "@gus/training";
 import { TrainingService } from "./training-service.js";
@@ -1545,6 +1546,22 @@ const panelBackend: PanelBackend = {
   },
   keysHealth: () => ({ entries: keysHealth({
     stateDir, vaultHas: (name) => vault.has(name) }) }),
+  // v0.100.48 AI evidence: approved list from the actual
+  // configured brain + fixed tool set; Review now stamps
+  // the date locally in the state dir and receipts it.
+  aiEvidence: () => aiEvidence({
+    stateDir,
+    provider: loadProviderConfig(stateDir),
+    tools: NATIVE_TOOLS.map((t) => t.tool),
+  }),
+  aiAccessReviewNow: () => {
+    const lastAccessReview = stampAccessReview(stateDir);
+    appendFileSync(`${stateDir}/ai-evidence-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "ai-evidence",
+        action: "access-review", ok: true }) + "\n");
+    return { ok: true, lastAccessReview,
+      detail: `Access review recorded ${lastAccessReview.slice(0, 10)} on this Mac.` };
+  },
   imessageTestSend: async (handle: string) => {
     const r = await imessage.execute("operator-test", "imessage_send", { handle, text: "Hi, this is GUS — Glenn's AI agent — sending a test message from his Mac. Most AI agents can't show you this receipt. GUS can." }, "operator-test-send");
     return { ok: r.ok, detail: r.summary };
