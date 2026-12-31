@@ -15,12 +15,12 @@ const read = (p: string) => readFileSync(p, "utf8");
 const root = () => read("apps/ios/App/RootView.swift");
 
 test("version 0.100.21 build 93 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.46"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.46"'));
+  assert.ok(read("package.json").includes('"version": "0.100.47"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.47"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.46;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 123;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.46"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.47;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 124;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.47"').length - 1, 2);
 });
 
 test("tab order Chat, Endeavor board middle, Shield right; no Personas tab", () => {

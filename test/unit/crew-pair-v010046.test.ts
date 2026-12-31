@@ -13,12 +13,12 @@ const CODE = "abc12345XYZ";
 const KEY = "minted-key-value-123";
 
 test("version 0.100.46 build 123 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.46"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.46"'));
+  assert.ok(read("package.json").includes('"version": "0.100.47"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.47"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.46;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 123;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.46"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.47;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 124;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.47"').length - 1, 2);
 });
 
 test("contract paths are the exact Portal contract", () => {
@@ -217,8 +217,8 @@ test("surfaces: panel routes operator-only, Mac paste, 365/30-day wording, iOS p
   assert.ok(mac.includes("reminds you 30 days before expiry (yearly FYI otherwise)"));
   assert.ok(mac.indexOf("CrewPairKeysView()") < mac.indexOf("struct CrewPairKeysView"));
   const board = read("hosts/mac-app/Sources/GusApp/BoardView.swift");
-  assert.ok(board.includes("oneSignInSurface"));
-  assert.ok(board.includes("Show web board anyway"));
+  assert.ok(board.includes("oneSignInBannerView"));
+  assert.ok(!board.includes("Show web board anyway")); // v0.100.47 auto-show
   assert.ok(board.includes("doesn't accept your Google session yet"));
   const ios = read("apps/ios/App/BoardView.swift");
   assert.ok(ios.includes("Crew Pair (board tools key) pairs on the Mac"));

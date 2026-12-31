@@ -1023,7 +1023,11 @@ struct BoardTabView: View {
     @State private var tokenDraft = ""
     @State private var connected = MacBoardSettings.isConnected
     @State private var showConnect = false
-    @State private var showWebAnyway = false
+    /// Board surface choice (v0.100.47, Glenn): the web
+    /// board shows automatically by default; "glance" is
+    /// the native panel, remembered only when chosen.
+    @AppStorage("gus.board.surfaceChoice") private var surfaceChoice = "web"
+    @AppStorage("gus.board.oneSignInBanner") private var oneSignInBanner = "collapsed"
     @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
@@ -1152,6 +1156,12 @@ struct BoardTabView: View {
                     if highlightsState == "hidden" {
                         Button("Show highlights") { highlightsState = "expanded" }
                     }
+                    if mainSurface == "portal" {
+                        Button(surfaceChoice == "glance" ? "Board" : "Glance") {
+                            surfaceChoice = surfaceChoice == "glance" ? "web" : "glance"
+                        }
+                        .help("Switch between the full web board (default) and the native glance panel; your choice is remembered")
+                    }
                     Spacer()
                     Button { reloadToken += 1 } label: {
                         Image(systemName: "arrow.clockwise")
@@ -1169,51 +1179,80 @@ struct BoardTabView: View {
     }
 
     /// The main pane: the full Portal board (or Intake),
-    /// embedded full-size by default. Without a token the
-    /// web board still opens (its own sign-in); a slim bar
-    /// names what the token adds and where to paste it.
-    /// One sign-in (v0.100.46): when this Mac is linked to
-    /// the Google cloud account, the board must not present
-    /// a second, disparate login (the Portal web view's
-    /// Cloudflare Access page) as the path in. Native panel
-    /// first — glance data, Crew Pair status, Open in
-    /// browser — with the web board one explicit tap away.
-    /// No fake auto-login: the Portal does not accept the
-    /// cloud JWT yet, and the words say so.
+    /// embedded full-size and shown automatically
+    /// (v0.100.47, Glenn's screenshot: the .45 one-sign-in
+    /// panel blocked the board behind a greyed "Show web
+    /// board anyway"). One sign-in status is now a small
+    /// collapsible banner above the board, never an
+    /// interstitial; Open in browser stays in the header.
+    /// The native glance panel is remembered only when the
+    /// user chooses it. No fake auto-login: if Cloudflare
+    /// Access asks in the web view, the banner says why in
+    /// plain words and the board/login stays reachable.
     @ViewBuilder
-    private var oneSignInSurface: some View {
-        if CloudIdentityStore.load().isLinked && !showWebAnyway
-            && mainSurface == "portal" {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("You're signed in with Google — one sign-in for GUS.")
-                    .font(.headline)
-                Text("The full web board still asks for its own Portal sign-in (Cloudflare Access) because the Portal doesn't accept your Google session yet. That's a server step, not another account for you to manage — so GUS shows your board glance natively here instead of wedging a second login in front of you.")
-                    .font(.callout).foregroundColor(.secondary)
-                Text(connected
-                    ? "Board glance: connected. Blockers and waiting-on-you are in the side panel (Pop to side panel)."
-                    : "Board glance: not paired yet. Settings → Cloud account → Crew Pair connects GUS to the board with one paste — no token babysitting.")
-                    .font(.callout)
-                HStack(spacing: 10) {
-                    if let url = URL(string: MacBoardSettings.portalURL) {
-                        Link("Open board in browser", destination: url)
-                    }
-                    Button("Show web board anyway") { showWebAnyway = true }
-                        .buttonStyle(.borderless)
-                    if !connected {
-                        Button("Connect token instead") { showConnect = true }
-                            .buttonStyle(.borderless)
-                    }
-                }
-                Spacer()
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    private var mainWebSurface: some View {
+        if surfaceChoice == "glance" && mainSurface == "portal" {
+            nativeGlancePanel
         } else {
-            mainWebSurfaceBody
+            VStack(spacing: 0) {
+                if CloudIdentityStore.load().isLinked
+                    && mainSurface == "portal"
+                    && oneSignInBanner != "hidden" {
+                    oneSignInBannerView
+                    Divider()
+                }
+                mainWebSurfaceBody
+            }
         }
     }
 
-    private var mainWebSurface: some View { oneSignInSurface }
+    private var oneSignInBannerView: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Text("Signed in with Google — one sign-in for GUS.")
+                    .font(.caption).fontWeight(.semibold)
+                Button(oneSignInBanner == "expanded" ? "Less" : "Why a Portal sign-in may appear") {
+                    oneSignInBanner = oneSignInBanner == "expanded"
+                        ? "collapsed" : "expanded"
+                }
+                .font(.caption).buttonStyle(.borderless)
+                Button("Glance instead") { surfaceChoice = "glance" }
+                    .font(.caption).buttonStyle(.borderless)
+                    .help("Show the native board glance panel instead; remembered until you switch back to the board")
+                Spacer()
+                Button("Hide note") { oneSignInBanner = "hidden" }
+                    .font(.caption).buttonStyle(.borderless)
+            }
+            if oneSignInBanner == "expanded" {
+                Text("The board below is the real Portal board. It may still ask for its own Portal sign-in (Cloudflare Access) because the Portal doesn't accept your Google session yet — a server step, not another account to manage. Open in browser (top right) opens the same board in your browser.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    private var nativeGlancePanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Board glance").font(.headline)
+            Text(connected
+                ? "Connected. Blockers and waiting-on-you are in the side panel (Pop to side panel)."
+                : "Not paired yet. Settings → Cloud account → Crew Pair connects GUS to the board with one paste.")
+                .font(.callout).foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Button("Show board") { surfaceChoice = "web" }
+                if let url = URL(string: MacBoardSettings.portalURL) {
+                    Link("Open board in browser", destination: url)
+                }
+                if !connected {
+                    Button("Connect token instead") { showConnect = true }
+                        .buttonStyle(.borderless)
+                }
+            }
+            Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
 
     private var mainWebSurfaceBody: some View {
         VStack(spacing: 0) {
