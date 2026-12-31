@@ -48,11 +48,11 @@ The secure core is the foundation; the apps are where you meet Gus.
   from volume. Tap to go from head to full body. Male and female
   personas wear a matched avatar pair; on the Mac you can also bring
   your own `.vrm` file and Gus will wear it.
-- **Personas.** Ten shipped personas with their own voices and
+- **Personas.** Twelve shipped personas with their own voices and
   temperaments — Gus himself, a Secret Agent who runs the security
   side, a Therapist, a Doctor, a Priest, Santa (with kid guardrails:
   he never asks a child for personal information and never promises
-  a specific gift), and more, up to a Wildcard who surprises you.
+  a specific gift), a Caretaker, a Personal Trainer, and more, plus a Wildcard who surprises you.
   Custom personas can be made from a photo, a name, and a voice.
 - **Mac.** A native Mac app with panel mode as the flagship surface —
   the same agent, the same receipts, a bigger screen. The Mac can
