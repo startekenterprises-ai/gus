@@ -1,5 +1,5 @@
 /**
- * v0.100.44 prep: iOS Google cloud identity — direct
+ * v0.100.45 prep: iOS Google cloud identity — direct
  * Google OAuth (iOS client, PKCE S256, no secret) via
  * ASWebAuthenticationSession, id_token to the identity
  * backend, device credential + JWT in Keychain, refresh,
@@ -116,7 +116,7 @@ test("wellness skin line for caretaker/trainer, synthetic note", () => {
 });
 
 test("version parity (bumped since prep)", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.44"'));
+  assert.ok(read("package.json").includes('"version": "0.100.45"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.44;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.45;").length - 1, 8);
 });

@@ -92,6 +92,7 @@ import { MacService } from "./mac.js";
 import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { BoardClient, BOARD_VAULT_NAME } from "./board.js";
 import { BoardService, startDispatchPoller, appendPollerLog } from "./board-service.js";
+import { redeemCrewPair, keysHealth } from "./crew-pair.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
 import { TrainingVault } from "@gus/training";
 import { TrainingService } from "./training-service.js";
@@ -1531,6 +1532,19 @@ const panelBackend: PanelBackend = {
     const r = learnApprovalChoice(stateDir, actionClass, choice, "panel");
     return { ok: true, detail: r.detail };
   },
+  // v0.100.45 Crew Pair redeem + Keys health. Paste/code/key
+  // never logged or echoed; receipt names the outcome only.
+  crewPairRedeem: async (input) => {
+    const r = await redeemCrewPair(input.paste, {
+      stateDir, version: GUS_VERSION,
+      vaultAdd: (name, value) => vault.add(name, value),
+    });
+    appendFileSync(`${stateDir}/crew-pair-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "crew-pair", action: "redeem", ok: r.ok }) + "\n");
+    return r;
+  },
+  keysHealth: () => ({ entries: keysHealth({
+    stateDir, vaultHas: (name) => vault.has(name) }) }),
   imessageTestSend: async (handle: string) => {
     const r = await imessage.execute("operator-test", "imessage_send", { handle, text: "Hi, this is GUS — Glenn's AI agent — sending a test message from his Mac. Most AI agents can't show you this receipt. GUS can." }, "operator-test-send");
     return { ok: r.ok, detail: r.summary };

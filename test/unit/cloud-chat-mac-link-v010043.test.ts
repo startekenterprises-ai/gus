@@ -1,4 +1,4 @@
-/** v0.100.44/build 121: Mac device-code linking + cloud
+/** v0.100.45/build 121: Mac device-code linking + cloud
  * chat history. Backend chat tenant+user scoped, caps;
  * Mac approves via /device, credential Keychain only. */
 import { test } from "node:test";
@@ -16,9 +16,9 @@ test("mac device-code link + chat history", () => {
   assert.ok(mac.includes("local-only chats never upload"));
   assert.ok(mac.includes("5MB cap"));
 });
-test("version 0.100.44 build 121 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.44"'));
+test("version 0.100.45 build 121 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.45"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.44;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 121;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.45;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 122;").length - 1, 8);
 });

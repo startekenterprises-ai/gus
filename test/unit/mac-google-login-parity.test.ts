@@ -1,5 +1,5 @@
 /**
- * Mac Google login parity (v0.100.44 prep; no version bump in
+ * Mac Google login parity (v0.100.45 prep; no version bump in
  * this change): the web login at id.startekenterprises.com is
  * live and the iPhone signs in against the same account, but
  * the service has no app-redirect callback for the Mac bundle,

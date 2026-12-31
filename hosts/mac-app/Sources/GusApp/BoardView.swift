@@ -1023,6 +1023,7 @@ struct BoardTabView: View {
     @State private var tokenDraft = ""
     @State private var connected = MacBoardSettings.isConnected
     @State private var showConnect = false
+    @State private var showWebAnyway = false
     @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
@@ -1171,7 +1172,50 @@ struct BoardTabView: View {
     /// embedded full-size by default. Without a token the
     /// web board still opens (its own sign-in); a slim bar
     /// names what the token adds and where to paste it.
-    private var mainWebSurface: some View {
+    /// One sign-in (v0.100.45): when this Mac is linked to
+    /// the Google cloud account, the board must not present
+    /// a second, disparate login (the Portal web view's
+    /// Cloudflare Access page) as the path in. Native panel
+    /// first — glance data, Crew Pair status, Open in
+    /// browser — with the web board one explicit tap away.
+    /// No fake auto-login: the Portal does not accept the
+    /// cloud JWT yet, and the words say so.
+    @ViewBuilder
+    private var oneSignInSurface: some View {
+        if CloudIdentityStore.load().isLinked && !showWebAnyway
+            && mainSurface == "portal" {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("You're signed in with Google — one sign-in for GUS.")
+                    .font(.headline)
+                Text("The full web board still asks for its own Portal sign-in (Cloudflare Access) because the Portal doesn't accept your Google session yet. That's a server step, not another account for you to manage — so GUS shows your board glance natively here instead of wedging a second login in front of you.")
+                    .font(.callout).foregroundColor(.secondary)
+                Text(connected
+                    ? "Board glance: connected. Blockers and waiting-on-you are in the side panel (Pop to side panel)."
+                    : "Board glance: not paired yet. Settings → Cloud account → Crew Pair connects GUS to the board with one paste — no token babysitting.")
+                    .font(.callout)
+                HStack(spacing: 10) {
+                    if let url = URL(string: MacBoardSettings.portalURL) {
+                        Link("Open board in browser", destination: url)
+                    }
+                    Button("Show web board anyway") { showWebAnyway = true }
+                        .buttonStyle(.borderless)
+                    if !connected {
+                        Button("Connect token instead") { showConnect = true }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                Spacer()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            mainWebSurfaceBody
+        }
+    }
+
+    private var mainWebSurface: some View { oneSignInSurface }
+
+    private var mainWebSurfaceBody: some View {
         VStack(spacing: 0) {
             if !connected {
                 HStack(spacing: 10) {

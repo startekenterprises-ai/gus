@@ -197,6 +197,7 @@ struct CloudIdentityStatusView: View {
             }
             if !compact {
                 MacCloudChatView()
+                CrewPairKeysView()
             }
             if let note {
                 Text(note)
@@ -400,6 +401,91 @@ struct MacCloudChatView: View {
             await loadChat()
         } else {
             note = "Send refused — storage cap or connection. Nothing faked."
+        }
+    }
+}
+
+/// Crew Pair redeem + Keys & connections health (v0.100.45).
+/// One paste, no babysitting: mint in Portal -> Agents &
+/// Access, paste here within 15 minutes, the scoped key
+/// lands in the core vault and is never shown back. Keys
+/// health lists presence/dates only — never values — with a
+/// friendly yearly refresh FYI (succession-friendly: long-
+/// lived keys, refresh when reminded, nothing breaks if a
+/// reminder is missed). Renew = mint a fresh invite and
+/// paste again; revoke lives in Portal -> Agents & Access.
+struct CrewPairKeysView: View {
+    @State private var paste = ""
+    @State private var note: String?
+    @State private var busy = false
+    @State private var entries: [KeyHealthEntry] = []
+
+    struct KeyHealthEntry: Decodable, Identifiable {
+        var name: String
+        var present: Bool
+        var detail: String
+        var pairedAt: String?
+        var expiresAt: String?
+        var refreshDue: Bool
+        var id: String { name }
+    }
+    private struct KeysHealthReply: Decodable { var entries: [KeyHealthEntry] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Crew Pair + Keys & connections").fontWeight(.semibold)
+            Text("Connect GUS to the Endeavor board without pasting a long-lived token: in the Portal (Agents & Access) create a GUS invite, copy it, and paste it here within 15 minutes. The scoped key goes straight into the vault, the hello dispatch is picked up, and you get a receipt — the code and key are never shown back or logged. Keys are long-lived; the list below is a yearly refresh FYI, not a deadline.")
+                .font(.caption).foregroundColor(.secondary)
+            SecureField("Paste Crew Pair invite", text: $paste)
+            HStack(spacing: 10) {
+                Button(busy ? "Pairing…" : "Pair GUS") { pair() }
+                    .disabled(busy || paste.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Refresh keys list") { loadKeys() }
+                    .buttonStyle(.plain).foregroundColor(.accentColor).font(.callout)
+                if let url = URL(string: "https://portal.startekenterprises.com/app/#agents") {
+                    Link("Open Agents & Access", destination: url).font(.callout)
+                }
+            }
+            ForEach(entries) { entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(entry.present ? "✓" : "○") \(entry.name)\(entry.refreshDue ? " — refresh FYI due" : "")")
+                        .font(.callout).fontWeight(.medium)
+                    Text(entry.detail).font(.caption).foregroundColor(.secondary)
+                }
+            }
+            Text("Cloud identity: \(CloudIdentityStore.load().isLinked ? "linked on this Mac (one Google sign-in)" : "not linked on this Mac yet — Link this Mac above"). Board token in this Mac's Keychain: \(MacBoardSettings.isConnected ? "present" : "absent"). Values are never shown.")
+                .font(.caption).foregroundColor(.secondary)
+            if let note {
+                Text(note).font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .onAppear { loadKeys() }
+    }
+
+    private func pair() {
+        busy = true
+        let value = paste
+        paste = ""
+        PanelClient().post("/api/crew-pair/redeem", jsonBody: ["paste": value]) { result in
+            DispatchQueue.main.async {
+                busy = false
+                switch result {
+                case .success(let reply):
+                    note = reply.detail
+                    loadKeys()
+                case .failure:
+                    note = "GUS core didn't answer — is GUS running? Nothing was sent to the Portal from here; if the code's 15 minutes pass, mint a fresh invite."
+                }
+            }
+        }
+    }
+
+    private func loadKeys() {
+        PanelClient().get("/api/keys-health", as: KeysHealthReply.self) { result in
+            DispatchQueue.main.async {
+                if case .success(let reply) = result { entries = reply.entries }
+            }
         }
     }
 }
