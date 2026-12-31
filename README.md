@@ -143,6 +143,14 @@ assurance — we run the updates, backups, monitoring, and support — not
 safety features. A self-hoster gives up nothing functional: only their
 time, uptime, and support.
 
+**Evidence, not intentions.** Keys & connections carries an AI
+evidence section framed as "SOC 2 and HIPAA audit readiness": the
+model actually configured on the core, GUS's fixed tool set, when
+access was last reviewed, and who reviews outputs. It gathers
+evidence toward an audit and claims no audit status beyond that
+framing — an absent review stamp reads "never recorded," never a
+backfilled date.
+
 ## Quickstart
 
 The core needs Docker. (Node ≥ 22 is only needed to build from source
@@ -248,7 +256,7 @@ packages/
   panel/             operator web panel: status, ledger, jobs, approvals, vault, skills, onboarding
   sandbox/           Dockerfiles + compose (control plane + agent sandbox, A/B slot launcher)
 test/
-  unit/              unit suite (1,090 tests)
+  unit/              unit suite (1,986 tests)
   promise/           the gate drills — the Promise Suite
   fixtures/          planted malicious skills, drill worlds, recorded Shield responses tooling
 skills/              first-party skill shelf (scanner-gated installs)
@@ -262,7 +270,7 @@ the safety path never depends on a corporate tenant's availability.
 ## Run the Promise Suite
 
 ```sh
-npm install && npm test                       # 1,090 unit tests
+npm install && npm test                       # 1,986 unit tests
 npm run build && npm run pack                 # assemble dist-bundle/ for the images
 docker build -f packages/sandbox/Dockerfile.control -t gus-control:dev .
 docker build -f packages/sandbox/Dockerfile.agent   -t gus-agent:dev .
