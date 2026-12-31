@@ -114,6 +114,14 @@ struct CallView: View {
     /// level (v0.100.38): carries the Start daily
     /// check-in button inside Talk, Locked bare too.
     let caretakerTalk: Bool
+    /// Personal Trainer locked mode (v0.100.49):
+    /// Talk/workout opened from Trainer home. Lock
+    /// levels ride the caretakerLocked/permissive
+    /// pair (same bare-Talk discipline); these carry
+    /// the workout card and exercise Moves.
+    let trainerTalk: Bool
+    let trainerWorkoutTitle: String
+    let trainerWorkoutIDs: [String]
     /// Locked level = bare minimum (v0.100.33):
     /// full avatar, Camera on/off, Front/back,
     /// Mute, End. Nothing else to fiddle with.
@@ -127,6 +135,10 @@ struct CallView: View {
     @State private var checkInFollowUpIndex = 0
     @State private var checkInNotes: [String] = []
     @State private var checkInWhyDraft = ""
+    @State private var workoutStep = 0
+    @State private var workoutNote = ""
+    @State private var workoutResting = false
+    @State private var workoutEncouragement = 0
     /// The wake-up's current step (v0.80.0): drives the
     /// overlay card at the bottom of this screen. Born at
     /// .wakeUp; meaningless (and unread) on an ordinary
@@ -567,13 +579,19 @@ struct CallView: View {
          caretakerLocked: Bool = false,
          caretakerPermissive: Bool = false,
          caretakerCheckIn: Bool = false,
-         caretakerTalk: Bool = false) {
+         caretakerTalk: Bool = false,
+         trainerTalk: Bool = false,
+         trainerWorkoutTitle: String = "",
+         trainerWorkoutIDs: [String] = []) {
         self.autoStart = autoStart
         self.firstLaunch = firstLaunch
         self.caretakerLocked = caretakerLocked
         self.caretakerPermissive = caretakerPermissive
         self.caretakerCheckIn = caretakerCheckIn
         self.caretakerTalk = caretakerTalk
+        self.trainerTalk = trainerTalk
+        self.trainerWorkoutTitle = trainerWorkoutTitle
+        self.trainerWorkoutIDs = trainerWorkoutIDs
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -699,6 +717,8 @@ struct CallView: View {
                     if checkInStep != nil || !checkInNote.isEmpty
                         || checkInFollowUpIndex < checkInFollowUps.count {
                         caretakerCheckInOverlay
+                    } else if trainerTalk && !trainerWorkoutIDs.isEmpty {
+                        trainerWorkoutOverlay
                     } else if caretakerTalk {
                         caretakerStartCheckInButton
                     }
@@ -839,7 +859,10 @@ struct CallView: View {
     }
     private func withMovesSheet(_ c: AnyView) -> AnyView {
         AnyView(c.sheet(isPresented: $showMovesSheet) {
-            MovesCheatSheet(showMovesButton: $showMovesButton) { action in
+            MovesCheatSheet(showMovesButton: $showMovesButton,
+                            trainerExercises: trainerTalk
+                                || LocalBrain.activeStarter?.id
+                                    == "personal-trainer") { action in
                 call.playAvatarAction(action)
             }
         })
@@ -2916,7 +2939,12 @@ struct CallView: View {
     /// while a check-in or its end card is up.
     @ViewBuilder
     private var caretakerStartCheckInButton: some View {
+        // v0.100.49 (Glenn pic): bottom-anchored above
+        // the call controls — the top pill overlapped
+        // the top bar and hid End. Mid-call controls
+        // must never hide.
         VStack {
+            Spacer()
             HStack {
                 Spacer()
                 Button {
@@ -2935,7 +2963,7 @@ struct CallView: View {
             Spacer()
         }
         .padding(.horizontal, 16)
-        .padding(.top, 96)
+        .padding(.bottom, 168)
     }
 
     private var caretakerFamilyLabel: String {
@@ -3249,6 +3277,149 @@ struct CallView: View {
                     ? options.first { $0.hasPrefix("No") } : nil)
             if let match { answerCheckIn(match) }
         })
+    }
+
+
+    // MARK: - Trainer workout card (v0.100.49)
+
+    /// Guided session over the full avatar: demo,
+    /// reps, form cue, motivating coaching, rest,
+    /// snapshot form check, honest log at the end.
+    @ViewBuilder
+    private var trainerWorkoutOverlay: some View {
+        let exercises = trainerWorkoutIDs.compactMap {
+            TrainerExercise.byID($0)
+        }
+        GeometryReader { geo in
+            VStack {
+                Spacer()
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if workoutStep < exercises.count {
+                            let exercise = exercises[workoutStep]
+                            Text("\(trainerWorkoutTitle) — \(workoutStep + 1) of \(exercises.count)")
+                                .font(.headline).foregroundColor(.secondary)
+                            Text(exercise.name)
+                                .font(.system(size: 32, weight: .bold))
+                                .multilineTextAlignment(.center)
+                            Text("\(exercise.reps). \(exercise.formCue)")
+                                .font(.system(size: 19))
+                                .multilineTextAlignment(.center)
+                            Text(TrainerExercise.encouragement[
+                                workoutEncouragement
+                                    % TrainerExercise.encouragement.count])
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundColor(.accentColor)
+                                .multilineTextAlignment(.center)
+                            if workoutResting {
+                                Text("Rest — breathe, shake it out. Tap Next when you're ready.")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .multilineTextAlignment(.center)
+                            }
+                            checkInBigButton("Watch me demo \(exercise.name)") {
+                                call.playAvatarAction(exercise.id)
+                                speakEncouragement()
+                            }
+                            HStack(spacing: 12) {
+                                Button("Form check (snapshot)") {
+                                    formCheck(exercise)
+                                }
+                                Button(workoutResting ? "Next exercise" : "Done — rest") {
+                                    if workoutResting {
+                                        workoutResting = false
+                                        advanceWorkout(exercises)
+                                    } else {
+                                        workoutResting = true
+                                        call.speakCaretakerLine(
+                                            "Nice work. Rest a moment — breathe. You've earned it.")
+                                    }
+                                }
+                                Button("Finish workout") {
+                                    finishWorkout(exercises)
+                                }
+                            }
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(minHeight: 48)
+                            Text("Form check is a camera snapshot check, not real-time video. Pain, chest pain, dizziness or trouble breathing: stop and seek help — 911 for anything urgent.")
+                                .font(.caption).foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        } else {
+                            Text(workoutNote.isEmpty
+                                ? "Workout complete. Great work today."
+                                : workoutNote)
+                                .font(.system(size: 22, weight: .semibold))
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .padding(18)
+                }
+                .frame(maxWidth: 560,
+                       maxHeight: max(240, geo.size.height * 0.52))
+                .background(Color(.systemBackground).opacity(0.97))
+                .cornerRadius(20).shadow(radius: 12)
+                .padding(.horizontal, 16)
+                .padding(.bottom, geo.size.height < 500 ? 84 : 118)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .onAppear {
+            if workoutStep == 0 && workoutNote.isEmpty {
+                call.speakCaretakerLine(
+                    "Let's go — \(trainerWorkoutTitle). Warm up easy, and remember: you've got this, one rep at a time.")
+                if let first = exercises.first {
+                    call.playAvatarAction(first.id)
+                }
+            }
+        }
+    }
+
+    private func speakEncouragement() {
+        workoutEncouragement += 1
+        call.speakCaretakerLine(TrainerExercise.encouragement[
+            workoutEncouragement
+                % TrainerExercise.encouragement.count])
+    }
+
+    private func advanceWorkout(_ exercises: [TrainerExercise]) {
+        workoutStep += 1
+        if workoutStep < exercises.count {
+            let next = exercises[workoutStep]
+            call.playAvatarAction(next.id)
+            call.speakCaretakerLine(
+                "Next up: \(next.name), \(next.reps). \(TrainerExercise.encouragement[workoutStep % TrainerExercise.encouragement.count])")
+        } else {
+            finishWorkout(exercises)
+        }
+    }
+
+    private func finishWorkout(_ exercises: [TrainerExercise]) {
+        let done = exercises.prefix(max(workoutStep, 0) + 1)
+            .map { $0.name }.joined(separator: ", ")
+        workoutStep = exercises.count
+        call.speakCaretakerLine(
+            "Workout complete — great work today. Steady steps, that's how progress happens.")
+        Task {
+            workoutNote = await TrainerStore.record(
+                key: TrainerSettings.workoutLogsKey,
+                summary: "Trainer workout done: \(trainerWorkoutTitle) (\(done)).",
+                label: "Workout")
+        }
+    }
+
+    /// Snapshot form check through Watching vision:
+    /// consent toggle first, honest not-real-time
+    /// words, coaching feedback only.
+    private func formCheck(_ exercise: TrainerExercise) {
+        guard UserDefaults.standard.bool(
+            forKey: TrainerSettings.formCheckKey) else {
+            workoutNote = ""
+            call.speakCaretakerLine(
+                "Form check is off. Turn on Allow camera form check in Settings, Locked personas, and I'll take a snapshot look at your technique.")
+            return
+        }
+        call.setWatch(on: true)
+        call.speakCaretakerLine(
+            "Snapshot form check on — not real-time video. Do a few \(exercise.name) reps and I'll comment on your technique from snapshots. \(exercise.formCue)")
     }
 
     private var startCallButton: some View {
@@ -4903,6 +5074,7 @@ private struct BroadcastPickerHost: UIViewRepresentable {
 /// Moves button on the call screen.
 struct MovesCheatSheet: View {
     @Binding var showMovesButton: Bool
+    var trainerExercises: Bool = false
     let play: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     private let moves: [(String, String, String, String)] = [
@@ -4920,9 +5092,37 @@ struct MovesCheatSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    Text("Tap a move, or just say it on the call.")
+                    Text(trainerExercises
+                        ? "Tap an exercise and I'll demo it, or just say it on the call. Curls and presses are mimed — no dumbbell props yet."
+                        : "Tap a move, or just say it on the call.")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
+                    if trainerExercises {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                            ForEach(TrainerExercise.all) { exercise in
+                                Button {
+                                    play(exercise.id)
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        Image(systemName: exercise.symbol).font(.title2)
+                                        Text(exercise.name).font(.headline)
+                                            .multilineTextAlignment(.center)
+                                        Text("say: \(exercise.sayPhrase)").font(.caption2)
+                                            .foregroundColor(.secondary)
+                                            .multilineTextAlignment(.center)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 92)
+                                    .background(Color.accentColor.opacity(0.16))
+                                    .cornerRadius(16)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(exercise.name) — say: \(exercise.sayPhrase)")
+                            }
+                        }
+                        Text("Everyday moves")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         ForEach(moves, id: \.1) { move in
                             Button {

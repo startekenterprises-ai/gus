@@ -77,6 +77,10 @@ struct RootView: View {
     /// return. Never stranded.
     @AppStorage("gus.caretaker.enabled") private var caretakerEnabled = false
     @State private var showCaretaker = false
+    /// v0.100.49: Personal Trainer locked mode, same
+    /// cover discipline as Caretaker.
+    @AppStorage("gus.trainer.enabled") private var trainerEnabled = false
+    @State private var showTrainer = false
     @AppStorage("gus.shield.posture") private var shieldPostureRaw = ShieldPosture.standard.rawValue
 
     private var shieldStatus: ShieldProtectionStatus {
@@ -320,9 +324,18 @@ struct RootView: View {
                 .fullScreenCover(isPresented: $showCaretaker) {
                     CaretakerView()
                 }
-                .onAppear { if caretakerEnabled { showCaretaker = true } }
+                .fullScreenCover(isPresented: $showTrainer) {
+                    TrainerView()
+                }
+                .onAppear {
+                    if caretakerEnabled { showCaretaker = true }
+                    else if trainerEnabled { showTrainer = true }
+                }
                 .onChange(of: caretakerEnabled) { _, on in
                     showCaretaker = on
+                }
+                .onChange(of: trainerEnabled) { _, on in
+                    showTrainer = on
                 }
             }
         }

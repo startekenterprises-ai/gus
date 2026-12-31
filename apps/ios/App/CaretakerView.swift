@@ -955,6 +955,8 @@ struct CaretakerSettingsSection: View {
 
     var body: some View {
         Section {
+            Text("Caretaker")
+                .font(.headline)
             if setupLocked {
                 SecureField("Family PIN to change setup", text: $pinDraft)
                     .keyboardType(.numberPad)

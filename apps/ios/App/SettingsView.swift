@@ -154,9 +154,9 @@ struct SettingsView: View {
             Room(id: "communications", title: "Communications",
                  symbol: "antenna.radiowaves.left.and.right",
                  keywords: "communications connection core mode call hang token tailscale input"),
-            Room(id: "caretaker", title: "Caretaker",
-                 symbol: "heart.circle",
-                 keywords: "caretaker elderly companion ipad guided access family check-in medicines wellness senior personal trainer"),
+            Room(id: "caretaker", title: "Locked personas",
+                 symbol: "lock.circle",
+                 keywords: "locked personas caretaker elderly companion ipad guided access family check-in medicines wellness senior personal trainer workout exercise fitness plan"),
             Room(id: "personas", title: "Personas",
                  symbol: "person.2",
                  keywords: "personas starters prompt order shelf hide general personal trainer workout fitness exercise wellness goals check-in caretaker"),
@@ -309,8 +309,9 @@ struct SettingsView: View {
                 communicationsSection(query)
             }
         case "caretaker":
-            SettingsRoom(title: "Caretaker") { _ in
+            SettingsRoom(title: "Locked personas") { _ in
                 CaretakerSettingsSection()
+                TrainerSettingsSection()
             }
         case "personas":
             SettingsRoom(title: "Personas") { query in

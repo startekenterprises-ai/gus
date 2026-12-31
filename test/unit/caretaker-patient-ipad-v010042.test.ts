@@ -27,10 +27,10 @@ test("history date + honest alert", () => {
   assert.ok(cloud.includes("no text was sent"));
 });
 test("version 0.100.46 build 121 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.48"'));
+  assert.ok(read("package.json").includes('"version": "0.100.49"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.48;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 125;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.49;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 126;").length - 1, 8);
 });
 test("patientPairing inside CloudIdentityView struct (archive fix)", () => {
   const start = cloud.indexOf("struct CloudIdentityView");

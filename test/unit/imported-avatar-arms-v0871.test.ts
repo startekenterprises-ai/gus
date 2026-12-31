@@ -41,8 +41,8 @@ test("arm direction is probed per model, not assumed", () => {
 });
 
 test("idle and wave follow the probed direction", () => {
-  assert.match(driver, /us\.rotation\.z=rbA\+gusArmSignR\*1\.12/);
-  assert.match(driver, /lfA\.rotation\.z=lbA\+gusArmSignL\*1\.12/);
+  assert.match(driver, /us\.rotation\.z=rbA\+gusArmSignR\*1\.22/);
+  assert.match(driver, /lfA\.rotation\.z=lbA\+gusArmSignL\*1\.22/);
   // Wave swings opposite the idle-lowering direction,
   // elbow bend included, so it raises from a lowered
   // idle on either rig.

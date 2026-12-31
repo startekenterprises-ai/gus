@@ -216,8 +216,8 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   // under the stock pair's fixed direction); defaults
   // keep the stock directions. See
   // imported-avatar-arms-v0871.test.ts.
-  assert.ok(stageJs.includes("us&&(us.rotation.z=rbA+gusArmSignR*1.12)"), "the idle lowers the right arm to her side");
-  assert.ok(stageJs.includes("lfA&&(lfA.rotation.z=lbA+gusArmSignL*1.12)"), "the idle lowers the left arm to her side");
+  assert.ok(stageJs.includes("us&&(us.rotation.z=rbA+gusArmSignR*1.22)"), "the idle lowers the right arm to her side");
+  assert.ok(stageJs.includes("lfA&&(lfA.rotation.z=lbA+gusArmSignL*1.22)"), "the idle lowers the left arm to her side");
   // v0.78.1: the driver's globals share the bundle's
   // top-level scope with the library — the first arm
   // build named its left-arm node `ls`, which is the
@@ -227,7 +227,7 @@ test("v0.77.3: arms rest at her sides, the wave raises from rest, and the brain 
   assert.ok(!stageJs.includes("hs=null,ls="), "the driver never touches the spring-bone scratch name");
   // v0.88.0: gusLoL (left lower arm, two-arm wave)
   // joins the collision-checked names.
-  assert.ok(stageJs.includes("lfA=null,gusLoL=null,rbA=0,lbA=0"), "the driver's arm state rides collision-free names");
+  assert.ok(stageJs.includes("lfA=null,gusLoL=null,gusHipsNode=null"), "the driver's arm state rides collision-free names");
   assert.ok(stageJs.includes("getNormalizedBoneNode(\"leftUpperArm\")"), "the stage drives the left arm too");
   assert.ok(stageJs.includes("this.baseU-gusArmSignR*2.15*t"), "the wave raises from the lowered rest, not from bind");
   // And the brain must know: the same field check caught
@@ -287,7 +287,7 @@ test("v0.79.1: Seed-san's backpack robot arm is hidden, and full framing fits wi
   // v0.94.1: width still fits against the aspect, but
   // capped at body width — a T-pose arm span must not
   // push the camera back (arms are lowered on stage).
-  assert.ok(stageJs.includes("Math.min(sz.x,sz.y*.58)/2/(tn*n.aspect)"), "full framing fits the model's width against the aspect");
+  assert.ok(stageJs.includes("sz.x/2/(tn*n.aspect)"), "full framing fits the model's width against the aspect");
   // The hide rule has something to bite: Seed-san's own
   // manifest carries the nodes it names.
   const seedPath = join(root, "apps/ios/VRMStageAssets/seed.vrm.b64");

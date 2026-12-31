@@ -19,12 +19,12 @@ const macPersona = read("hosts/mac-app/Sources/GusApp/Persona.swift");
 const help = read("packages/panel/src/help.ts");
 
 test("version 0.100.46 build 109 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.48"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.48"'));
+  assert.ok(read("package.json").includes('"version": "0.100.49"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.49"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.48;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 125;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.48"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.49;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 126;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.49"').length - 1, 2);
 });
 
 test("caretaker persona on both shelves, safe prompt", () => {
@@ -39,7 +39,7 @@ test("caretaker persona on both shelves, safe prompt", () => {
 });
 
 test("mode toggle reversible: Settings home + in-mode exit + root cover", () => {
-  assert.ok(settings.includes('Room(id: "caretaker", title: "Caretaker"'));
+  assert.ok(settings.includes('Room(id: "caretaker", title: "Locked personas"'));
   assert.ok(settings.includes("elderly companion ipad guided access"));
   assert.ok(caretaker.includes('Toggle("Caretaker Mode (elderly companion iPad)"'));
   assert.ok(caretaker.includes("Family setup / Exit Caretaker Mode"));

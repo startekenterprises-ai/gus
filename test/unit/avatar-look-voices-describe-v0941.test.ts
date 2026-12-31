@@ -26,7 +26,7 @@ test("framing: stage opens at the host's framing, full width capped", () => {
   assert.match(stagePage, /__gusFraming/);
   assert.match(stagePage, /URLSearchParams\(location\.search\)\.get\("framing"\)/);
   assert.match(stage, /gusInitFrame/);
-  assert.match(stage, /Math\.min\(sz\.x,sz\.y\*\.58\)/);
+  assert.match(stage, /sz\.x\/2\/\(tn\*n\.aspect\)/);
   assert.match(face, /&framing=\\\(framing\)/);
   assert.match(face, /loadedFraming/);
 });
@@ -70,10 +70,10 @@ test("Mac parity: same creator file, choices, describe, create", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.48"'));
+  assert.ok(read("package.json").includes('"version": "0.100.49"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.48"'));
+    .includes('GUS_VERSION = "0.100.49"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.48;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.48"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.49;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.49"').length - 1, 2);
 });
