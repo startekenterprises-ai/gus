@@ -1532,7 +1532,7 @@ const panelBackend: PanelBackend = {
     const r = learnApprovalChoice(stateDir, actionClass, choice, "panel");
     return { ok: true, detail: r.detail };
   },
-  // v0.100.45 Crew Pair redeem + Keys health. Paste/code/key
+  // v0.100.46 Crew Pair redeem + Keys health. Paste/code/key
   // never logged or echoed; receipt names the outcome only.
   crewPairRedeem: async (input) => {
     const r = await redeemCrewPair(input.paste, {

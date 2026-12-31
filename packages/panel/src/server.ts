@@ -1092,7 +1092,7 @@ export class PanelServer {
       const result = await this.backend.microsoftDisconnect();
       return json(result.ok ? 200 : 400, result);
     }
-    // v0.100.45 Crew Pair + Keys health (operator tier only;
+    // v0.100.46 Crew Pair + Keys health (operator tier only;
     // neither path is on the paired-device surface).
     if (method === "POST" && path === "/api/crew-pair/redeem") {
       const body = await this.readJson(req);

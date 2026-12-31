@@ -219,22 +219,35 @@ export class BoardClient {
     const id = Number(out?.result?.id ?? out?.id);
     return { id, receipt: this.receipt("add_endeavor", [id], out) };
   }
+  // ---- Crew Pair receipt chain (contract 2026-12-31) ----
+  /** Bearer connect check for a freshly minted Crew Pair key. */
+  async connectTest(): Promise<any> {
+    return this.call("GET", "/connect/test");
+  }
+  /** Hello post after pairing; capabilities stay empty. */
+  async pairHello(doing: string): Promise<any> {
+    const out = await this.call("POST", "/pair/hello", { doing, capabilities: [] });
+    this.receipt("pair_hello", [], out); return out;
+  }
   // ---- v0.100.17 dispatch inbox (Portal Agent Inbox, row 36) ----
+  // Paths/bodies per the 2026-12-31 Portal contract:
+  // /ack_dispatch, /reply_dispatch, /done_dispatch, each
+  // carrying dispatch_id (not the older guessed shapes).
   async listDispatch(): Promise<any[]> {
     const out = await this.call("GET", "/dispatch");
     const items = out?.result?.items ?? out?.items ?? out?.result ?? out?.dispatch ?? out;
     return Array.isArray(items) ? items : [];
   }
   async dispatchAck(id: number | string): Promise<any> {
-    const out = await this.call("POST", "/dispatch_ack", { id });
+    const out = await this.call("POST", "/ack_dispatch", { dispatch_id: id });
     this.receipt("dispatch_ack", [Number(id) || 0], out); return out;
   }
   async dispatchReply(id: number | string, text: string): Promise<any> {
-    const out = await this.call("POST", "/dispatch_reply", { id, text });
+    const out = await this.call("POST", "/reply_dispatch", { dispatch_id: id, text });
     this.receipt("dispatch_reply", [Number(id) || 0], out); return out;
   }
   async dispatchDone(id: number | string): Promise<any> {
-    const out = await this.call("POST", "/dispatch_done", { id });
+    const out = await this.call("POST", "/done_dispatch", { dispatch_id: id });
     this.receipt("dispatch_done", [Number(id) || 0], out); return out;
   }
 }

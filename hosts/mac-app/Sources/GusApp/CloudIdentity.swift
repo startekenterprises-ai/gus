@@ -405,12 +405,13 @@ struct MacCloudChatView: View {
     }
 }
 
-/// Crew Pair redeem + Keys & connections health (v0.100.45).
+/// Crew Pair redeem + Keys & connections health (v0.100.46).
 /// One paste, no babysitting: mint in Portal -> Agents &
 /// Access, paste here within 15 minutes, the scoped key
 /// lands in the core vault and is never shown back. Keys
 /// health lists presence/dates only — never values — with a
-/// friendly yearly refresh FYI (succession-friendly: long-
+/// refresh FYI 30 days before expiry, yearly otherwise
+/// (succession-friendly: long-
 /// lived keys, refresh when reminded, nothing breaks if a
 /// reminder is missed). Renew = mint a fresh invite and
 /// paste again; revoke lives in Portal -> Agents & Access.
@@ -435,7 +436,7 @@ struct CrewPairKeysView: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             Text("Crew Pair + Keys & connections").fontWeight(.semibold)
-            Text("Connect GUS to the Endeavor board without pasting a long-lived token: in the Portal (Agents & Access) create a GUS invite, copy it, and paste it here within 15 minutes. The scoped key goes straight into the vault, the hello dispatch is picked up, and you get a receipt — the code and key are never shown back or logged. Keys are long-lived; the list below is a yearly refresh FYI, not a deadline.")
+            Text("Connect GUS to the Endeavor board without pasting a long-lived token: in the Portal (Agents & Access) create a GUS invite — set key days to 365 — copy it, and paste it here within 15 minutes. The scoped key goes straight into the vault, the hello dispatch is picked up, and you get a receipt — the code and key are never shown back or logged. Keys are long-lived; the list below reminds you 30 days before expiry (yearly FYI otherwise), not a deadline.")
                 .font(.caption).foregroundColor(.secondary)
             SecureField("Paste Crew Pair invite", text: $paste)
             HStack(spacing: 10) {

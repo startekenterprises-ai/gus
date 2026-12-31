@@ -18,8 +18,8 @@ test("no generic Content modifier helpers remain", () => {
   assert.ok(s.includes("private var callStage: AnyView"));
 });
 test("version 0.100.21 build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.45"'));
+  assert.ok(read("package.json").includes('"version": "0.100.46"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.45;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 122;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.46;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 123;").length - 1, 8);
 });

@@ -7,11 +7,11 @@ import { GmailDirectory, GmailService, MockGmailTransport, DEFAULT_GMAIL_SIGNATU
   gmailSignatureLine, withGmailSignature, appendToRawMessage, loadGmailSignature, writeGmailSignature }
   from "../../packages/control-plane/src/gmail.js";
 const read=(p:string)=>readFileSync(join(process.cwd(),p),"utf8");
-test("version 0.100.45 build 101",()=>{
- assert.ok(read("package.json").includes('"version": "0.100.45"'));
+test("version 0.100.46 build 101",()=>{
+ assert.ok(read("package.json").includes('"version": "0.100.46"'));
  const pbx=read("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal(pbx.split("MARKETING_VERSION = 0.100.45;").length-1,8);
- assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 122;").length-1,8);
+ assert.equal(pbx.split("MARKETING_VERSION = 0.100.46;").length-1,8);
+ assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 123;").length-1,8);
 });
 test("default signature links live GUS signup page, configurable, no bulk",()=>{
  assert.equal(DEFAULT_GMAIL_SIGNATURE.url,"https://startekenterprises.com/gus");

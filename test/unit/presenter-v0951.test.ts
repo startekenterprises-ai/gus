@@ -93,9 +93,9 @@ test("help registry describes Presenter mode", () => {
 });
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.45"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.45"));
+  assert.ok(read("package.json").includes('"version": "0.100.46"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.46"));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.45;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.46;").length - 1, 8);
   assert.ok(!pbx.includes("MARKETING_VERSION = 0.95.0;"));
 });

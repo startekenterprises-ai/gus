@@ -228,7 +228,7 @@ export interface PanelMicrosoftData {
   hardLines: string[];
 }
 
-/** v0.100.45 Keys & connections health: presence/dates only. */
+/** v0.100.46 Keys & connections health: presence/dates only. */
 export interface PanelKeyHealthEntry {
   name: string; present: boolean; detail: string;
   pairedAt: string | null; expiresAt: string | null; refreshDue: boolean;
@@ -1052,7 +1052,7 @@ export interface PanelBackend {
   microsoftOAuthStatus?(flowId: string): PanelActionResult & { state?: string; email?: string };
   microsoftTest?(): Promise<PanelActionResult>;
   microsoftDisconnect?(): Promise<PanelActionResult>;
-  /** v0.100.45 Crew Pair redeem (operator tier only): paste
+  /** v0.100.46 Crew Pair redeem (operator tier only): paste
    *  goes straight to the redeem flow; code/key never echoed. */
   crewPairRedeem?(input: { paste: string }): Promise<PanelActionResult>;
   keysHealth?(): PanelKeysHealthData;

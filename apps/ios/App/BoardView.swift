@@ -870,7 +870,7 @@ struct BoardView: View {
                      : "Board-via-JWT status: no cloud JWT stored yet, and the Portal doesn't accept one yet — board data still uses your pasted Portal token.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Text("One sign-in: this Google account is your GUS sign-in on phone, Mac and web. The Portal web board may still ask for its own sign-in until it accepts the Google session — that's a server step, not a second account. Crew Pair (board tools key) pairs on the Mac: Settings, Cloud account, Crew Pair. Keys are long-lived with a yearly refresh FYI in Keys & connections there; values are never shown.")
+                Text("One sign-in: this Google account is your GUS sign-in on phone, Mac and web. The Portal web board may still ask for its own sign-in until it accepts the Google session — that's a server step, not a second account. Crew Pair (board tools key) pairs on the Mac: Settings, Cloud account, Crew Pair. Keys are long-lived (365 days when minted) with a refresh FYI 30 days before expiry in Keys & connections there; values are never shown.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

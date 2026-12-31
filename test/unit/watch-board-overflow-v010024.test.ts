@@ -14,9 +14,9 @@ test("board pills visible, toggle clear of page dots (v0.100.26)",()=>{
 test("approved watch controls do-not-regress",()=>{
  for(const s of ["phone.fill","bubble.left.fill","mic.slash.fill","Double-tap to call","nameTag","message"]) assert.ok(v.includes(s),s);
 });
-test("version 0.100.45 build 101 parity",()=>{
- assert.match(read("package.json"),/0\.100\.45/);
+test("version 0.100.46 build 101 parity",()=>{
+ assert.match(read("package.json"),/0\.100\.46/);
  const pbx=read("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.45;/g)??[]).length,8);
- assert.equal((pbx.match(/CURRENT_PROJECT_VERSION = 122;/g)??[]).length,8);
+ assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.46;/g)??[]).length,8);
+ assert.equal((pbx.match(/CURRENT_PROJECT_VERSION = 123;/g)??[]).length,8);
 });

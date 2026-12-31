@@ -1172,7 +1172,7 @@ struct BoardTabView: View {
     /// embedded full-size by default. Without a token the
     /// web board still opens (its own sign-in); a slim bar
     /// names what the token adds and where to paste it.
-    /// One sign-in (v0.100.45): when this Mac is linked to
+    /// One sign-in (v0.100.46): when this Mac is linked to
     /// the Google cloud account, the board must not present
     /// a second, disparate login (the Portal web view's
     /// Cloudflare Access page) as the path in. Native panel

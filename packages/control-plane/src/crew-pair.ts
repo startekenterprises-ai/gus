@@ -1,60 +1,76 @@
 /**
- * Crew Pair redeem (v0.100.45) — operator-pasted one-paste
+ * Crew Pair redeem (v0.100.46) — operator-pasted one-paste
  * invite -> scoped Portal key in the vault -> hello receipt.
  *
- * CONTRACT STATUS: UNVERIFIED. The Portal GUI (Agents &
- * Access) and its behaviour are known (single-use 15-minute
- * code, Shield-scanned agent card, code burns, scoped key
- * returned once, hello dispatch queued, 409 while an old
- * governor key is active), but no redeem endpoint/payload
- * contract exists in this repo or workspace docs, and the
- * live Portal sits behind Cloudflare Access. Inventing an
- * endpoint would burn Glenn's 15-minute code on a guess, so
- * the contract lives in ONE place below with redeemPath
- * null: redeem refuses plainly, sends nothing, and the code
- * is never stored. Fill CREW_PAIR_CONTRACT from the Portal
- * owner's contract and the whole flow below lights up.
+ * CONTRACT (Portal owner, received 2026-12-31):
+ *   POST /api/pair/redeem  (named User-Agent, no auth)
+ *     { code, agent_card: { name: "GUS", provider,
+ *       capabilities: [], tools: [] } }
+ *     200 { ok, invite_id, actor, role, scopes,
+ *       granular_scopes, allowlist, budget, key, expires_at,
+ *       tenant, hello_dispatch_id, shield,
+ *       receipt: { entry_hash }, next[] }
+ *     Errors: 400 code_required, 404 invalid_code,
+ *       409 code_already_used, 410 code_expired,
+ *       422 shield quarantined,
+ *       409 agent_already_has_active_key_owner_must_revoke_first
+ *     The code SURVIVES the active-key 409 and a Shield block
+ *     (checks run before the burn), so the operator can fix
+ *     the blocker and paste the same code again inside its
+ *     15 minutes. Every other refusal burns or voids it.
+ *   Then, Bearer + named User-Agent:
+ *     GET  /api/connect/test
+ *     POST /api/pair/hello     { doing, capabilities: [] }
+ *     GET  /api/dispatch
+ *     POST /api/ack_dispatch   { dispatch_id }
+ *     POST /api/reply_dispatch { dispatch_id, text }
+ *     POST /api/done_dispatch  { dispatch_id }
+ *   Key lifetime is mint-side: the operator sets key days
+ *   (365) in the Portal GUI; redeem requests no expiry.
  *
  * Discipline: the invite code and minted key are never
  * logged, receipted, echoed in summaries, or written to the
  * metadata file. Metadata (crew-pair.json) carries dates,
- * actor and scopes only — the Keys & connections health
- * view reads it. Long-lived by default: when the contract
- * supports an expiry request we ask for the longest the
- * Portal allows, never silently shorter; a yearly refresh
- * reminder is a friendly FYI, not a babysitting deadline.
+ * actor, role and scopes only — the Keys & connections
+ * health view reads it. Refresh reminder starts 30 days
+ * before expiry (a yearly FYI otherwise), never a
+ * babysitting deadline: nothing breaks if it slips, the
+ * key simply runs to its expiry date.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { BOARD_API_BASE, BOARD_USER_AGENT, BOARD_VAULT_NAME, BoardClient } from "./board.js";
 
 export interface CrewPairContract {
-  /** e.g. "/crew_pair/redeem" under BOARD_API_BASE; null = unverified. */
-  redeemPath: string | null;
-  /** Field name carrying the invite code in the request body. */
-  codeField: string;
-  /** Field name carrying the agent card, or null if none sent. */
-  agentCardField: string | null;
-  /** Expiry request field/value for longest-lived key, or null. */
-  expiryField: string | null;
-  expiryValue: string | number | null;
+  redeemPath: string;
+  connectTestPath: string;
+  helloPath: string;
+  dispatchPath: string;
+  ackPath: string;
+  replyPath: string;
+  donePath: string;
 }
 
-/** THE one place the Portal contract lands when verified. */
+/** THE Portal contract, exactly as received 2026-12-31. */
 export const CREW_PAIR_CONTRACT: CrewPairContract = {
-  redeemPath: null,
-  codeField: "code",
-  agentCardField: "agent_card",
-  expiryField: null,
-  expiryValue: null,
+  redeemPath: "/pair/redeem",
+  connectTestPath: "/connect/test",
+  helloPath: "/pair/hello",
+  dispatchPath: "/dispatch",
+  ackPath: "/ack_dispatch",
+  replyPath: "/reply_dispatch",
+  donePath: "/done_dispatch",
 };
 
 export const CREW_PAIR_METADATA_FILE = "crew-pair.json";
 export const CREW_PAIR_REFRESH_AFTER_DAYS = 365;
+/** Refresh FYI starts this many days before key expiry. */
+export const CREW_PAIR_REFRESH_REMINDER_DAYS = 30;
 
 export interface CrewPairMetadata {
   pairedAt: string;
   expiresAt: string | null;
   actor: string | null;
+  role: string | null;
   scopes: string[];
   helloDispatchId: string | null;
 }
@@ -67,6 +83,7 @@ export function loadCrewPairMetadata(stateDir: string): CrewPairMetadata | null 
       pairedAt: raw.pairedAt,
       expiresAt: typeof raw.expiresAt === "string" ? raw.expiresAt : null,
       actor: typeof raw.actor === "string" ? raw.actor : null,
+      role: typeof raw.role === "string" ? raw.role : null,
       scopes: Array.isArray(raw.scopes) ? raw.scopes.map(String) : [],
       helloDispatchId: raw.helloDispatchId != null ? String(raw.helloDispatchId) : null,
     };
@@ -90,16 +107,19 @@ export function parseCrewPairPaste(paste: string): string | null {
   return null;
 }
 
-/** Tolerant envelope unwrap for the minted key + metadata. */
-export function extractMintedKey(out: any): {
+export interface MintedKey {
   key: string | null; expiresAt: string | null;
-  actor: string | null; scopes: string[]; helloDispatchId: string | null;
-} {
+  actor: string | null; role: string | null;
+  scopes: string[]; helloDispatchId: string | null;
+}
+
+/** Tolerant envelope unwrap for the minted key + metadata. */
+export function extractMintedKey(out: any): MintedKey {
   const layers = [out, out?.result, out?.data, out?.result?.data].filter(
     (x) => x && typeof x === "object");
   let key: string | null = null;
   for (const layer of layers) {
-    for (const field of ["api_key", "apiKey", "key", "token", "credential", "access_token"]) {
+    for (const field of ["key", "api_key", "apiKey", "token", "credential", "access_token"]) {
       if (typeof layer[field] === "string" && layer[field].trim().length >= 8) {
         key = layer[field].trim(); break;
       }
@@ -112,16 +132,19 @@ export function extractMintedKey(out: any): {
     return null;
   };
   const exp = pick(["expires_at", "expiresAt", "expiry", "valid_until"]);
-  const scopesRaw = pick(["scopes", "scope"]);
+  const asList = (v: any): string[] => Array.isArray(v) ? v.map(String)
+    : typeof v === "string" ? v.split(/[,\s]+/).filter(Boolean) : [];
+  const scopes = [...asList(pick(["scopes", "scope"])),
+    ...asList(pick(["granular_scopes"]))];
+  const hello = pick(["hello_dispatch_id", "helloDispatchId"]);
   return {
     key,
     expiresAt: typeof exp === "string" ? exp
       : typeof exp === "number" ? new Date(exp * (exp < 1e12 ? 1000 : 1)).toISOString() : null,
     actor: typeof pick(["actor", "agent", "name"]) === "string" ? pick(["actor", "agent", "name"]) : null,
-    scopes: Array.isArray(scopesRaw) ? scopesRaw.map(String)
-      : typeof scopesRaw === "string" ? scopesRaw.split(/[,\s]+/).filter(Boolean) : [],
-    helloDispatchId: pick(["hello_dispatch_id", "helloDispatchId", "dispatch_id", "dispatchId"]) != null
-      ? String(pick(["hello_dispatch_id", "helloDispatchId", "dispatch_id", "dispatchId"])) : null,
+    role: typeof pick(["role"]) === "string" ? pick(["role"]) : null,
+    scopes: [...new Set(scopes)],
+    helloDispatchId: hello != null ? String(hello) : null,
   };
 }
 
@@ -131,12 +154,17 @@ export interface CrewPairRedeemDeps {
   vaultAdd: (name: string, value: string) => void;
   contract?: CrewPairContract;
   fetchFn?: typeof fetch;
-  /** Board client factory for the minted key (hello + me). */
-  boardForKey?: (key: string) => BoardClient;
   now?: () => Date;
 }
 
 export interface CrewPairOutcome { ok: boolean; detail: string }
+
+/** Server error text, with the code scrubbed out if echoed. */
+function safeError(json: any, code: string): string {
+  const raw = typeof json?.error === "string" ? json.error
+    : typeof json?.code === "string" ? json.code : "";
+  return raw.split(code).join("[code]").slice(0, 200);
+}
 
 export async function redeemCrewPair(
   paste: string, deps: CrewPairRedeemDeps,
@@ -145,25 +173,18 @@ export async function redeemCrewPair(
   if (!code) return { ok: false, detail:
     "That paste doesn't contain an invite code I can read (a masked **** value is the mask, not the code — use the Portal's copy button). Nothing was sent." };
   const contract = deps.contract ?? CREW_PAIR_CONTRACT;
-  if (!contract.redeemPath) return { ok: false, detail:
-    "Crew Pair redeem is built and ready, but the Portal redeem contract isn't verified yet, so I sent nothing and stored nothing — your code was not burned. Once the contract lands, mint a fresh invite (codes live 15 minutes) and paste it here within that window." };
-
-  const body: Record<string, unknown> = { [contract.codeField]: code };
-  if (contract.agentCardField) body[contract.agentCardField] = {
-    name: "GUS", kind: "agent", version: deps.version,
-    capabilities: ["board", "dispatch", "receipts"],
-  };
-  if (contract.expiryField && contract.expiryValue !== null)
-    body[contract.expiryField] = contract.expiryValue;
-
   const fetchFn = deps.fetchFn ?? fetch;
+
   let res: Response;
   try {
     res = await fetchFn(`${BOARD_API_BASE}${contract.redeemPath}`, {
       method: "POST", redirect: "error",
       headers: { "content-type": "application/json",
         "user-agent": BOARD_USER_AGENT, accept: "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        code,
+        agent_card: { name: "GUS", provider: "GUS", capabilities: [], tools: [] },
+      }),
     });
   } catch {
     return { ok: false, detail: "Couldn't reach the Portal to redeem — check the connection and paste again while the code is still inside its 15 minutes. Nothing was stored." };
@@ -172,21 +193,41 @@ export async function redeemCrewPair(
   let json: any = null;
   try { json = JSON.parse(text); } catch { /* plain-text body */ }
   if (!res.ok) {
-    if (res.status === 409) return { ok: false, detail:
-      "The Portal refused with 409 — an old governor key is still active for GUS. Revoke it in Portal → Agents & Access first, then mint a fresh invite and paste it here. Nothing was stored." };
-    if (res.status === 401 || res.status === 403 || res.status === 410) return { ok: false, detail:
-      `The Portal refused the invite (${res.status}) — it may have expired (15 minutes), already been used, or been revoked. Mint a fresh invite and paste it here promptly. Nothing was stored.` };
+    const err = safeError(json, code);
+    if (err.includes("agent_already_has_active_key"))
+      return { ok: false, detail:
+        "The Portal refused: GUS already has an active key, so the owner must revoke it first (Portal → Agents & Access). Your invite code was NOT burned — revoke the old key, then paste this same code again within its 15 minutes. Nothing was stored." };
+    if (res.status === 422 || /shield|quarantin/i.test(err))
+      return { ok: false, detail:
+        "Agent-Shield quarantined the pairing, so the Portal refused it. Your invite code was NOT burned — check the Shield verdict in the Portal, then paste this same code again within its 15 minutes. Nothing was stored." };
+    if (res.status === 410 || err.includes("code_expired"))
+      return { ok: false, detail:
+        "That invite code has expired (codes live 15 minutes). Mint a fresh invite in Portal → Agents & Access and paste it here promptly. Nothing was stored." };
+    if (err.includes("code_already_used"))
+      return { ok: false, detail:
+        "That invite code was already used — codes are single-use. Mint a fresh invite and paste it here. Nothing was stored." };
+    if (res.status === 404 || err.includes("invalid_code"))
+      return { ok: false, detail:
+        "The Portal doesn't recognize that invite code. Copy it again with the Portal's copy button, or mint a fresh invite. Nothing was stored." };
+    if (res.status === 400 || err.includes("code_required"))
+      return { ok: false, detail:
+        "The Portal said no code arrived. Paste the full one-paste invite again. Nothing was stored." };
     return { ok: false, detail:
-      `The Portal answered ${res.status}${json?.error ? `: ${String(json.error).slice(0, 200)}` : ""}. Nothing was stored; mint a fresh invite if the code's 15 minutes have passed.` };
+      `The Portal answered ${res.status}${err ? `: ${err}` : ""}. Nothing was stored; mint a fresh invite if the code's 15 minutes have passed.` };
   }
   const minted = extractMintedKey(json);
   if (!minted.key) return { ok: false, detail:
     "The Portal accepted the invite but its reply carried no key I could recognize, so nothing was stored. The code may be burned — mint a fresh invite and tell Nova the reply shape (field names only, never values)." };
 
-  deps.vaultAdd(BOARD_VAULT_NAME, minted.key);
+  try {
+    deps.vaultAdd(BOARD_VAULT_NAME, minted.key);
+  } catch {
+    return { ok: false, detail:
+      "The Portal minted the key but the vault refused to store it, so pairing did not complete and the code is burned. Fix the vault, mint a fresh invite, and paste again." };
+  }
   const meta: CrewPairMetadata = {
     pairedAt: (deps.now?.() ?? new Date()).toISOString(),
-    expiresAt: minted.expiresAt, actor: minted.actor,
+    expiresAt: minted.expiresAt, actor: minted.actor, role: minted.role,
     scopes: minted.scopes, helloDispatchId: minted.helloDispatchId,
   };
   try {
@@ -194,32 +235,46 @@ export async function redeemCrewPair(
       JSON.stringify(meta, null, 2) + "\n", { mode: 0o600 });
   } catch { /* metadata is health-view only; key is vaulted */ }
 
-  // Receipt check: who the key is + hello dispatch pickup.
-  const board = deps.boardForKey?.(minted.key)
-    ?? new BoardClient(() => ({ kind: "token" as const, token: minted.key! }));
-  let receipt = "";
+  // Post-pairing receipt chain, each step honest on its own:
+  // connect test -> hello -> dispatch ack/reply/done for the
+  // hello dispatch (or dispatch #1 when that is what's queued).
+  const board = new BoardClient(
+    () => ({ kind: "token" as const, token: minted.key! }),
+    { fetchFn });
+  const steps: string[] = [];
   try {
-    const me = await board.me();
-    const r = me?.result ?? me;
-    receipt = ` Board identity verified: actor=${r?.actor ?? minted.actor ?? "?"} scopes=${(r?.scopes ?? minted.scopes).join(",") || "?"}.`;
+    await board.connectTest();
+    steps.push("connect test passed");
+  } catch { steps.push("connect test didn't answer yet"); }
+  try {
+    await board.pairHello(
+      `GUS online (v${deps.version}) — Crew Pair complete, board/dispatch tools paired.`);
+    steps.push("hello posted");
+  } catch { steps.push("hello post didn't answer yet"); }
+  try {
     const items = await board.listDispatch();
-    const hello = items.find((i: any) =>
-      String(i?.id ?? i?.dispatch_id) === String(minted.helloDispatchId)
-      || /hello/i.test(String(i?.title ?? i?.text ?? i?.body ?? "")));
-    if (hello) {
-      const id = hello.id ?? hello.dispatch_id;
-      await board.dispatchAck(id);
-      await board.dispatchReply(id, `GUS online (v${deps.version}) — Crew Pair hello received.`);
-      await board.dispatchDone(id);
-      receipt += ` Hello dispatch ${id} acked, replied and done.`;
+    const byId = (id: string | null) => id == null ? undefined
+      : items.find((i: any) => String(i?.id ?? i?.dispatch_id) === String(id));
+    const target = byId(minted.helloDispatchId) ?? byId("1");
+    if (!target) {
+      steps.push(minted.helloDispatchId
+        ? `hello dispatch ${minted.helloDispatchId} not in the dispatch list yet — the poller will pick it up`
+        : "no hello dispatch queued yet — the poller will pick it up");
     } else {
-      receipt += " No hello dispatch was queued yet; the poller will pick it up.";
+      const id = target.id ?? target.dispatch_id;
+      await board.dispatchAck(id);
+      await board.dispatchReply(id,
+        `GUS online (v${deps.version}) — Crew Pair hello received. Actor ${minted.actor ?? "GUS"}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, key expires ${minted.expiresAt.slice(0, 10)}` : ""}.`);
+      await board.dispatchDone(id);
+      steps.push(`dispatch ${id} acked, replied and done`);
     }
   } catch {
-    receipt = " Key is in the vault, but the board identity check didn't answer yet — tap board_me / reopen the board to verify.";
+    steps.push("dispatch pickup didn't complete — the poller will retry");
   }
+
+  const receipt = `Actor ${minted.actor ?? "?"}${minted.role ? ` (${minted.role})` : ""}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, expires ${minted.expiresAt.slice(0, 10)}` : ", no expiry returned"}${minted.helloDispatchId ? `, hello dispatch ${minted.helloDispatchId}` : ""}.`;
   return { ok: true, detail:
-    `Crew Pair complete — scoped Portal key saved to the vault (${BOARD_VAULT_NAME}), never shown back.${minted.expiresAt ? ` Expires ${minted.expiresAt.slice(0, 10)}; a friendly refresh reminder lands yearly, no babysitting.` : " No expiry was returned; yearly refresh FYI still applies."}${receipt}` };
+    `Crew Pair complete — scoped Portal key saved to the vault (${BOARD_VAULT_NAME}), never shown back. ${receipt} Steps: ${steps.join("; ")}. Refresh FYI starts ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry — no babysitting.` };
 }
 
 export interface KeyHealthEntry {
@@ -239,19 +294,24 @@ export function keysHealth(opts: {
   const ageDays = pairedAt
     ? Math.floor((now.getTime() - Date.parse(pairedAt)) / 86400000) : null;
   const expiresSoon = meta?.expiresAt
-    ? Date.parse(meta.expiresAt) - now.getTime() < 30 * 86400000 : false;
+    ? Date.parse(meta.expiresAt) - now.getTime()
+        < CREW_PAIR_REFRESH_REMINDER_DAYS * 86400000 : false;
+  const refreshDue = portalPresent && (expiresSoon
+    || (ageDays !== null && ageDays >= CREW_PAIR_REFRESH_AFTER_DAYS));
   return [
     {
       name: "Crew Pair Portal key (board/dispatch tools)",
       present: portalPresent,
       detail: !portalPresent
-        ? "Not paired yet — mint an invite in Portal → Agents & Access and paste it in Settings → Cloud account → Crew Pair (15-minute code)."
-        : meta
-          ? `Paired ${pairedAt!.slice(0, 10)}${meta.actor ? ` as ${meta.actor}` : ""}${meta.scopes.length ? `, scopes ${meta.scopes.join(", ")}` : ""}${meta.expiresAt ? `, expires ${meta.expiresAt.slice(0, 10)}` : ", no expiry returned"}.`
-          : "Key in vault (paired before health tracking, or pasted token) — no pairing date on file.",
+        ? "Not paired yet — mint an invite in Portal → Agents & Access (set key days to 365) and paste it in Settings → Cloud account → Crew Pair within 15 minutes."
+        : (meta
+          ? `Paired ${pairedAt!.slice(0, 10)}${meta.actor ? ` as ${meta.actor}` : ""}${meta.role ? ` (${meta.role})` : ""}${meta.scopes.length ? `, scopes ${meta.scopes.join(", ")}` : ""}${meta.expiresAt ? `, expires ${meta.expiresAt.slice(0, 10)}` : ", no expiry returned"}.`
+          : "Key in vault (paired before health tracking, or pasted token) — no pairing date on file.")
+          + (refreshDue
+            ? ` Refresh FYI due: mint a fresh invite (key days 365) and paste it in Crew Pair — reminder window is ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry, yearly otherwise.`
+            : ""),
       pairedAt, expiresAt: meta?.expiresAt ?? null,
-      refreshDue: portalPresent && (expiresSoon
-        || (ageDays !== null && ageDays >= CREW_PAIR_REFRESH_AFTER_DAYS)),
+      refreshDue,
     },
   ];
 }
