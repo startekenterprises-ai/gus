@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Recovery Companion locked mode (v0.100.52, Glenn
+/// Recovery Companion locked mode (v0.100.53, Glenn
 /// 2026-12-31): the third Locked persona, for people
 /// staying in a care facility — some in detox or
 /// withdrawal, some living with conditions staff

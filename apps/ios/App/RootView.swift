@@ -77,11 +77,11 @@ struct RootView: View {
     /// return. Never stranded.
     @AppStorage("gus.caretaker.enabled") private var caretakerEnabled = false
     @State private var showCaretaker = false
-    /// v0.100.52: Personal Trainer locked mode, same
+    /// v0.100.53: Personal Trainer locked mode, same
     /// cover discipline as Caretaker.
     @AppStorage("gus.trainer.enabled") private var trainerEnabled = false
     @State private var showTrainer = false
-    /// v0.100.52: Recovery Companion locked mode,
+    /// v0.100.53: Recovery Companion locked mode,
     /// same cover discipline as Caretaker/Trainer.
     @AppStorage("gus.recovery.enabled") private var recoveryEnabled = false
     @State private var showRecovery = false

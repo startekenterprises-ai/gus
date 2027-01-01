@@ -1,5 +1,5 @@
 /**
- * Cloud relay (v0.100.52) — dedicated-Mac control without Tailscale.
+ * Cloud relay (v0.100.53) — dedicated-Mac control without Tailscale.
  *
  * Glenn direction 2026-12-31: the old iMac becomes GUS's dedicated
  * Mac; from the car (Tailscale off) the iPhone should still reach

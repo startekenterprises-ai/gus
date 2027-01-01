@@ -1115,7 +1115,7 @@ export class PanelServer {
       const result = this.backend.aiAccessReviewNow();
       return json(result.ok ? 200 : 400, result);
     }
-    // v0.100.52 cloud relay linking (operator tier only).
+    // v0.100.53 cloud relay linking (operator tier only).
     if (method === "GET" && path === "/api/cloud-relay/status") {
       if (!this.backend.cloudRelayStatus) return json(501, { ok: false, detail: "Cloud relay isn't wired in this deployment." });
       return json(200, this.backend.cloudRelayStatus());

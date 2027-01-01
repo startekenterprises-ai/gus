@@ -20,12 +20,12 @@ const settings = read("apps/ios/App/SettingsView.swift");
 const help = read("packages/panel/src/help.ts");
 
 test("version 0.100.46 build 116 parity 8/8", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.52"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.52"'));
+  assert.ok(read("package.json").includes('"version": "0.100.53"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.53"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.52;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 129;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.52"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.53;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 130;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.53"').length - 1, 2);
 });
 
 test("trainer persona on both shelves, existing assets", () => {

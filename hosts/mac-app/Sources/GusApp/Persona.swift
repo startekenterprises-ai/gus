@@ -547,7 +547,7 @@ enum MacPersona {
             face: MacPersonaFace(
                 imageName: "DefaultAvatar",
                 cropOriginX: 0.14, cropOriginY: 0.193, cropSide: 0.72)),
-        PersonaStarter(
+        MacPersonaStarter(
             id: "recovery-companion",
             name: "Recovery Companion",
             blurb: "Calm facility companion — check-ins, staff contact, safety first. AI, never staff.",
