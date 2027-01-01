@@ -99,8 +99,8 @@ test("surfaces pin connected status, test send, receipts, demo line", () => {
 });
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.50"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.50"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.50;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.50"').length - 1, 2);
+  assert.ok(read("package.json").includes('"version": "0.100.51"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.51"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.51;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.51"').length - 1, 2);
 });

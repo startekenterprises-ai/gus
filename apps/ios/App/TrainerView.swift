@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Personal Trainer locked mode (v0.100.50, Glenn
+/// Personal Trainer locked mode + intake (v0.100.51, Glenn
 /// 2026-12-31): the Caretaker pattern for fitness.
 /// Settings → Locked personas holds Caretaker and
 /// Personal Trainer, each Locked / Permissive / Full.
@@ -28,6 +28,17 @@ enum TrainerSettings {
     static let checkInsKey = "gus.trainer.checkIns"
     static let workoutLogsKey = "gus.trainer.workoutLogs"
     static let formCheckKey = "gus.trainer.formCheckConsent"
+    static let intakeKey = "gus.trainer.intakeLog"
+    static let intakeDoneKey = "gus.trainer.intakeDone"
+    static func intakeFieldKey(_ id: String) -> String {
+        "gus.trainer.intake.\(id)"
+    }
+    static func intakeValue(_ id: String) -> String {
+        UserDefaults.standard.string(forKey: intakeFieldKey(id)) ?? ""
+    }
+    static var intakeDone: Bool {
+        UserDefaults.standard.bool(forKey: intakeDoneKey)
+    }
 
     static var controlLevel: String {
         UserDefaults.standard.string(forKey: controlLevelKey) ?? "locked"
@@ -49,7 +60,102 @@ enum TrainerSettings {
          ["No pain", "A little", "Yes, it hurts"]),
         ("ready", "Ready to train today?",
          ["Ready", "Easy day please", "Rest day"]),
+        ("supplements", "Did you take your supplements?",
+         ["Yes", "Not yet", "I don't take supplements"]),
+        ("workedOut", "Did you work out today?",
+         ["Yes, done", "Not yet", "Rest day today"]),
+        ("ateHealthy", "Did you eat healthy today?",
+         ["Yes", "Mostly", "Not really"]),
+        ("workoutType", "Strength or cardio today?",
+         ["Strength", "Cardio", "Both", "Rest day"]),
     ]
+
+    /// Basics only (Glenn): if today's workout was
+    /// done through GUS, we already know — don't
+    /// re-ask Did you work out today?
+    static var gusWorkoutToday: Bool {
+        let today = ISO8601DateFormatter().string(from: Date())
+            .prefix(10)
+        let logs = UserDefaults.standard.stringArray(
+            forKey: workoutLogsKey) ?? []
+        return logs.contains { $0.hasPrefix(String(today)) }
+    }
+    static var visibleQuestions:
+        [(id: String, text: String, options: [String])] {
+        gusWorkoutToday
+            ? questions.filter { $0.id != "workedOut" }
+            : questions
+    }
+
+    /// Trainer intake (Glenn 2026-12-31): the
+    /// Caretaker intake/check-in pattern guided to
+    /// trainer questions. Choice-first big buttons,
+    /// editable later in Settings. Red flags stop
+    /// training talk — see a doctor, no diagnosis.
+    static let intakeQuestions:
+        [(id: String, text: String, options: [String])] = [
+        ("goal", "What's your main goal?",
+         ["Get stronger", "Lose weight", "Build muscle",
+          "Move better / general fitness", "Sport performance"]),
+        ("bodyWeight", "Your body weight today (about)?",
+         ["Under 130 lb", "130–170 lb", "170–210 lb",
+          "210–250 lb", "Over 250 lb", "Prefer not to say"]),
+        ("injuries", "Any injuries or pain limits?",
+         ["None", "Knees", "Back", "Shoulders",
+          "Other — go easy"]),
+        ("equipment", "What equipment do you have?",
+         ["Bodyweight only", "Dumbbells at home",
+          "Home gym", "Full gym"]),
+        ("daysAvailable", "How many days a week can you train?",
+         ["2 days", "3 days", "4 days", "5 days", "6 days"]),
+        ("sessionTime", "How long per session?",
+         ["20 minutes", "30–45 minutes", "About an hour",
+          "Over an hour"]),
+        ("experience", "Your training experience?",
+         ["New to this", "Some experience",
+          "Experienced", "Returning after a break"]),
+        ("redFlags",
+         "Any chest pain, dizziness, or trouble breathing when you exert yourself?",
+         ["No", "Yes"]),
+        ("supplements", "Do you take supplements?",
+         ["Yes, daily", "Sometimes", "No"]),
+    ]
+
+    /// Seed the weekly plan from intake answers.
+    /// Keyword-safe plan lines so exercise picking
+    /// keeps working; red flags seed rest + doctor.
+    static func seedPlan(from answers: [String: String]) {
+        let days = answers["daysAvailable"] ?? "3 days"
+        let equip = answers["equipment"] == "Bodyweight only"
+            ? " (bodyweight)" : ""
+        var plan: [String: String] = [:]
+        for day in weekdays { plan[day] = "Rest" }
+        if answers["redFlags"] == "Yes" {
+            for day in weekdays {
+                plan[day] = "Rest — see your doctor first"
+            }
+        } else if days.hasPrefix("2") {
+            plan["Tuesday"] = "Total body\(equip)"
+            plan["Friday"] = "Total body\(equip)"
+        } else if days.hasPrefix("4") {
+            plan["Monday"] = "Chest and triceps\(equip)"
+            plan["Tuesday"] = "Back and biceps\(equip)"
+            plan["Thursday"] = "Total body\(equip)"
+            plan["Friday"] = "Cardio"
+        } else if days.hasPrefix("5") || days.hasPrefix("6") {
+            plan = defaultPlan
+            if days.hasPrefix("6") { plan["Sunday"] = "Cardio" }
+        } else {
+            plan["Monday"] = "Total body\(equip)"
+            plan["Wednesday"] = "Total body\(equip)"
+            plan["Friday"] = "Total body\(equip)"
+            plan["Saturday"] = "Cardio"
+        }
+        for day in weekdays {
+            UserDefaults.standard.set(plan[day] ?? "Rest",
+                                      forKey: planKey(day))
+        }
+    }
 
     /// Weekly plan: one editable line per weekday.
     /// Defaults are Glenn's examples; the trainer (or
@@ -212,6 +318,8 @@ struct TrainerView: View {
     @State private var confirmExit = false
     @State private var showPINEntry = false
     @State private var confirmFailsafe = false
+    @State private var intakeStep: Int? = nil
+    @State private var intakeAnswers: [String: String] = [:]
 
     private var trainerLabel: String {
         trainerName.trimmingCharacters(in: .whitespaces).isEmpty
@@ -249,7 +357,9 @@ struct TrainerView: View {
                         .foregroundColor(.white).shadow(radius: 6)
                         .multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.7)
-                    if step == -2 {
+                    if let iStep = intakeStep {
+                        intakeStepView(iStep, compact: compact)
+                    } else if step == -2 {
                         workoutChoice(compact: compact)
                     } else if step == -3 {
                         planStep(compact: compact)
@@ -257,7 +367,7 @@ struct TrainerView: View {
                         exerciseStep(compact: compact)
                     } else if step < 0 {
                         homeButtons(compact: compact)
-                    } else if step < TrainerSettings.questions.count {
+                    } else if step < TrainerSettings.visibleQuestions.count {
                         checkInStep(compact: compact)
                     } else {
                         doneStep(compact: compact)
@@ -376,6 +486,14 @@ struct TrainerView: View {
                           compact: compact) { openTrainerContact() }
             }
         }
+        Button(TrainerSettings.intakeDone
+               ? "Update trainer intake"
+               : "Trainer intake — tell me about you") {
+            intakeAnswers = [:]; statusLine = ""; intakeStep = 0
+        }
+        .font(.system(size: compact ? 17 : 20, weight: .semibold))
+        .foregroundColor(.white).shadow(radius: 4)
+        .frame(minHeight: 48)
         if !hasTrainerContact {
             Text("No human trainer contact set up — add one in Settings, Locked personas, and a call/text button appears here.")
                 .font(.system(size: compact ? 14 : 17))
@@ -490,8 +608,8 @@ struct TrainerView: View {
 
     @ViewBuilder
     private func checkInStep(compact: Bool) -> some View {
-        let question = TrainerSettings.questions[step]
-        Text("Check-in \(step + 1) of \(TrainerSettings.questions.count)")
+        let question = TrainerSettings.visibleQuestions[step]
+        Text("Check-in \(step + 1) of \(TrainerSettings.visibleQuestions.count)")
             .font(.headline).foregroundColor(.white).shadow(radius: 4)
         Text(question.text)
             .font(.system(size: compact ? 28 : 36, weight: .semibold))
@@ -503,7 +621,7 @@ struct TrainerView: View {
                 ForEach(question.options, id: \.self) { option in
                     choiceButton(option, symbol: "hand.tap.fill") {
                         answers[question.id] = option
-                        if step + 1 < TrainerSettings.questions.count {
+                        if step + 1 < TrainerSettings.visibleQuestions.count {
                             step += 1
                         } else {
                             finishCheckIn()
@@ -520,8 +638,11 @@ struct TrainerView: View {
     }
 
     private func finishCheckIn() {
-        step = TrainerSettings.questions.count
-        let saved = answers
+        step = TrainerSettings.visibleQuestions.count
+        var saved = answers
+        if TrainerSettings.gusWorkoutToday {
+            saved["workedOut"] = "Yes, done (with GUS)"
+        }
         let parts = TrainerSettings.questions.compactMap { q -> String? in
             guard let a = saved[q.id] else { return nil }
             return "\(q.text) \(a)."
@@ -533,6 +654,9 @@ struct TrainerView: View {
         if saved["ready"] == "Rest day" {
             summary += " Rest day chosen."
         }
+        if (saved["workedOut"] ?? "").hasPrefix("Yes, done") {
+            summary += " Workout done today — strong work."
+        }
         Task {
             statusLine = await TrainerStore.record(
                 key: TrainerSettings.checkInsKey,
@@ -540,6 +664,80 @@ struct TrainerView: View {
             if saved["pain"] == "Yes, it hurts" {
                 statusLine += " You said something hurts — please rest it and talk to your clinician or trainer before training."
             }
+        }
+    }
+
+    @ViewBuilder
+    private func intakeStepView(_ iStep: Int,
+                                compact: Bool) -> some View {
+        if iStep < TrainerSettings.intakeQuestions.count {
+            let question = TrainerSettings.intakeQuestions[iStep]
+            Text("Trainer intake \(iStep + 1) of \(TrainerSettings.intakeQuestions.count)")
+                .font(.headline).foregroundColor(.white).shadow(radius: 4)
+            Text(question.text)
+                .font(.system(size: compact ? 28 : 36, weight: .semibold))
+                .foregroundColor(.white).shadow(radius: 6)
+                .multilineTextAlignment(.center)
+                .lineLimit(4).minimumScaleFactor(0.7)
+            ScrollView {
+                VStack(spacing: 14) {
+                    ForEach(question.options, id: \.self) { option in
+                        choiceButton(option, symbol: "hand.tap.fill") {
+                            intakeAnswers[question.id] = option
+                            if iStep + 1 < TrainerSettings.intakeQuestions.count {
+                                intakeStep = iStep + 1
+                            } else {
+                                finishIntake()
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Button("Stop intake") { intakeStep = nil }
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(.white).shadow(radius: 4)
+                .frame(minHeight: 52)
+        } else {
+            Text(intakeAnswers["redFlags"] == "Yes"
+                 ? "Thank you for telling me. Chest pain, dizziness or trouble breathing with exertion means stop and see your doctor before training — I won't push workouts until a clinician clears you. Your plan is set to rest for now."
+                 : "Thank you — your weekly plan is seeded from your answers. Edit anything later in Settings, Locked personas, Personal Trainer.")
+                .font(.system(size: compact ? 22 : 28))
+                .foregroundColor(.white).shadow(radius: 6)
+                .multilineTextAlignment(.center)
+            bigButton("Back", symbol: "house.fill", compact: compact) {
+                intakeStep = nil
+            }
+        }
+    }
+
+    private func finishIntake() {
+        intakeStep = TrainerSettings.intakeQuestions.count
+        let saved = intakeAnswers
+        let defaults = UserDefaults.standard
+        for (id, value) in saved {
+            defaults.set(value,
+                         forKey: TrainerSettings.intakeFieldKey(id))
+        }
+        defaults.set(true, forKey: TrainerSettings.intakeDoneKey)
+        TrainerSettings.seedPlan(from: saved)
+        let parts = TrainerSettings.intakeQuestions.compactMap {
+            q -> String? in
+            guard let a = saved[q.id] else { return nil }
+            return "\(q.text) \(a)."
+        }
+        var summary = "Trainer intake: " + parts.joined(separator: " ")
+        if !trainerName.trimmingCharacters(in: .whitespaces).isEmpty {
+            summary += " Human trainer: \(trainerName)."
+        }
+        summary += " Weekly plan seeded from intake (\(saved["daysAvailable"] ?? "3 days"))."
+        if saved["redFlags"] == "Yes" {
+            summary += " RED FLAG reported (chest pain/dizziness/breathing) — rest seeded, see doctor before training, no diagnosis."
+        }
+        Task {
+            statusLine = await TrainerStore.record(
+                key: TrainerSettings.intakeKey,
+                summary: summary, label: "Intake")
         }
     }
 
@@ -621,6 +819,7 @@ struct TrainerSettingsSection: View {
     @AppStorage(TrainerSettings.boardRowKey) private var boardRowID = 0
     @AppStorage(TrainerSettings.formCheckKey) private var formCheck = false
     @State private var planDrafts: [String: String] = [:]
+    @State private var intakeDrafts: [String: String] = [:]
     @State private var deleted = false
 
     var body: some View {
@@ -661,15 +860,37 @@ struct TrainerSettingsSection: View {
                 .keyboardType(.numberPad)
             Text("Check-ins and finished workouts save on this device first, then post to this board row when the board is connected, so the trainer sees the week tracked. The end card says posted or saved-only in plain words.")
                 .font(.caption).foregroundColor(.secondary)
+            Text("Trainer intake — editable any time. The intake flow on the Trainer home screen asks: goal, body weight, injuries/pain limits, equipment, days and time available, experience, red flags (chest pain, dizziness, trouble breathing — stop and see a doctor, never diagnosis), and supplements. Finishing seeds the weekly plan above from the answers; daily check-in also asks Did you take your supplements? and Did you work out today?")
+                .font(.caption).foregroundColor(.secondary)
+            ForEach(TrainerSettings.intakeQuestions, id: \.id) { q in
+                TextField(q.text, text: Binding(
+                    get: { intakeDrafts[q.id]
+                        ?? TrainerSettings.intakeValue(q.id) },
+                    set: { value in
+                        intakeDrafts[q.id] = value
+                        UserDefaults.standard.set(
+                            value,
+                            forKey: TrainerSettings.intakeFieldKey(q.id))
+                    }))
+                    .autocorrectionDisabled()
+            }
             Toggle("Allow camera form check (snapshot)", isOn: $formCheck)
             Text("During a workout, Form check grabs camera snapshots through Watching and the AI comments on technique — for example a sit-up not coming all the way up. It is a snapshot check, not real-time video, frames aren't saved, and it is coaching feedback, never diagnosis. Off means the camera never starts for form check.")
                 .font(.caption).foregroundColor(.secondary)
-            Button("Delete trainer check-ins and workout logs",
+            Button("Delete trainer intake, check-ins and workout logs",
                    role: .destructive) {
                 UserDefaults.standard.removeObject(
                     forKey: TrainerSettings.checkInsKey)
                 UserDefaults.standard.removeObject(
                     forKey: TrainerSettings.workoutLogsKey)
+                UserDefaults.standard.removeObject(
+                    forKey: TrainerSettings.intakeKey)
+                UserDefaults.standard.removeObject(
+                    forKey: TrainerSettings.intakeDoneKey)
+                for q in TrainerSettings.intakeQuestions {
+                    UserDefaults.standard.removeObject(
+                        forKey: TrainerSettings.intakeFieldKey(q.id))
+                }
                 deleted = true
             }
             if deleted {
