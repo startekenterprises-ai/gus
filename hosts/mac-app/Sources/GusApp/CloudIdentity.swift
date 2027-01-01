@@ -493,7 +493,7 @@ struct CrewPairKeysView: View {
     }
 }
 
-/// Cloud relay (v0.100.51): this Mac as GUS's dedicated box.
+/// Cloud relay (v0.100.52): this Mac as GUS's dedicated box.
 /// Link once with the Google login (device code approved at
 /// id.startekenterprises.com/device); after that the phone
 /// sends tasks through the spine queue and this Mac polls

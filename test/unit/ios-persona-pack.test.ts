@@ -3,7 +3,7 @@
  * v0.33.0: the voice pack + conversation-quality pins.
  *
  * What is pinned here:
- *  - LocalBrain.personaStarters carries exactly the twelve
+ *  - LocalBrain.personaStarters carries exactly the thirteen
  *    starters of the consolidated roster (v0.32.0: the
  *    email helper, injection shield, and everyday assistant
  *    folded into the one Gus persona) plus the restored
@@ -135,7 +135,7 @@ test("personas: the Secret Agent — stable id, new name, suave security prompt 
   );
 });
 
-test("personas: exactly twelve starters — the consolidated roster, Agent Shield, Nicole, Santa, Dog Companion, Caretaker, Personal Trainer", () => {
+test("personas: exactly thirteen starters — the consolidated roster, Agent Shield, Nicole, Santa, Dog Companion, Caretaker, Personal Trainer, Recovery Companion", () => {
   const block = startersBlock();
   const ids = [...block.matchAll(/PersonaStarter\(\s*id: "([^"]+)"/g)].map(
     (m) => m[1],
@@ -153,6 +153,7 @@ test("personas: exactly twelve starters — the consolidated roster, Agent Shiel
     "devil",
     "caretaker",
     "personal-trainer",
+    "recovery-companion",
   ]);
   // The retired three are gone from the shelf (a saved
   // prompt in their words now reads as Custom — the app
@@ -174,7 +175,7 @@ test("personas: every declared voice exists in the Kokoro catalog", () => {
   assert.ok(catalog.size >= 10, "the catalog should carry the full voice list");
   const block = startersBlock();
   const voices = [...block.matchAll(/voiceID: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(voices.length, 12, "every starter declares a voice");
+  assert.equal(voices.length, 13, "every starter declares a voice");
   for (const voice of voices) {
     assert.ok(catalog.has(voice), `persona voice ${voice} is not in the catalog`);
   }
@@ -250,7 +251,7 @@ test("personas: six starters pair with a brain, and every pairing is a real mani
     );
   }
   const unpaired = [...block.matchAll(/pairedBrainID: nil/g)].length;
-  assert.equal(unpaired, 6, "Gus, Debbie, Santa, Dog Companion, Caretaker, and Personal Trainer ride the active brain");
+  assert.equal(unpaired, 7, "Gus, Debbie, Santa, Dog Companion, Caretaker, Personal Trainer, and Recovery Companion ride the active brain");
 });
 
 const PERSONA_FACES = ["Priest", "Devil", "Therapist", "Debbie", "Doctor", "Shield", "Nicole", "Santa"];

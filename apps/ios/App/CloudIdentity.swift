@@ -524,7 +524,7 @@ final class CloudIdentityStore: NSObject, ObservableObject {
     }
 
 
-    // MARK: - Cloud relay (v0.100.51): send a task to the
+    // MARK: - Cloud relay (v0.100.52): send a task to the
     // dedicated Mac through the spine queue; read results.
     struct RelayTask: Decodable, Identifiable {
         var id: String
@@ -975,7 +975,7 @@ struct FamilyCheckInsView: View {
     }
 }
 
-/// Cloud relay (v0.100.51): Send task to my Mac. The task
+/// Cloud relay (v0.100.52): Send task to my Mac. The task
 /// rides the spine queue under the Google login; the
 /// dedicated Mac polls outbound and posts the result back.
 /// No Tailscale. Hard gates on the Mac still stop.

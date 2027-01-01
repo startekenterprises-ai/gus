@@ -36,7 +36,7 @@ test("Watch toggle: video icon beside Camera, filled while watching, operator-ta
   // screen: nothing in the view turns Watch on by itself.
   // v0.100.39: the caretaker-locked dock's Vision on/off
   // is the second, deliberate operator tap.
-  // v0.100.51: trainer Form check tap is the third deliberate starter.
+  // v0.100.52: trainer Form check tap is the third deliberate starter.
   assert.equal(callView.match(/setWatch\(on:/g)?.length, 3);
   // start-in-call (v0.36.0) does not start Watch: the
   // session's startCall only ever stops a leftover watch.

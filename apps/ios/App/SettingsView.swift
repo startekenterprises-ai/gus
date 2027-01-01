@@ -312,6 +312,7 @@ struct SettingsView: View {
             SettingsRoom(title: "Locked personas") { _ in
                 CaretakerSettingsSection()
                 TrainerSettingsSection()
+                RecoverySettingsSection()
             }
         case "personas":
             SettingsRoom(title: "Personas") { query in

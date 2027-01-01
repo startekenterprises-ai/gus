@@ -114,7 +114,7 @@ struct CallView: View {
     /// level (v0.100.38): carries the Start daily
     /// check-in button inside Talk, Locked bare too.
     let caretakerTalk: Bool
-    /// Personal Trainer locked mode (v0.100.51):
+    /// Personal Trainer locked mode (v0.100.52):
     /// Talk/workout opened from Trainer home. Lock
     /// levels ride the caretakerLocked/permissive
     /// pair (same bare-Talk discipline); these carry
@@ -2939,7 +2939,7 @@ struct CallView: View {
     /// while a check-in or its end card is up.
     @ViewBuilder
     private var caretakerStartCheckInButton: some View {
-        // v0.100.51 (Glenn pic): bottom-anchored above
+        // v0.100.52 (Glenn pic): bottom-anchored above
         // the call controls — the top pill overlapped
         // the top bar and hid End. Mid-call controls
         // must never hide.
@@ -3280,7 +3280,7 @@ struct CallView: View {
     }
 
 
-    // MARK: - Trainer workout card (v0.100.51)
+    // MARK: - Trainer workout card (v0.100.52)
 
     /// Guided session over the full avatar: demo,
     /// reps, form cue, motivating coaching, rest,

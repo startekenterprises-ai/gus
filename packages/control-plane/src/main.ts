@@ -1555,7 +1555,7 @@ const panelBackend: PanelBackend = {
     provider: loadProviderConfig(stateDir),
     tools: NATIVE_TOOLS.map((t) => t.tool),
   }),
-  // v0.100.51 cloud relay: dedicated-Mac tasks from the phone
+  // v0.100.52 cloud relay: dedicated-Mac tasks from the phone
   // via the identity spine, no Tailscale. Executor rides the
   // ordinary chat pipeline; result = next outbound transcript
   // entry, or a plain parked note if approval is needed.

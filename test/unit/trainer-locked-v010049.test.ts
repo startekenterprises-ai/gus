@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.51 build 128 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.51"'));
+test("version 0.100.52 build 129 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.52"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.51"'));
+    .includes('GUS_VERSION = "0.100.52"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.51;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 128;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.51"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.52;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 129;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.52"').length - 1, 2);
 });
 
 test("Locked personas holds Caretaker + Personal Trainer", () => {

@@ -31,10 +31,10 @@ import { describeAction } from "../../packages/control-plane/src/approvals.js";
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 test("version 0.100.21 build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.51"'));
+  assert.ok(read("package.json").includes('"version": "0.100.52"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.51;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 128;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.52;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 129;").length - 1, 8);
 });
 
 test("brain catalogs carry gmail tools + hard email routing", () => {

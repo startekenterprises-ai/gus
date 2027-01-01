@@ -523,7 +523,7 @@ final class CallSession: NSObject, ObservableObject {
         // v0.94.15 (Glenn): face-me before turn so
         // "turn around and face me" lands facing him;
         // spin is a full 360 ending facing forward.
-        // v0.100.51 Trainer exercise demos by voice.
+        // v0.100.52 Trainer exercise demos by voice.
         if padded.contains("squat") {
             action = "squat"
         } else if padded.contains("push-up") || padded.contains("push up")

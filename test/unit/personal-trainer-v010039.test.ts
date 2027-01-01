@@ -20,12 +20,12 @@ const settings = read("apps/ios/App/SettingsView.swift");
 const help = read("packages/panel/src/help.ts");
 
 test("version 0.100.46 build 116 parity 8/8", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.51"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.51"'));
+  assert.ok(read("package.json").includes('"version": "0.100.52"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.52"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.51;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 128;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.51"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.52;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 129;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.52"').length - 1, 2);
 });
 
 test("trainer persona on both shelves, existing assets", () => {
@@ -77,8 +77,8 @@ test("trainer safety: no diagnosis/treatment, stop + seek help, consent", () => 
 
 test("settings/help wellness words, honest persona-only scope", () => {
   assert.ok(settings.includes("personal trainer workout fitness exercise wellness goals check-in"));
-  assert.ok(help.includes("Twelve people live on the shelf"));
-  assert.ok(help.includes("the Caretaker, and the Personal Trainer"));
+  assert.ok(help.includes("Thirteen people live on the shelf"));
+  assert.ok(help.includes("the Caretaker, the Personal Trainer, and the Recovery Companion"));
   assert.ok(help.includes("wellness pair (v0.100.39)"));
   assert.ok(help.includes("never medical diagnosis or treatment"));
   assert.ok(help.includes("stop right away and seek medical help"));
