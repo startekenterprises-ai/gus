@@ -457,6 +457,7 @@ struct CrewPairKeysView: View {
             }
             Text("Cloud identity: \(CloudIdentityStore.load().isLinked ? "linked on this Mac (one Google sign-in)" : "not linked on this Mac yet — Link this Mac above"). Board token in this Mac's Keychain: \(MacBoardSettings.isConnected ? "present" : "absent"). Values are never shown.")
                 .font(.caption).foregroundColor(.secondary)
+            CloudRelayView()
             AiEvidenceView()
             if let note {
                 Text(note).font(.caption).foregroundColor(.secondary)
@@ -487,6 +488,81 @@ struct CrewPairKeysView: View {
         PanelClient().get("/api/keys-health", as: KeysHealthReply.self) { result in
             DispatchQueue.main.async {
                 if case .success(let reply) = result { entries = reply.entries }
+            }
+        }
+    }
+}
+
+/// Cloud relay (v0.100.50): this Mac as GUS's dedicated box.
+/// Link once with the Google login (device code approved at
+/// id.startekenterprises.com/device); after that the phone
+/// sends tasks through the spine queue and this Mac polls
+/// outbound — no Tailscale, no inbound ports. Permissive by
+/// default here; hard gates still stop. For full GUI control
+/// keep this Mac logged in and unlocked, auto-login on, and
+/// grant Accessibility + Screen Recording to GUS.
+struct CloudRelayView: View {
+    @State private var note: String?
+    @State private var busy = false
+    @State private var linked = false
+    @State private var started = false
+
+    private struct StatusReply: Decodable { var linked: Bool; var detail: String }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            Text("Cloud relay — tasks from your phone").fontWeight(.semibold)
+            Text(linked
+                 ? "Linked. Your phone (Settings, Cloud account, Send task to my Mac) can send this Mac tasks from anywhere — no Tailscale. This Mac polls outbound every 15 seconds."
+                 : "Make this GUS's dedicated Mac: link once with your Google login, then send it tasks from your phone from anywhere — no Tailscale, no inbound ports.")
+                .font(.caption).foregroundColor(.secondary)
+            Text("Dedicated-Mac setup for full control: auto-login on, never lock, keep it somewhere physically secure, and grant GUS Accessibility + Screen Recording in System Settings, Privacy & Security.")
+                .font(.caption).foregroundColor(.secondary)
+            HStack(spacing: 10) {
+                Button(busy ? "Working…" : "Link this Mac") { start() }.disabled(busy)
+                if started {
+                    Button("Finish linking") { finish() }.disabled(busy)
+                }
+                if let url = URL(string: "https://id.startekenterprises.com/device") {
+                    Link("Approve code", destination: url).font(.callout)
+                }
+            }
+            if let note { Text(note).font(.caption).foregroundColor(.secondary) }
+        }
+        .onAppear { load() }
+    }
+
+    private func load() {
+        PanelClient().get("/api/cloud-relay/status", as: StatusReply.self) { result in
+            DispatchQueue.main.async {
+                if case .success(let reply) = result { linked = reply.linked }
+            }
+        }
+    }
+    private func start() {
+        busy = true
+        PanelClient().post("/api/cloud-relay/link-start", jsonBody: [:]) { result in
+            DispatchQueue.main.async {
+                busy = false
+                switch result {
+                case .success(let reply): started = reply.ok; note = reply.detail
+                case .failure: note = "GUS core didn't answer — is GUS running?"
+                }
+            }
+        }
+    }
+    private func finish() {
+        busy = true
+        PanelClient().post("/api/cloud-relay/link-finish", jsonBody: [:]) { result in
+            DispatchQueue.main.async {
+                busy = false
+                switch result {
+                case .success(let reply):
+                    note = reply.detail
+                    if reply.ok { started = false; load() }
+                case .failure: note = "GUS core didn't answer — is GUS running?"
+                }
             }
         }
     }

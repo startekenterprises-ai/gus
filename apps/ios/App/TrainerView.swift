@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Personal Trainer locked mode (v0.100.49, Glenn
+/// Personal Trainer locked mode (v0.100.50, Glenn
 /// 2026-12-31): the Caretaker pattern for fitness.
 /// Settings → Locked personas holds Caretaker and
 /// Personal Trainer, each Locked / Permissive / Full.

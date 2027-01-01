@@ -1179,6 +1179,7 @@ struct SettingsView: View {
                 // core sign-out below (reversible).
                 Section {
                     CloudIdentityView(showFamilyCheckIns: true)
+                    CloudRelayTaskView()
                     // v0.100.48 AI evidence parity words: the
                     // list and Review now live on the Mac core,
                     // where the configured brain and tools are.
@@ -1195,7 +1196,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Google cloud identity (role + tenant) for hosted services, with Family check-ins for the family account. Separate from your core sign-in below; signing out here touches nothing local.")
                 }
-                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out family check-ins caretaker mom ai evidence keys connections access review soc hipaa audit")))
+                .modifier(ShelfFilter(show: roomMatches(query, "general google cloud identity account tenant role jwt sign out family check-ins caretaker mom ai evidence keys connections access review soc hipaa audit relay task mac dedicated tailscale")))
 
                 Section {
                     Button(role: .destructive) {

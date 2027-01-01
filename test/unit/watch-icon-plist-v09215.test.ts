@@ -47,10 +47,10 @@ test("build-ipa verification stays strict", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.49"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.49/);
-  assert.equal((read("site-facts.json").match(/0\.100\.49/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.50"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.50/);
+  assert.equal((read("site-facts.json").match(/0\.100\.50/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.49/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.50/g) ?? []).length, 8);
 });

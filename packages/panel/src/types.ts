@@ -1071,6 +1071,11 @@ export interface PanelBackend {
    *  approved list + review stamp; Review now re-stamps. */
   aiEvidence?(): PanelAiEvidenceData;
   aiAccessReviewNow?(): PanelActionResult & { lastAccessReview?: string };
+  /** v0.100.50 cloud relay (operator tier only): link this Mac
+   *  to the identity spine so the phone can send it tasks. */
+  cloudRelayStatus?(): Record<string, unknown>;
+  cloudRelayLinkStart?(): Promise<PanelActionResult & { userCode?: string; verificationUrl?: string }>;
+  cloudRelayLinkFinish?(): Promise<PanelActionResult & { pending?: boolean; role?: string }>;
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */
   imessageTestSend?(handle: string): Promise<PanelActionResult>;
   /** v0.96.3: operator utilities (confirmation-shaped in UI). */

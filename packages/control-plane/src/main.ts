@@ -93,6 +93,7 @@ import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { BoardClient, BOARD_VAULT_NAME } from "./board.js";
 import { BoardService, startDispatchPoller, appendPollerLog } from "./board-service.js";
 import { redeemCrewPair, keysHealth } from "./crew-pair.js";
+import { relayLinkStart, relayLinkFinish, relayStatus, startCloudRelay, type RelayDeps } from "./cloud-relay.js";
 import { aiEvidence, stampAccessReview } from "./ai-evidence.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
 import { TrainingVault } from "@gus/training";
@@ -1554,6 +1555,13 @@ const panelBackend: PanelBackend = {
     provider: loadProviderConfig(stateDir),
     tools: NATIVE_TOOLS.map((t) => t.tool),
   }),
+  // v0.100.50 cloud relay: dedicated-Mac tasks from the phone
+  // via the identity spine, no Tailscale. Executor rides the
+  // ordinary chat pipeline; result = next outbound transcript
+  // entry, or a plain parked note if approval is needed.
+  cloudRelayStatus: () => relayStatus(relayDeps()),
+  cloudRelayLinkStart: () => relayLinkStart(relayDeps()),
+  cloudRelayLinkFinish: () => relayLinkFinish(relayDeps()),
   aiAccessReviewNow: () => {
     const lastAccessReview = stampAccessReview(stateDir);
     appendFileSync(`${stateDir}/ai-evidence-receipts.jsonl`,
@@ -2410,6 +2418,28 @@ void updater.bootReconcile(GUS_VERSION);
 startHeartbeat();
 // v0.100.17 dispatch polling (60s active, idle backoff) + iMessage
 // blocker nudges (config-gated, rate-limited, receipted).
+const relayDeps = (): RelayDeps => ({
+  stateDir,
+  vaultAdd: (name, value) => vault.add(name, value),
+  vaultWith: (name, fn) => vault.withSecret(name, fn),
+  execute: async (text) => {
+    const before = panelChat.history(200).filter((e) => e.direction === "out").length;
+    const submitted = panelChat.submit(text);
+    if (!submitted.ok) return { ok: false, result: submitted.detail };
+    const deadline = Date.now() + 5 * 60_000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const outs = panelChat.history(200).filter((e) => e.direction === "out");
+      if (outs.length > before) return { ok: true, result: outs[outs.length - 1].text };
+      const parked = jobs.list(20).find((j) => j.conversationId === PANEL_CHAT_CONVERSATION && j.state === "needs-approval");
+      if (parked) return { ok: false, result: "Parked on your Mac: this needs your approval there (hard gate). Nothing ran past the gate." };
+    }
+    return { ok: false, result: "Still running on your Mac after 5 minutes — check GUS on the Mac for the result." };
+  },
+  log: (text) => appendFileSync(`${stateDir}/cloud-relay-receipts.jsonl`,
+    JSON.stringify({ ts: Date.now(), kind: "cloud-relay", text }) + "\n"),
+});
+startCloudRelay(relayDeps());
 startDispatchPoller({
   stateDir, client: boardClient, version: GUS_VERSION,
   executeTask: (prompt, conversationId) => host.runSystemJob(conversationId, prompt, "task"),

@@ -204,6 +204,9 @@ struct PanelActionResult: Decodable {
     var flowId: String?
     var state: String?
     var email: String?
+    /// v0.100.50 cloud relay link start.
+    var userCode: String?
+    var verificationUrl: String?
     /// v0.98.0 dataset-builder preview (redacted, truncated).
     var preview: [Preview]?
     var counts: Counts?

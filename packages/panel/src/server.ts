@@ -1115,6 +1115,21 @@ export class PanelServer {
       const result = this.backend.aiAccessReviewNow();
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.100.50 cloud relay linking (operator tier only).
+    if (method === "GET" && path === "/api/cloud-relay/status") {
+      if (!this.backend.cloudRelayStatus) return json(501, { ok: false, detail: "Cloud relay isn't wired in this deployment." });
+      return json(200, this.backend.cloudRelayStatus());
+    }
+    if (method === "POST" && path === "/api/cloud-relay/link-start") {
+      if (!this.backend.cloudRelayLinkStart) return json(501, { ok: false, detail: "Cloud relay isn't wired in this deployment." });
+      const result = await this.backend.cloudRelayLinkStart();
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/cloud-relay/link-finish") {
+      if (!this.backend.cloudRelayLinkFinish) return json(501, { ok: false, detail: "Cloud relay isn't wired in this deployment." });
+      const result = await this.backend.cloudRelayLinkFinish();
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/imessage/test-send") {
       const body = await this.readJson(req);
       if (!this.backend.imessageTestSend) return json(501, { ok: false, detail: "Messages test-send isn't wired in this deployment." });

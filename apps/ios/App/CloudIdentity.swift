@@ -523,6 +523,47 @@ final class CloudIdentityStore: NSObject, ObservableObject {
         return nil
     }
 
+
+    // MARK: - Cloud relay (v0.100.50): send a task to the
+    // dedicated Mac through the spine queue; read results.
+    struct RelayTask: Decodable, Identifiable {
+        var id: String
+        var text: String
+        var status: String
+        var result: String?
+    }
+    private struct RelayListReply: Decodable { var tasks: [RelayTask] }
+
+    func sendRelayTask(_ text: String) async -> String {
+        for attempt in 0...1 {
+            guard let jwt = await validJWT(forceRefresh: attempt == 1) else {
+                return "Sign in with Google above first — the relay rides your one login."
+            }
+            do {
+                _ = try await Self.postJSONAny(
+                    Self.backendBase + "/api/relay/tasks",
+                    body: ["text": text], bearer: jwt)
+                return "Queued. Your Mac picks it up within about 15 seconds if GUS is running there; tap Refresh for the result."
+            } catch {
+                if attempt == 0 { continue }
+                return "Send refused — admin role required, or the service didn't answer. Nothing was queued."
+            }
+        }
+        return "Send refused — nothing was queued."
+    }
+
+    func fetchRelayTasks() async -> [RelayTask] {
+        for attempt in 0...1 {
+            guard let jwt = await validJWT(forceRefresh: attempt == 1) else { return [] }
+            do {
+                let data = try await Self.getJSON(
+                    Self.backendBase + "/api/relay/tasks", bearer: jwt)
+                return (try? JSONDecoder().decode(RelayListReply.self, from: data))?.tasks ?? []
+            } catch { if attempt == 0 { continue } }
+        }
+        return []
+    }
+
     // MARK: - HTTP + encoding helpers
 
     private static func postJSON(_ urlString: String,
@@ -931,5 +972,57 @@ struct FamilyCheckInsView: View {
                 .formatted(date: .abbreviated, time: .shortened)
         }
         return at.isEmpty ? "Check-in" : at
+    }
+}
+
+/// Cloud relay (v0.100.50): Send task to my Mac. The task
+/// rides the spine queue under the Google login; the
+/// dedicated Mac polls outbound and posts the result back.
+/// No Tailscale. Hard gates on the Mac still stop.
+struct CloudRelayTaskView: View {
+    @State private var draft = ""
+    @State private var note: String?
+    @State private var busy = false
+    @State private var tasks: [CloudIdentityStore.RelayTask] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Send task to my Mac").fontWeight(.semibold)
+            Text("Your dedicated Mac GUS runs it with its Mac tools and posts the result here — from anywhere, no Tailscale. Link the Mac once in its Settings, Cloud account, Cloud relay.")
+                .font(.caption).foregroundColor(.secondary)
+            TextField("Task for your Mac", text: $draft, axis: .vertical)
+                .lineLimit(1...4)
+            HStack(spacing: 10) {
+                Button(busy ? "Sending…" : "Send to my Mac") { send() }
+                    .disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Refresh results") { refresh() }
+                    .buttonStyle(.plain).foregroundColor(.accentColor).font(.callout)
+            }
+            if let note { Text(note).font(.caption).foregroundColor(.secondary) }
+            ForEach(tasks.prefix(5)) { task in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(task.status) — \(task.text)")
+                        .font(.callout).fontWeight(.medium)
+                    if let result = task.result, !result.isEmpty {
+                        Text(result).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+        .onAppear { refresh() }
+    }
+
+    private func send() {
+        busy = true
+        let text = draft
+        draft = ""
+        Task {
+            note = await CloudIdentityStore.shared.sendRelayTask(text)
+            busy = false
+            refresh()
+        }
+    }
+    private func refresh() {
+        Task { tasks = await CloudIdentityStore.shared.fetchRelayTasks() }
     }
 }
