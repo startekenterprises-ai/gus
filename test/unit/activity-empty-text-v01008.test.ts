@@ -16,12 +16,12 @@ import {
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 test("version 0.100.21 build 87 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.54"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.54"'));
+  assert.ok(read("package.json").includes('"version": "0.100.55"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.55"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.54;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 131;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.54"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.55;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 132;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.55"').length - 1, 2);
 });
 
 function provider(transport: ProviderTransport) {

@@ -30,6 +30,66 @@ enum TrainerSettings {
     static let formCheckKey = "gus.trainer.formCheckConsent"
     static let intakeKey = "gus.trainer.intakeLog"
     static let intakeDoneKey = "gus.trainer.intakeDone"
+    /// Coaching style (v0.100.55, Glenn): trainee
+    /// picks "pat" (Pat on the back, warm) or "kick"
+    /// (Kick in the butt, tough-love funny, drill-
+    /// sergeant-lite). Never abusive or shaming;
+    /// safety stops are identical in both styles.
+    /// Admin can lock the style in Settings.
+    static let coachingStyleKey = "gus.trainer.coachingStyle"
+    static let coachingStyleLockedKey =
+        "gus.trainer.coachingStyleLocked"
+    static var coachingStyle: String {
+        UserDefaults.standard.string(
+            forKey: coachingStyleKey) == "kick" ? "kick" : "pat"
+    }
+    static var isKickStyle: Bool { coachingStyle == "kick" }
+    static var coachingStyleLocked: Bool {
+        UserDefaults.standard.bool(
+            forKey: coachingStyleLockedKey)
+    }
+    static var coachingStyleLabel: String {
+        isKickStyle ? "Kick in the butt" : "Pat on the back"
+    }
+    /// Intake answer sets the style, unless the
+    /// admin locked it — then the lock wins.
+    static func applyIntakeStyle(_ answer: String?) {
+        guard !coachingStyleLocked, let answer else { return }
+        UserDefaults.standard.set(
+            answer.hasPrefix("Kick") ? "kick" : "pat",
+            forKey: coachingStyleKey)
+    }
+    static func encouragementLine(_ index: Int) -> String {
+        let lines = isKickStyle
+            ? TrainerExercise.kickEncouragement
+            : TrainerExercise.encouragement
+        return lines[abs(index) % lines.count]
+    }
+    static func repCheer(_ count: Int) -> String {
+        isKickStyle
+            ? "\(count). The couch just filed a missing-person report. Keep moving — I'm doing them with you."
+            : "\(count) — that's it, keep going, I'm doing them with you."
+    }
+    static var restLine: String {
+        isKickStyle
+            ? "Rest. Even drill sergeants hydrate. Breathe — next round when you're ready."
+            : "Nice work. Rest a moment — breathe. You've earned it."
+    }
+    static func workoutStartLine(_ title: String) -> String {
+        isKickStyle
+            ? "Alright, \(title). Warm up easy, then we work. Your watch may think you're in danger — tell it you're just getting started."
+            : "Let's go — \(title). Warm up easy, and remember: you've got this, one rep at a time."
+    }
+    static var workoutFinishLine: String {
+        isKickStyle
+            ? "Workout complete. Somewhere, a staircase just got nervous. Great work today."
+            : "Workout complete — great work today. Steady steps, that's how progress happens."
+    }
+    static var checkInDoneLine: String {
+        isKickStyle
+            ? "Check-in logged. No excuses were harmed in the making of this report."
+            : "Check-in logged — thank you for showing up for yourself today."
+    }
     static func intakeFieldKey(_ id: String) -> String {
         "gus.trainer.intake.\(id)"
     }
@@ -127,6 +187,10 @@ enum TrainerSettings {
         ("redFlags",
          "Any chest pain, dizziness, or trouble breathing when you exert yourself?",
          ["No", "Yes"]),
+        ("coachingStyle",
+         "How should I coach you — a pat on the back, or a kick in the butt?",
+         ["Pat on the back — warm encouragement",
+          "Kick in the butt — tough love, make me laugh"]),
         ("supplements", "Do you take supplements?",
          ["Yes, daily", "Sometimes", "No"]),
     ]
@@ -277,6 +341,23 @@ struct TrainerExercise: Identifiable {
         "Halfway there. I'm right here with you.",
         "Great effort. Small steps add up.",
         "Looking strong — finish tall.",
+        "Your watch may think you're in danger; I know you're just warming up.",
+        "Future you is already grateful. One more rep.",
+    ]
+
+    /// Kick-in-the-butt lines (v0.100.55): tough
+    /// love with a sense of humor, original lines.
+    /// Drill-sergeant-lite — pushes effort, never
+    /// shames the person, never abusive.
+    static let kickEncouragement: [String] = [
+        "Come on — that rep isn't going to do itself. I checked.",
+        "Your couch misses you. It can wait.",
+        "That was so pretty the mirror asked for an autograph. Again.",
+        "Sweat is just your body applauding. Keep going.",
+        "One more. Yes, that one. The one you're thinking about skipping.",
+        "Legs shaking? Good — that's the sound of progress loading.",
+        "Nobody ever regretted the workout they finished. Move.",
+        "Your watch thinks you're in danger. Prove it's just cardio.",
     ]
 }
 
@@ -319,6 +400,7 @@ struct TrainerView: View {
     @AppStorage(TrainerSettings.trainerNameKey) private var trainerName = ""
     @AppStorage(TrainerSettings.trainerPhoneKey) private var trainerPhone = ""
     @AppStorage(TrainerSettings.trainerFaceTimeKey) private var trainerFaceTime = ""
+    @AppStorage(TrainerSettings.coachingStyleKey) private var coachingStyle = "pat"
     @State private var step = -1 // -1 home, -2 workout choice, -3 plan, -4 exercises, 0..<q check-in
     @State private var answers: [String: String] = [:]
     @State private var statusLine = ""
@@ -506,12 +588,52 @@ struct TrainerView: View {
         .foregroundColor(.white).shadow(radius: 4)
         .frame(minHeight: 48)
         }
+        coachingStylePicker(compact: compact)
         if !hasTrainerContact {
             Text("No human trainer contact set up — add one in Settings, Locked personas, and a call/text button appears here.")
                 .font(.system(size: compact ? 14 : 17))
                 .foregroundColor(.white.opacity(0.9)).shadow(radius: 4)
                 .multilineTextAlignment(.center)
         }
+    }
+
+    /// Quick coaching-style toggle (v0.100.55):
+    /// trainee picks warm or tough-love funny,
+    /// any time — unless the admin locked it.
+    @ViewBuilder
+    private func coachingStylePicker(compact: Bool) -> some View {
+        if TrainerSettings.coachingStyleLocked {
+            Text("Coaching style: \(TrainerSettings.coachingStyleLabel) (set by your trainer)")
+                .font(.system(size: compact ? 15 : 18, weight: .semibold))
+                .foregroundColor(.white).shadow(radius: 4)
+        } else {
+            HStack(spacing: 10) {
+                styleButton("Pat on the back", value: "pat",
+                            symbol: "hand.thumbsup.fill",
+                            compact: compact)
+                styleButton("Kick in the butt", value: "kick",
+                            symbol: "flame.fill", compact: compact)
+            }
+        }
+    }
+
+    private func styleButton(_ title: String, value: String,
+                             symbol: String, compact: Bool) -> some View {
+        Button {
+            coachingStyle = value
+        } label: {
+            Label(title, systemImage: symbol)
+                .font(.system(size: compact ? 15 : 18, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .foregroundColor(coachingStyle == value
+                    ? .black : .white)
+                .background(coachingStyle == value
+                    ? Color.yellow : Color.black.opacity(0.4))
+                .cornerRadius(24)
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -539,6 +661,7 @@ struct TrainerView: View {
                          exercises: TrainerSettings.exercises(
                             forPlan: "Total body"))
         }
+        coachingStylePicker(compact: compact)
         choiceButton("Ad-hoc — cardio", symbol: "heart.fill") {
             startWorkout(title: "Ad-hoc cardio",
                          exercises: TrainerSettings.exercises(
@@ -666,6 +789,7 @@ struct TrainerView: View {
         if saved["ready"] == "Rest day" {
             summary += " Rest day chosen."
         }
+        summary += " Coaching style: \(TrainerSettings.coachingStyleLabel)."
         if (saved["workedOut"] ?? "").hasPrefix("Yes, done") {
             summary += " Workout done today — strong work."
         }
@@ -732,6 +856,7 @@ struct TrainerView: View {
                          forKey: TrainerSettings.intakeFieldKey(id))
         }
         defaults.set(true, forKey: TrainerSettings.intakeDoneKey)
+        TrainerSettings.applyIntakeStyle(saved["coachingStyle"])
         TrainerSettings.seedPlan(from: saved)
         let parts = TrainerSettings.intakeQuestions.compactMap {
             q -> String? in
@@ -755,7 +880,7 @@ struct TrainerView: View {
 
     @ViewBuilder
     private func doneStep(compact: Bool) -> some View {
-        Text("Thank you. The note below says where this check-in went.")
+        Text("\(TrainerSettings.checkInDoneLine) The note below says where this check-in went.")
             .font(.system(size: compact ? 24 : 30))
             .foregroundColor(.white).shadow(radius: 6)
             .multilineTextAlignment(.center)
@@ -837,6 +962,8 @@ struct TrainerSettingsSection: View {
     @AppStorage("gus.trainer.button.plan.enabled") private var showPlan = true
     @AppStorage("gus.trainer.button.intake.enabled") private var showIntake = true
     @AppStorage("gus.trainer.button.trainerContact.enabled") private var showTrainerContact = true
+    @AppStorage(TrainerSettings.coachingStyleKey) private var coachingStyle = "pat"
+    @AppStorage(TrainerSettings.coachingStyleLockedKey) private var coachingStyleLocked = false
     @State private var planDrafts: [String: String] = [:]
     @State private var intakeDrafts: [String: String] = [:]
     @State private var deleted = false
@@ -860,6 +987,13 @@ struct TrainerSettingsSection: View {
             Toggle("Show Today's plan button", isOn: $showPlan)
             Toggle("Show trainer intake button", isOn: $showIntake)
             Toggle("Show call/text trainer button", isOn: $showTrainerContact)
+            Picker("Coaching style", selection: $coachingStyle) {
+                Text("Pat on the back — warm encouragement").tag("pat")
+                Text("Kick in the butt — tough love, funny").tag("kick")
+            }
+            Toggle("Admin locks coaching style", isOn: $coachingStyleLocked)
+            Text("The trainee picks their coaching style here, in trainer intake, or with the quick toggle on the Trainer home and workout screens. Kick in the butt is drill-sergeant-lite with a sense of humor — it pushes effort, never shames or insults, and every safety stop (pain, chest pain, dizziness, trouble breathing: stop, seek help, 911) is identical in both styles. Lock it and the trainee toggles hide; the style set here wins.")
+                .font(.caption).foregroundColor(.secondary)
             Text("Home: Talk with AI Personal Trainer, I'm ready — daily check-in (soreness, sleep, energy, pain, ready to train), Do a workout? (today's planned session or ad-hoc), Show me an exercise (top 9 demos), Today's plan, and Call/text my trainer when a contact is set below. No nurse or family buttons — this is the trainer surface.")
                 .font(.caption).foregroundColor(.secondary)
             ForEach(TrainerSettings.weekdays, id: \.self) { day in

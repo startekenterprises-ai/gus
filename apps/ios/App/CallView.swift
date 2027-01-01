@@ -200,6 +200,7 @@ struct CallView: View {
     /// the no-persona face — since v0.78.0 the stage
     /// stands in for every persona, with the model picked
     /// by the persona's gender (see vrmModelFile).
+    @AppStorage(TrainerSettings.coachingStyleKey) private var trainerCoachingStyle = "pat"
     @AppStorage("gus.avatar.vrm3d") private var vrmAvatar = false
     @AppStorage("gus.avatar.stock") private var stockAvatarPick = "boy"
     /// The imported-avatar override (v0.87.0): observed
@@ -3519,6 +3520,7 @@ struct CallView: View {
                              forKey: TrainerSettings.intakeFieldKey(id))
             }
             defaults.set(true, forKey: TrainerSettings.intakeDoneKey)
+            TrainerSettings.applyIntakeStyle(saved["coachingStyle"])
             TrainerSettings.seedPlan(from: saved)
             let parts = TrainerSettings.intakeQuestions.compactMap {
                 q -> String? in
@@ -3550,6 +3552,7 @@ struct CallView: View {
             }
             var summary = "Trainer check-in (in Talk): "
                 + parts.joined(separator: " ")
+            summary += " Coaching style: \(TrainerSettings.coachingStyleLabel)."
             if answers["pain"] == "Yes, it hurts" {
                 summary += " Pain reported — rest and seek medical guidance."
             }
@@ -3693,12 +3696,25 @@ struct CallView: View {
                             Text("\(exercise.reps). \(exercise.formCue)")
                                 .font(.system(size: 19))
                                 .multilineTextAlignment(.center)
-                            Text(TrainerExercise.encouragement[
-                                workoutEncouragement
-                                    % TrainerExercise.encouragement.count])
+                            Text(TrainerSettings.encouragementLine(
+                                workoutEncouragement))
                                 .font(.system(size: 19, weight: .semibold))
                                 .foregroundColor(.accentColor)
                                 .multilineTextAlignment(.center)
+                            if !TrainerSettings.coachingStyleLocked {
+                                HStack(spacing: 10) {
+                                    Button("Pat on the back") {
+                                        trainerCoachingStyle = "pat"
+                                    }
+                                    Button("Kick in the butt") {
+                                        trainerCoachingStyle = "kick"
+                                    }
+                                }
+                                .font(.system(size: 16, weight: .bold))
+                                .frame(minHeight: 44)
+                                Text("Coaching style: \(TrainerSettings.coachingStyleLabel)")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
                             if workoutResting {
                                 Text("Rest — breathe, shake it out. Tap Next when you're ready.")
                                     .font(.system(size: 20, weight: .semibold))
@@ -3713,7 +3729,7 @@ struct CallView: View {
                                 call.playAvatarAction(exercise.id)
                                 if workoutRepCount % 5 == 0 {
                                     call.speakCaretakerLine(
-                                        "\(workoutRepCount) — that's it, keep going, I'm doing them with you.")
+                                        TrainerSettings.repCheer(workoutRepCount))
                                 }
                             }
                             Text("The avatar does the exercise with you — tap each rep and we count together.")
@@ -3730,7 +3746,7 @@ struct CallView: View {
                                     } else {
                                         workoutResting = true
                                         call.speakCaretakerLine(
-                                            "Nice work. Rest a moment — breathe. You've earned it.")
+                                            TrainerSettings.restLine)
                                     }
                                 }
                                 Button("Finish workout") {
@@ -3764,7 +3780,7 @@ struct CallView: View {
         .onAppear {
             if workoutStep == 0 && workoutNote.isEmpty {
                 call.speakCaretakerLine(
-                    "Let's go — \(activeWorkoutTitle). Warm up easy, and remember: you've got this, one rep at a time.")
+                    TrainerSettings.workoutStartLine(activeWorkoutTitle))
                 if let first = exercises.first {
                     call.playAvatarAction(first.id)
                 }
@@ -3774,9 +3790,8 @@ struct CallView: View {
 
     private func speakEncouragement() {
         workoutEncouragement += 1
-        call.speakCaretakerLine(TrainerExercise.encouragement[
-            workoutEncouragement
-                % TrainerExercise.encouragement.count])
+        call.speakCaretakerLine(
+            TrainerSettings.encouragementLine(workoutEncouragement))
     }
 
     private func advanceWorkout(_ exercises: [TrainerExercise]) {
@@ -3786,7 +3801,7 @@ struct CallView: View {
             let next = exercises[workoutStep]
             call.playAvatarAction(next.id)
             call.speakCaretakerLine(
-                "Next up: \(next.name), \(next.reps). \(TrainerExercise.encouragement[workoutStep % TrainerExercise.encouragement.count])")
+                "Next up: \(next.name), \(next.reps). \(TrainerSettings.encouragementLine(workoutStep))")
         } else {
             finishWorkout(exercises)
         }
@@ -3796,8 +3811,7 @@ struct CallView: View {
         let done = exercises.prefix(max(workoutStep, 0) + 1)
             .map { $0.name }.joined(separator: ", ")
         workoutStep = exercises.count
-        call.speakCaretakerLine(
-            "Workout complete — great work today. Steady steps, that's how progress happens.")
+        call.speakCaretakerLine(TrainerSettings.workoutFinishLine)
         Task {
             workoutNote = await TrainerStore.record(
                 key: TrainerSettings.workoutLogsKey,
