@@ -114,6 +114,10 @@ struct SettingsView: View {
     /// General. Searching filters whole shelves by
     /// keyword; empty search shows everything.
     @State private var settingsQuery = ""
+    /// Locked personas pull-downs (v0.100.54, Glenn):
+    /// each persona minimized by default, one open
+    /// at a time — no more long scroll.
+    @State private var expandedLockedPersona: String? = nil
     @AppStorage("gus.call.tones") private var callTones = true
     /// Save/Done (v0.92.20, Glenn): Edit is gone —
     /// changes were always live — and a Save button
@@ -310,9 +314,28 @@ struct SettingsView: View {
             }
         case "caretaker":
             SettingsRoom(title: "Locked personas") { _ in
-                CaretakerSettingsSection()
-                TrainerSettingsSection()
-                RecoverySettingsSection()
+                Section {
+                    Text("Tap a persona to open its settings. One opens at a time; the rest stay minimized.")
+                        .font(.caption).foregroundColor(.secondary)
+                    DisclosureGroup(isExpanded: lockedPersonaBinding("caretaker")) {
+                        CaretakerSettingsSection()
+                    } label: {
+                        Label("Caretaker", systemImage: "heart.circle")
+                            .font(.headline)
+                    }
+                    DisclosureGroup(isExpanded: lockedPersonaBinding("trainer")) {
+                        TrainerSettingsSection()
+                    } label: {
+                        Label("Personal Trainer", systemImage: "figure.run")
+                            .font(.headline)
+                    }
+                    DisclosureGroup(isExpanded: lockedPersonaBinding("recovery")) {
+                        RecoverySettingsSection()
+                    } label: {
+                        Label("Recovery Companion", systemImage: "cross.circle")
+                            .font(.headline)
+                    }
+                }
             }
         case "personas":
             SettingsRoom(title: "Personas") { query in
@@ -345,6 +368,12 @@ struct SettingsView: View {
                 aboutSection(query)
             }
         }
+    }
+
+    private func lockedPersonaBinding(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { expandedLockedPersona == id },
+            set: { expandedLockedPersona = $0 ? id : nil })
     }
 
     @ViewBuilder

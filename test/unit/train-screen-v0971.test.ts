@@ -99,10 +99,10 @@ test("Mac pane: shelved under Brain & Models, plain words, no terminal", () => {
 });
 
 test("version 0.100.21 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.53"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.53"'));
+  assert.ok(read("package.json").includes('"version": "0.100.54"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.54"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.53;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 130;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.53"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.54;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 131;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.54"').length - 1, 2);
 });

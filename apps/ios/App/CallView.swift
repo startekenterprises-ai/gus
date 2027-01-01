@@ -122,6 +122,10 @@ struct CallView: View {
     let trainerTalk: Bool
     let trainerWorkoutTitle: String
     let trainerWorkoutIDs: [String]
+    /// Recovery Companion Talk (v0.100.54, Glenn):
+    /// home buttons follow into the call as pills —
+    /// Check-in, I need staff, I feel unsafe (always).
+    let recoveryTalk: Bool
     /// Locked level = bare minimum (v0.100.33):
     /// full avatar, Camera on/off, Front/back,
     /// Mute, End. Nothing else to fiddle with.
@@ -139,6 +143,21 @@ struct CallView: View {
     @State private var workoutNote = ""
     @State private var workoutResting = false
     @State private var workoutEncouragement = 0
+    /// In-call guided flows (v0.100.54, Glenn): the
+    /// locked-persona home buttons follow into Talk
+    /// as pills; tapping one starts the intake /
+    /// check-in over the avatar, persona speaking
+    /// each question while the person taps answers.
+    /// No need to exit the chat. Kinds:
+    /// trainerIntake / trainerCheckIn / recoveryCheckIn.
+    @State private var guidedKind = ""
+    @State private var guidedStep: Int? = nil
+    @State private var guidedAnswers: [String: String] = [:]
+    @State private var guidedNote = ""
+    @State private var showUnsafeOverlay = false
+    @State private var activeWorkoutTitle = ""
+    @State private var activeWorkoutIDs: [String] = []
+    @State private var workoutRepCount = 0
     /// The wake-up's current step (v0.80.0): drives the
     /// overlay card at the bottom of this screen. Born at
     /// .wakeUp; meaningless (and unread) on an ordinary
@@ -582,7 +601,8 @@ struct CallView: View {
          caretakerTalk: Bool = false,
          trainerTalk: Bool = false,
          trainerWorkoutTitle: String = "",
-         trainerWorkoutIDs: [String] = []) {
+         trainerWorkoutIDs: [String] = [],
+         recoveryTalk: Bool = false) {
         self.autoStart = autoStart
         self.firstLaunch = firstLaunch
         self.caretakerLocked = caretakerLocked
@@ -592,6 +612,9 @@ struct CallView: View {
         self.trainerTalk = trainerTalk
         self.trainerWorkoutTitle = trainerWorkoutTitle
         self.trainerWorkoutIDs = trainerWorkoutIDs
+        self.recoveryTalk = recoveryTalk
+        _activeWorkoutTitle = State(initialValue: trainerWorkoutTitle)
+        _activeWorkoutIDs = State(initialValue: trainerWorkoutIDs)
     }
     /// The mid-call composer's draft (v0.23.0). Local view
     /// state only — a sent message goes through
@@ -717,8 +740,16 @@ struct CallView: View {
                     if checkInStep != nil || !checkInNote.isEmpty
                         || checkInFollowUpIndex < checkInFollowUps.count {
                         caretakerCheckInOverlay
-                    } else if trainerTalk && !trainerWorkoutIDs.isEmpty {
+                    } else if guidedStep != nil || !guidedNote.isEmpty {
+                        guidedFlowOverlay
+                    } else if showUnsafeOverlay {
+                        recoveryUnsafeOverlay
+                    } else if trainerTalk && !activeWorkoutIDs.isEmpty {
                         trainerWorkoutOverlay
+                    } else if trainerTalk {
+                        trainerInCallPills
+                    } else if recoveryTalk {
+                        recoveryInCallPills
                     } else if caretakerTalk {
                         caretakerStartCheckInButton
                     }
@@ -3250,6 +3281,20 @@ struct CallView: View {
     /// popup too — anything unclear changes nothing.
     private func withCheckInVoice(_ c: AnyView) -> AnyView {
         AnyView(c.onChange(of: call.turns.count) { _, _ in
+            if let gStep = guidedStep,
+               gStep < guidedQuestions.count,
+               let spoken = call.turns.last?.transcript?.lowercased() {
+                let options = guidedQuestions[gStep].options
+                let match = options.first {
+                    spoken.contains($0.lowercased())
+                } ?? (spoken.contains("yes")
+                        ? options.first { $0.hasPrefix("Yes") } : nil)
+                    ?? (spoken.contains("not yet")
+                        ? options.first { $0 == "Not yet" } : nil)
+                    ?? ((spoken.contains("no") || spoken.contains("nope"))
+                        ? options.first { $0.hasPrefix("No") } : nil)
+                if let match { answerGuided(match); return }
+            }
             // Why follow-up: a finished spoken turn is
             // the note, saved as said (v0.100.38).
             if checkInStep == nil,
@@ -3280,6 +3325,349 @@ struct CallView: View {
     }
 
 
+
+    // MARK: - Locked-persona in-call pills (v0.100.54)
+
+    /// Home buttons follow into Talk (Glenn): pills
+    /// bottom-anchored above the controls, never
+    /// hiding End. Admin toggles respected; safety
+    /// pills (staff / unsafe) always show.
+    private func inCallPill(_ title: String, symbol: String,
+                            urgent: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 18, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 52)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(urgent ? Color.red : Color.accentColor)
+        .shadow(radius: 8)
+    }
+
+    @ViewBuilder
+    private var trainerInCallPills: some View {
+        VStack {
+            Spacer()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    if TrainerSettings.buttonEnabled("intake") {
+                        inCallPill("Intake", symbol: "list.bullet.clipboard") {
+                            startGuidedFlow("trainerIntake")
+                        }
+                    }
+                    if TrainerSettings.buttonEnabled("checkin") {
+                        inCallPill("Check-in", symbol: "checkmark.circle") {
+                            startGuidedFlow("trainerCheckIn")
+                        }
+                    }
+                    if TrainerSettings.buttonEnabled("workout") {
+                        inCallPill("Workout", symbol: "figure.run") {
+                            startInCallWorkout()
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.bottom, 168)
+    }
+
+    @ViewBuilder
+    private var recoveryInCallPills: some View {
+        VStack {
+            Spacer()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    if RecoverySettings.buttonEnabled("checkin") {
+                        inCallPill("Check in", symbol: "list.bullet.clipboard") {
+                            startGuidedFlow("recoveryCheckIn")
+                        }
+                    }
+                    // Safety pills: never toggleable off.
+                    inCallPill("I need staff", symbol: "phone.fill") {
+                        openRecoveryStaff()
+                    }
+                    inCallPill("I feel unsafe",
+                               symbol: "exclamationmark.triangle.fill",
+                               urgent: true) {
+                        showUnsafeOverlay = true
+                        recordRecoveryConcern(
+                            "Patient tapped I feel unsafe during Talk.")
+                        call.speakCaretakerLine(
+                            "Please get staff right now. Tap Call nurse, or press your call button, or call out for staff. If no staff can come, call 911.")
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.bottom, 168)
+    }
+
+    private var guidedQuestions:
+        [(id: String, text: String, options: [String])] {
+        switch guidedKind {
+        case "trainerIntake": return TrainerSettings.intakeQuestions
+        case "trainerCheckIn": return TrainerSettings.visibleQuestions
+        default: return RecoverySettings.questions
+        }
+    }
+    private var guidedTitle: String {
+        switch guidedKind {
+        case "trainerIntake": return "Trainer intake"
+        case "trainerCheckIn": return "Daily check-in"
+        default: return "Check-in"
+        }
+    }
+
+    private func startGuidedFlow(_ kind: String) {
+        guidedKind = kind
+        guidedAnswers = [:]
+        guidedNote = ""
+        guidedStep = 0
+        speakGuidedQuestion()
+    }
+
+    private func speakGuidedQuestion(replay: Bool = false) {
+        guard let step = guidedStep,
+              step < guidedQuestions.count else { return }
+        let line = guidedQuestions[step].text
+        let delay: UInt64 = replay ? 0 : 600_000_000
+        Task {
+            if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+            call.speakCaretakerLine(line)
+        }
+    }
+
+    @ViewBuilder
+    private var guidedFlowOverlay: some View {
+        GeometryReader { geo in
+            VStack {
+                Spacer()
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if let step = guidedStep,
+                           step < guidedQuestions.count {
+                            let question = guidedQuestions[step]
+                            Text("\(guidedTitle) \(step + 1) of \(guidedQuestions.count)")
+                                .font(.headline).foregroundColor(.secondary)
+                            Text(question.text)
+                                .font(.system(size: 30, weight: .bold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(4).minimumScaleFactor(0.7)
+                            Text("Tap an answer, or just say it out loud — I'll walk you through it.")
+                                .font(.subheadline).foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                            ForEach(question.options, id: \.self) { option in
+                                checkInBigButton(option) {
+                                    answerGuided(option)
+                                }
+                            }
+                            HStack(spacing: 20) {
+                                Button("Hear it again") {
+                                    speakGuidedQuestion(replay: true)
+                                }
+                                Button("Stop") {
+                                    guidedStep = nil
+                                    guidedNote = ""
+                                }
+                            }
+                            .font(.system(size: 19, weight: .semibold))
+                            .frame(minHeight: 48)
+                        } else if !guidedNote.isEmpty {
+                            Text(guidedNote)
+                                .font(.system(size: 24, weight: .semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(8).minimumScaleFactor(0.7)
+                            checkInBigButton("Done") { guidedNote = "" }
+                        }
+                    }
+                    .padding(20)
+                }
+                .frame(maxWidth: 560,
+                       maxHeight: max(240, geo.size.height * 0.72))
+                .background(Color(.systemBackground).opacity(0.97))
+                .cornerRadius(20).shadow(radius: 12)
+                .padding(.horizontal, 16)
+                .padding(.bottom, geo.size.height < 500 ? 84 : 118)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    private func answerGuided(_ option: String) {
+        guard let step = guidedStep,
+              step < guidedQuestions.count else { return }
+        guidedAnswers[guidedQuestions[step].id] = option
+        if step + 1 < guidedQuestions.count {
+            guidedStep = step + 1
+            speakGuidedQuestion()
+        } else {
+            guidedStep = nil
+            finishGuidedFlow()
+        }
+    }
+
+    private func finishGuidedFlow() {
+        let saved = guidedAnswers
+        if guidedKind == "trainerIntake" {
+            let defaults = UserDefaults.standard
+            for (id, value) in saved {
+                defaults.set(value,
+                             forKey: TrainerSettings.intakeFieldKey(id))
+            }
+            defaults.set(true, forKey: TrainerSettings.intakeDoneKey)
+            TrainerSettings.seedPlan(from: saved)
+            let parts = TrainerSettings.intakeQuestions.compactMap {
+                q -> String? in
+                guard let a = saved[q.id] else { return nil }
+                return "\(q.text) \(a)."
+            }
+            var summary = "Trainer intake (in Talk): "
+                + parts.joined(separator: " ")
+            if saved["redFlags"] == "Yes" {
+                summary += " RED FLAG reported — rest seeded, see doctor before training, no diagnosis."
+            }
+            Task {
+                guidedNote = await TrainerStore.record(
+                    key: TrainerSettings.intakeKey,
+                    summary: summary, label: "Intake")
+                if saved["redFlags"] == "Yes" {
+                    guidedNote += " Please see your doctor before training — I won't push workouts until a clinician clears you."
+                }
+            }
+        } else if guidedKind == "trainerCheckIn" {
+            var answers = saved
+            if TrainerSettings.gusWorkoutToday {
+                answers["workedOut"] = "Yes, done (with GUS)"
+            }
+            let parts = TrainerSettings.questions.compactMap {
+                q -> String? in
+                guard let a = answers[q.id] else { return nil }
+                return "\(q.text) \(a)."
+            }
+            var summary = "Trainer check-in (in Talk): "
+                + parts.joined(separator: " ")
+            if answers["pain"] == "Yes, it hurts" {
+                summary += " Pain reported — rest and seek medical guidance."
+            }
+            Task {
+                guidedNote = await TrainerStore.record(
+                    key: TrainerSettings.checkInsKey,
+                    summary: summary, label: "Check-in")
+            }
+        } else {
+            let parts = RecoverySettings.questions.compactMap {
+                q -> String? in
+                guard let a = saved[q.id] else { return nil }
+                return "\(q.text) \(a)."
+            }
+            var summary = "Recovery check-in (in Talk): "
+                + parts.joined(separator: " ")
+            let urgent = RecoverySettings.needsStaffNow(saved)
+            if urgent {
+                summary += " CONCERN — staff now. AI gave get-staff-now / 911 words, no medical advice."
+            } else if RecoverySettings.isConcern(saved) {
+                summary += " CONCERN flag for staff review."
+            }
+            Task {
+                guidedNote = await RecoveryStore.record(
+                    key: RecoverySettings.checkInsKey,
+                    summary: summary, label: "Check-in")
+                if urgent {
+                    showUnsafeOverlay = true
+                    guidedNote = ""
+                }
+            }
+        }
+    }
+
+    private func startInCallWorkout() {
+        let planned = TrainerSettings.exercises(
+            forPlan: TrainerSettings.todayPlan)
+        let exercises = planned.isEmpty
+            ? TrainerSettings.exercises(forPlan: "Total body")
+            : planned
+        activeWorkoutTitle = planned.isEmpty
+            ? "Ad-hoc total body" : TrainerSettings.todayPlan
+        activeWorkoutIDs = exercises.map { $0.id }
+        workoutStep = 0
+        workoutNote = ""
+        workoutResting = false
+        workoutRepCount = 0
+    }
+
+    private func openRecoveryStaff() {
+        let ft = (UserDefaults.standard.string(
+            forKey: RecoverySettings.staffFaceTimeKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        let ph = (UserDefaults.standard.string(
+            forKey: RecoverySettings.staffPhoneKey) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        if !ft.isEmpty, let url = URL(string: "facetime://\(ft)") {
+            UIApplication.shared.open(url) { _ in }
+        } else if !ph.isEmpty,
+                  let url = URL(string:
+                    "tel:\(ph.filter { $0.isNumber || $0 == "+" })") {
+            UIApplication.shared.open(url) { _ in }
+        } else {
+            showUnsafeOverlay = true
+            call.speakCaretakerLine(
+                "No staff phone is set up here. Please press your call button or call out for staff now. If you feel very unwell or unsafe and no staff can come, call 911.")
+        }
+    }
+
+    private func recordRecoveryConcern(_ note: String) {
+        Task {
+            _ = await RecoveryStore.record(
+                key: RecoverySettings.concernsKey,
+                summary: "Recovery CONCERN — staff now: \(note) AI showed get-staff-now / 911 words, no medical advice.",
+                label: "Concern note")
+        }
+    }
+
+    @ViewBuilder
+    private var recoveryUnsafeOverlay: some View {
+        GeometryReader { geo in
+            VStack {
+                Spacer()
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Text(RecoverySettings.emergencyWords)
+                            .font(.system(size: 24, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                        checkInBigButton("Call nurse now") {
+                            openRecoveryStaff()
+                        }
+                        checkInBigButton("Call 911") {
+                            if let url = URL(string: "tel:911") {
+                                UIApplication.shared.open(url) { _ in }
+                            }
+                        }
+                        Text("While staff come: sit down if you can, breathe slowly, and stay where staff can find you. You did the right thing telling someone.")
+                            .font(.system(size: 19))
+                            .multilineTextAlignment(.center)
+                        Button("Back to Talk") {
+                            showUnsafeOverlay = false
+                        }
+                        .font(.system(size: 20, weight: .semibold))
+                        .frame(minHeight: 48)
+                    }
+                    .padding(20)
+                }
+                .frame(maxWidth: 560,
+                       maxHeight: max(240, geo.size.height * 0.72))
+                .background(Color(.systemBackground).opacity(0.97))
+                .cornerRadius(20).shadow(radius: 12)
+                .padding(.horizontal, 16)
+                .padding(.bottom, geo.size.height < 500 ? 84 : 118)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
     // MARK: - Trainer workout card (v0.100.53)
 
     /// Guided session over the full avatar: demo,
@@ -3287,7 +3675,7 @@ struct CallView: View {
     /// snapshot form check, honest log at the end.
     @ViewBuilder
     private var trainerWorkoutOverlay: some View {
-        let exercises = trainerWorkoutIDs.compactMap {
+        let exercises = activeWorkoutIDs.compactMap {
             TrainerExercise.byID($0)
         }
         GeometryReader { geo in
@@ -3297,7 +3685,7 @@ struct CallView: View {
                     VStack(spacing: 12) {
                         if workoutStep < exercises.count {
                             let exercise = exercises[workoutStep]
-                            Text("\(trainerWorkoutTitle) — \(workoutStep + 1) of \(exercises.count)")
+                            Text("\(activeWorkoutTitle) — \(workoutStep + 1) of \(exercises.count)")
                                 .font(.headline).foregroundColor(.secondary)
                             Text(exercise.name)
                                 .font(.system(size: 32, weight: .bold))
@@ -3320,6 +3708,17 @@ struct CallView: View {
                                 call.playAvatarAction(exercise.id)
                                 speakEncouragement()
                             }
+                            checkInBigButton("Do it with me — count a rep (\(workoutRepCount))") {
+                                workoutRepCount += 1
+                                call.playAvatarAction(exercise.id)
+                                if workoutRepCount % 5 == 0 {
+                                    call.speakCaretakerLine(
+                                        "\(workoutRepCount) — that's it, keep going, I'm doing them with you.")
+                                }
+                            }
+                            Text("The avatar does the exercise with you — tap each rep and we count together.")
+                                .font(.caption).foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
                             HStack(spacing: 12) {
                                 Button("Form check (snapshot)") {
                                     formCheck(exercise)
@@ -3365,7 +3764,7 @@ struct CallView: View {
         .onAppear {
             if workoutStep == 0 && workoutNote.isEmpty {
                 call.speakCaretakerLine(
-                    "Let's go — \(trainerWorkoutTitle). Warm up easy, and remember: you've got this, one rep at a time.")
+                    "Let's go — \(activeWorkoutTitle). Warm up easy, and remember: you've got this, one rep at a time.")
                 if let first = exercises.first {
                     call.playAvatarAction(first.id)
                 }
@@ -3381,6 +3780,7 @@ struct CallView: View {
     }
 
     private func advanceWorkout(_ exercises: [TrainerExercise]) {
+        workoutRepCount = 0
         workoutStep += 1
         if workoutStep < exercises.count {
             let next = exercises[workoutStep]
@@ -3401,7 +3801,7 @@ struct CallView: View {
         Task {
             workoutNote = await TrainerStore.record(
                 key: TrainerSettings.workoutLogsKey,
-                summary: "Trainer workout done: \(trainerWorkoutTitle) (\(done)).",
+                summary: "Trainer workout done: \(activeWorkoutTitle) (\(done)).",
                 label: "Workout")
         }
     }

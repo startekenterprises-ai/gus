@@ -48,6 +48,16 @@ enum TrainerSettings {
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: enabledKey)
     }
+    /// Admin button toggles (v0.100.54, Glenn):
+    /// Caretaker parity — admin enables/disables
+    /// each home button; respected on home and on
+    /// the in-call pills. Exit always shows.
+    static func buttonKey(_ id: String) -> String {
+        "gus.trainer.button.\(id).enabled"
+    }
+    static func buttonEnabled(_ id: String) -> Bool {
+        UserDefaults.standard.object(forKey: buttonKey(id)) as? Bool ?? true
+    }
 
     static let questions: [(id: String, text: String, options: [String])] = [
         ("soreness", "How sore are you today?",
@@ -465,27 +475,28 @@ struct TrainerView: View {
     private func homeButtons(compact: Bool) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
                   spacing: compact ? 10 : 16) {
-            bigButton("Talk with AI Personal Trainer",
+            if TrainerSettings.buttonEnabled("talk") { bigButton("Talk with AI Personal Trainer",
                       symbol: "waveform.circle.fill", compact: compact) {
                 callWorkoutTitle = ""; callWorkoutIDs = []
                 showCall = true
-            }
-            bigButton("I'm ready — daily check-in",
+            } }
+            if TrainerSettings.buttonEnabled("checkin") { bigButton("I'm ready — daily check-in",
                       symbol: "list.bullet.clipboard", compact: compact) {
                 answers = [:]; statusLine = ""; step = 0
-            }
-            bigButton("Do a workout?", symbol: "figure.run",
-                      compact: compact) { step = -2 }
-            bigButton("Show me an exercise", symbol: "figure.strengthtraining.traditional",
-                      compact: compact) { step = -4 }
-            bigButton("Today's plan", symbol: "calendar",
+            } }
+            if TrainerSettings.buttonEnabled("workout") { bigButton("Do a workout?", symbol: "figure.run",
+                      compact: compact) { step = -2 } }
+            if TrainerSettings.buttonEnabled("exercises") { bigButton("Show me an exercise", symbol: "figure.strengthtraining.traditional",
+                      compact: compact) { step = -4 } }
+            if TrainerSettings.buttonEnabled("plan") { bigButton("Today's plan", symbol: "calendar",
                       subtitle: "\(TrainerSettings.todayName): \(TrainerSettings.todayPlan)",
-                      compact: compact) { step = -3 }
-            if hasTrainerContact {
+                      compact: compact) { step = -3 } }
+            if hasTrainerContact && TrainerSettings.buttonEnabled("trainerContact") {
                 bigButton("Call/text \(trainerLabel)", symbol: "phone.fill",
                           compact: compact) { openTrainerContact() }
             }
         }
+        if TrainerSettings.buttonEnabled("intake") {
         Button(TrainerSettings.intakeDone
                ? "Update trainer intake"
                : "Trainer intake — tell me about you") {
@@ -494,6 +505,7 @@ struct TrainerView: View {
         .font(.system(size: compact ? 17 : 20, weight: .semibold))
         .foregroundColor(.white).shadow(radius: 4)
         .frame(minHeight: 48)
+        }
         if !hasTrainerContact {
             Text("No human trainer contact set up — add one in Settings, Locked personas, and a call/text button appears here.")
                 .font(.system(size: compact ? 14 : 17))
@@ -818,6 +830,13 @@ struct TrainerSettingsSection: View {
     @AppStorage(TrainerSettings.trainerFaceTimeKey) private var trainerFaceTime = ""
     @AppStorage(TrainerSettings.boardRowKey) private var boardRowID = 0
     @AppStorage(TrainerSettings.formCheckKey) private var formCheck = false
+    @AppStorage("gus.trainer.button.talk.enabled") private var showTalk = true
+    @AppStorage("gus.trainer.button.checkin.enabled") private var showCheckIn = true
+    @AppStorage("gus.trainer.button.workout.enabled") private var showWorkout = true
+    @AppStorage("gus.trainer.button.exercises.enabled") private var showExercises = true
+    @AppStorage("gus.trainer.button.plan.enabled") private var showPlan = true
+    @AppStorage("gus.trainer.button.intake.enabled") private var showIntake = true
+    @AppStorage("gus.trainer.button.trainerContact.enabled") private var showTrainerContact = true
     @State private var planDrafts: [String: String] = [:]
     @State private var intakeDrafts: [String: String] = [:]
     @State private var deleted = false
@@ -832,6 +851,15 @@ struct TrainerSettingsSection: View {
             }
             Text("Same three levels as Caretaker. Locked: Talk/workout basics only — Camera on/off, Front/back, Mute, End, plus the workout card. Permissive adds vision modes and the Moves sheet. Full control is normal GUS starting as the Personal Trainer. Exit always shows; the shared family/trainer PIN gates exit when set, with the 10-second hold failsafe.")
                 .font(.caption).foregroundColor(.secondary)
+            Text("Buttons the admin allows (Caretaker parity): hide any home button below; hidden buttons also leave the in-call pills during Talk. Exit always shows.")
+                .font(.caption).foregroundColor(.secondary)
+            Toggle("Show Talk button", isOn: $showTalk)
+            Toggle("Show daily check-in button", isOn: $showCheckIn)
+            Toggle("Show Do a workout button", isOn: $showWorkout)
+            Toggle("Show exercise demos button", isOn: $showExercises)
+            Toggle("Show Today's plan button", isOn: $showPlan)
+            Toggle("Show trainer intake button", isOn: $showIntake)
+            Toggle("Show call/text trainer button", isOn: $showTrainerContact)
             Text("Home: Talk with AI Personal Trainer, I'm ready — daily check-in (soreness, sleep, energy, pain, ready to train), Do a workout? (today's planned session or ad-hoc), Show me an exercise (top 9 demos), Today's plan, and Call/text my trainer when a contact is set below. No nurse or family buttons — this is the trainer surface.")
                 .font(.caption).foregroundColor(.secondary)
             ForEach(TrainerSettings.weekdays, id: \.self) { day in

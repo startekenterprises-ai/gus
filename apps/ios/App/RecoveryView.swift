@@ -55,6 +55,16 @@ enum RecoverySettings {
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: enabledKey)
     }
+    /// Admin button toggles (v0.100.54, Glenn):
+    /// Talk and Check-in can be hidden by staff.
+    /// I need staff and I feel unsafe are NEVER
+    /// toggleable — no keys exist for them.
+    static func buttonKey(_ id: String) -> String {
+        "gus.recovery.button.\(id).enabled"
+    }
+    static func buttonEnabled(_ id: String) -> Bool {
+        UserDefaults.standard.object(forKey: buttonKey(id)) as? Bool ?? true
+    }
     static var familyEnabled: Bool {
         UserDefaults.standard.bool(forKey: familyEnabledKey)
     }
@@ -258,7 +268,8 @@ struct RecoveryView: View {
         .fullScreenCover(isPresented: $showCall) {
             CallView(autoStart: true,
                      caretakerLocked: !RecoverySettings.isFullControl,
-                     caretakerPermissive: RecoverySettings.isPermissive)
+                     caretakerPermissive: RecoverySettings.isPermissive,
+                     recoveryTalk: true)
         }
         .fullScreenCover(item: $entertainmentItem) { item in
             CaretakerWebPanel(item: item) { entertainmentItem = nil }
@@ -314,16 +325,16 @@ struct RecoveryView: View {
     private func homeButtons(compact: Bool) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
                   spacing: compact ? 10 : 16) {
-            bigButton("Talk with AI companion",
+            if RecoverySettings.buttonEnabled("talk") { bigButton("Talk with AI companion",
                       symbol: "waveform.circle.fill", compact: compact) {
                 showCall = true
-            }
-            bigButton("Check in now",
+            } }
+            if RecoverySettings.buttonEnabled("checkin") { bigButton("Check in now",
                       symbol: "list.bullet.clipboard",
                       subtitle: "Staff ask \(RecoverySettings.scheduleWords)",
                       compact: compact) {
                 answers = [:]; statusLine = ""; step = 0
-            }
+            } }
             bigButton("I need staff — call \(staffLabel)",
                       symbol: "phone.fill", compact: compact) {
                 openStaffContact()
@@ -567,6 +578,8 @@ struct RecoverySettingsSection: View {
     @AppStorage(RecoverySettings.familyFaceTimeKey) private var familyFaceTime = ""
     @AppStorage(RecoverySettings.entertainmentKey) private var entertainment = false
     @AppStorage(RecoverySettings.boardRowKey) private var boardRowID = 0
+    @AppStorage("gus.recovery.button.talk.enabled") private var showTalk = true
+    @AppStorage("gus.recovery.button.checkin.enabled") private var showCheckIn = true
     @State private var deleted = false
 
     var body: some View {
@@ -579,6 +592,10 @@ struct RecoverySettingsSection: View {
             }
             Text("Third locked persona, for facility patients. Same Locked / Permissive / Full levels as Caretaker and Trainer; exit always shows, the shared PIN gates exit when set, 10-second hold failsafe. Home buttons (max 6): Talk with AI companion, Check in now, I need staff — call nurse, I feel unsafe (always shown, leads with get-staff-now / 911 words), Call/text family only when staff enable it below, Entertainment only when enabled.")
                 .font(.caption).foregroundColor(.secondary)
+            Text("Buttons staff allow (Caretaker parity): Talk and Check-in can be hidden; hidden buttons also leave the in-call pills. I need staff and I feel unsafe can never be hidden — they always show, home and in Talk.")
+                .font(.caption).foregroundColor(.secondary)
+            Toggle("Show Talk button", isOn: $showTalk)
+            Toggle("Show Check in now button", isOn: $showCheckIn)
             Picker("Program type (staff only, never shown to patient)",
                    selection: $programType) {
                 Text("General facility").tag("general")
