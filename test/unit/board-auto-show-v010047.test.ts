@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.55 build 132 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.55"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.55"'));
+test("version 0.100.56 build 133 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.55;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 132;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.55"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
 });
 
 test("Mac board auto-shows web board, no interstitial gate", () => {

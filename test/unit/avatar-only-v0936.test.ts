@@ -69,9 +69,9 @@ test("logo crash: bounded decode, no full-size body decode, data-based Photos sa
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.55"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.55"'));
+  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.55;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.55"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
 });

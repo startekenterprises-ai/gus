@@ -1100,6 +1100,12 @@ export class PanelServer {
       const result = await this.backend.crewPairRedeem({ paste: String(body.paste ?? "") });
       return json(result.ok ? 200 : 400, result);
     }
+    if (method === "POST" && path === "/api/board/connect-google") {
+      const body = await this.readJson(req);
+      if (!this.backend.boardConnectGoogle) return json(501, { ok: false, detail: "Connect GUS to board isn't wired in this deployment." });
+      const result = await this.backend.boardConnectGoogle({ jwt: String(body.jwt ?? "") });
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "GET" && path === "/api/keys-health") {
       if (!this.backend.keysHealth) return json(501, { ok: false, detail: "Keys health isn't wired in this deployment." });
       return json(200, this.backend.keysHealth());

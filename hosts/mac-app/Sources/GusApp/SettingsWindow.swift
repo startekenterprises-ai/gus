@@ -156,7 +156,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .telegram: return "telegram bot token botfather message approvals communications connector channel"
         case .phone: return "twilio phone call number receptionist webhook tunnel allowlist caller answering booking after hours communications connector channel"
         case .voice: return "voice call speech transcription stt tts kokoro microphone speaker ears mouth whisper endpoint barge-in voice picker auto hang up hangup silence battery keep call open timeout idle"
-        case .devices: return "devices identity iphone watch password sign out revoke pairing token login"
+        case .devices: return "devices identity iphone watch password sign out revoke pairing token login cloud crew pair board connect google endeavor portal keys connections account"
         case .watchFace: return "watch face apple watch wallpaper photos face gallery complication wrist chest communicator"
         case .macBridge: return "mac bridge work directories shell allowlist files screen keyboard grants jail"
         case .delegates: return "delegates front door mcp gateway tokens other agents communications connector connectors"

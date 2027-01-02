@@ -197,7 +197,7 @@ struct CloudIdentityStatusView: View {
             }
             if !compact {
                 MacCloudChatView()
-                CrewPairKeysView()
+                ConnectBoardKeysView()
             }
             if let note {
                 Text(note)
@@ -415,11 +415,12 @@ struct MacCloudChatView: View {
 /// lived keys, refresh when reminded, nothing breaks if a
 /// reminder is missed). Renew = mint a fresh invite and
 /// paste again; revoke lives in Portal -> Agents & Access.
-struct CrewPairKeysView: View {
+struct ConnectBoardKeysView: View {
     @State private var paste = ""
     @State private var note: String?
     @State private var busy = false
     @State private var entries: [KeyHealthEntry] = []
+    @State private var showAdvanced = false
 
     struct KeyHealthEntry: Decodable, Identifiable {
         var name: String
@@ -435,17 +436,27 @@ struct CrewPairKeysView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            Text("Crew Pair + Keys & connections").fontWeight(.semibold)
-            Text("Connect GUS to the Endeavor board without pasting a long-lived token: in the Portal (Agents & Access) create a GUS invite — set key days to 365 — copy it, and paste it here within 15 minutes. The scoped key goes straight into the vault, the hello dispatch is picked up, and you get a receipt — the code and key are never shown back or logged. Keys are long-lived; the list below reminds you 30 days before expiry (yearly FYI otherwise), not a deadline.")
+            Text("Connect GUS to board + Keys & connections").fontWeight(.semibold)
+            Text("Your Google sign-in is your board access — no second login, no paste. One tap also connects GUS's own board tools with a scoped key in the vault, never shown back. Keys are long-lived; refresh FYI 30 days before expiry, not a deadline.")
                 .font(.caption).foregroundColor(.secondary)
-            SecureField("Paste Crew Pair invite", text: $paste)
             HStack(spacing: 10) {
-                Button(busy ? "Pairing…" : "Pair GUS") { pair() }
-                    .disabled(busy || paste.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(busy ? "Connecting…" : "Connect GUS to board") { connectGoogle() }
+                    .disabled(busy)
                 Button("Refresh keys list") { loadKeys() }
                     .buttonStyle(.plain).foregroundColor(.accentColor).font(.callout)
-                if let url = URL(string: "https://portal.startekenterprises.com/app/#agents") {
-                    Link("Open Agents & Access", destination: url).font(.callout)
+            }
+            DisclosureGroup("Advanced: paste invite (fallback)", isExpanded: $showAdvanced) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Only if one-tap connect isn't available: Portal Agents & Access, create GUS invite (key days 365), paste within 15 minutes.")
+                        .font(.caption).foregroundColor(.secondary)
+                    SecureField("Paste invite", text: $paste)
+                    HStack(spacing: 10) {
+                        Button(busy ? "Connecting…" : "Connect with invite") { pair() }
+                            .disabled(busy || paste.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if let url = URL(string: "https://portal.startekenterprises.com/app/#agents") {
+                            Link("Open Agents & Access", destination: url).font(.callout)
+                        }
+                    }
                 }
             }
             ForEach(entries) { entry in
@@ -464,6 +475,29 @@ struct CrewPairKeysView: View {
             }
         }
         .onAppear { loadKeys() }
+    }
+
+    private func connectGoogle() {
+        busy = true
+        Task {
+            let jwt = await MacCloudLink.freshJWT()
+            DispatchQueue.main.async {
+                guard let jwt else {
+                    busy = false
+                    note = "Sign in with Google first — Link this Mac above — then tap Connect GUS to board."
+                    return
+                }
+                PanelClient().post("/api/board/connect-google", jsonBody: ["jwt": jwt]) { result in
+                    DispatchQueue.main.async {
+                        busy = false
+                        switch result {
+                        case .success(let reply): note = reply.detail; loadKeys()
+                        case .failure: note = "GUS core didn't answer — is GUS running? Your Google board sign-in still works in the browser."
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func pair() {

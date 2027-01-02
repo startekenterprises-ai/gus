@@ -13,12 +13,12 @@ const CODE = "abc12345XYZ";
 const KEY = "minted-key-value-123";
 
 test("version 0.100.46 build 123 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.55"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.55"'));
+  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.55;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 132;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.55"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
 });
 
 test("contract paths are the exact Portal contract", () => {
@@ -201,7 +201,7 @@ test("keys health: refresh FYI 30 days before expiry", async () => {
   assert.match(soon[0].detail, /30 days before expiry, yearly otherwise/);
   const unpaired = keysHealth({ stateDir: mkdtempSync(join(tmpdir(), "gus-cp-")),
     vaultHas: () => false });
-  assert.match(unpaired[0].detail, /key days to 365/);
+  assert.match(unpaired[0].detail, /Connect GUS to board/);
 });
 
 test("surfaces: panel routes operator-only, Mac paste, 365/30-day wording, iOS parity", () => {
@@ -210,18 +210,18 @@ test("surfaces: panel routes operator-only, Mac paste, 365/30-day wording, iOS p
   assert.ok(server.includes('"/api/keys-health"'));
   assert.ok(!server.includes('path === "/api/crew-pair/redeem") return true'));
   const mac = read("hosts/mac-app/Sources/GusApp/CloudIdentity.swift");
-  assert.ok(mac.includes("CrewPairKeysView"));
-  assert.ok(mac.includes("Paste Crew Pair invite"));
+  assert.ok(mac.includes("ConnectBoardKeysView"));
+  assert.ok(mac.includes("Advanced: paste invite (fallback)"));
   assert.ok(mac.includes("Keys & connections"));
-  assert.ok(mac.includes("set key days to 365"));
-  assert.ok(mac.includes("reminds you 30 days before expiry (yearly FYI otherwise)"));
-  assert.ok(mac.indexOf("CrewPairKeysView()") < mac.indexOf("struct CrewPairKeysView"));
+  assert.ok(mac.includes("key days 365"));
+  assert.ok(mac.includes("refresh FYI 30 days before expiry"));
+  assert.ok(mac.indexOf("ConnectBoardKeysView()") < mac.indexOf("struct ConnectBoardKeysView"));
   const board = read("hosts/mac-app/Sources/GusApp/BoardView.swift");
   assert.ok(board.includes("oneSignInBannerView"));
   assert.ok(!board.includes("Show web board anyway")); // v0.100.47 auto-show
   assert.ok(board.includes("doesn't accept your Google session yet"));
   const ios = read("apps/ios/App/BoardView.swift");
-  assert.ok(ios.includes("Crew Pair (board tools key) pairs on the Mac"));
+  assert.ok(ios.includes("Connect GUS to board"));
   assert.ok(ios.includes("365 days when minted"));
   assert.ok(ios.includes("refresh FYI 30 days before expiry"));
 });

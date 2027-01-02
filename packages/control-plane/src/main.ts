@@ -92,7 +92,7 @@ import { MacService } from "./mac.js";
 import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { BoardClient, BOARD_VAULT_NAME } from "./board.js";
 import { BoardService, startDispatchPoller, appendPollerLog } from "./board-service.js";
-import { redeemCrewPair, keysHealth } from "./crew-pair.js";
+import { redeemCrewPair, connectBoardWithGoogle, keysHealth } from "./crew-pair.js";
 import { relayLinkStart, relayLinkFinish, relayStatus, startCloudRelay, type RelayDeps } from "./cloud-relay.js";
 import { aiEvidence, stampAccessReview } from "./ai-evidence.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
@@ -1543,6 +1543,15 @@ const panelBackend: PanelBackend = {
     });
     appendFileSync(`${stateDir}/crew-pair-receipts.jsonl`,
       JSON.stringify({ ts: Date.now(), kind: "crew-pair", action: "redeem", ok: r.ok }) + "\n");
+    return r;
+  },
+  boardConnectGoogle: async (input) => {
+    const r = await connectBoardWithGoogle(input.jwt, {
+      stateDir, version: GUS_VERSION,
+      vaultAdd: (name, value) => vault.add(name, value),
+    });
+    appendFileSync(`${stateDir}/crew-pair-receipts.jsonl`,
+      JSON.stringify({ ts: Date.now(), kind: "board-connect", action: "google", ok: r.ok }) + "\n");
     return r;
   },
   keysHealth: () => ({ entries: keysHealth({

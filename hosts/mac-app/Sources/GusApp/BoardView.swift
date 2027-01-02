@@ -1236,7 +1236,7 @@ struct BoardTabView: View {
             Text("Board glance").font(.headline)
             Text(connected
                 ? "Connected. Blockers and waiting-on-you are in the side panel (Pop to side panel)."
-                : "Not paired yet. Settings → Cloud account → Crew Pair connects GUS to the board with one paste.")
+                : "Not paired yet. Settings → Devices & identity → Connect GUS to board (Google sign-in, one tap).")
                 .font(.callout).foregroundColor(.secondary)
             HStack(spacing: 10) {
                 Button("Show board") { surfaceChoice = "web" }

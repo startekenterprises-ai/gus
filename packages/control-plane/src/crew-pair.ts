@@ -248,7 +248,7 @@ export async function redeemCrewPair(
   } catch { steps.push("connect test didn't answer yet"); }
   try {
     await board.pairHello(
-      `GUS online (v${deps.version}) — Crew Pair complete, board/dispatch tools paired.`);
+      `GUS online (v${deps.version}) — connected to the board, board/dispatch tools paired.`);
     steps.push("hello posted");
   } catch { steps.push("hello post didn't answer yet"); }
   try {
@@ -264,7 +264,7 @@ export async function redeemCrewPair(
       const id = target.id ?? target.dispatch_id;
       await board.dispatchAck(id);
       await board.dispatchReply(id,
-        `GUS online (v${deps.version}) — Crew Pair hello received. Actor ${minted.actor ?? "GUS"}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, key expires ${minted.expiresAt.slice(0, 10)}` : ""}.`);
+        `GUS online (v${deps.version}) — board connection hello received. Actor ${minted.actor ?? "GUS"}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, key expires ${minted.expiresAt.slice(0, 10)}` : ""}.`);
       await board.dispatchDone(id);
       steps.push(`dispatch ${id} acked, replied and done`);
     }
@@ -274,7 +274,54 @@ export async function redeemCrewPair(
 
   const receipt = `Actor ${minted.actor ?? "?"}${minted.role ? ` (${minted.role})` : ""}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, expires ${minted.expiresAt.slice(0, 10)}` : ", no expiry returned"}${minted.helloDispatchId ? `, hello dispatch ${minted.helloDispatchId}` : ""}.`;
   return { ok: true, detail:
-    `Crew Pair complete — scoped Portal key saved to the vault (${BOARD_VAULT_NAME}), never shown back. ${receipt} Steps: ${steps.join("; ")}. Refresh FYI starts ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry — no babysitting.` };
+    `Connected to the board — scoped Portal key saved to the vault (${BOARD_VAULT_NAME}), never shown back. ${receipt} Steps: ${steps.join("; ")}. Refresh FYI starts ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry — no babysitting.` };
+}
+
+
+/**
+ * Connect GUS to board (v0.100.56, Glenn: paste ritual too
+ * complicated). One tap with the Google spine JWT: Portal
+ * v27 already accepts spine JWT for humans; this asks the
+ * Portal to mint GUS's scoped agent key for the signed-in
+ * owner. Endpoint proposed to Portal owner 2027-01-02:
+ * POST /pair/connect-google Bearer <spine JWT>
+ * {agent_card, role:"specialist", scopes:[...], key_days:365}
+ * -> same minted-key envelope as redeem. Until Portal ships
+ * it, refusal is honest and Advanced paste remains fallback.
+ * JWT/key never logged or echoed.
+ */
+export const CONNECT_GOOGLE_PATH = "/pair/connect-google";
+export const CONNECT_GOOGLE_SCOPES = ["board:read","board:write","dispatch:own","presence:write","loops:read","docs:read"];
+export async function connectBoardWithGoogle(jwt: string, deps: CrewPairRedeemDeps): Promise<CrewPairOutcome> {
+  const token = String(jwt ?? "").trim();
+  if (!token || token.split(".").length !== 3) return { ok:false, detail:"Sign in with Google first (Link this Mac above), then tap Connect GUS to board. Nothing was sent." };
+  const fetchFn = deps.fetchFn ?? fetch;
+  let res: Response;
+  try {
+    res = await fetchFn(`${BOARD_API_BASE}${CONNECT_GOOGLE_PATH}`, {
+      method:"POST", redirect:"error",
+      headers:{ "content-type":"application/json", "user-agent":BOARD_USER_AGENT, accept:"application/json", authorization:`Bearer ${token}` },
+      body: JSON.stringify({ agent_card:{name:"GUS",provider:"GUS",capabilities:[],tools:[]}, role:"specialist", scopes:CONNECT_GOOGLE_SCOPES, key_days:365 }),
+    });
+  } catch { return { ok:false, detail:"Couldn't reach the Portal. Your Google sign-in is fine; try Connect again, or use Advanced paste invite." }; }
+  const text = await res.text(); let json:any=null; try{json=JSON.parse(text)}catch{}
+  if (!res.ok) {
+    if (res.status===404||res.status===501) return { ok:false, detail:"Your Google sign-in already opens the board for you. One-tap agent connect isn't live on the Portal yet (endpoint requested) — GUS's own board tools still need Advanced paste invite below, or wait for the Portal update. Nothing stored." };
+    if (res.status===401||res.status===403) return { ok:false, detail:"Portal didn't accept the Google session for agent connect. Re-link this Mac with Google and tap Connect again. Nothing stored." };
+    const err=safeError(json,token);
+    if (err.includes("agent_already_has_active_key")) return { ok:false, detail:"GUS already has an active board key — revoke it in Portal Agents & Access, then tap Connect again. Nothing stored." };
+    return { ok:false, detail:`Portal answered ${res.status}${err?`: ${err}`:""}. Nothing stored; Advanced paste invite remains available.` };
+  }
+  const minted=extractMintedKey(json);
+  if(!minted.key) return {ok:false,detail:"Portal accepted Google connect but returned no key I recognize; nothing stored."};
+  try{deps.vaultAdd(BOARD_VAULT_NAME,minted.key)}catch{return{ok:false,detail:"Key minted but vault refused it; connect did not complete."}}
+  const meta:CrewPairMetadata={pairedAt:(deps.now?.()??new Date()).toISOString(),expiresAt:minted.expiresAt,actor:minted.actor,role:minted.role,scopes:minted.scopes,helloDispatchId:minted.helloDispatchId};
+  try{writeFileSync(`${deps.stateDir}/${CREW_PAIR_METADATA_FILE}`,JSON.stringify(meta,null,2)+"\n",{mode:0o600})}catch{}
+  const board=new BoardClient(()=>({kind:"token" as const,token:minted.key!}),{fetchFn});
+  const steps:string[]=[];
+  try{await board.connectTest();steps.push("connect test passed")}catch{steps.push("connect test didn't answer yet")}
+  try{await board.pairHello(`GUS online (v${deps.version}) — connected to the board with Google sign-in.`);steps.push("hello posted")}catch{steps.push("hello post didn't answer yet")}
+  return {ok:true,detail:`Connected to the board with your Google sign-in — scoped key in vault, never shown. Actor ${minted.actor??"GUS"}${minted.expiresAt?`, expires ${minted.expiresAt.slice(0,10)}`:", no expiry returned"}. Steps: ${steps.join("; ")}.`};
 }
 
 export interface KeyHealthEntry {
@@ -300,15 +347,15 @@ export function keysHealth(opts: {
     || (ageDays !== null && ageDays >= CREW_PAIR_REFRESH_AFTER_DAYS));
   return [
     {
-      name: "Crew Pair Portal key (board/dispatch tools)",
+      name: "Board connection key (board/dispatch tools)",
       present: portalPresent,
       detail: !portalPresent
-        ? "Not paired yet — mint an invite in Portal → Agents & Access (set key days to 365) and paste it in Settings → Cloud account → Crew Pair within 15 minutes."
+        ? "Not connected yet — sign in with Google, then Settings → Devices & identity → Connect GUS to board (one tap). Advanced paste invite is the fallback."
         : (meta
           ? `Paired ${pairedAt!.slice(0, 10)}${meta.actor ? ` as ${meta.actor}` : ""}${meta.role ? ` (${meta.role})` : ""}${meta.scopes.length ? `, scopes ${meta.scopes.join(", ")}` : ""}${meta.expiresAt ? `, expires ${meta.expiresAt.slice(0, 10)}` : ", no expiry returned"}.`
           : "Key in vault (paired before health tracking, or pasted token) — no pairing date on file.")
           + (refreshDue
-            ? ` Refresh FYI due: mint a fresh invite (key days 365) and paste it in Crew Pair — reminder window is ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry, yearly otherwise.`
+            ? ` Refresh FYI due: mint a fresh invite (key days 365) and use Connect GUS to board — reminder window is ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry, yearly otherwise.`
             : ""),
       pairedAt, expiresAt: meta?.expiresAt ?? null,
       refreshDue,
