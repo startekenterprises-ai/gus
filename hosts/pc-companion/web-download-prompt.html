@@ -1,0 +1,23 @@
+<!-- Web GUS companion download prompt (v0.100.60).
+     Embed in gus.startekenterprises.com when no PC companion is linked:
+     browser alone can't control a PC, so prompt download/install.
+     OS-detects Windows/Mac/Linux, honest unsigned-alpha words. -->
+<div id="gus-pc-prompt" style="font-family:system-ui;max-width:520px;border:1px solid #c9a227;border-radius:12px;padding:16px;background:#1c1e22;color:#f2ead8">
+  <strong>Let GUS control this computer?</strong>
+  <p>Install the free GUS companion and web GUS can run terminal,
+  screenshot, click and type here — through PC Shield:
+  Locked / Standard / Permissive / Admin, approvals, kill switch,
+  receipts. You dial access down any time.</p>
+  <p id="gus-pc-os"></p>
+  <a id="gus-pc-download" href="https://github.com/startekenterprises-ai/gus/releases"
+     style="display:inline-block;background:#c9a227;color:#1c1e22;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Download GUS companion</a>
+  <p style="font-size:12px;opacity:.8">Alpha: Windows build is unsigned, so
+  SmartScreen warns “unknown publisher”. Shield starts on Standard —
+  Admin is raised only on the PC itself, with a typed ceremony.</p>
+</div>
+<script>
+(function(){var p=navigator.platform||"",ua=navigator.userAgent||"";
+var os=/Win/.test(p)?"Windows":/Mac/.test(p)?"Mac":/Linux/.test(p+ua)?"Linux":"your computer";
+document.getElementById("gus-pc-os").textContent="Detected: "+os+".";
+document.getElementById("gus-pc-download").textContent="Download GUS for "+os;})();
+</script>

@@ -56,6 +56,8 @@ export async function pcShell(command: string, opts: { admin?: boolean } = {}) {
         `do shell script ${osaQuote(command)} with administrator privileges`]);
     return run("/bin/zsh", ["-lc", command]);
   }
+  // Linux: user-scope sh; admin via pkexec graphical prompt.
+  if (opts.admin) return run("pkexec", ["/bin/sh", "-lc", command]);
   return run("/bin/sh", ["-lc", command]);
 }
 export async function pcScreenshot(stateDir: string): Promise<{ path: string; code: number | null; stderr: string }> {
@@ -72,7 +74,12 @@ export async function pcScreenshot(stateDir: string): Promise<{ path: string; co
     const r = await run("powershell.exe", ["-NoProfile", "-Command", script]);
     return { path, code: r.code, stderr: r.stderr };
   }
-  const r = await run("scrot", [path]); return { path, code: r.code, stderr: r.stderr };
+  // Linux screenshot fallback chain; honest error naming tools.
+  for (const [cmd, args] of [["scrot",[path]],["gnome-screenshot",["-f",path]],["grim",[path]]] as [string,string[]][]) {
+    const r = await run(cmd, args);
+    if (r.code === 0) return { path, code: 0, stderr: r.stderr };
+  }
+  return { path, code: null, stderr: "Linux screenshot needs scrot, gnome-screenshot, or grim installed." };
 }
 export async function pcClick(x: number, y: number) {
   if (isMac())
@@ -84,13 +91,17 @@ export async function pcClick(x: number, y: number) {
       + `[G.U]::SetCursorPos(${Math.round(x)},${Math.round(y)}); [G.U]::mouse_event(2,0,0,0,[System.IntPtr]::Zero); [G.U]::mouse_event(4,0,0,0,[System.IntPtr]::Zero)`;
     return run("powershell.exe", ["-NoProfile", "-Command", script]);
   }
-  return run("xdotool", ["mousemove", String(Math.round(x)), String(Math.round(y)), "click", "1"]);
+  const r = await run("xdotool", ["mousemove", String(Math.round(x)), String(Math.round(y)), "click", "1"]);
+  if (r.code === 0) return r;
+  return run("ydotool", ["mousemove", "--absolute", String(Math.round(x)), String(Math.round(y))]);
 }
 export async function pcType(text: string) {
   if (isMac()) return run("osascript", ["-e", `tell application "System Events" to keystroke ${osaQuote(text)}`]);
   if (isWin()) return run("powershell.exe", ["-NoProfile", "-Command",
     `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait(${psQuote(text.replace(/([+^%~(){}[\]])/g, "{$1}"))})`]);
-  return run("xdotool", ["type", "--", text]);
+  const r = await run("xdotool", ["type", "--", text]);
+  if (r.code === 0) return r;
+  return run("ydotool", ["type", "--", text]);
 }
 
 /** Gate + execute + receipt. The one door every PC action uses. */

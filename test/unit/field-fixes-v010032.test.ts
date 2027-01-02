@@ -64,9 +64,9 @@ test("watch brain quiet, call load retry and Core one-tap", () => {
 });
 
 test("version parity 0.100.46 build 109", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.59"'));
+  assert.ok(read("package.json").includes('"version": "0.100.60"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.59;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 136;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.59"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.60;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 137;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.60"').length - 1, 2);
 });

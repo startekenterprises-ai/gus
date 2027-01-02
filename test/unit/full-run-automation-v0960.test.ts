@@ -60,9 +60,9 @@ test("usage descriptions ship in the bundle plist", () => {
 });
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.59"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.59"'));
+  assert.ok(read("package.json").includes('"version": "0.100.60"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('"0.100.60"'));
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.59;/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.60;/g) ?? []).length, 8);
 });

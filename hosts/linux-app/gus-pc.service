@@ -1,0 +1,8 @@
+[Unit]
+Description=GUS PC companion (PC Shield gated)
+After=network-online.target
+[Service]
+ExecStart=/usr/bin/env node __REPO__/hosts/pc-companion/gus-pc.mjs serve
+Restart=on-failure
+[Install]
+WantedBy=default.target

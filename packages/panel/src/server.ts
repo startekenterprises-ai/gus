@@ -1146,6 +1146,17 @@ export class PanelServer {
       const result = this.backend.pcShieldKill(body?.on === true);
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.100.60 web companion download prompt data (OS -> installer).
+    if (method === "GET" && path === "/api/pc-companion/download-info") {
+      return json(200, { ok: true, prompt: "Let GUS control this computer?",
+        shield_modes: ["locked", "standard", "permissive", "admin"],
+        downloads: {
+          windows: { label: "GUS for Windows (alpha, unsigned)", path: "hosts/windows-app/install-gus-pc.ps1", unsigned_alpha: true },
+          mac: { label: "GUS for Mac", path: "hosts/mac-app/build-dmg.sh" },
+          linux: { label: "GUS for Linux (alpha)", path: "hosts/linux-app/install-gus-pc.sh" },
+        },
+        note: "Browser alone can't control a PC; install the companion. Shield starts Standard; Admin raised only on the PC." });
+    }
     if (method === "POST" && path === "/api/imessage/test-send") {
       const body = await this.readJson(req);
       if (!this.backend.imessageTestSend) return json(501, { ok: false, detail: "Messages test-send isn't wired in this deployment." });

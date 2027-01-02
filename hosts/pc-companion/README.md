@@ -66,3 +66,11 @@ Cloud tasks carry a directive: `pc:shell <cmd>`, `pc:shell-admin
 verdicts park with the exact command for owner approval — nothing
 fakes success. Security can be dialed down/up per mode at any time;
 the receipts prove what ran, under which mode, approved how.
+
+## Download/install prompt (web GUS, v0.100.60)
+`web-download-prompt.html` embeds in gus.startekenterprises.com when
+no companion is linked: OS-detects Windows/Mac/Linux, honest
+unsigned-alpha words. Panel: `GET /api/pc-companion/download-info`.
+Windows installable: `hosts/windows-app/` (unsigned alpha, SmartScreen
+warns; signing later gate). Linux: `hosts/linux-app/` (systemd user
+service, pkexec admin, scrot/gnome-screenshot/grim, xdotool/ydotool).

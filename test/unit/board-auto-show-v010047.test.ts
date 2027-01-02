@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.59 build 136 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.59"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.59"'));
+test("version 0.100.60 build 137 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.60"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.60"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.59;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 136;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.59"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.60;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 137;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.60"').length - 1, 2);
 });
 
 test("Mac board auto-shows web board, no interstitial gate", () => {
@@ -17,7 +17,7 @@ test("Mac board auto-shows web board, no interstitial gate", () => {
   assert.ok(!mac.includes("Show web board anyway"));
   assert.ok(!mac.includes("showWebAnyway"));
   assert.ok(mac.includes('@AppStorage("gus.board.surfaceChoice") private var surfaceChoice = "web"'));
-  assert.ok(!mac.includes("oneSignInBanner")); // removed v0.100.59
+  assert.ok(!mac.includes("oneSignInBanner")); // removed v0.100.60
   assert.ok(mac.includes('Button("Show board") { surfaceChoice = "web" }'));
   assert.ok(mac.includes('Link("Open in browser", destination: url)'));
   assert.ok(!mac.includes("Why a Portal sign-in may appear"));
