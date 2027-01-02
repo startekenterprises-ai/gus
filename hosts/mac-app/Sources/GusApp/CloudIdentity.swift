@@ -405,7 +405,7 @@ struct MacCloudChatView: View {
     }
 }
 
-/// Connect agents + Keys & connections health. Paste-invite redeem removed v0.100.57.
+/// Connect agents + Keys & connections health. Paste-invite redeem removed v0.100.58.
 struct ConnectBoardKeysView: View {
     @State private var note: String?
     @State private var busy = false

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 const read=(p:string)=>readFileSync(p,"utf8");
-test("v0.100.57 deprecated remnants removed",()=>{
+test("v0.100.58 deprecated remnants removed",()=>{
  const mac=read("hosts/mac-app/Sources/GusApp/CloudIdentity.swift");
  const macBoard=read("hosts/mac-app/Sources/GusApp/BoardView.swift");
  const iosBoard=read("apps/ios/App/BoardView.swift");

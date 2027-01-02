@@ -11,7 +11,7 @@ import WebKit
 /// and GUS is exactly v0.99.1). Call/chat/brains never import
 /// this file.
 ///
-/// Auth: Google sign-in only — Portal accepts the spine JWT (v27+). Pasted token removed v0.100.57. Tenant isolation is server-side.
+/// Auth: Google sign-in only — Portal accepts the spine JWT (v27+). Pasted token removed v0.100.58. Tenant isolation is server-side.
 /// scopes to this credential.
 ///
 /// Writes (claim/release/post/add blocker) go through the
@@ -37,8 +37,14 @@ enum BoardSettings {
             ?? "https://port-concept.startekenterprises.com"
     }
     /// Google sign-in is board access (Portal v27+ accepts
-    /// the spine JWT). Pasted Portal token removed v0.100.57.
-    static var isConnected: Bool { CloudIdentityStore.shared.isSignedIn }
+    /// the spine JWT). Pasted Portal token removed v0.100.58.
+    /// Nonisolated: CloudIdentityStore is @MainActor, but
+    /// callers include nonisolated contexts (archive error
+    /// v0.100.58). Identity lives in Keychain; presence is
+    /// the same truth isSignedIn reads at init.
+    static var isConnected: Bool {
+        !(Keychain.read("gus.cloud.identity") ?? "").isEmpty
+    }
 }
 
 

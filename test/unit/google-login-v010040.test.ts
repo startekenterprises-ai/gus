@@ -80,7 +80,7 @@ test("settings cloud account section, separate from core sign out", () => {
   assert.ok(settings.includes("Task { await model.signOut() }"));
 });
 
-test("board: Google sign-in carries data, pasted token removed v0.100.57", () => {
+test("board: Google sign-in carries data, pasted token removed v0.100.58", () => {
   assert.ok(board.includes("cloudBoardSection"));
   assert.ok(board.includes("Board access rides your Google sign-in"));
   assert.ok(!board.includes("Portal doesn't accept it yet"));
@@ -116,7 +116,7 @@ test("wellness skin line for caretaker/trainer, synthetic note", () => {
 });
 
 test("version parity (bumped since prep)", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.57"'));
+  assert.ok(read("package.json").includes('"version": "0.100.58"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.58;").length - 1, 8);
 });

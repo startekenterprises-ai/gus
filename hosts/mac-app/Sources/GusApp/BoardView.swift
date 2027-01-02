@@ -9,7 +9,7 @@ import WebKit
 /// its own off switch, and off = exactly v0.99.1). Chat,
 /// calls and brains never import this file.
 ///
-/// Auth: Google sign-in only — Portal accepts the spine JWT (v27+). Pasted token removed v0.100.57. Tenant isolation is server-side.
+/// Auth: Google sign-in only — Portal accepts the spine JWT (v27+). Pasted token removed v0.100.58. Tenant isolation is server-side.
 enum MacBoardSettings {
     static var portalURL: String {
         UserDefaults.standard.string(forKey: "gus.board.portalURL")
@@ -20,7 +20,7 @@ enum MacBoardSettings {
             ?? "https://port-concept.startekenterprises.com"
     }
     /// Google sign-in is board access (Portal v27+ accepts
-    /// the spine JWT). Pasted Portal token removed v0.100.57.
+    /// the spine JWT). Pasted Portal token removed v0.100.58.
     static var isConnected: Bool { CloudIdentityStore.load().isLinked }
 }
 
