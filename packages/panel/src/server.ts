@@ -1130,6 +1130,22 @@ export class PanelServer {
       const result = await this.backend.cloudRelayLinkFinish();
       return json(result.ok ? 200 : 400, result);
     }
+    // v0.100.59 PC Shield: status / one-click downgrade / kill.
+    if (method === "GET" && path === "/api/pc-shield/status") {
+      if (!this.backend.pcShieldStatus) return json(501, { ok: false, detail: "PC Shield isn't wired in this deployment." });
+      return json(200, this.backend.pcShieldStatus());
+    }
+    if (method === "POST" && path === "/api/pc-shield/downgrade") {
+      if (!this.backend.pcShieldDowngrade) return json(501, { ok: false, detail: "PC Shield isn't wired in this deployment." });
+      const result = this.backend.pcShieldDowngrade();
+      return json(result.ok ? 200 : 400, result);
+    }
+    if (method === "POST" && path === "/api/pc-shield/kill") {
+      const body = await this.readJson(req);
+      if (!this.backend.pcShieldKill) return json(501, { ok: false, detail: "PC Shield isn't wired in this deployment." });
+      const result = this.backend.pcShieldKill(body?.on === true);
+      return json(result.ok ? 200 : 400, result);
+    }
     if (method === "POST" && path === "/api/imessage/test-send") {
       const body = await this.readJson(req);
       if (!this.backend.imessageTestSend) return json(501, { ok: false, detail: "Messages test-send isn't wired in this deployment." });

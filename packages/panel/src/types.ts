@@ -1074,6 +1074,13 @@ export interface PanelBackend {
   /** v0.100.53 cloud relay (operator tier only): link this Mac
    *  to the identity spine so the phone can send it tasks. */
   cloudRelayStatus?(): Record<string, unknown>;
+  /** v0.100.59 PC Shield modes (operator tier): status with the
+   *  ⚠ indicator, one-click downgrade, kill switch. Raising to
+   *  Admin/approve-all is a local typed ceremony on the PC
+   *  companion, never a panel click. */
+  pcShieldStatus?(): Record<string, unknown>;
+  pcShieldDowngrade?(): PanelActionResult;
+  pcShieldKill?(on: boolean): PanelActionResult;
   cloudRelayLinkStart?(): Promise<PanelActionResult & { userCode?: string; verificationUrl?: string }>;
   cloudRelayLinkFinish?(): Promise<PanelActionResult & { pending?: boolean; role?: string }>;
   /** v0.96.1: operator test-send to own number (approval-shaped in UI). */

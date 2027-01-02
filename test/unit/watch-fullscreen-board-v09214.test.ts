@@ -41,10 +41,10 @@ test("boardImage keeps its ViewBuilder (same pattern)", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.match(read("package.json"), /"version": "0\.100\.58"/);
-  assert.match(read("packages/shared/src/version.ts"), /0\.100\.58/);
-  assert.equal((read("site-facts.json").match(/0\.100\.58/g) ?? []).length, 2);
+  assert.match(read("package.json"), /"version": "0\.100\.59"/);
+  assert.match(read("packages/shared/src/version.ts"), /0\.100\.59/);
+  assert.equal((read("site-facts.json").match(/0\.100\.59/g) ?? []).length, 2);
   assert.equal(
     (read("apps/ios/GUS.xcodeproj/project.pbxproj")
-      .match(/MARKETING_VERSION = 0\.100\.58/g) ?? []).length, 8);
+      .match(/MARKETING_VERSION = 0\.100\.59/g) ?? []).length, 8);
 });

@@ -95,6 +95,7 @@ import { BoardService, startDispatchPoller, appendPollerLog } from "./board-serv
 import { connectBoardWithGoogle, keysHealth } from "./crew-pair.js";
 import { relayLinkStart, relayLinkFinish, relayStatus, startCloudRelay, type RelayDeps } from "./cloud-relay.js";
 import { aiEvidence, stampAccessReview } from "./ai-evidence.js";
+import { pcShieldStatus, setPcShieldMode, pcKillSwitch } from "./pc-shield.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
 import { TrainingVault } from "@gus/training";
 import { TrainingService } from "./training-service.js";
@@ -1558,6 +1559,18 @@ const panelBackend: PanelBackend = {
   // ordinary chat pipeline; result = next outbound transcript
   // entry, or a plain parked note if approval is needed.
   cloudRelayStatus: () => relayStatus(relayDeps()),
+  // v0.100.59 PC Shield modes: ⚠ indicator + daily reminder in
+  // status; downgrade/kill one click; Admin ceremony is local
+  // on the PC companion (hosts/pc-companion), never panel-raised.
+  pcShieldStatus: () => pcShieldStatus(stateDir) as unknown as Record<string, unknown>,
+  pcShieldDowngrade: () => {
+    const r = setPcShieldMode(stateDir, "standard", { setBy: "panel" });
+    return { ok: r.ok, detail: r.detail ?? "Downgraded to Standard; approval tiers revoked." };
+  },
+  pcShieldKill: (on: boolean) => {
+    const r = pcKillSwitch(stateDir, on, "panel");
+    return { ok: true, detail: r.indicator };
+  },
   cloudRelayLinkStart: () => relayLinkStart(relayDeps()),
   cloudRelayLinkFinish: () => relayLinkFinish(relayDeps()),
   aiAccessReviewNow: () => {

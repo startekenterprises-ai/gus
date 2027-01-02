@@ -11,13 +11,13 @@ import {
 const read = (p: string) => readFileSync(p, "utf8");
 const tmp = () => mkdtempSync(join(tmpdir(), "gus-ai-ev-"));
 
-test("version 0.100.58 build 135 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.58"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.58"'));
+test("version 0.100.59 build 136 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.59"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.59"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.58;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 135;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.58"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.59;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 136;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.59"').length - 1, 2);
 });
 
 test("approved list comes from the actual configured brain + tools", () => {

@@ -17,10 +17,10 @@ import {
 const read = (p: string) => readFileSync(p, "utf8");
 
 test("version 0.100.21", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.58"'));
-  assert.ok(read("packages/shared/src/version.ts").includes("0.100.58"));
-  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.58;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.58"').length - 1, 2);
+  assert.ok(read("package.json").includes('"version": "0.100.59"'));
+  assert.ok(read("packages/shared/src/version.ts").includes("0.100.59"));
+  assert.equal(read("apps/ios/GUS.xcodeproj/project.pbxproj").split("MARKETING_VERSION = 0.100.59;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.59"').length - 1, 2);
 });
 
 test("icon: prior art restorable, watch catalog fully assigned", () => {

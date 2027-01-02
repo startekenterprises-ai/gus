@@ -405,7 +405,7 @@ struct MacCloudChatView: View {
     }
 }
 
-/// Connect agents + Keys & connections health. Paste-invite redeem removed v0.100.58.
+/// Connect agents + Keys & connections health. Paste-invite redeem removed v0.100.59.
 struct ConnectBoardKeysView: View {
     @State private var note: String?
     @State private var busy = false
@@ -442,6 +442,8 @@ struct ConnectBoardKeysView: View {
                 }
             }
             Text("Cloud identity: \(CloudIdentityStore.load().isLinked ? "linked on this Mac (one Google sign-in)" : "not linked on this Mac yet — Link this Mac above"). Values are never shown.")
+                .font(.caption).foregroundColor(.secondary)
+            Text("PC Shield modes — Locked (no terminal), Standard (allowlist + approvals), Permissive (user-scope terminal), Admin ⚠ (terminal + administrative tasks, elevation 15m/60m/8h/24h/7d or persistent until revoked, local typed ceremony, daily reminder, one-click downgrade). Approval tiers: ask each time, approve-always per type, or global approve-all; malicious patterns always block, destructive still asks, kill switch + receipts always. Raising Admin happens on the PC companion, never a panel click.")
                 .font(.caption).foregroundColor(.secondary)
             CloudRelayView()
             AiEvidenceView()
