@@ -9,17 +9,8 @@ import WebKit
 /// its own off switch, and off = exactly v0.99.1). Chat,
 /// calls and brains never import this file.
 ///
-/// Auth: a PER-USER Portal token pasted here, held in this
-/// Mac's Keychain (`gus.board.token`) — never baked into the
-/// app, never shown back, never logged. Google sign-in
-/// replaces the pasted token once the server wires OIDC. No
-/// token = connect state only, no board data. Tenant
-/// isolation is server-side; the app sends no tenant id.
+/// Auth: Google sign-in only — Portal accepts the spine JWT (v27+). Pasted token removed v0.100.57. Tenant isolation is server-side.
 enum MacBoardSettings {
-    static var token: String {
-        get { MacBoardKeychain.read("gus.board.token") ?? "" }
-        set { MacBoardKeychain.write("gus.board.token", newValue) }
-    }
     static var portalURL: String {
         UserDefaults.standard.string(forKey: "gus.board.portalURL")
             ?? "https://portal.startekenterprises.com"
@@ -28,7 +19,9 @@ enum MacBoardSettings {
         UserDefaults.standard.string(forKey: "gus.board.intakeURL")
             ?? "https://port-concept.startekenterprises.com"
     }
-    static var isConnected: Bool { !token.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Google sign-in is board access (Portal v27+ accepts
+    /// the spine JWT). Pasted Portal token removed v0.100.57.
+    static var isConnected: Bool { CloudIdentityStore.load().isLinked }
 }
 
 enum MacBoardKeychain {
@@ -44,7 +37,6 @@ enum MacBoardKeychain {
               let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
-
     static func write(_ key: String, _ value: String) {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -668,25 +660,25 @@ struct MacBoardClient {
         case badShape(String)
         var errorDescription: String? {
             switch self {
-            case .notConnected: return "Board not connected — paste your Portal token first."
+            case .notConnected: return "Board not connected — sign in with Google first."
             case .http(let code):
                 return code == 401 || code == 403
-                    ? "Portal answered \(code) — the token was rejected (it may have been regenerated). Paste a fresh token."
-                    : "Portal answered \(code) — check the token and try again."
+                    ? "Portal answered \(code) — the Google session was rejected. Sign in with Google again."
+                    : "Portal answered \(code) — try again."
             case .badShape(let shape):
-                return "Portal answered, but the board data shape wasn't recognized (\(shape)). The token may be fine — report this shape."
+                return "Portal answered, but the board data shape wasn't recognized (\(shape)). Report this shape."
             }
         }
     }
 
     private func request(_ path: String, method: String = "GET",
                          body: [String: Any]? = nil) async throws -> Data {
-        guard MacBoardSettings.isConnected,
+        guard let jwt = await MacCloudLink.freshJWT(),
               let url = URL(string: "https://portal.startekenterprises.com/api" + path)
         else { throw BoardError.notConnected }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.setValue("Bearer \(MacBoardSettings.token.trimmingCharacters(in: .whitespaces))",
+        req.setValue("Bearer \(jwt)",
                      forHTTPHeaderField: "authorization")
         req.setValue("GUS-Board/1.0 (StarTek-Portal-Agent/1.0)",
                      forHTTPHeaderField: "User-Agent")
@@ -1020,14 +1012,11 @@ struct BoardTabView: View {
     @State private var loading = false
     @State private var errorText: String?
     @State private var receiptText: String?
-    @State private var tokenDraft = ""
     @State private var connected = MacBoardSettings.isConnected
-    @State private var showConnect = false
     /// Board surface choice (v0.100.47, Glenn): the web
     /// board shows automatically by default; "glance" is
     /// the native panel, remembered only when chosen.
     @AppStorage("gus.board.surfaceChoice") private var surfaceChoice = "web"
-    @AppStorage("gus.board.oneSignInBanner") private var oneSignInBanner = "collapsed"
     @AppStorage("gus.board.wrapNotes") private var wrapNotes = true
     @AppStorage("gus.board.rowHeight") private var rowHeight = "compact"
     @AppStorage("gus.board.alwaysScrollbar") private var alwaysScrollbar = true
@@ -1086,13 +1075,7 @@ struct BoardTabView: View {
             Divider()
             if compact {
                 statsBannerView
-                if !connected || showConnect {
-                    connectState
-                } else {
-                    glanceList
-                }
-            } else if showConnect {
-                connectState
+                glanceList
             } else {
                 mainWebSurface
             }
@@ -1131,28 +1114,24 @@ struct BoardTabView: View {
                     }
                 } else {
                     Button {
-                        mainSurface = "portal"; showConnect = false
+                        mainSurface = "portal"
                     } label: {
                         Text("Full board")
-                            .fontWeight(mainSurface == "portal" && !showConnect
+                            .fontWeight(mainSurface == "portal"
                                         ? .semibold : .regular)
                     }
                     .help("The full Portal board, embedded — filters, views, columns, buttons, bottom tabs")
                     Button {
-                        mainSurface = "intake"; showConnect = false
+                        mainSurface = "intake"
                     } label: {
                         Text("Intake portal")
-                            .fontWeight(mainSurface == "intake" && !showConnect
+                            .fontWeight(mainSurface == "intake"
                                         ? .semibold : .regular)
                     }
                     Button("Pop to side panel") {
                         placement = "side"; sideVisible = true; onPopToSide?()
                     }
                     .help("Pop the glance (blockers, waiting, claim/release) to the side panel beside Chat; expand back here any time")
-                    Button(connected ? "Token ✓" : "Connect token") {
-                        showConnect.toggle()
-                    }
-                    .help("The Portal token powers the native glance and highlights; the web board above carries its own sign-in")
                     if highlightsState == "hidden" {
                         Button("Show highlights") { highlightsState = "expanded" }
                     }
@@ -1194,41 +1173,8 @@ struct BoardTabView: View {
         if surfaceChoice == "glance" && mainSurface == "portal" {
             nativeGlancePanel
         } else {
-            VStack(spacing: 0) {
-                if CloudIdentityStore.load().isLinked
-                    && mainSurface == "portal"
-                    && oneSignInBanner != "hidden" {
-                    oneSignInBannerView
-                    Divider()
-                }
-                mainWebSurfaceBody
-            }
+            mainWebSurfaceBody
         }
-    }
-
-    private var oneSignInBannerView: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                Text("Signed in with Google — one sign-in for GUS.")
-                    .font(.caption).fontWeight(.semibold)
-                Button(oneSignInBanner == "expanded" ? "Less" : "Why a Portal sign-in may appear") {
-                    oneSignInBanner = oneSignInBanner == "expanded"
-                        ? "collapsed" : "expanded"
-                }
-                .font(.caption).buttonStyle(.borderless)
-                Button("Glance instead") { surfaceChoice = "glance" }
-                    .font(.caption).buttonStyle(.borderless)
-                    .help("Show the native board glance panel instead; remembered until you switch back to the board")
-                Spacer()
-                Button("Hide note") { oneSignInBanner = "hidden" }
-                    .font(.caption).buttonStyle(.borderless)
-            }
-            if oneSignInBanner == "expanded" {
-                Text("The board below is the real Portal board. It may still ask for its own Portal sign-in (Cloudflare Access) because the Portal doesn't accept your Google session yet — a server step, not another account to manage. Open in browser (top right) opens the same board in your browser.")
-                    .font(.caption).foregroundColor(.secondary)
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
     }
 
     private var nativeGlancePanel: some View {
@@ -1243,10 +1189,6 @@ struct BoardTabView: View {
                 if let url = URL(string: MacBoardSettings.portalURL) {
                     Link("Open board in browser", destination: url)
                 }
-                if !connected {
-                    Button("Connect token instead") { showConnect = true }
-                        .buttonStyle(.borderless)
-                }
             }
             Spacer()
         }
@@ -1256,17 +1198,6 @@ struct BoardTabView: View {
 
     private var mainWebSurfaceBody: some View {
         VStack(spacing: 0) {
-            if !connected {
-                HStack(spacing: 10) {
-                    Text("Full board below — sign in on the page if it asks. The glance and highlights need your Portal token.")
-                        .font(.caption).foregroundColor(.secondary)
-                    Button("Connect token") { showConnect = true }
-                        .font(.caption).buttonStyle(.borderless)
-                    Spacer()
-                }
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                Divider()
-            }
             BoardPortalWebView(urlString: mainURL, reloadToken: reloadToken,
                                wrapNotes: wrapNotes, rowHeight: rowHeight,
                                alwaysScrollbar: alwaysScrollbar,
@@ -1275,41 +1206,6 @@ struct BoardTabView: View {
                                columnReset: columnReset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private var connectState: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Connect your Endeavor board").font(.subheadline).fontWeight(.semibold)
-            Text("Paste your personal Portal token. It lives in this Mac's Keychain — never in the app, never shown back. It powers the native glance and the highlights strip; the full web board carries its own sign-in. Google sign-in replaces this once the server wires it. Until you connect, no glance data is shown.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-            SecureField("Portal token", text: $tokenDraft)
-            HStack(spacing: 10) {
-                Button("Connect") {
-                    MacBoardSettings.token = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    tokenDraft = ""
-                    connected = MacBoardSettings.isConnected
-                    showConnect = false
-                    Task { await load() }
-                }
-                .disabled(tokenDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                if !compact {
-                    Button("Back to full board") { showConnect = false }
-                        .buttonStyle(.borderless)
-                }
-                if connected {
-                    Button("Disconnect Endeavor board", role: .destructive) {
-                        MacBoardSettings.token = ""
-                        rows = []
-                        allRows = []
-                        connected = false
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            Spacer()
-        }
-        .padding(12)
     }
 
     /// The side-panel glance: the iOS-like summary beside
@@ -1336,12 +1232,6 @@ struct BoardTabView: View {
                         mainSurface = "intake"
                         placement = "main"
                         onExpandMain?()
-                    }
-                    Button("Disconnect Endeavor board", role: .destructive) {
-                        MacBoardSettings.token = ""
-                        rows = []
-                        allRows = []
-                        connected = false
                     }
                 }
             }

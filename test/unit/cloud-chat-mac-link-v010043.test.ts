@@ -17,8 +17,8 @@ test("mac device-code link + chat history", () => {
   assert.ok(mac.includes("5MB cap"));
 });
 test("version 0.100.46 build 121 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 134;").length - 1, 8);
 });

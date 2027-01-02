@@ -621,7 +621,7 @@ struct RailView: View {
             }
             if boardEnabled {
                 railButton(symbol: "list.bullet.rectangle", label: "Endeavor board",
-                           help: "Endeavor board — the full Portal board embedded in the main pane, or the glance popped to the side panel beside Chat (Settings → General). The highlights strip across the top pulls down into the full board. Your Portal token powers the glance and highlights; the web board carries its own sign-in.",
+                           help: "Endeavor board — the full Portal board embedded in the main pane, or the glance popped to the side panel beside Chat (Settings → General). The highlights strip across the top pulls down into the full board. Your Google sign-in powers the glance, highlights and web board.",
                            selected: model.section == .board
                                || (boardPlacement == "side" && boardSideVisible)) {
                     if boardPlacement == "side" {

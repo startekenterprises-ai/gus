@@ -768,7 +768,7 @@ struct CloudIdentityView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Text(cloud.hasCloudJWT
-                     ? "Cloud JWT on this iPhone, refreshed from its device credential in the Keychain. JWT ready for board — the Portal doesn't accept it yet, so board data still uses your pasted Portal token."
+                     ? "Cloud JWT on this iPhone, refreshed from its device credential in the Keychain. Board access rides this Google sign-in directly."
                      : "No cloud JWT stored yet; it refreshes from this device's Keychain credential.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -777,7 +777,7 @@ struct CloudIdentityView: View {
                 } label: {
                     Text("Sign out cloud identity")
                 }
-                Text("Cloud sign-out is separate from signing out of your core, and reversible — Continue with Google signs back in. Your core connection and Portal token stay.")
+                Text("Cloud sign-out is separate from signing out of your core, and reversible — Continue with Google signs back in. Your core connection stays.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 if showFamilyCheckIns {

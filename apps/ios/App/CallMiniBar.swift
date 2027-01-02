@@ -50,7 +50,7 @@ final class BoardCallContextStore: ObservableObject {
         guard !refreshing else { return }
         guard BoardSettings.isConnected else {
             snapshotText = nil
-            note = "Board not connected — paste your Portal token on the Endeavor board tab, then Refresh. The call runs without board context until then."
+            note = "Board not connected — sign in with Google, then Refresh. The call runs without board context until then."
             return
         }
         refreshing = true
@@ -61,7 +61,7 @@ final class BoardCallContextStore: ObservableObject {
                 guard let self else { return }
                 self.refreshing = false
                 guard let rows else {
-                    self.note = "Board refresh failed — the call keeps the last snapshot it had. Check the Portal token on the board tab."
+                    self.note = "Board refresh failed — the call keeps the last snapshot it had. Check your Google sign-in."
                     return
                 }
                 let snapshot = Self.snapshot(from: rows)

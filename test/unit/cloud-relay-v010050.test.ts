@@ -7,12 +7,12 @@ import { relayTick, relayStatus, RELAY_STATE_FILE } from "../../packages/control
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.56 build 133 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'));
+test("version 0.100.57 build 134 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.57"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 134;").length - 1, 8);
 });
 
 test("relay tick: claim, execute, post result; unlinked is idle-safe", async () => {

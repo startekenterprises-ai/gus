@@ -92,7 +92,7 @@ import { MacService } from "./mac.js";
 import { IMessageService, OsascriptIMessageTransport } from "./imessage.js";
 import { BoardClient, BOARD_VAULT_NAME } from "./board.js";
 import { BoardService, startDispatchPoller, appendPollerLog } from "./board-service.js";
-import { redeemCrewPair, connectBoardWithGoogle, keysHealth } from "./crew-pair.js";
+import { connectBoardWithGoogle, keysHealth } from "./crew-pair.js";
 import { relayLinkStart, relayLinkFinish, relayStatus, startCloudRelay, type RelayDeps } from "./cloud-relay.js";
 import { aiEvidence, stampAccessReview } from "./ai-evidence.js";
 import { UtilitiesService, pbpaste } from "./utilities.js";
@@ -1533,17 +1533,6 @@ const panelBackend: PanelBackend = {
     if (!actionClass) return { ok: false, detail: "No action class named. Nothing learned." };
     const r = learnApprovalChoice(stateDir, actionClass, choice, "panel");
     return { ok: true, detail: r.detail };
-  },
-  // v0.100.46 Crew Pair redeem + Keys health. Paste/code/key
-  // never logged or echoed; receipt names the outcome only.
-  crewPairRedeem: async (input) => {
-    const r = await redeemCrewPair(input.paste, {
-      stateDir, version: GUS_VERSION,
-      vaultAdd: (name, value) => vault.add(name, value),
-    });
-    appendFileSync(`${stateDir}/crew-pair-receipts.jsonl`,
-      JSON.stringify({ ts: Date.now(), kind: "crew-pair", action: "redeem", ok: r.ok }) + "\n");
-    return r;
   },
   boardConnectGoogle: async (input) => {
     const r = await connectBoardWithGoogle(input.jwt, {

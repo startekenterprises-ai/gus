@@ -1092,7 +1092,7 @@ final class DesktopModel: ObservableObject {
         guard MacBoardSettings.isConnected else {
             boardCallContext = nil
             boardCallContextNote =
-                "Board not connected — paste your Portal token in the Endeavor board pane, then Refresh. The call runs without board context until then."
+                "Board not connected — sign in with Google, then Refresh. The call runs without board context until then."
             return
         }
         boardContextRefreshing = true
@@ -1104,7 +1104,7 @@ final class DesktopModel: ObservableObject {
                 self.boardContextRefreshing = false
                 guard let rows else {
                     self.boardCallContextNote =
-                        "Board refresh failed — the call keeps the last snapshot it had. Check the Portal token in the board pane."
+                        "Board refresh failed — the call keeps the last snapshot it had. Check your Google sign-in."
                     return
                 }
                 let snapshot = MacBoardCallContext.snapshot(from: rows)

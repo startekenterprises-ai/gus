@@ -70,10 +70,10 @@ test("Mac parity: same creator file, choices, describe, create", () => {
 });
 
 test("version 0.100.21 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
   assert.ok(read("packages/shared/src/version.ts")
-    .includes('GUS_VERSION = "0.100.56"'));
+    .includes('GUS_VERSION = "0.100.57"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.57"').length - 1, 2);
 });

@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(p, "utf8");
 
-test("version 0.100.56 build 133 parity", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'));
+test("version 0.100.57 build 134 parity", () => {
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.57"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 134;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.57"').length - 1, 2);
 });
 
 test("Mac board auto-shows web board, no interstitial gate", () => {
@@ -17,16 +17,10 @@ test("Mac board auto-shows web board, no interstitial gate", () => {
   assert.ok(!mac.includes("Show web board anyway"));
   assert.ok(!mac.includes("showWebAnyway"));
   assert.ok(mac.includes('@AppStorage("gus.board.surfaceChoice") private var surfaceChoice = "web"'));
-  assert.ok(mac.includes('@AppStorage("gus.board.oneSignInBanner") private var oneSignInBanner = "collapsed"'));
-  // default path renders banner above the web surface, board reachable
-  const main = mac.slice(mac.indexOf("private var mainWebSurface:"));
-  assert.ok(main.indexOf("oneSignInBannerView") < main.indexOf("mainWebSurfaceBody"));
-  assert.ok(mac.includes('Button("Glance instead") { surfaceChoice = "glance" }'));
+  assert.ok(!mac.includes("oneSignInBanner")); // removed v0.100.57
   assert.ok(mac.includes('Button("Show board") { surfaceChoice = "web" }'));
   assert.ok(mac.includes('Link("Open in browser", destination: url)'));
-  assert.ok(mac.includes("Why a Portal sign-in may appear"));
-  // glance panel members sit inside the board view type, before connectState
-  assert.ok(mac.indexOf("private var nativeGlancePanel") < mac.indexOf("private var connectState"));
+  assert.ok(!mac.includes("Why a Portal sign-in may appear"));
 });
 
 test("iOS board words: opens directly, Safari escape", () => {

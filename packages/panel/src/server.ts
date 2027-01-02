@@ -1094,12 +1094,6 @@ export class PanelServer {
     }
     // v0.100.46 Crew Pair + Keys health (operator tier only;
     // neither path is on the paired-device surface).
-    if (method === "POST" && path === "/api/crew-pair/redeem") {
-      const body = await this.readJson(req);
-      if (!this.backend.crewPairRedeem) return json(501, { ok: false, detail: "Crew Pair isn't wired in this deployment." });
-      const result = await this.backend.crewPairRedeem({ paste: String(body.paste ?? "") });
-      return json(result.ok ? 200 : 400, result);
-    }
     if (method === "POST" && path === "/api/board/connect-google") {
       const body = await this.readJson(req);
       if (!this.backend.boardConnectGoogle) return json(501, { ok: false, detail: "Connect GUS to board isn't wired in this deployment." });

@@ -405,22 +405,11 @@ struct MacCloudChatView: View {
     }
 }
 
-/// Crew Pair redeem + Keys & connections health (v0.100.46).
-/// One paste, no babysitting: mint in Portal -> Agents &
-/// Access, paste here within 15 minutes, the scoped key
-/// lands in the core vault and is never shown back. Keys
-/// health lists presence/dates only — never values — with a
-/// refresh FYI 30 days before expiry, yearly otherwise
-/// (succession-friendly: long-
-/// lived keys, refresh when reminded, nothing breaks if a
-/// reminder is missed). Renew = mint a fresh invite and
-/// paste again; revoke lives in Portal -> Agents & Access.
+/// Connect agents + Keys & connections health. Paste-invite redeem removed v0.100.57.
 struct ConnectBoardKeysView: View {
-    @State private var paste = ""
     @State private var note: String?
     @State private var busy = false
     @State private var entries: [KeyHealthEntry] = []
-    @State private var showAdvanced = false
 
     struct KeyHealthEntry: Decodable, Identifiable {
         var name: String
@@ -436,28 +425,14 @@ struct ConnectBoardKeysView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            Text("Connect GUS to board + Keys & connections").fontWeight(.semibold)
-            Text("Your Google sign-in is your board access — no second login, no paste. One tap also connects GUS's own board tools with a scoped key in the vault, never shown back. Keys are long-lived; refresh FYI 30 days before expiry, not a deadline.")
+            Text("Connect agents + Keys & connections").fontWeight(.semibold)
+            Text("One Connect area for every agent — GUS, Muse, ChatGPT, Claude, people, and other GUSes connect the same way, same seats and scopes. A connected GUS can hold a deeper trust tier (dispatch, orchestration, memory query) granted explicitly, with receipts. Your Google sign-in is your board access — no second login, nothing to paste. One tap connects GUS's own board tools with a scoped key in the vault, never shown back. Keys are long-lived; refresh FYI 30 days before expiry, not a deadline.")
                 .font(.caption).foregroundColor(.secondary)
             HStack(spacing: 10) {
                 Button(busy ? "Connecting…" : "Connect GUS to board") { connectGoogle() }
                     .disabled(busy)
                 Button("Refresh keys list") { loadKeys() }
                     .buttonStyle(.plain).foregroundColor(.accentColor).font(.callout)
-            }
-            DisclosureGroup("Advanced: paste invite (fallback)", isExpanded: $showAdvanced) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Only if one-tap connect isn't available: Portal Agents & Access, create GUS invite (key days 365), paste within 15 minutes.")
-                        .font(.caption).foregroundColor(.secondary)
-                    SecureField("Paste invite", text: $paste)
-                    HStack(spacing: 10) {
-                        Button(busy ? "Connecting…" : "Connect with invite") { pair() }
-                            .disabled(busy || paste.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        if let url = URL(string: "https://portal.startekenterprises.com/app/#agents") {
-                            Link("Open Agents & Access", destination: url).font(.callout)
-                        }
-                    }
-                }
             }
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 2) {
@@ -466,7 +441,7 @@ struct ConnectBoardKeysView: View {
                     Text(entry.detail).font(.caption).foregroundColor(.secondary)
                 }
             }
-            Text("Cloud identity: \(CloudIdentityStore.load().isLinked ? "linked on this Mac (one Google sign-in)" : "not linked on this Mac yet — Link this Mac above"). Board token in this Mac's Keychain: \(MacBoardSettings.isConnected ? "present" : "absent"). Values are never shown.")
+            Text("Cloud identity: \(CloudIdentityStore.load().isLinked ? "linked on this Mac (one Google sign-in)" : "not linked on this Mac yet — Link this Mac above"). Values are never shown.")
                 .font(.caption).foregroundColor(.secondary)
             CloudRelayView()
             AiEvidenceView()
@@ -495,24 +470,6 @@ struct ConnectBoardKeysView: View {
                         case .failure: note = "GUS core didn't answer — is GUS running? Your Google board sign-in still works in the browser."
                         }
                     }
-                }
-            }
-        }
-    }
-
-    private func pair() {
-        busy = true
-        let value = paste
-        paste = ""
-        PanelClient().post("/api/crew-pair/redeem", jsonBody: ["paste": value]) { result in
-            DispatchQueue.main.async {
-                busy = false
-                switch result {
-                case .success(let reply):
-                    note = reply.detail
-                    loadKeys()
-                case .failure:
-                    note = "GUS core didn't answer — is GUS running? Nothing was sent to the Portal from here; if the code's 15 minutes pass, mint a fresh invite."
                 }
             }
         }

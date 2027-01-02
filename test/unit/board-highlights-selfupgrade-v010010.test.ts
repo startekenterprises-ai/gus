@@ -27,14 +27,14 @@ const sections = () =>
 const upgrade = () => read("hosts/mac-app/Sources/GusApp/SelfUpgrade.swift");
 
 test("version 0.100.21 build 87 in every spot", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
   assert.ok(
-    read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'),
+    read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.57"'),
   );
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 134;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.57"').length - 1, 2);
 });
 
 test("board main pane defaults to full Portal web view, glance is side panel", () => {
@@ -56,7 +56,7 @@ test("board main pane defaults to full Portal web view, glance is side panel", (
   assert.ok(b.includes('"Intake portal"'));
   assert.ok(b.includes("websiteDataStore = .default()"));
   // Token gates glance/highlights, not the web board itself.
-  assert.ok(b.includes("the web board above carries its own sign-in"));
+  assert.ok(!b.includes("Connect token")); // removed v0.100.57
 });
 
 test("highlights strip: cards, pin, pull-down, persisted states", () => {

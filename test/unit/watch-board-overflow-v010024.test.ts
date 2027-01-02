@@ -15,8 +15,8 @@ test("approved watch controls do-not-regress",()=>{
  for(const s of ["phone.fill","bubble.left.fill","mic.slash.fill","Double-tap to call","nameTag","message"]) assert.ok(v.includes(s),s);
 });
 test("version 0.100.46 build 101 parity",()=>{
- assert.match(read("package.json"),/0\.100\.56/);
+ assert.match(read("package.json"),/0\.100\.57/);
  const pbx=read("apps/ios/GUS.xcodeproj/project.pbxproj");
- assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.56;/g)??[]).length,8);
- assert.equal((pbx.match(/CURRENT_PROJECT_VERSION = 133;/g)??[]).length,8);
+ assert.equal((pbx.match(/MARKETING_VERSION = 0\.100\.57;/g)??[]).length,8);
+ assert.equal((pbx.match(/CURRENT_PROJECT_VERSION = 134;/g)??[]).length,8);
 });

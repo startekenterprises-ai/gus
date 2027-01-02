@@ -47,7 +47,7 @@ struct SettingsGeneralView: View {
                 .foregroundColor(.secondary)
             Divider()
             Toggle("Show Endeavor board", isOn: $boardEnabled)
-            Text("Your Endeavor board and intake portal inside GUS. The main pane is the full Portal board embedded (filters, views, columns, buttons, bottom tabs); the glance is the side-panel summary beside Chat. This switch always lives here in Settings → General, so turning the board off never strands you without a way back. Note: highlights/full board sign-in and GUS board tools are separate — if tools say not connected while highlights load, reconnect the Portal token for GUS tools here; dispatch stays queued until then.")
+            Text("Your Endeavor board and intake portal inside GUS. The main pane is the full Portal board embedded (filters, views, columns, buttons, bottom tabs); the glance is the side-panel summary beside Chat. This switch always lives here in Settings → General, so turning the board off never strands you without a way back. Note: highlights/full board sign-in and GUS board tools are separate — if tools say not connected while highlights load, tap Connect GUS to board in Devices & identity; dispatch stays queued until then.")
                 .font(.caption).foregroundColor(.secondary)
             if boardEnabled {
                 Picker("Endeavor board placement", selection: $boardPlacement) {

@@ -1,6 +1,5 @@
 /**
- * Crew Pair redeem (v0.100.46) — operator-pasted one-paste
- * invite -> scoped Portal key in the vault -> hello receipt.
+ * Connect GUS to board — Google sign-in -> scoped Portal key in the vault -> hello receipt. Paste-invite redeem removed v0.100.57 (Glenn: no old users, no remnants).
  *
  * CONTRACT (Portal owner, received 2026-12-31):
  *   POST /api/pair/redeem  (named User-Agent, no auth)
@@ -41,7 +40,6 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { BOARD_API_BASE, BOARD_USER_AGENT, BOARD_VAULT_NAME, BoardClient } from "./board.js";
 
 export interface CrewPairContract {
-  redeemPath: string;
   connectTestPath: string;
   helloPath: string;
   dispatchPath: string;
@@ -52,7 +50,6 @@ export interface CrewPairContract {
 
 /** THE Portal contract, exactly as received 2026-12-31. */
 export const CREW_PAIR_CONTRACT: CrewPairContract = {
-  redeemPath: "/pair/redeem",
   connectTestPath: "/connect/test",
   helloPath: "/pair/hello",
   dispatchPath: "/dispatch",
@@ -90,22 +87,6 @@ export function loadCrewPairMetadata(stateDir: string): CrewPairMetadata | null 
   } catch { return null; }
 }
 
-/**
- * Pull the invite code out of a one-paste message. Accepts a
- * bare code, or a labelled line (invite/code/pair: <code>).
- * A masked value (asterisks/dots) is the mask, not the code.
- * Returns null when nothing code-shaped is present — the
- * caller refuses in plain words and sends nothing.
- */
-export function parseCrewPairPaste(paste: string): string | null {
-  const text = String(paste ?? "").trim();
-  if (!text || text.length > 8192) return null;
-  if (/^[*•·.\s]+$/.test(text)) return null;
-  const labelled = text.match(/(?:invite(?:\s*code)?|pair(?:ing)?(?:\s*code)?|code)\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9._\-]{7,})/i);
-  if (labelled) return labelled[1];
-  if (/^\S{8,}$/.test(text)) return text;
-  return null;
-}
 
 export interface MintedKey {
   key: string | null; expiresAt: string | null;
@@ -166,118 +147,6 @@ function safeError(json: any, code: string): string {
   return raw.split(code).join("[code]").slice(0, 200);
 }
 
-export async function redeemCrewPair(
-  paste: string, deps: CrewPairRedeemDeps,
-): Promise<CrewPairOutcome> {
-  const code = parseCrewPairPaste(paste);
-  if (!code) return { ok: false, detail:
-    "That paste doesn't contain an invite code I can read (a masked **** value is the mask, not the code — use the Portal's copy button). Nothing was sent." };
-  const contract = deps.contract ?? CREW_PAIR_CONTRACT;
-  const fetchFn = deps.fetchFn ?? fetch;
-
-  let res: Response;
-  try {
-    res = await fetchFn(`${BOARD_API_BASE}${contract.redeemPath}`, {
-      method: "POST", redirect: "error",
-      headers: { "content-type": "application/json",
-        "user-agent": BOARD_USER_AGENT, accept: "application/json" },
-      body: JSON.stringify({
-        code,
-        agent_card: { name: "GUS", provider: "GUS", capabilities: [], tools: [] },
-      }),
-    });
-  } catch {
-    return { ok: false, detail: "Couldn't reach the Portal to redeem — check the connection and paste again while the code is still inside its 15 minutes. Nothing was stored." };
-  }
-  const text = await res.text();
-  let json: any = null;
-  try { json = JSON.parse(text); } catch { /* plain-text body */ }
-  if (!res.ok) {
-    const err = safeError(json, code);
-    if (err.includes("agent_already_has_active_key"))
-      return { ok: false, detail:
-        "The Portal refused: GUS already has an active key, so the owner must revoke it first (Portal → Agents & Access). Your invite code was NOT burned — revoke the old key, then paste this same code again within its 15 minutes. Nothing was stored." };
-    if (res.status === 422 || /shield|quarantin/i.test(err))
-      return { ok: false, detail:
-        "Agent-Shield quarantined the pairing, so the Portal refused it. Your invite code was NOT burned — check the Shield verdict in the Portal, then paste this same code again within its 15 minutes. Nothing was stored." };
-    if (res.status === 410 || err.includes("code_expired"))
-      return { ok: false, detail:
-        "That invite code has expired (codes live 15 minutes). Mint a fresh invite in Portal → Agents & Access and paste it here promptly. Nothing was stored." };
-    if (err.includes("code_already_used"))
-      return { ok: false, detail:
-        "That invite code was already used — codes are single-use. Mint a fresh invite and paste it here. Nothing was stored." };
-    if (res.status === 404 || err.includes("invalid_code"))
-      return { ok: false, detail:
-        "The Portal doesn't recognize that invite code. Copy it again with the Portal's copy button, or mint a fresh invite. Nothing was stored." };
-    if (res.status === 400 || err.includes("code_required"))
-      return { ok: false, detail:
-        "The Portal said no code arrived. Paste the full one-paste invite again. Nothing was stored." };
-    return { ok: false, detail:
-      `The Portal answered ${res.status}${err ? `: ${err}` : ""}. Nothing was stored; mint a fresh invite if the code's 15 minutes have passed.` };
-  }
-  const minted = extractMintedKey(json);
-  if (!minted.key) return { ok: false, detail:
-    "The Portal accepted the invite but its reply carried no key I could recognize, so nothing was stored. The code may be burned — mint a fresh invite and tell Nova the reply shape (field names only, never values)." };
-
-  try {
-    deps.vaultAdd(BOARD_VAULT_NAME, minted.key);
-  } catch {
-    return { ok: false, detail:
-      "The Portal minted the key but the vault refused to store it, so pairing did not complete and the code is burned. Fix the vault, mint a fresh invite, and paste again." };
-  }
-  const meta: CrewPairMetadata = {
-    pairedAt: (deps.now?.() ?? new Date()).toISOString(),
-    expiresAt: minted.expiresAt, actor: minted.actor, role: minted.role,
-    scopes: minted.scopes, helloDispatchId: minted.helloDispatchId,
-  };
-  try {
-    writeFileSync(`${deps.stateDir}/${CREW_PAIR_METADATA_FILE}`,
-      JSON.stringify(meta, null, 2) + "\n", { mode: 0o600 });
-  } catch { /* metadata is health-view only; key is vaulted */ }
-
-  // Post-pairing receipt chain, each step honest on its own:
-  // connect test -> hello -> dispatch ack/reply/done for the
-  // hello dispatch (or dispatch #1 when that is what's queued).
-  const board = new BoardClient(
-    () => ({ kind: "token" as const, token: minted.key! }),
-    { fetchFn });
-  const steps: string[] = [];
-  try {
-    await board.connectTest();
-    steps.push("connect test passed");
-  } catch { steps.push("connect test didn't answer yet"); }
-  try {
-    await board.pairHello(
-      `GUS online (v${deps.version}) — connected to the board, board/dispatch tools paired.`);
-    steps.push("hello posted");
-  } catch { steps.push("hello post didn't answer yet"); }
-  try {
-    const items = await board.listDispatch();
-    const byId = (id: string | null) => id == null ? undefined
-      : items.find((i: any) => String(i?.id ?? i?.dispatch_id) === String(id));
-    const target = byId(minted.helloDispatchId) ?? byId("1");
-    if (!target) {
-      steps.push(minted.helloDispatchId
-        ? `hello dispatch ${minted.helloDispatchId} not in the dispatch list yet — the poller will pick it up`
-        : "no hello dispatch queued yet — the poller will pick it up");
-    } else {
-      const id = target.id ?? target.dispatch_id;
-      await board.dispatchAck(id);
-      await board.dispatchReply(id,
-        `GUS online (v${deps.version}) — board connection hello received. Actor ${minted.actor ?? "GUS"}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, key expires ${minted.expiresAt.slice(0, 10)}` : ""}.`);
-      await board.dispatchDone(id);
-      steps.push(`dispatch ${id} acked, replied and done`);
-    }
-  } catch {
-    steps.push("dispatch pickup didn't complete — the poller will retry");
-  }
-
-  const receipt = `Actor ${minted.actor ?? "?"}${minted.role ? ` (${minted.role})` : ""}, scopes ${minted.scopes.join(", ") || "as minted"}${minted.expiresAt ? `, expires ${minted.expiresAt.slice(0, 10)}` : ", no expiry returned"}${minted.helloDispatchId ? `, hello dispatch ${minted.helloDispatchId}` : ""}.`;
-  return { ok: true, detail:
-    `Connected to the board — scoped Portal key saved to the vault (${BOARD_VAULT_NAME}), never shown back. ${receipt} Steps: ${steps.join("; ")}. Refresh FYI starts ${CREW_PAIR_REFRESH_REMINDER_DAYS} days before expiry — no babysitting.` };
-}
-
-
 /**
  * Connect GUS to board (v0.100.56, Glenn: paste ritual too
  * complicated). One tap with the Google spine JWT: Portal
@@ -303,14 +172,14 @@ export async function connectBoardWithGoogle(jwt: string, deps: CrewPairRedeemDe
       headers:{ "content-type":"application/json", "user-agent":BOARD_USER_AGENT, accept:"application/json", authorization:`Bearer ${token}` },
       body: JSON.stringify({ agent_card:{name:"GUS",provider:"GUS",capabilities:[],tools:[]}, role:"specialist", scopes:CONNECT_GOOGLE_SCOPES, key_days:365 }),
     });
-  } catch { return { ok:false, detail:"Couldn't reach the Portal. Your Google sign-in is fine; try Connect again, or use Advanced paste invite." }; }
+  } catch { return { ok:false, detail:"Couldn't reach the Portal. Your Google sign-in is fine; try Connect again." }; }
   const text = await res.text(); let json:any=null; try{json=JSON.parse(text)}catch{}
   if (!res.ok) {
-    if (res.status===404||res.status===501) return { ok:false, detail:"Your Google sign-in already opens the board for you. One-tap agent connect isn't live on the Portal yet (endpoint requested) — GUS's own board tools still need Advanced paste invite below, or wait for the Portal update. Nothing stored." };
+    if (res.status===404||res.status===501) return { ok:false, detail:"Your Google sign-in already opens the board for you. One-tap agent connect isn't live on the Portal yet — wait for the Portal update. Nothing stored." };
     if (res.status===401||res.status===403) return { ok:false, detail:"Portal didn't accept the Google session for agent connect. Re-link this Mac with Google and tap Connect again. Nothing stored." };
     const err=safeError(json,token);
     if (err.includes("agent_already_has_active_key")) return { ok:false, detail:"GUS already has an active board key — revoke it in Portal Agents & Access, then tap Connect again. Nothing stored." };
-    return { ok:false, detail:`Portal answered ${res.status}${err?`: ${err}`:""}. Nothing stored; Advanced paste invite remains available.` };
+    return { ok:false, detail:`Portal answered ${res.status}${err?`: ${err}`:""}. Nothing stored.` };
   }
   const minted=extractMintedKey(json);
   if(!minted.key) return {ok:false,detail:"Portal accepted Google connect but returned no key I recognize; nothing stored."};
@@ -350,7 +219,7 @@ export function keysHealth(opts: {
       name: "Board connection key (board/dispatch tools)",
       present: portalPresent,
       detail: !portalPresent
-        ? "Not connected yet — sign in with Google, then Settings → Devices & identity → Connect GUS to board (one tap). Advanced paste invite is the fallback."
+        ? "Not connected yet — sign in with Google, then Settings → Devices & identity → Connect GUS to board (one tap). "
         : (meta
           ? `Paired ${pairedAt!.slice(0, 10)}${meta.actor ? ` as ${meta.actor}` : ""}${meta.role ? ` (${meta.role})` : ""}${meta.scopes.length ? `, scopes ${meta.scopes.join(", ")}` : ""}${meta.expiresAt ? `, expires ${meta.expiresAt.slice(0, 10)}` : ", no expiry returned"}.`
           : "Key in vault (paired before health tracking, or pasted token) — no pairing date on file.")

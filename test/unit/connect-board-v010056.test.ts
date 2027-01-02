@@ -10,7 +10,7 @@ const JWT = "aaa.bbb.ccc";
 test("v0.100.56 connect board naming + search synonyms", () => {
   const mac = read("hosts/mac-app/Sources/GusApp/CloudIdentity.swift");
   assert.ok(mac.includes("Connect GUS to board"));
-  assert.ok(mac.includes("Advanced: paste invite (fallback)"));
+  assert.ok(!mac.includes("Advanced: paste invite")); assert.ok(mac.includes("One Connect area for every agent")); assert.ok(mac.includes("deeper trust tier"));
   assert.ok(!mac.includes('Text("Crew Pair + Keys'));
   const settings = read("hosts/mac-app/Sources/GusApp/SettingsWindow.swift");
   for (const w of ["cloud", "crew", "pair", "board", "connect", "google"])

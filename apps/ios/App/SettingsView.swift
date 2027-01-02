@@ -1193,7 +1193,7 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                    Text("Your Endeavor board and intake portal inside GUS. Connect with your personal Portal token in the Endeavor board tab; this switch always lives here, so off never strands you. it lives in this iPhone's Keychain. Off = no Board tab, nothing else changes.")
+                    Text("Your Endeavor board and intake portal inside GUS. Sign in with Google and your board opens; this switch always lives here, so off never strands you. it lives in this iPhone's Keychain. Off = no Board tab, nothing else changes.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

@@ -11,16 +11,7 @@ import WebKit
 /// and GUS is exactly v0.99.1). Call/chat/brains never import
 /// this file.
 ///
-/// Auth: a PER-USER Portal token the operator pastes here,
-/// held in this iPhone's Keychain (`gus.board.token`) — never
-/// baked into the app, never shown back, never logged.
-/// Google cloud identity (v0.100.40 prep) shows its
-/// role/tenant here and its JWT is ready for board, but the
-/// Portal does not accept that JWT server-side yet — board
-/// data still rides the pasted token, and the UI says so.
-/// No token = connect state only, no board data. Tenant
-/// isolation is server-side: the
-/// app sends no tenant id and shows only rows the server
+/// Auth: Google sign-in only — Portal accepts the spine JWT (v27+). Pasted token removed v0.100.57. Tenant isolation is server-side.
 /// scopes to this credential.
 ///
 /// Writes (claim/release/post/add blocker) go through the
@@ -37,21 +28,17 @@ import WebKit
 /// the Portal serves its mobile layout, with a persisted
 /// Desktop site toggle. Mac keeps the full embedded board.
 enum BoardSettings {
-    static var token: String {
-        get { Keychain.read("gus.board.token") ?? "" }
-        set { Keychain.write("gus.board.token", newValue) }
-    }
     static var portalURL: String {
-        get { UserDefaults.standard.string(forKey: "gus.board.portalURL")
-            ?? "https://portal.startekenterprises.com" }
-        set { UserDefaults.standard.set(newValue, forKey: "gus.board.portalURL") }
+        UserDefaults.standard.string(forKey: "gus.board.portalURL")
+            ?? "https://portal.startekenterprises.com"
     }
     static var intakeURL: String {
-        get { UserDefaults.standard.string(forKey: "gus.board.intakeURL")
-            ?? "https://port-concept.startekenterprises.com" }
-        set { UserDefaults.standard.set(newValue, forKey: "gus.board.intakeURL") }
+        UserDefaults.standard.string(forKey: "gus.board.intakeURL")
+            ?? "https://port-concept.startekenterprises.com"
     }
-    static var isConnected: Bool { !token.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Google sign-in is board access (Portal v27+ accepts
+    /// the spine JWT). Pasted Portal token removed v0.100.57.
+    static var isConnected: Bool { CloudIdentityStore.shared.isSignedIn }
 }
 
 
@@ -668,11 +655,11 @@ struct BoardClient {
         case badShape(String)
         var errorDescription: String? {
             switch self {
-            case .notConnected: return "Board not connected — paste your Portal token first."
+            case .notConnected: return "Board not connected — sign in with Google first."
             case .http(let code):
                 return code == 401 || code == 403
-                    ? "Portal answered \(code) — the token was rejected (it may have been regenerated). Paste a fresh token."
-                    : "Portal answered \(code) — check the token and try again."
+                    ? "Portal answered \(code) — the Google session was rejected. Sign in with Google again."
+                    : "Portal answered \(code) — try again."
             case .badShape(let shape):
                 return "Portal answered, but the board data shape wasn't recognized (\(shape)). The token may be fine — report this shape."
             }
@@ -681,12 +668,12 @@ struct BoardClient {
 
     private func request(_ path: String, method: String = "GET",
                          body: [String: Any]? = nil) async throws -> Data {
-        guard BoardSettings.isConnected,
+        guard let jwt = await CloudIdentityStore.shared.validJWT(),
               let url = URL(string: "https://portal.startekenterprises.com/api" + path)
         else { throw BoardError.notConnected }
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.setValue("Bearer \(BoardSettings.token.trimmingCharacters(in: .whitespaces))",
+        req.setValue("Bearer \(jwt)",
                      forHTTPHeaderField: "authorization")
         req.setValue("GUS-Board/1.0 (StarTek-Portal-Agent/1.0)",
                      forHTTPHeaderField: "User-Agent")
@@ -741,7 +728,6 @@ struct BoardView: View {
     @State private var loading = false
     @State private var errorText: String?
     @State private var receiptText: String?
-    @State private var tokenDraft = ""
     @State private var path: [BoardDestination] = []
     @State private var connected = BoardSettings.isConnected
     @State private var allRows: [BoardRow] = []
@@ -834,21 +820,11 @@ struct BoardView: View {
     private var connectState: some View {
         Form {
             Section {
-                Text("Connect your Endeavor board")
+                Text("Sign in with Google")
                     .font(.headline)
-                Text("Paste your personal Portal token. It lives in this iPhone's Keychain — never in the app, never shown back. Google cloud identity is signed in separately (Login / Settings → Cloud account); its JWT is ready for board, but the Portal doesn't accept it yet, so this token still carries board data. Until you connect, no board data is shown.")
+                Text("Your Google sign-in is your board access — no token to paste. Sign in under Login / Settings → Cloud account and your Endeavor board opens here.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                SecureField("Portal token", text: $tokenDraft)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Connect") {
-                    BoardSettings.token = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    tokenDraft = ""
-                    connected = BoardSettings.isConnected
-                    Task { await load() }
-                }
-                .disabled(tokenDraft.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             cloudBoardSection
         }
@@ -865,9 +841,7 @@ struct BoardView: View {
             Section("Cloud identity") {
                 Text(identity.summaryLine)
                     .font(.footnote)
-                Text(cloud.hasCloudJWT
-                     ? "Board-via-JWT status: JWT ready for board, but the Portal doesn't accept it yet — board data above still uses your pasted Portal token."
-                     : "Board-via-JWT status: no cloud JWT stored yet, and the Portal doesn't accept one yet — board data still uses your pasted Portal token.")
+                Text("Board access rides your Google sign-in; the Portal accepts it directly.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Text("One sign-in: this Google account is your GUS sign-in on phone, Mac and web. The board opens directly; the Portal web board may still ask for its own sign-in until it accepts the Google session — that's a server step, not a second account, and Open full board in Safari stays one tap away. GUS board tools connect on the Mac: Settings, Devices & identity, Connect GUS to board — one tap with Google sign-in. Keys are long-lived (365 days when minted) with a refresh FYI 30 days before expiry in Keys & connections there; values are never shown.")
@@ -1005,14 +979,6 @@ struct BoardView: View {
                 }
                 NavigationLink(value: BoardDestination.intake) {
                     Label("Intake portal", systemImage: "tray.and.arrow.down")
-                }
-            }
-            Section {
-                Button("Disconnect Endeavor board", role: .destructive) {
-                    BoardSettings.token = ""
-                    rows = []
-                    path = []
-                    connected = false
                 }
             }
         }

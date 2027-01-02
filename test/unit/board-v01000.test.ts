@@ -17,12 +17,12 @@ import {
 const read = (p: string) => readFileSync(p, "utf8");
 
 test("version 0.100.21 in every spot, build 87", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
-  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.56"'));
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
+  assert.ok(read("packages/shared/src/version.ts").includes('GUS_VERSION = "0.100.57"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
-  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 133;").length - 1, 8);
-  assert.equal(read("site-facts.json").split('"0.100.56"').length - 1, 2);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
+  assert.equal(pbx.split("CURRENT_PROJECT_VERSION = 134;").length - 1, 8);
+  assert.equal(read("site-facts.json").split('"0.100.57"').length - 1, 2);
 });
 
 test("no credential = no data, no request", async () => {
@@ -85,18 +85,18 @@ test("writes are receipted with Shield verdict, never the token", async () => {
   assert.ok(!JSON.stringify(receipts).includes("sekrit"));
 });
 
-test("apps: toggle-gated Board tab, Keychain token, embedded portal", () => {
+test("apps: toggle-gated Board tab, Google sign-in, embedded portal", () => {
   const root = read("apps/ios/App/RootView.swift");
   assert.ok(root.includes('@AppStorage("gus.board.enabled")'));
   assert.ok(root.includes("if boardEnabled"));
   assert.ok(root.includes("BoardView()"));
   const ios = read("apps/ios/App/BoardView.swift");
-  assert.ok(ios.includes('Keychain.read("gus.board.token")'));
+  assert.ok(!ios.includes("gus.board.token")); assert.ok(ios.includes("validJWT()"));
   assert.ok(ios.includes("WKWebView"));
   assert.ok(ios.includes("Open full board in Safari"));
-  assert.ok(ios.includes("Connect your Endeavor board"));
+  assert.ok(ios.includes("Sign in with Google"));
   const mac = read("hosts/mac-app/Sources/GusApp/BoardView.swift");
-  assert.ok(mac.includes('MacBoardKeychain.read("gus.board.token")'));
+  assert.ok(!mac.includes("gus.board.token")); assert.ok(mac.includes("freshJWT()"));
   assert.ok(mac.includes("WKWebView"));
   assert.ok(mac.includes("Open in browser"));
   const macRoot = read("hosts/mac-app/Sources/GusApp/RootView.swift");

@@ -1065,7 +1065,6 @@ export interface PanelBackend {
   microsoftDisconnect?(): Promise<PanelActionResult>;
   /** v0.100.46 Crew Pair redeem (operator tier only): paste
    *  goes straight to the redeem flow; code/key never echoed. */
-  crewPairRedeem?(input: { paste: string }): Promise<PanelActionResult>;
   boardConnectGoogle?(input: { jwt: string }): Promise<PanelActionResult>;
   keysHealth?(): PanelKeysHealthData;
   /** v0.100.48 AI evidence (operator tier only): read the

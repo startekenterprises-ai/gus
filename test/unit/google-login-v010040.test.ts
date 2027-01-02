@@ -80,12 +80,12 @@ test("settings cloud account section, separate from core sign out", () => {
   assert.ok(settings.includes("Task { await model.signOut() }"));
 });
 
-test("board: role/tenant + JWT ready, portal token still carries data", () => {
+test("board: Google sign-in carries data, pasted token removed v0.100.57", () => {
   assert.ok(board.includes("cloudBoardSection"));
-  assert.ok(board.includes("JWT ready for board"));
-  assert.ok(board.includes("Portal doesn't accept it yet"));
-  assert.ok(board.includes("still uses your pasted Portal token"));
-  assert.ok(board.includes("BoardSettings.token"));
+  assert.ok(board.includes("Board access rides your Google sign-in"));
+  assert.ok(!board.includes("Portal doesn't accept it yet"));
+  assert.ok(!board.includes("still uses your pasted Portal token"));
+  assert.ok(!board.includes("BoardSettings.token"));
   assert.ok(!board.includes("Google sign-in replaces this"));
   // No claim board data flows via JWT.
   assert.ok(!board.includes("board data via JWT works"));
@@ -116,7 +116,7 @@ test("wellness skin line for caretaker/trainer, synthetic note", () => {
 });
 
 test("version parity (bumped since prep)", () => {
-  assert.ok(read("package.json").includes('"version": "0.100.56"'));
+  assert.ok(read("package.json").includes('"version": "0.100.57"'));
   const pbx = read("apps/ios/GUS.xcodeproj/project.pbxproj");
-  assert.equal(pbx.split("MARKETING_VERSION = 0.100.56;").length - 1, 8);
+  assert.equal(pbx.split("MARKETING_VERSION = 0.100.57;").length - 1, 8);
 });
